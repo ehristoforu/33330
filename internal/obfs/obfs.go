@@ -201,6 +201,7 @@ func (s *Session) wrapLocked(seq uint16, ts uint32, payload []byte) ([]byte, err
 	binary.BigEndian.PutUint32(out[4:8], ts)
 	binary.BigEndian.PutUint32(out[8:12], s.cfg.SSRC)
 	if hdr == ExtHeaderLen {
+		out[0] |= 0x10 // RTP extension bit
 		binary.BigEndian.PutUint16(out[12:14], 0xBEDE)
 		binary.BigEndian.PutUint16(out[14:16], 2)
 		out[16] = 0x32
