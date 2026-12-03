@@ -15,6 +15,8 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,7 +49,7 @@ jobs:
         run: ./scripts/build-core-android.sh
 
       - name: Decode signing keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: env.HAS_KEYSTORE == '1' 
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/unitt.keystore"
           echo "UNITT_KEYSTORE=$RUNNER_TEMP/unitt.keystore" >> "$GITHUB_ENV"
@@ -56,12 +58,12 @@ jobs:
           echo "UNITT_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: env.HAS_KEYSTORE == '1' 
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Build debug APK (no signing secrets)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' }}
+        if: env.HAS_KEYSTORE != '1' 
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
