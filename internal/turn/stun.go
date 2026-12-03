@@ -85,8 +85,8 @@ func (m *stunMsg) addU32(t uint16, v uint32) {
 
 func (m *stunMsg) addXorAddr(t uint16, ip []byte, port int) {
 	v := make([]byte, 8)
-	v[1] = byte(port >> 8) ^ byte(magicCookie>>8)
-	v[0] = byte(port) ^ byte(magicCookie)
+	v[1] = byte(port>>8) ^ byte((magicCookie>>8)&0xff)
+	v[0] = byte(port) ^ byte(magicCookie&0xff)
 	for i := 0; i < 4; i++ {
 		var cookie [4]byte
 		binary.BigEndian.PutUint32(cookie[:], magicCookie)
@@ -186,10 +186,8 @@ func (m *stunMsg) verify(key []byte) bool {
 	}
 	// Rebuild without fingerprint, with the received integrity value zeroed.
 	body := make([]byte, 0, len(m.Raw))
-	fp := false
 	for _, a := range m.Attrs {
 		if a.Type == attrFingerprint {
-			fp = true
 			continue
 		}
 		body = appendAttr(body, a.Type, a.Value)

@@ -146,25 +146,25 @@ func dialOne(ctx context.Context, raw string, opt Options) (*transport, error) {
 			host += ":3478"
 		}
 	}
-	transport := opt.Transport
-	if transport == "" {
-		transport = "udp"
+	tr := opt.Transport
+	if tr == "" {
+		tr = "udp"
 	}
 	if scheme == "turns" {
-		transport = "tls"
+		tr = "tls"
 	}
 	if q := u.Query().Get("transport"); q != "" {
-		transport = q
+		tr = q
 	}
 	d := net.Dialer{Timeout: opt.Timeout}
 	conn, err := d.DialContext(ctx, "udp", host)
-	if transport == "tcp" || transport == "tls" {
+	if tr == "tcp" || tr == "tls" {
 		conn, err = d.DialContext(ctx, "tcp", host)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if transport == "tls" {
+	if tr == "tls" {
 		h, _, _ := net.SplitHostPort(host)
 		cfg := &tls.Config{ServerName: h, MinVersion: tls.VersionTLS12}
 		if opt.FrontSNI != "" && opt.FrontSNI != h {
@@ -184,7 +184,7 @@ func dialOne(ctx context.Context, raw string, opt Options) (*transport, error) {
 		}
 		conn = tc
 	}
-	return &transport{c: conn, stream: transport != "udp", br: bufio.NewReader(conn)}, nil
+	return &transport{c: conn, stream: tr != "udp", br: bufio.NewReader(conn)}, nil
 }
 
 func (c *Client) readLoop() {

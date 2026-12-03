@@ -47,10 +47,7 @@ func Encode(p config.Profile, passphrase string) (string, error) {
 	if passphrase != "" {
 		salt := make([]byte, 16)
 		_, _ = rand.Read(salt)
-		key, err := pbkdf2Key([]byte(passphrase), salt, 210000, 32)
-		if err != nil {
-			return "", err
-		}
+		key := pbkdf2Key([]byte(passphrase), salt, 210000, 32)
 		block, _ := aes.NewCipher(key)
 		gcm, _ := cipher.NewGCM(block)
 		nonce := make([]byte, gcm.NonceSize())
@@ -173,10 +170,7 @@ func DecodePass(raw, passphrase string) (config.Profile, error) {
 		return p, errors.New("link: short")
 	}
 	salt, nonce, ct := blob[:16], blob[16:28], blob[28:]
-	key, err := pbkdf2Key([]byte(passphrase), salt, 210000, 32)
-	if err != nil {
-		return p, err
-	}
+	key := pbkdf2Key([]byte(passphrase), salt, 210000, 32)
 	block, _ := aes.NewCipher(key)
 	gcm, _ := cipher.NewGCM(block)
 	plain, err := gcm.Open(nil, nonce, ct, nil)
