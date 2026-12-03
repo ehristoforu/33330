@@ -191,7 +191,11 @@ func (s *Session) wrapLocked(seq uint16, ts uint32, payload []byte) ([]byte, err
 	if s.cfg.Padding {
 		padding = randomInt(24)
 	}
-	out := make([]byte, hdr+len(payload)+TagLen+padding+1)
+	overhead := TagLen
+	if s.cfg.Mode == ModeSRTP {
+		overhead = MACLen
+	}
+	out := make([]byte, hdr+len(payload)+overhead+padding+1)
 	out[0] = 0x80
 	if padding > 0 {
 		out[0] |= 0x20
@@ -210,7 +214,7 @@ func (s *Session) wrapLocked(seq uint16, ts uint32, payload []byte) ([]byte, err
 		binary.BigEndian.PutUint16(out[21:23], seq)
 		out[23] = 0
 	}
-	body := out[hdr : hdr+len(payload)+TagLen]
+	body := out[hdr : hdr+len(payload)+overhead]
 	if s.cfg.Mode == ModeSRTP {
 		iv := srtpIV(s.cfg.SSRC, seq, ts)
 		cipher.NewCTR(s.block, iv).XORKeyStream(body[:len(payload)], payload)
@@ -222,7 +226,7 @@ func (s *Session) wrapLocked(seq uint16, ts uint32, payload []byte) ([]byte, err
 		s.aead.Seal(body[:0], nonce, payload, out[:hdr])
 	}
 	if padding > 0 {
-		if _, err := rand.Read(out[hdr+len(payload)+TagLen : len(out)-1]); err != nil {
+		if _, err := rand.Read(out[hdr+len(payload)+overhead : len(out)-1]); err != nil {
 			return nil, err
 		}
 		out[len(out)-1] = byte(padding)
