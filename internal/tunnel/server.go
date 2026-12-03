@@ -1,0 +1,322 @@
+package tunnel
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/unitt/unitt/internal/carrier"
+	"github.com/unitt/unitt/internal/config"
+	"github.com/unitt/unitt/internal/wire"
+)
+
+// Store is implemented by the server access database.
+type Store interface {
+	Authenticate(password, deviceID string) (*config.Access, *config.Device, error)
+	AssignDevice(access *config.Access, deviceID, hintIP string) (*config.Device, error)
+	Touch(accessID, deviceID string, up, down int64)
+}
+
+type Server struct {
+	Tun     PacketIO
+	MTU     int
+	DNS     []string
+	Store   Store
+	Debug   bool
+	Subnet  *net.IPNet
+
+	mu      sync.RWMutex
+	sessions map[string]*Session
+	byIP     map[string]*Session
+	started  atomic.Bool
+	logf     func(string, ...any)
+}
+
+type Session struct {
+	key      string
+	deviceID string
+	accessID string
+	ip       net.IP
+	ch       carrier.Channel
+	asm      *wire.Assembler
+	out      chan []byte
+	last     atomic.Int64
+	closed   chan struct{}
+	once     sync.Once
+	srv      *Server
+}
+
+func NewServer(tun PacketIO, st Store, dns []string, mtu int, subnet *net.IPNet) *Server {
+	if mtu == 0 {
+		mtu = 1280
+	}
+	return &Server{
+		Tun:      tun,
+		MTU:      mtu,
+		DNS:      dns,
+		Store:    st,
+		Subnet:   subnet,
+		sessions: make(map[string]*Session),
+		byIP:     make(map[string]*Session),
+		logf:     log.Printf,
+	}
+}
+
+// Start launches the downlink reader from the TUN device.
+func (s *Server) Start(ctx context.Context) {
+	if s.started.Swap(true) {
+		return
+	}
+	go s.downlink(ctx)
+	go s.janitor(ctx)
+}
+
+func (s *Server) downlink(ctx context.Context) {
+	buf := make([]byte, 2048)
+	for {
+		n, err := s.Tun.ReadPacket(buf)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			s.logf("tun read: %v", err)
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		if n < 20 || buf[0]>>4 != 4 {
+			continue
+		}
+		dst := net.IP(buf[16:20]).String()
+		s.mu.RLock()
+		sess := s.byIP[dst]
+		s.mu.RUnlock()
+		if sess == nil {
+			continue
+		}
+		seq := atomic.AddUint32(&sessSeq, 1)
+		frags, err := wire.Split(seq, wire.TypeData, buf[:n], wire.MaxPayload)
+		if err != nil {
+			continue
+		}
+		for _, f := range frags {
+			b, err := f.Marshal()
+			if err != nil {
+				continue
+			}
+			select {
+			case sess.out <- b:
+			default:
+				// Slow client: drop rather than block the whole TUN loop.
+			}
+		}
+	}
+}
+
+var sessSeq uint32
+
+func (s *Server) janitor(ctx context.Context) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			now := time.Now().Unix()
+			s.mu.RLock()
+			var dead []*Session
+			for _, sess := range s.sessions {
+				if now-sess.last.Load() > 90 {
+					dead = append(dead, sess)
+				}
+			}
+			s.mu.RUnlock()
+			for _, sess := range dead {
+				sess.Close()
+			}
+		}
+	}
+}
+
+// Serve handles one carrier channel. key must identify the peer for logging
+// and for replacing a stale session.
+func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) error {
+	defer ch.Close()
+	asm := wire.NewAssemblerSize(wire.MaxPayload)
+	var sess *Session
+	first := true
+	for {
+		pkt, err := ch.Recv(ctx)
+		if err != nil {
+			if sess != nil {
+				sess.Close()
+			}
+			return err
+		}
+		f, err := wire.Parse(pkt)
+		if err != nil {
+			continue
+		}
+		if f.Type == wire.TypeControl {
+			msg := string(f.Payload)
+			switch {
+			case first && strings.HasPrefix(msg, "AUTH:"):
+				parts := strings.SplitN(strings.TrimPrefix(msg, "AUTH:"), "|", 3)
+				if len(parts) < 2 {
+					_ = sendControl(ctx, ch, "DENIED:bad_auth", f.Seq)
+					return errors.New("bad auth")
+				}
+				deviceID, password := parts[0], parts[1]
+				acc, dev, err := s.Store.Authenticate(password, deviceID)
+				if err != nil {
+					_ = sendControl(ctx, ch, "DENIED:"+authReason(err), f.Seq)
+					return err
+				}
+				dev, err = s.Store.AssignDevice(acc, deviceID, "")
+				if err != nil {
+					_ = sendControl(ctx, ch, "DENIED:"+authReason(err), f.Seq)
+					return err
+				}
+				ip := net.ParseIP(dev.IP)
+				if ip == nil {
+					_ = sendControl(ctx, ch, "DENIED:no_ip", f.Seq)
+					return errors.New("no ip")
+				}
+				conf, _ := json.Marshal(Conf{IP: dev.IP, DNS: s.DNS, MTU: s.MTU, Mode: "raw"})
+				if err := sendControl(ctx, ch, "CONF:"+string(conf), f.Seq); err != nil {
+					return err
+				}
+				sess = &Session{
+					key: key, deviceID: deviceID, accessID: acc.ID, ip: ip, ch: ch,
+					asm: asm, out: make(chan []byte, 1024), closed: make(chan struct{}), srv: s,
+				}
+				sess.last.Store(time.Now().Unix())
+				s.mu.Lock()
+				if old := s.sessions[key]; old != nil {
+					old.Close()
+				}
+				s.sessions[key] = sess
+				s.byIP[dev.IP] = sess
+				s.mu.Unlock()
+				go sess.writer()
+				first = false
+			case sess != nil && strings.HasPrefix(msg, "PING"):
+				_ = sendControl(ctx, ch, "PONG", f.Seq)
+			case sess != nil && strings.HasPrefix(msg, "DISCONNECT:"):
+				sess.Close()
+				return nil
+			}
+			continue
+		}
+		if sess == nil {
+			continue
+		}
+		sess.last.Store(time.Now().Unix())
+		if f.Type != wire.TypeData {
+			continue
+		}
+		payload, ok := asm.Add(f)
+		if !ok {
+			continue
+		}
+		if len(payload) < 20 || payload[0]>>4 != 4 {
+			continue
+		}
+		if _, err := s.Tun.WritePacket(payload); err != nil {
+			s.logf("tun write: %v", err)
+		}
+		s.Store.Touch(sess.accessID, sess.deviceID, int64(len(payload)), 0)
+	}
+}
+
+func (s *Session) writer() {
+	for {
+		select {
+		case <-s.closed:
+			return
+		case b := <-s.out:
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			err := s.ch.Send(ctx, b)
+			cancel()
+			if err != nil {
+				s.Close()
+				return
+			}
+		}
+	}
+}
+
+func (s *Session) Close() {
+	s.once.Do(func() {
+		close(s.closed)
+		s.srv.mu.Lock()
+		if s.srv.sessions[s.key] == s {
+			delete(s.srv.sessions, s.key)
+		}
+		if s.srv.byIP[s.ip.String()] == s {
+			delete(s.srv.byIP, s.ip.String())
+		}
+		s.srv.mu.Unlock()
+		_ = s.ch.Close()
+	})
+}
+
+func sendControl(ctx context.Context, ch carrier.Channel, msg string, seq uint32) error {
+	f := wire.Frame{Type: wire.TypeControl, Seq: seq, FragTotal: 1, Payload: []byte(msg)}
+	b, err := f.Marshal()
+	if err != nil {
+		return err
+	}
+	return ch.Send(ctx, b)
+}
+
+func authReason(err error) string {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "password"):
+		return "wrong_password"
+	case strings.Contains(msg, "expired"):
+		return "expired"
+	case strings.Contains(msg, "device"):
+		return "device_limit"
+	case strings.Contains(msg, "disabled"):
+		return "deactivated"
+	default:
+		return "denied"
+	}
+}
+
+// PacketIO helper for tests/desktop.
+type MemoryTun struct {
+	In  chan []byte
+	Out chan []byte
+}
+
+func NewMemoryTun() *MemoryTun {
+	return &MemoryTun{In: make(chan []byte, 256), Out: make(chan []byte, 256)}
+}
+func (m *MemoryTun) ReadPacket(b []byte) (int, error) {
+	p := <-m.In
+	return copy(b, p), nil
+}
+func (m *MemoryTun) WritePacket(b []byte) (int, error) {
+	p := append([]byte(nil), b...)
+	select {
+	case m.Out <- p:
+		return len(p), nil
+	default:
+		return len(p), nil
+	}
+}
+func (m *MemoryTun) Close() error { return nil }
+
+var _ = binary.BigEndian
+var _ = fmt.Sprintf

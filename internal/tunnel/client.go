@@ -1,0 +1,195 @@
+// Package tunnel implements the Unitt client session and server handler.
+package tunnel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/unitt/unitt/internal/carrier"
+	"github.com/unitt/unitt/internal/config"
+	"github.com/unitt/unitt/internal/wire"
+)
+
+type Conf struct {
+	IP   string   `json:"ip"`
+	DNS  []string `json:"dns"`
+	MTU  int      `json:"mtu"`
+	Mode string   `json:"mode"`
+}
+
+type PacketIO interface {
+	ReadPacket(b []byte) (int, error)
+	WritePacket(b []byte) (int, error)
+	Close() error
+}
+
+type Client struct {
+	Profile  config.Profile
+	DeviceID string
+	Channel  carrier.Channel
+	Conf     Conf
+
+	seq      atomic.Uint32
+	asm      *wire.Assembler
+	writeMu  sync.Mutex
+	recvErr  atomic.Value
+	logf     func(format string, args ...any)
+}
+
+func (c *Client) SetLogger(f func(string, ...any)) {
+	if f != nil {
+		c.logf = f
+	}
+}
+
+func NewClient(p config.Profile, deviceID string) *Client {
+	return &Client{
+		Profile:  p,
+		DeviceID: deviceID,
+		asm:      wire.NewAssemblerSize(wire.MaxPayload),
+		logf:     log.Printf,
+	}
+}
+
+// Connect performs AUTH and waits for CONF.
+func (c *Client) Connect(ctx context.Context) error {
+	if c.Channel == nil {
+		return errors.New("tunnel: no channel")
+	}
+	auth := fmt.Sprintf("AUTH:%s|%s|unitt/1", c.DeviceID, c.Profile.Server.Password)
+	if err := c.sendControl(ctx, auth, 1); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		if time.Now().After(deadline) {
+			return errors.New("tunnel: auth timeout")
+		}
+		pkt, err := c.Channel.Recv(ctx)
+		if err != nil {
+			return err
+		}
+		f, err := wire.Parse(pkt)
+		if err != nil {
+			continue
+		}
+		if f.Type != wire.TypeControl {
+			continue
+		}
+		s := string(f.Payload)
+		switch {
+		case strings.HasPrefix(s, "CONF:"):
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(s, "CONF:")), &c.Conf); err != nil {
+				return fmt.Errorf("tunnel: bad CONF: %w", err)
+			}
+			if c.Conf.MTU == 0 {
+				c.Conf.MTU = 1280
+			}
+			c.logf("connected ip=%s mtu=%d", c.Conf.IP, c.Conf.MTU)
+			return nil
+		case strings.HasPrefix(s, "DENIED:"):
+			return fmt.Errorf("tunnel: %s", strings.TrimPrefix(s, "DENIED:"))
+		}
+	}
+}
+
+// Run pumps packets until ctx is done or an error occurs.
+func (c *Client) Run(ctx context.Context, io PacketIO) error {
+	errCh := make(chan error, 2)
+	go func() {
+		errCh <- c.downlink(ctx, io)
+	}()
+	go func() {
+		errCh <- c.uplink(ctx, io)
+	}()
+	go c.keepalive(ctx)
+	select {
+	case <-ctx.Done():
+		return nil
+	case err := <-errCh:
+		return err
+	}
+}
+
+func (c *Client) uplink(ctx context.Context, io PacketIO) error {
+	buf := make([]byte, 2048)
+	for {
+		n, err := io.ReadPacket(buf)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			continue
+		}
+		seq := c.seq.Add(1)
+		frags, err := wire.Split(seq, wire.TypeData, buf[:n], wire.MaxPayload)
+		if err != nil {
+			continue
+		}
+		for _, f := range frags {
+			b, err := f.Marshal()
+			if err != nil {
+				return err
+			}
+			if err := c.Channel.Send(ctx, b); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func (c *Client) downlink(ctx context.Context, io PacketIO) error {
+	for {
+		pkt, err := c.Channel.Recv(ctx)
+		if err != nil {
+			return err
+		}
+		f, err := wire.Parse(pkt)
+		if err != nil {
+			continue
+		}
+		switch f.Type {
+		case wire.TypeData:
+			p, ok := c.asm.Add(f)
+			if !ok {
+				continue
+			}
+			if _, err := io.WritePacket(p); err != nil {
+				return err
+			}
+		case wire.TypePing:
+			_ = c.sendControl(ctx, "PONG", f.Seq)
+		}
+	}
+}
+
+func (c *Client) keepalive(ctx context.Context) {
+	t := time.NewTicker(10 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			_ = c.sendControl(ctx, "PING", 0)
+		}
+	}
+}
+
+func (c *Client) sendControl(ctx context.Context, s string, seq uint32) error {
+	f := wire.Frame{Type: wire.TypeControl, Seq: seq, FragTotal: 1, Payload: []byte(s)}
+	b, err := f.Marshal()
+	if err != nil {
+		return err
+	}
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	return c.Channel.Send(ctx, b)
+}

@@ -1,0 +1,66 @@
+package link
+
+import (
+	"testing"
+
+	"github.com/unitt/unitt/internal/config"
+)
+
+func TestRoundTrip(t *testing.T) {
+	p := config.Profile{
+		Name:     "Test",
+		Carrier:  config.CarrierTurn,
+		Provider: config.ProviderVK,
+		Invite:   "https://vk.com/call/join/abc",
+		Server:   config.Server{Host: "1.2.3.4", Port: 56000, Password: "secret"},
+	}
+	s, err := Encode(p, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Decode(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Server.Host != p.Server.Host || got.Server.Password != p.Server.Password {
+		t.Fatalf("roundtrip mismatch: %+v", got)
+	}
+}
+
+func TestQwDTT(t *testing.T) {
+	p, err := Decode("qwdtt://config?name=A&peer=1.2.3.4:56000&hashes=abc&workers=9&port=9000&pass=x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Server.Host != "1.2.3.4" || p.Server.Password != "x" || p.Provider != config.ProviderVKAnon {
+		t.Fatalf("unexpected: %+v", p)
+	}
+}
+
+func TestWDTT(t *testing.T) {
+	p, err := Decode("wdtt://1.2.3.4:56000:56001:9000:pw:hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Server.Port != 56000 || p.Invite != "hash" {
+		t.Fatalf("unexpected: %+v", p)
+	}
+}
+
+func TestEncodePassphrase(t *testing.T) {
+	p := config.Profile{Name: "x", Server: config.Server{Host: "h", Port: 1, Password: "p"}}
+	s, err := Encode(p, "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Decode(s); err == nil {
+		t.Fatal("expected passphrase error")
+	}
+	got, err := DecodePass(s, "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Server.Password != "p" {
+		t.Fatalf("unexpected: %+v", got)
+	}
+}
