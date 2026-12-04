@@ -8,6 +8,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/unitt/unitt/internal/config"
@@ -63,8 +64,56 @@ func dialDirect(ctx context.Context, p config.Profile) (Channel, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p.Obfs != "" && p.Obfs != "none" && p.Server.Password != "" {
+		w, r, err := newObfsPair(p)
+		if err != nil {
+			c.Close()
+			return nil, err
+		}
+		return &obfsDatagramConn{conn: c, wrap: w, unwrap: r}, nil
+	}
 	return &datagramConn{conn: c}, nil
 }
+
+type obfsDatagramConn struct {
+	conn   net.Conn
+	wrap   *obfs.Session
+	unwrap *obfs.Session
+}
+
+func (o *obfsDatagramConn) Send(_ context.Context, p []byte) error {
+	b, err := o.wrap.Wrap(p)
+	if err != nil {
+		return err
+	}
+	_, err = o.conn.Write(b)
+	return err
+}
+
+func (o *obfsDatagramConn) Recv(ctx context.Context) ([]byte, error) {
+	buf := make([]byte, 65536)
+	for {
+		if dl, ok := ctx.Deadline(); ok {
+			_ = o.conn.SetReadDeadline(dl)
+		} else {
+			_ = o.conn.SetReadDeadline(time.Time{})
+		}
+		n, err := o.conn.Read(buf)
+		if err != nil {
+			return nil, err
+		}
+		out, err := o.unwrap.Unwrap(buf[:n])
+		if err != nil {
+			if errors.Is(err, obfs.ErrAuth) || errors.Is(err, obfs.ErrShort) {
+				continue
+			}
+			return nil, err
+		}
+		return out, nil
+	}
+}
+
+func (o *obfsDatagramConn) Close() error { return o.conn.Close() }
 
 type datagramConn struct{ conn net.Conn }
 
@@ -86,11 +135,14 @@ func (d *datagramConn) Recv(ctx context.Context) ([]byte, error) {
 func (d *datagramConn) Close() error { return d.conn.Close() }
 
 type streamConn struct {
-	conn net.Conn
-	buf  [65536]byte
+	conn    net.Conn
+	writeMu sync.Mutex
+	buf     [65536]byte
 }
 
 func (s *streamConn) Send(_ context.Context, p []byte) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	var l [2]byte
 	l[0], l[1] = byte(len(p)>>8), byte(len(p))
 	if _, err := s.conn.Write(l[:]); err != nil {
@@ -131,10 +183,29 @@ func readFull(c net.Conn, b []byte) (int, error) {
 }
 
 type turnChannel struct {
-	client *turn.Client
-	peer   *net.UDPAddr
-	wrap   *obfs.Session
-	unwrap *obfs.Session
+	client    *turn.Client
+	peer      *net.UDPAddr
+	wrap      *obfs.Session
+	unwrap    *obfs.Session
+	done      chan struct{}
+	closeOnce sync.Once
+}
+
+func newObfsPair(p config.Profile) (*obfs.Session, *obfs.Session, error) {
+	key := obfs.DeriveKey(p.Server.Password, obfs.SaltUnitt)
+	var srtp []byte
+	if p.Obfs == obfs.ModeSRTP {
+		srtp = obfs.DeriveSRTP(p.Server.Password, obfs.SaltUnitt)
+	}
+	w, err := obfs.New(obfs.Config{Key: key, SRTPKey: srtp, Mode: firstMode(p.Obfs)})
+	if err != nil {
+		return nil, nil, err
+	}
+	r, err := obfs.New(obfs.Config{Key: key, SRTPKey: srtp, Mode: firstMode(p.Obfs)})
+	if err != nil {
+		return nil, nil, err
+	}
+	return w, r, nil
 }
 
 func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
@@ -157,57 +228,75 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 		MAXGroup:  p.Invite,
 		JitsiRoom: p.JitsiRoom,
 		DeviceID:  opt.DeviceID,
+		TurnURLs:  p.TurnURLs,
+		TurnUser:  p.TurnUser,
+		TurnPass:  p.TurnPass,
 	}
 	creds, err := reg.Credentials(ctx, inv)
 	if err != nil {
-		return nil, err
-	}
-	tc, err := turn.Dial(ctx, creds, turn.Options{Transport: p.Transport})
-	if err != nil {
-		return nil, err
-	}
-	if err := tc.Allocate(ctx); err != nil {
-		tc.Close()
 		return nil, err
 	}
 	peer := &net.UDPAddr{IP: net.ParseIP(p.Server.Host), Port: p.Server.Port}
 	if peer.IP == nil {
 		ips, err := net.DefaultResolver.LookupHost(ctx, p.Server.Host)
 		if err != nil || len(ips) == 0 {
-			tc.Close()
 			return nil, fmt.Errorf("carrier: resolve peer: %w", err)
 		}
 		peer.IP = net.ParseIP(ips[0])
 	}
-	if err := tc.Bind(ctx, peer); err != nil {
-		tc.Close()
-		return nil, err
+	if len(creds.URLs) == 0 {
+		return nil, errors.New("turn: no urls")
 	}
-	key := obfs.DeriveKey(p.Server.Password, obfs.SaltUnitt)
-	var srtp []byte
-	if p.Obfs == obfs.ModeSRTP {
-		srtp = obfs.DeriveSRTP(p.Server.Password, obfs.SaltUnitt)
+	var tc *turn.Client
+	var lastErr error
+	for _, rawURL := range creds.URLs {
+		single := creds
+		single.URLs = []string{rawURL}
+		c, err := turn.Dial(ctx, single, turn.Options{Transport: p.Transport})
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if err := c.Allocate(ctx); err != nil {
+			c.Close()
+			lastErr = err
+			continue
+		}
+		if err := c.Bind(ctx, peer); err != nil {
+			c.Close()
+			lastErr = err
+			continue
+		}
+		tc = c
+		break
 	}
-	w, err := obfs.New(obfs.Config{Key: key, SRTPKey: srtp, Mode: firstMode(p.Obfs)})
+	if tc == nil {
+		if lastErr == nil {
+			lastErr = errors.New("turn: all endpoints failed")
+		}
+		return nil, lastErr
+	}
+	w, r, err := newObfsPair(p)
 	if err != nil {
 		tc.Close()
 		return nil, err
 	}
-	// The same key/ssrc is used both ways; the server derives its own SSRC, so
-	// direction is distinguished by payload type in the control frame.
-	r, err := obfs.New(obfs.Config{Key: key, SRTPKey: srtp, Mode: firstMode(p.Obfs)})
-	if err != nil {
-		tc.Close()
-		return nil, err
-	}
+	done := make(chan struct{})
 	go func() {
-		t := time.NewTicker(10 * time.Second)
+		t := time.NewTicker(60 * time.Second)
 		defer t.Stop()
-		for range t.C {
-			_ = tc.Refresh(context.Background())
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				rCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				_ = tc.Refresh(rCtx)
+				cancel()
+			}
 		}
 	}()
-	return &turnChannel{client: tc, peer: peer, wrap: w, unwrap: r}, nil
+	return &turnChannel{client: tc, peer: peer, wrap: w, unwrap: r, done: done}, nil
 }
 
 func (t *turnChannel) Send(ctx context.Context, p []byte) error {
@@ -219,14 +308,30 @@ func (t *turnChannel) Send(ctx context.Context, p []byte) error {
 }
 
 func (t *turnChannel) Recv(ctx context.Context) ([]byte, error) {
-	p, err := t.client.ReadPacket(ctx)
-	if err != nil {
-		return nil, err
+	for {
+		p, err := t.client.ReadPacket(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out, err := t.unwrap.Unwrap(p)
+		if err != nil {
+			if errors.Is(err, obfs.ErrAuth) || errors.Is(err, obfs.ErrShort) {
+				continue
+			}
+			return nil, err
+		}
+		return out, nil
 	}
-	return t.unwrap.Unwrap(p)
 }
 
-func (t *turnChannel) Close() error { return t.client.Close() }
+func (t *turnChannel) Close() error {
+	t.closeOnce.Do(func() {
+		if t.done != nil {
+			close(t.done)
+		}
+	})
+	return t.client.Close()
+}
 
 func firstMode(s string) string {
 	if s == "" {

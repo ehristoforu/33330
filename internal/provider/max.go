@@ -35,10 +35,10 @@ func (MAX) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error
 	if deviceID == "" {
 		deviceID = randomID()
 	}
-	sessionKey, err := okAnonymLogin(ctx, map[string]any{
+	sessionKey, err := okAnonymLoginWithKey(ctx, maxCallsAPI, maxAPIKey, map[string]any{
 		"auth_token":     inv.MAXToken,
 		"client_type":    "SDK_JS",
-		"client_version": "1.1",
+		"client_version": 1.1,
 		"device_id":      deviceID,
 		"version":        3,
 	})
@@ -75,6 +75,9 @@ func (MAX) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error
 	var params map[string]any
 	if err := postFormJSON(ctx, maxCallsAPI+"?"+q.Encode(), nil, &params); err != nil {
 		return turn.Credentials{}, err
+	}
+	if errMsg := okAPIError(params); errMsg != "" {
+		return turn.Credentials{}, fmt.Errorf("max: %s", errMsg)
 	}
 	if c, err := ParseTurn(params); err == nil {
 		return c, nil

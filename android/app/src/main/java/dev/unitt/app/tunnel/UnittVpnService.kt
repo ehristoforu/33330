@@ -5,12 +5,14 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import dev.unitt.app.MainActivity
 import dev.unitt.app.data.Profile
 import dev.unitt.app.data.UnittStore
+import java.net.InetAddress
 import kotlin.concurrent.thread
 
 class UnittVpnService : VpnService() {
@@ -25,12 +27,14 @@ class UnittVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopTunnel()
+            stopTunnel(preserveError = false)
             stopSelf()
             return START_NOT_STICKY
         }
-        startForeground(NOTIF_ID, notification("Подключение…"))
+        stopTunnel(preserveError = false)
         stopping = false
+        startForeground(NOTIF_ID, notification("Подключение…"))
+
         val cfg = UnittStore(this).load()
         val p = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
         if (p == null) {
@@ -38,10 +42,10 @@ class UnittVpnService : VpnService() {
             return START_NOT_STICKY
         }
         CoreController.start(this, p, 9000) { ip, dns, mtu ->
-            openTun(p, ip, dns, mtu)
+            openTun(p, ip, dns, mtu, cfg.settings.blockIPv6)
         }
         thread(name = "unitt-core-watch", isDaemon = true) {
-            while (!stopping && CoreController.isRunning()) Thread.sleep(500)
+            while (!stopping && CoreController.isRunning()) Thread.sleep(400)
             if (!stopping) {
                 val err = CoreController.state.value.error.ifBlank { "ядро остановилось" }
                 fatal(err)
@@ -50,54 +54,96 @@ class UnittVpnService : VpnService() {
         return START_STICKY
     }
 
-    private fun openTun(p: Profile, ip: String, dns: String, mtu: Int) {
-        if (tun != null) return
+    private fun openTun(p: Profile, ip: String, dns: String, mtu: Int, blockIPv6: Boolean) {
+        if (tun != null || stopping) return
         val builder = Builder()
             .setSession("Unitt")
             .setMtu(mtu.coerceIn(576, 1500))
             .addAddress(ip, 32)
-            .addRoute("0.0.0.0", 0)
-        dns.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach {
-            runCatching { builder.addDnsServer(it) }
+
+        val cidrs = BypassRoutes.parseCidrs(p.split.cidrs)
+        if (cidrs.isEmpty()) {
+            builder.addRoute("0.0.0.0", 0)
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            builder.addRoute("0.0.0.0", 0)
+            cidrs.forEach { c ->
+                runCatching {
+                    builder.excludeRoute(IpPrefix(InetAddress.getByName(c.toAddressString()), c.prefix))
+                }
+            }
+        } else {
+            val allowed = BypassRoutes.allowedRoutesExcluding(cidrs)
+            allowed.forEach { c ->
+                runCatching { builder.addRoute(c.toAddressString(), c.prefix) }
+            }
         }
-        // Never route our own transport through the tunnel.
-        runCatching { builder.addDisallowedApplication(packageName) }
+
+        if (blockIPv6) {
+            // Trap IPv6 traffic into the TUN where the IPv4-only core drops it safely.
+            runCatching {
+                builder.addAddress("fd00:77::2", 128)
+                builder.addRoute("::", 0)
+            }
+        }
+
+        val dnsList = dns.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            .ifEmpty { p.dns.ifEmpty { listOf("1.1.1.1", "1.0.0.1") } }
+        dnsList.forEach { runCatching { builder.addDnsServer(it) } }
+
+        // Android forbids mixing addAllowedApplication and addDisallowedApplication.
         when (p.split.mode) {
-            "include" -> p.split.packages.forEach { runCatching { builder.addAllowedApplication(it) } }
-            "exclude" -> p.split.packages.forEach { runCatching { builder.addDisallowedApplication(it) } }
+            "include" -> {
+                val targets = p.split.packages.filter { it != packageName }
+                if (targets.isEmpty()) {
+                    runCatching { builder.addDisallowedApplication(packageName) }
+                } else {
+                    targets.forEach { runCatching { builder.addAllowedApplication(it) } }
+                }
+            }
+            "exclude" -> {
+                runCatching { builder.addDisallowedApplication(packageName) }
+                p.split.packages.filter { it != packageName }.forEach {
+                    runCatching { builder.addDisallowedApplication(it) }
+                }
+            }
+            else -> {
+                runCatching { builder.addDisallowedApplication(packageName) }
+            }
         }
+
         val fd = builder.establish() ?: run {
             fatal("VpnService.establish() вернул null")
             return
         }
         tun = fd
         bridge = TunBridge(fd, 9000).also { it.start() }
+        CoreController.setTunReady(ip)
         updateNotification("Подключено · $ip")
     }
 
-    private fun stopTunnel() {
+    private fun stopTunnel(preserveError: Boolean) {
         stopping = true
         bridge?.stop()
         bridge = null
         runCatching { tun?.close() }
         tun = null
-        CoreController.stop()
+        CoreController.stop(preserveError = preserveError)
     }
 
     override fun onRevoke() {
-        stopTunnel()
+        stopTunnel(preserveError = false)
         stopSelf()
     }
 
     override fun onDestroy() {
-        stopTunnel()
+        stopTunnel(preserveError = CoreController.state.value.error.isNotBlank())
         super.onDestroy()
     }
 
     private fun fatal(msg: String) {
         CoreController.log("FATAL: $msg")
         updateNotification("Ошибка: $msg")
-        stopTunnel()
+        stopTunnel(preserveError = true)
         stopSelf()
     }
 

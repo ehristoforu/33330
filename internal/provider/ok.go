@@ -82,15 +82,25 @@ func (OK) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error)
 
 // okAnonymLogin returns a session key for the OK Calls API.
 func okAnonymLogin(ctx context.Context, sessionData map[string]any) (string, error) {
+	return okAnonymLoginWithKey(ctx, okBase, okAppKey, sessionData)
+}
+
+func okAnonymLoginWithKey(ctx context.Context, endpoint, appKey string, sessionData map[string]any) (string, error) {
+	if endpoint == "" {
+		endpoint = okBase
+	}
 	b, _ := json.Marshal(sessionData)
 	form := url.Values{}
 	form.Set("session_data", string(b))
 	form.Set("method", "auth.anonymLogin")
 	form.Set("format", "JSON")
-	form.Set("application_key", okAppKey)
+	form.Set("application_key", appKey)
 	var out map[string]any
-	if err := postFormJSON(ctx, okBase, form, &out); err != nil {
+	if err := postFormJSON(ctx, endpoint, form, &out); err != nil {
 		return "", err
+	}
+	if errMsg := okAPIError(out); errMsg != "" {
+		return "", fmt.Errorf("ok anonymLogin: %s", errMsg)
 	}
 	if s := firstString(out, "session_key"); s != "" {
 		return s, nil
@@ -104,6 +114,13 @@ func okAnonymLogin(ctx context.Context, sessionData map[string]any) (string, err
 }
 
 func okJoinConversation(ctx context.Context, sessionKey, joinLink string) (turn.Credentials, error) {
+	return okJoinConversationAt(ctx, okBase, sessionKey, joinLink)
+}
+
+func okJoinConversationAt(ctx context.Context, endpoint, sessionKey, joinLink string) (turn.Credentials, error) {
+	if endpoint == "" {
+		endpoint = okBase
+	}
 	q := url.Values{}
 	q.Set("joinLink", joinLink)
 	q.Set("isVideo", "false")
@@ -114,8 +131,11 @@ func okJoinConversation(ctx context.Context, sessionKey, joinLink string) (turn.
 	q.Set("application_key", okAppKey)
 	q.Set("session_key", sessionKey)
 	var out map[string]any
-	if err := postFormJSON(ctx, okBase+"?"+q.Encode(), nil, &out); err != nil {
+	if err := postFormJSON(ctx, endpoint+"?"+q.Encode(), nil, &out); err != nil {
 		return turn.Credentials{}, err
+	}
+	if errMsg := okAPIError(out); errMsg != "" {
+		return turn.Credentials{}, fmt.Errorf("ok join: %s", errMsg)
 	}
 	if c, err := ParseTurn(out); err == nil {
 		return c, nil
@@ -124,6 +144,23 @@ func okJoinConversation(ctx context.Context, sessionKey, joinLink string) (turn.
 		return c, nil
 	}
 	return turn.Credentials{}, ErrNoTURN
+}
+
+func okAPIError(out map[string]any) string {
+	if out == nil {
+		return ""
+	}
+	if e, ok := out["error"].(map[string]any); ok {
+		code := fmt.Sprint(e["error_code"])
+		msg := firstString(e, "error_msg")
+		if code != "" || msg != "" {
+			return fmt.Sprintf("%s %s", code, msg)
+		}
+	}
+	if msg := firstString(out, "error_msg"); msg != "" {
+		return fmt.Sprintf("%v %s", out["error_code"], msg)
+	}
+	return ""
 }
 
 func postFormJSON(ctx context.Context, rawurl string, form url.Values, out any) error {
@@ -137,6 +174,10 @@ func postFormJSON(ctx context.Context, rawurl string, form url.Values, out any) 
 	}
 	req.Header.Set("User-Agent", browserUA)
 	req.Header.Set("Accept", "application/json")
+	if strings.Contains(rawurl, "okcdn.ru") {
+		req.Header.Set("Origin", "https://vk.ru")
+		req.Header.Set("Referer", "https://vk.ru/")
+	}
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}

@@ -21,7 +21,7 @@ PURGE=0
 CONFIG_DIR=/etc/unitt
 BIN=/usr/local/bin/unitt-server
 SERVICE=/etc/systemd/system/unitt.service
-LISTEN="${UNITT_LISTEN:-0.0.0.0:56000}"
+LISTEN="${UNITT_LISTEN:-0.0.0.0:${UNITT_DTLS_PORT:-56000}}"
 RAW_PORT="${UNITT_RAW_PORT:-56001}"
 ADMIN_PORT="${UNITT_ADMIN_PORT:-56002}"
 DNS="${UNITT_DNS:-1.1.1.1,1.0.0.1}"
@@ -63,12 +63,21 @@ install_server() {
   if [[ ! -f "$CONFIG_DIR/unitt.json" ]]; then
     "$BIN" -gen-config "$CONFIG_DIR/unitt.json"
   fi
+  if [[ ! -f "$CONFIG_DIR/admin.crt" || ! -f "$CONFIG_DIR/admin.key" ]]; then
+    if command -v openssl >/dev/null; then
+      CN="${PUBLIC_HOST:-unitt-server}"
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+        -nodes -days 3650 -subj "/CN=$CN" \
+        -keyout "$CONFIG_DIR/admin.key" -out "$CONFIG_DIR/admin.crt" >/dev/null 2>&1 || true
+      chmod 0600 "$CONFIG_DIR/admin.key" "$CONFIG_DIR/admin.crt" 2>/dev/null || true
+    fi
+  fi
   # Patch addresses in the generated config with a tiny Go-free JSON edit using
   # python3 when available; otherwise keep defaults.
   if command -v python3 >/dev/null; then
-    python3 - "$CONFIG_DIR/unitt.json" "$LISTEN" "0.0.0.0:$RAW_PORT" "127.0.0.1:$ADMIN_PORT" "$DNS" "$SUBNET" "$TUN" "$PUBLIC_HOST" <<'PY'
-import json,sys
-p=sys.argv[1]
+    python3 - "$CONFIG_DIR/unitt.json" "$LISTEN" "0.0.0.0:$RAW_PORT" "127.0.0.1:$ADMIN_PORT" "$DNS" "$SUBNET" "$TUN" "$PUBLIC_HOST" "$CONFIG_DIR" <<'PY'
+import json,os,sys
+p=sys.argv[1]; cfg_dir=sys.argv[9]
 c=json.load(open(p))
 c["listen"]=sys.argv[2]
 c["rawListen"]=sys.argv[3]
@@ -77,6 +86,9 @@ c["dns"]=[x for x in sys.argv[5].split(",") if x]
 c["subnet"]=sys.argv[6]
 c["tunName"]=sys.argv[7]
 c["publicHost"]=sys.argv[8]
+crt=os.path.join(cfg_dir,"admin.crt"); key=os.path.join(cfg_dir,"admin.key")
+if os.path.isfile(crt) and os.path.isfile(key):
+    c["adminCert"]=crt; c["adminKey"]=key
 json.dump(c,open(p,"w"),indent=2)
 PY
     chmod 0600 "$CONFIG_DIR/unitt.json"
@@ -128,6 +140,9 @@ verify() {
   printf 'UNITT_RAW|%s\n' "$RAW_PORT"
   if command -v openssl >/dev/null && [[ -f "$CONFIG_DIR/admin.crt" ]]; then
     printf 'UNITT_PIN|sha256/%s\n' "$(openssl x509 -in "$CONFIG_DIR/admin.crt" -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)"
+  fi
+  if [[ -f "$CONFIG_DIR/admin.token" ]]; then
+    printf 'UNITT_ADMIN_TOKEN|%s\n' "$(tr -d '\r\n' < "$CONFIG_DIR/admin.token")"
   fi
   printf 'UNITT_OK\n'
 }

@@ -108,6 +108,15 @@ func main() {
 				log.Printf("listen %s: %v", cfg.Listen, err)
 			}
 		}()
+		if tl, err := server.ListenTCP(cfg.Listen, h); err == nil {
+			go func() {
+				if err := tl.Run(ctx); err != nil && ctx.Err() == nil {
+					log.Printf("tcp listen %s: %v", cfg.Listen, err)
+				}
+			}()
+		} else {
+			log.Printf("tcp listen %s skipped: %v", cfg.Listen, err)
+		}
 		started++
 	}
 	if cfg.RawListen != "" && cfg.RawListen != cfg.Listen {

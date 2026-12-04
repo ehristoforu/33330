@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/unitt/unitt/internal/turn"
 )
@@ -16,7 +17,7 @@ const (
 	vkClientID     = "6287487"
 	vkClientSecret = "MuAxFaKDYDOICzGnEOhp"
 	vkCallsID      = "8093730"
-	vkAPIVersion   = "5.276"
+	vkAPIVersion   = "5.275"
 )
 
 type VK struct{}
@@ -29,66 +30,127 @@ func (VK) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error)
 	if inv.VKToken == "" {
 		return turn.Credentials{}, ErrNeedAccount
 	}
-	join := inviteURL(inv.Raw)
-	if join == "" {
+	hashes := splitVKInvites(inv.Raw)
+	if len(hashes) == 0 {
 		link, err := vkStartCall(ctx, inv.VKToken)
 		if err != nil {
 			return turn.Credentials{}, err
 		}
-		join = link
+		h := normalizeVKInvite(link)
+		if h == "" {
+			return turn.Credentials{}, errors.New("vk: empty join_link from calls.start")
+		}
+		hashes = []string{h}
 	}
-	return vkJoinWithToken(ctx, inv.VKToken, join, inv.DeviceID)
+	var lastErr error
+	for _, h := range hashes {
+		c, err := vkJoinWithToken(ctx, inv.VKToken, h, inv.DeviceID)
+		if err == nil {
+			return c, nil
+		}
+		lastErr = err
+	}
+	return turn.Credentials{}, lastErr
 }
 
 func vkStartCall(ctx context.Context, token string) (string, error) {
-	form := url.Values{}
-	form.Set("access_token", token)
-	form.Set("v", "5.275")
-	var out map[string]any
-	if err := postFormJSON(ctx, "https://api.vk.ru/method/calls.start", form, &out); err != nil {
-		return "", err
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-time.After(time.Duration(attempt*2) * time.Second):
+			}
+		}
+		form := url.Values{}
+		form.Set("access_token", token)
+		form.Set("v", "5.199")
+		var out map[string]any
+		if err := postFormJSON(ctx, "https://api.vk.ru/method/calls.start", form, &out); err != nil {
+			lastErr = err
+			continue
+		}
+		if e, ok := out["error"].(map[string]any); ok {
+			msg := firstString(e, "error_msg", "error_code")
+			lastErr = fmt.Errorf("vk calls.start: %v", msg)
+			if fmt.Sprint(e["error_code"]) == "10" {
+				continue
+			}
+			return "", lastErr
+		}
+		r, _ := out["response"].(map[string]any)
+		link := firstString(r, "join_link", "joinLink")
+		if link == "" {
+			return "", errors.New("vk: calls.start returned no join_link")
+		}
+		return link, nil
 	}
-	if e, ok := out["error"].(map[string]any); ok {
-		return "", fmt.Errorf("vk calls.start: %v", firstString(e, "error_msg", "error_code"))
-	}
-	r, _ := out["response"].(map[string]any)
-	link := firstString(r, "join_link", "joinLink")
-	if link == "" {
-		return "", errors.New("vk: calls.start returned no join_link")
-	}
-	return link, nil
+	return "", lastErr
 }
 
-func vkJoinWithToken(ctx context.Context, token, join, deviceID string) (turn.Credentials, error) {
+func vkJoinWithToken(ctx context.Context, token, hash, deviceID string) (turn.Credentials, error) {
 	if deviceID == "" {
 		deviceID = randomID()
 	}
 	form := url.Values{}
 	form.Set("access_token", token)
 	form.Set("v", vkAPIVersion)
-	form.Set("client_id", vkClientID)
 	var call map[string]any
 	if err := postFormJSON(ctx, "https://api.vk.ru/method/messages.getCallToken", form, &call); err != nil {
 		return turn.Credentials{}, err
 	}
+	if e, ok := call["error"].(map[string]any); ok {
+		return turn.Credentials{}, fmt.Errorf("vk getCallToken: %v %s", e["error_code"], firstString(e, "error_msg"))
+	}
 	callToken := ""
+	endpoint := okBase
 	if r, ok := call["response"].(map[string]any); ok {
 		callToken = firstString(r, "token", "call_token")
+		if ep := okEndpointFromVK(firstString(r, "api_base_url")); ep != "" {
+			endpoint = ep
+		}
 	}
 	if callToken == "" {
 		return turn.Credentials{}, fmt.Errorf("vk: no call token: %s", clip(fmt.Sprint(call), 200))
 	}
-	sessionKey, err := okAnonymLogin(ctx, map[string]any{
+	sessionKey, err := okAnonymLoginWithKey(ctx, endpoint, okAppKey, map[string]any{
 		"auth_token":     callToken,
 		"client_type":    "SDK_JS",
-		"client_version": "1.1",
+		"client_version": 1.1,
 		"device_id":      deviceID,
 		"version":        3,
 	})
 	if err != nil {
 		return turn.Credentials{}, err
 	}
-	return okJoinConversation(ctx, sessionKey, join)
+	return okJoinConversationAt(ctx, endpoint, sessionKey, hash)
+}
+
+func okEndpointFromVK(apiBase string) string {
+	u, err := url.Parse(strings.TrimSpace(apiBase))
+	if err != nil || u.Scheme != "https" {
+		return ""
+	}
+	h := strings.ToLower(u.Hostname())
+	if strings.HasSuffix(h, ".okcdn.ru") || strings.HasSuffix(h, ".ok.ru") || h == "ok.ru" {
+		return strings.TrimRight(apiBase, "/") + "/fb.do"
+	}
+	return ""
+}
+
+func splitVKInvites(raw string) []string {
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ';' || r == ' ' || r == '\n' || r == '\r' || r == '\t'
+	})
+	var out []string
+	for _, p := range parts {
+		h := normalizeVKInvite(p)
+		if h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 type VKAnon struct{}
@@ -96,10 +158,25 @@ type VKAnon struct{}
 func (VKAnon) Name() string { return "vk-anon" }
 
 func (VKAnon) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error) {
-	hash := normalizeVKInvite(inv.Raw)
-	if hash == "" {
+	hashes := splitVKInvites(inv.Raw)
+	if len(hashes) == 0 {
 		return turn.Credentials{}, errors.New("vk-anon: empty invite")
 	}
+	var lastErr error
+	for _, hash := range hashes {
+		c, err := vkAnonOne(ctx, hash, inv)
+		if err == nil {
+			return c, nil
+		}
+		lastErr = err
+		if errors.Is(err, ErrDisabled) {
+			return turn.Credentials{}, err
+		}
+	}
+	return turn.Credentials{}, lastErr
+}
+
+func vkAnonOne(ctx context.Context, hash string, inv Invite) (turn.Credentials, error) {
 	link := "https://vk.com/call/join/" + hash
 	deviceID := inv.DeviceID
 	if deviceID == "" {

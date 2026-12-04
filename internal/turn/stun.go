@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
+	"net"
 )
 
 const (
@@ -21,10 +22,13 @@ const (
 	typeAllocateError    = 0x0113
 	typeRefreshRequest   = 0x0004
 	typeRefreshSuccess   = 0x0104
+	typeRefreshError     = 0x0114
 	typePermissionReq    = 0x0008
 	typePermissionSucc   = 0x0108
+	typePermissionErr    = 0x0118
 	typeChannelBindReq   = 0x0009
 	typeChannelBindSucc  = 0x0109
+	typeChannelBindErr   = 0x0119
 	typeSendIndication   = 0x0016
 	typeDataIndication   = 0x0017
 
@@ -84,13 +88,18 @@ func (m *stunMsg) addU32(t uint16, v uint32) {
 }
 
 func (m *stunMsg) addXorAddr(t uint16, ip []byte, port int) {
+	ip4 := net.IP(ip).To4()
+	if ip4 == nil {
+		ip4 = make([]byte, 4)
+	}
 	v := make([]byte, 8)
-	v[1] = byte(port>>8) ^ byte((magicCookie>>8)&0xff)
-	v[0] = byte(port) ^ byte(magicCookie&0xff)
+	v[0] = 0x00
+	v[1] = 0x01 // IPv4 family
+	binary.BigEndian.PutUint16(v[2:4], uint16(port)^uint16(magicCookie>>16))
+	var cookie [4]byte
+	binary.BigEndian.PutUint32(cookie[:], magicCookie)
 	for i := 0; i < 4; i++ {
-		var cookie [4]byte
-		binary.BigEndian.PutUint32(cookie[:], magicCookie)
-		v[4+i] = ip[i] ^ cookie[i]
+		v[4+i] = ip4[i] ^ cookie[i]
 	}
 	m.add(t, v)
 }

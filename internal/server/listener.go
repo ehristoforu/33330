@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
+	"io"
 	"log"
 	"net"
 	"sync"
@@ -22,10 +24,15 @@ type UDPListener struct {
 	peers   map[string]*peer
 }
 
+type inPkt struct {
+	data  []byte
+	plain bool
+}
+
 type peer struct {
 	addr  *net.UDPAddr
 	conn  *net.UDPConn
-	in    chan []byte
+	in    chan inPkt
 	read  *obfs.Session
 	write *obfs.Session
 	plain bool
@@ -73,7 +80,7 @@ func (l *UDPListener) Run(ctx context.Context) error {
 		l.mu.RUnlock()
 		if p != nil {
 			select {
-			case p.in <- pkt:
+			case p.in <- inPkt{data: pkt, plain: p.plain}:
 			default:
 			}
 			continue
@@ -83,15 +90,15 @@ func (l *UDPListener) Run(ctx context.Context) error {
 			continue
 		}
 		p = &peer{
-			addr: addr, conn: l.conn, in: make(chan []byte, 256),
+			addr: addr, conn: l.conn, in: make(chan inPkt, 256),
 			read: read, plain: plain, done: make(chan struct{}),
 		}
 		if !plain {
 			var w *obfs.Session
 			if read != nil {
-				// Reuse the same key material; a separate session gets its own
-				// SSRC and sequence space.
+				// Reuse the same key material with a fresh SSRC and sequence space.
 				cfg := read.Config()
+				cfg.SSRC = 0
 				w, _ = obfs.New(cfg)
 			}
 			p.write = w
@@ -99,7 +106,7 @@ func (l *UDPListener) Run(ctx context.Context) error {
 		l.mu.Lock()
 		l.peers[key] = p
 		l.mu.Unlock()
-		p.in <- payload
+		p.in <- inPkt{data: payload, plain: true}
 		go func() {
 			err := l.handler.Serve(ctx, p, key)
 			if err != nil && !errors.Is(err, context.Canceled) {
@@ -172,19 +179,29 @@ func (p *peer) Send(ctx context.Context, b []byte) error {
 }
 
 func (p *peer) Recv(ctx context.Context) ([]byte, error) {
-	select {
-	case b := <-p.in:
-		if p.plain {
-			return b, nil
+	for {
+		select {
+		case item := <-p.in:
+			if item.plain {
+				return item.data, nil
+			}
+			if p.read == nil {
+				return nil, errors.New("peer: no read session")
+			}
+			out, err := p.read.Unwrap(item.data)
+			if err != nil {
+				// Ignore stray/corrupt UDP packets instead of killing an active session.
+				if errors.Is(err, obfs.ErrAuth) || errors.Is(err, obfs.ErrShort) {
+					continue
+				}
+				return nil, err
+			}
+			return out, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-p.done:
+			return nil, errors.New("peer: closed")
 		}
-		if p.read == nil {
-			return nil, errors.New("peer: no read session")
-		}
-		return p.read.Unwrap(b)
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-p.done:
-		return nil, errors.New("peer: closed")
 	}
 }
 
@@ -192,3 +209,85 @@ func (p *peer) Close() error {
 	p.once.Do(func() { close(p.done) })
 	return nil
 }
+
+// TCPListener handles length-prefixed wire frames for carrier=direct transport=tcp.
+type TCPListener struct {
+	ln      net.Listener
+	handler *tunnel.Server
+}
+
+func ListenTCP(addr string, h *tunnel.Server) (*TCPListener, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	return &TCPListener{ln: ln, handler: h}, nil
+}
+
+func (t *TCPListener) Run(ctx context.Context) error {
+	go func() {
+		<-ctx.Done()
+		_ = t.ln.Close()
+	}()
+	for {
+		c, err := t.ln.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		tp := &tcpPeer{conn: c}
+		key := "tcp:" + c.RemoteAddr().String()
+		go func() {
+			err := t.handler.Serve(ctx, tp, key)
+			if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, io.EOF) {
+				log.Printf("tcp session %s: %v", key, err)
+			}
+			_ = tp.Close()
+		}()
+	}
+}
+
+type tcpPeer struct {
+	conn    net.Conn
+	writeMu sync.Mutex
+}
+
+func (p *tcpPeer) Send(_ context.Context, b []byte) error {
+	if len(b) > 65535 {
+		return errors.New("tcp: frame too large")
+	}
+	p.writeMu.Lock()
+	defer p.writeMu.Unlock()
+	var hdr [2]byte
+	binary.BigEndian.PutUint16(hdr[:], uint16(len(b)))
+	if _, err := p.conn.Write(hdr[:]); err != nil {
+		return err
+	}
+	_, err := p.conn.Write(b)
+	return err
+}
+
+func (p *tcpPeer) Recv(ctx context.Context) ([]byte, error) {
+	if dl, ok := ctx.Deadline(); ok {
+		_ = p.conn.SetReadDeadline(dl)
+	} else {
+		_ = p.conn.SetReadDeadline(time.Time{})
+	}
+	var hdr [2]byte
+	if _, err := io.ReadFull(p.conn, hdr[:]); err != nil {
+		return nil, err
+	}
+	n := int(binary.BigEndian.Uint16(hdr[:]))
+	if n == 0 || n > 65535 {
+		return nil, errors.New("tcp: bad frame length")
+	}
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(p.conn, buf); err != nil {
+		return nil, err
+	}
+	return buf, nil
+}
+
+func (p *tcpPeer) Close() error { return p.conn.Close() }

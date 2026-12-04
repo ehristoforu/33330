@@ -3,12 +3,34 @@ package dev.unitt.app.tunnel
 import android.content.Context
 import android.provider.Settings
 import dev.unitt.app.data.Profile
+import dev.unitt.app.data.UnittStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 import java.util.concurrent.atomic.AtomicBoolean
+
+enum class PipelineStepState { IDLE, RUNNING, OK, ERROR }
+
+data class PipelineStatus(
+    val visible: Boolean = false,
+    val config: PipelineStepState = PipelineStepState.IDLE,
+    val provider: PipelineStepState = PipelineStepState.IDLE,
+    val carrier: PipelineStepState = PipelineStepState.IDLE,
+    val auth: PipelineStepState = PipelineStepState.IDLE,
+    val tun: PipelineStepState = PipelineStepState.IDLE,
+)
+
+enum class LogSeverity { INFO, OK, WARN, ERROR }
+
+data class LogEntry(
+    val id: Long,
+    val message: String,
+    val severity: LogSeverity = LogSeverity.INFO,
+    val count: Int = 1,
+    val key: String = "",
+)
 
 data class CoreState(
     val running: Boolean = false,
@@ -17,31 +39,98 @@ data class CoreState(
     val dns: String = "",
     val mtu: Int = 1280,
     val error: String = "",
+    val connectedSinceMs: Long = 0L,
+    val activeProfileName: String = "",
+    val activeCarrier: String = "",
+    val activeProvider: String = "",
+)
+
+data class DiagStep(
+    val name: String,
+    val ok: Boolean,
+    val durationMs: Long,
+    val detail: String,
+)
+
+data class DiagResult(
+    val running: Boolean = false,
+    val steps: List<DiagStep> = emptyList(),
+    val summary: String = "",
+    val ok: Boolean? = null,
 )
 
 /** Runs the Go data plane as an executable from nativeLibraryDir. */
 object CoreController {
     private var process: Process? = null
     private val stopped = AtomicBoolean(true)
+    private var nextLogId = 1L
+
     private val _state = MutableStateFlow(CoreState())
     val state: StateFlow<CoreState> = _state
-    private val _logs = MutableStateFlow<List<String>>(emptyList())
-    val logs: StateFlow<List<String>> = _logs
 
-    fun log(line: String) {
-        val next = (_logs.value + line).takeLast(500)
-        _logs.value = next
+    private val _logs = MutableStateFlow<List<LogEntry>>(emptyList())
+    val logs: StateFlow<List<LogEntry>> = _logs
+
+    private val _lastFatalError = MutableStateFlow<String?>(null)
+    val lastFatalError: StateFlow<String?> = _lastFatalError
+
+    private val _unreadErrors = MutableStateFlow(0)
+    val unreadErrors: StateFlow<Int> = _unreadErrors
+
+    private val _pipeline = MutableStateFlow(PipelineStatus())
+    val pipeline: StateFlow<PipelineStatus> = _pipeline
+
+    private val _diag = MutableStateFlow(DiagResult())
+    val diag: StateFlow<DiagResult> = _diag
+
+    fun clearLogs() {
+        _logs.value = emptyList()
     }
 
-    fun start(ctx: Context, p: Profile, listenPort: Int, onConf: (String, String, Int) -> Unit) {
-        stop()
-        stopped.set(false)
-        _state.value = CoreState(running = true)
-        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libunitt.so")
-        if (!bin.exists()) {
-            _state.value = CoreState(error = "libunitt.so not found. Build the core first.")
-            return
+    fun clearUnreadErrors() {
+        _unreadErrors.value = 0
+    }
+
+    fun dismissFatalError() {
+        _lastFatalError.value = null
+    }
+
+    fun setTunReady(ip: String) {
+        _pipeline.value = _pipeline.value.copy(tun = PipelineStepState.OK)
+        log("[OK] TUN поднят · $ip")
+    }
+
+    fun log(raw: String) {
+        val clean = sanitize(raw)
+        val sev = classify(clean)
+        synchronized(this) {
+            val cur = _logs.value
+            val last = cur.lastOrNull()
+            val updated = if (last != null && last.message == clean) {
+                cur.dropLast(1) + last.copy(count = last.count + 1)
+            } else {
+                (cur + LogEntry(id = nextLogId++, message = clean, severity = sev)).takeLast(500)
+            }
+            _logs.value = updated
+            if (sev == LogSeverity.ERROR) {
+                _unreadErrors.value = _unreadErrors.value + 1
+            }
         }
+    }
+
+    private fun sanitize(s: String): String = s
+        .replace(Regex("""(access_token|password|secretKey|secret|token)=[^\s&|]+"""), "$1=***")
+
+    private fun classify(s: String): LogSeverity = when {
+        s.startsWith("ERR|") || s.contains("FATAL") || s.contains("FAIL") ||
+            s.contains("DENIED:") || s.startsWith("[ERR]") -> LogSeverity.ERROR
+        s.startsWith("CONF|") || s.startsWith("[OK]") || s.contains("connected ip=") -> LogSeverity.OK
+        s.contains("WARN", ignoreCase = true) || s.contains("timeout", ignoreCase = true) -> LogSeverity.WARN
+        else -> LogSeverity.INFO
+    }
+
+    fun buildCoreArgs(ctx: Context, p: Profile, listenPort: Int, logLevel: String, diag: Boolean = false): List<String> {
+        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libunitt.so")
         val deviceId = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "android"
         val args = mutableListOf(
             bin.absolutePath,
@@ -57,12 +146,13 @@ object CoreController {
             "-transport", p.transport,
             "-device-id", deviceId,
             "-password-stdin",
-            "-log-level", "info",
+            "-log-level", logLevel,
         )
-        if (p.vkAccessToken.isNotBlank()) args += listOf("-vk-token", p.vkAccessToken)
-        if (p.maxToken.isNotBlank()) args += listOf("-max-token", p.maxToken)
-        if (p.maxToken.isNotBlank()) args += listOf("-max-group", p.invite)
+        if (diag) args += "-diag"
         if (p.jitsiRoom.isNotBlank()) args += listOf("-jitsi-room", p.jitsiRoom)
+        if (p.turnUrls.isNotEmpty()) args += listOf("-turn-urls", p.turnUrls.joinToString(","))
+        if (p.turnUser.isNotBlank()) args += listOf("-turn-user", p.turnUser)
+        if (p.turnPass.isNotBlank()) args += listOf("-turn-pass", p.turnPass)
         if (p.s3.endpoint.isNotBlank()) {
             args += listOf(
                 "-s3-endpoint", p.s3.endpoint,
@@ -78,14 +168,61 @@ object CoreController {
             if (p.room.roomId.isNotBlank()) args += listOf("-room-id", p.room.roomId)
             if (p.room.token.isNotBlank()) args += listOf("-room-token", p.room.token)
         }
+        return args
+    }
+
+    fun start(ctx: Context, rawProfile: Profile, listenPort: Int, onConf: (String, String, Int) -> Unit) {
+        stop(preserveError = false)
+        stopped.set(false)
+        clearLogs()
+        _lastFatalError.value = null
+
+        val store = UnittStore(ctx)
+        val cfg = store.load()
+        val p = store.effectiveProfile(rawProfile, cfg)
+        val showPipeline = cfg.settings.connectionPipelineEnabled
+
+        _state.value = CoreState(
+            running = true,
+            activeProfileName = p.name.ifBlank { p.server.host },
+            activeCarrier = p.carrier,
+            activeProvider = p.provider,
+        )
+        _pipeline.value = PipelineStatus(
+            visible = showPipeline,
+            config = PipelineStepState.OK,
+            provider = PipelineStepState.RUNNING,
+        )
+
+        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libunitt.so")
+        if (!bin.exists()) {
+            val err = "Бинарник ядра libunitt.so не найден"
+            _lastFatalError.value = err
+            _pipeline.value = _pipeline.value.copy(provider = PipelineStepState.ERROR)
+            _state.value = CoreState(error = err)
+            log("[ERR] $err")
+            return
+        }
+
+        val args = buildCoreArgs(ctx, p, listenPort, cfg.settings.logLevel)
         val pb = ProcessBuilder(args)
         pb.redirectErrorStream(true)
         pb.environment()["HOME"] = ctx.filesDir.absolutePath
+        if (p.vkAccessToken.isNotBlank()) pb.environment()["UNITT_VK_TOKEN"] = p.vkAccessToken
+        if (p.maxToken.isNotBlank()) pb.environment()["UNITT_MAX_TOKEN"] = p.maxToken
+
+        log("[INFO] Запуск ядра: ${p.carrier}/${p.provider} -> ${p.server.host}:${p.server.port}")
+
         val proc = runCatching { pb.start() }.getOrElse {
-            _state.value = CoreState(error = "cannot start core: ${it.message}")
+            val err = "Не удалось запустить ядро: ${it.message}"
+            _lastFatalError.value = err
+            _pipeline.value = _pipeline.value.copy(provider = PipelineStepState.ERROR)
+            _state.value = CoreState(error = err)
+            log("[ERR] $err")
             return
         }
         process = proc
+
         runCatching {
             proc.outputStream.bufferedWriter().use { w ->
                 w.write(p.server.password)
@@ -93,6 +230,7 @@ object CoreController {
                 w.flush()
             }
         }
+
         Thread {
             val reader = BufferedReader(InputStreamReader(proc.inputStream))
             try {
@@ -100,34 +238,161 @@ object CoreController {
                     val line = reader.readLine() ?: break
                     log(line)
                     when {
+                        line.startsWith("STAGE|carrier") -> {
+                            _pipeline.value = _pipeline.value.copy(
+                                provider = PipelineStepState.RUNNING,
+                                carrier = PipelineStepState.RUNNING,
+                            )
+                        }
+                        line.startsWith("STAGE|auth") -> {
+                            _pipeline.value = _pipeline.value.copy(
+                                provider = PipelineStepState.OK,
+                                carrier = PipelineStepState.OK,
+                                auth = PipelineStepState.RUNNING,
+                            )
+                        }
                         line.startsWith("CONF|") -> {
                             val parts = line.split("|")
                             if (parts.size >= 4) {
                                 val ip = parts[1]
                                 val dns = parts[2]
                                 val mtu = parts[3].toIntOrNull() ?: 1280
-                                _state.value = CoreState(running = true, connected = true, ip = ip, dns = dns, mtu = mtu)
+                                _pipeline.value = _pipeline.value.copy(
+                                    provider = PipelineStepState.OK,
+                                    carrier = PipelineStepState.OK,
+                                    auth = PipelineStepState.OK,
+                                    tun = PipelineStepState.RUNNING,
+                                )
+                                _state.value = _state.value.copy(
+                                    running = true,
+                                    connected = true,
+                                    ip = ip,
+                                    dns = dns,
+                                    mtu = mtu,
+                                    error = "",
+                                    connectedSinceMs = System.currentTimeMillis(),
+                                )
                                 onConf(ip, dns, mtu)
                             }
                         }
-                        line.startsWith("DENIED:") || line.startsWith("connect:") || line.contains("FATAL") -> {
-                            _state.value = _state.value.copy(error = line)
+                        line.startsWith("ERR|") || line.contains("DENIED:") || line.contains("FATAL") -> {
+                            val msg = line.removePrefix("ERR|").trim()
+                            _lastFatalError.value = msg
+                            _state.value = _state.value.copy(error = msg)
+                            _pipeline.value = markPipelineFailure(_pipeline.value)
                         }
                     }
                 }
             } catch (_: Exception) {
             }
             if (!stopped.get()) {
-                _state.value = _state.value.copy(running = false, connected = false, error = _state.value.error.ifBlank { "core exited" })
+                val errMsg = _state.value.error.ifBlank { "Ядро завершило работу" }
+                _lastFatalError.value = errMsg
+                _pipeline.value = markPipelineFailure(_pipeline.value)
+                _state.value = _state.value.copy(
+                    running = false,
+                    connected = false,
+                    error = errMsg,
+                    connectedSinceMs = 0L,
+                )
             }
         }.start()
     }
 
-    fun stop() {
+    private fun markPipelineFailure(st: PipelineStatus): PipelineStatus = when {
+        st.auth == PipelineStepState.RUNNING -> st.copy(auth = PipelineStepState.ERROR)
+        st.carrier == PipelineStepState.RUNNING -> st.copy(carrier = PipelineStepState.ERROR)
+        st.provider == PipelineStepState.RUNNING -> st.copy(provider = PipelineStepState.ERROR)
+        st.tun == PipelineStepState.RUNNING -> st.copy(tun = PipelineStepState.ERROR)
+        else -> st
+    }
+
+    fun runDiagnostics(ctx: Context, rawProfile: Profile) {
+        val store = UnittStore(ctx)
+        val cfg = store.load()
+        val p = store.effectiveProfile(rawProfile, cfg)
+        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libunitt.so")
+        if (!bin.exists()) {
+            _diag.value = DiagResult(
+                running = false,
+                ok = false,
+                summary = "libunitt.so не найден",
+                steps = listOf(DiagStep("Ядро", false, 0, "Отсутствует libunitt.so")),
+            )
+            return
+        }
+        _diag.value = DiagResult(running = true, summary = "Проверка соединения…")
+        Thread {
+            val steps = mutableListOf<DiagStep>()
+            var allOk = false
+            var summary = ""
+            try {
+                val args = buildCoreArgs(ctx, p, 9000, "info", diag = true)
+                val pb = ProcessBuilder(args)
+                pb.redirectErrorStream(true)
+                pb.environment()["HOME"] = ctx.filesDir.absolutePath
+                if (p.vkAccessToken.isNotBlank()) pb.environment()["UNITT_VK_TOKEN"] = p.vkAccessToken
+                if (p.maxToken.isNotBlank()) pb.environment()["UNITT_MAX_TOKEN"] = p.maxToken
+                val proc = pb.start()
+                runCatching {
+                    proc.outputStream.bufferedWriter().use { w ->
+                        w.write(p.server.password)
+                        w.write("\n")
+                        w.flush()
+                    }
+                }
+                val reader = BufferedReader(InputStreamReader(proc.inputStream))
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    log(line)
+                    if (line.startsWith("DIAG|")) {
+                        val parts = line.split("|", limit = 5)
+                        val stage = parts.getOrNull(1).orEmpty()
+                        val status = parts.getOrNull(2).orEmpty()
+                        val ms = parts.getOrNull(3)?.removeSuffix("ms")?.toLongOrNull() ?: 0L
+                        val detail = parts.getOrNull(4).orEmpty()
+                        when (stage) {
+                            "carrier", "auth" -> {
+                                val title = if (stage == "carrier") "Провайдер и канал (${p.carrier}/${p.provider})" else "Авторизация на сервере"
+                                val ok = status == "OK"
+                                steps.add(DiagStep(title, ok, ms, detail))
+                                _diag.value = DiagResult(running = true, steps = steps.toList())
+                            }
+                            "done" -> {
+                                allOk = status == "OK"
+                                summary = if (allOk) "Туннель полностью работоспособен (${ms} мс)" else detail
+                            }
+                        }
+                    } else if (line.startsWith("ERR|")) {
+                        summary = line.removePrefix("ERR|")
+                    }
+                }
+                val code = proc.waitFor()
+                if (summary.isBlank()) {
+                    summary = if (code == 0) "Диагностика завершена" else "Ошибка диагностики (код $code)"
+                }
+                if (code == 0 && steps.isNotEmpty() && steps.all { it.ok }) allOk = true
+            } catch (e: Exception) {
+                summary = e.message ?: "Ошибка запуска диагностики"
+            }
+            _diag.value = DiagResult(
+                running = false,
+                steps = steps,
+                summary = summary,
+                ok = allOk,
+            )
+        }.start()
+    }
+
+    fun stop(preserveError: Boolean = false) {
         stopped.set(true)
-        process?.destroy()
+        runCatching { process?.destroy() }
         process = null
-        _state.value = CoreState()
+        val prevErr = if (preserveError) _state.value.error else ""
+        _state.value = CoreState(error = prevErr)
+        if (!preserveError) {
+            _pipeline.value = PipelineStatus()
+        }
     }
 
     fun isRunning(): Boolean = process?.isAlive == true

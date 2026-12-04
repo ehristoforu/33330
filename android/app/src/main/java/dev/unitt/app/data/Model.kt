@@ -84,6 +84,9 @@ data class Profile(
     val vkAccessToken: String = "",
     val maxToken: String = "",
     val jitsiRoom: String = "",
+    val turnUrls: List<String> = emptyList(),
+    val turnUser: String = "",
+    val turnPass: String = "",
     val split: SplitTunnel = SplitTunnel(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
@@ -97,6 +100,8 @@ data class Profile(
         put("room", room.toJson()); put("s3", s3.toJson())
         put("vkAccessToken", vkAccessToken)
         put("maxToken", maxToken); put("jitsiRoom", jitsiRoom)
+        put("turnUrls", JSONArray(turnUrls))
+        put("turnUser", turnUser); put("turnPass", turnPass)
         put("split", split.toJson())
     }
 
@@ -107,7 +112,7 @@ data class Profile(
             server = Server.fromJson(o.optJSONObject("server") ?: JSONObject()),
             carrier = o.optString("carrier", "turn"),
             provider = o.optString("provider", "vk"),
-            authMode = o.optString("authMode", defaultAuthMode(o.optString("provider", "vk"))),
+            authMode = o.optString("authMode").ifBlank { defaultAuthMode(o.optString("provider", "vk")) },
             invite = o.optString("invite"),
             mode = o.optString("mode", "raw"),
             obfs = o.optString("obfs", "rtp-chacha"),
@@ -121,7 +126,10 @@ data class Profile(
             vkAccessToken = o.optString("vkAccessToken"),
             maxToken = o.optString("maxToken"),
             jitsiRoom = o.optString("jitsiRoom"),
-            split = SplitTunnel.fromJson(o.optJSONObject("split") ?: JSONObject()),
+            turnUrls = o.optJSONArray("turnUrls")?.let { a -> List(a.length()) { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
+            turnUser = o.optString("turnUser"),
+            turnPass = o.optString("turnPass"),
+            split = SplitTunnel.fromJson((o.optJSONObject("split") ?: o.optJSONObject("splitTunnel")) ?: JSONObject()),
         )
     }
 }
@@ -149,11 +157,19 @@ fun SplitTunnel.toJson() = JSONObject().apply {
     put("mode", mode); put("packages", JSONArray(packages)); put("cidrs", JSONArray(cidrs))
 }
 data class AppSettings(
-    val theme: String = "system",
+    val theme: String = "system", // system|light|dark
+    val palette: String = "indigo", // indigo|forest|espresso
+    val dynamicColor: Boolean = false,
+    val interfaceRole: String = "admin", // admin|user
+    val autoSwitchToLogs: Boolean = true,
+    val connectionPipelineEnabled: Boolean = true,
     val autoConnect: Boolean = false,
+    val blockIPv6: Boolean = true,
     val killSwitch: Boolean = false,
     val logLevel: String = "info",
     val keepAliveSeconds: Int = 10,
+    val vkAccountToken: String = "",
+    val maxAccountToken: String = "",
 )
 
 data class ManagedHost(
@@ -205,9 +221,19 @@ data class AppConfig(
     fun toJson() = JSONObject().apply {
         put("version", version); put("activeId", activeId)
         put("settings", JSONObject().apply {
-            put("theme", settings.theme); put("autoConnect", settings.autoConnect)
-            put("killSwitch", settings.killSwitch); put("logLevel", settings.logLevel)
+            put("theme", settings.theme)
+            put("palette", settings.palette)
+            put("dynamicColor", settings.dynamicColor)
+            put("interfaceRole", settings.interfaceRole)
+            put("autoSwitchToLogs", settings.autoSwitchToLogs)
+            put("connectionPipelineEnabled", settings.connectionPipelineEnabled)
+            put("autoConnect", settings.autoConnect)
+            put("blockIPv6", settings.blockIPv6)
+            put("killSwitch", settings.killSwitch)
+            put("logLevel", settings.logLevel)
             put("keepAliveSeconds", settings.keepAliveSeconds)
+            put("vkAccountToken", settings.vkAccountToken)
+            put("maxAccountToken", settings.maxAccountToken)
         })
         put("profiles", JSONArray().apply { profiles.forEach { put(it.toJson()) } })
         put("managedHosts", JSONArray().apply { managedHosts.forEach { put(it.toJson()) } })
@@ -220,11 +246,19 @@ data class AppConfig(
                 version = o.optInt("version", 1),
                 activeId = o.optString("activeId"),
                 settings = AppSettings(
-                    s.optString("theme", "system"),
-                    s.optBoolean("autoConnect", false),
-                    s.optBoolean("killSwitch", false),
-                    s.optString("logLevel", "info"),
-                    s.optInt("keepAliveSeconds", 10),
+                    theme = s.optString("theme", "system"),
+                    palette = s.optString("palette", "indigo"),
+                    dynamicColor = s.optBoolean("dynamicColor", false),
+                    interfaceRole = s.optString("interfaceRole", "admin"),
+                    autoSwitchToLogs = s.optBoolean("autoSwitchToLogs", true),
+                    connectionPipelineEnabled = s.optBoolean("connectionPipelineEnabled", true),
+                    autoConnect = s.optBoolean("autoConnect", false),
+                    blockIPv6 = s.optBoolean("blockIPv6", true),
+                    killSwitch = s.optBoolean("killSwitch", false),
+                    logLevel = s.optString("logLevel", "info"),
+                    keepAliveSeconds = s.optInt("keepAliveSeconds", 10),
+                    vkAccountToken = s.optString("vkAccountToken"),
+                    maxAccountToken = s.optString("maxAccountToken"),
                 ),
                 profiles = o.optJSONArray("profiles")?.let { a ->
                     (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile.fromJson(it) } }

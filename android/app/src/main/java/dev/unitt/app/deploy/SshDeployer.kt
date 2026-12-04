@@ -13,6 +13,8 @@ import java.util.Base64
 data class DeployResult(
     val ok: Boolean,
     val pin: String = "",
+    val adminPin: String = "",
+    val adminToken: String = "",
     val version: String = "",
     val log: String = "",
     val error: String = "",
@@ -22,7 +24,8 @@ object SshDeployer {
     fun deploy(
         ctx: Context,
         host: ManagedHost,
-        password: String,
+        sshPassword: String,
+        connectionPassword: String,
         rawPort: Int,
         dtlsPort: Int,
         dns: String,
@@ -30,35 +33,32 @@ object SshDeployer {
         val out = StringBuilder()
         var session: Session? = null
         try {
-            val jsch = JSch()
-            if (host.sshKey.isNotBlank()) {
-                jsch.addIdentity("unitt", host.sshKey.toByteArray(), null, null)
-            }
-            session = jsch.getSession(host.sshUser, host.host, host.sshPort)
-            if (host.sshKey.isBlank()) session.setPassword(host.sshPassword.ifBlank { password })
-            session.setConfig("StrictHostKeyChecking", "no")
-            session.setConfig("PreferredAuthentications", if (host.sshKey.isNotBlank()) "publickey" else "password,keyboard-interactive")
-            session.connect(15000)
+            val effectiveSshPass = host.sshPassword.ifBlank { sshPassword }
+            val effectiveConnPass = connectionPassword.ifBlank { host.password }
+            session = openSession(host, effectiveSshPass)
 
-            val key: ByteArray = (session.hostKey?.key ?: "").toByteArray()
-            val pin = "sha256/" + Base64.getEncoder().encodeToString(
-                MessageDigest.getInstance("SHA-256").digest(key),
+            val rawHostKey = runCatching {
+                val k = session.hostKey?.key.orEmpty()
+                Base64.getDecoder().decode(k)
+            }.getOrElse { (session.hostKey?.key.orEmpty()).toByteArray() }
+            val sshPin = "sha256/" + Base64.getEncoder().encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(rawHostKey),
             )
-            if (host.hostPin.isNotBlank() && host.hostPin != pin) {
-                return DeployResult(false, error = "SSH host key changed (possible MITM)")
+            if (host.hostPin.isNotBlank() && host.hostPin != sshPin) {
+                return DeployResult(false, error = "SSH host key изменился (возможна MITM-атака)")
             }
 
             val arch = exec(session, "uname -m").trim()
             val asset = when {
                 arch.contains("x86_64") || arch.contains("amd64") -> "unitt-server-linux-amd64"
                 arch.contains("aarch64") || arch.contains("arm64") -> "unitt-server-linux-arm64"
-                else -> return DeployResult(false, error = "unsupported arch: $arch")
+                else -> return DeployResult(false, error = "Неподдерживаемая архитектура: $arch")
             }
             val staged = "/tmp/unitt-" + System.currentTimeMillis()
             exec(session, "mkdir -p $staged && chmod 700 $staged")
 
             val sftp = session.openChannel("sftp") as ChannelSftp
-            sftp.connect()
+            sftp.connect(15000)
             ctx.assets.open("install.sh").use { sftp.put(it, "$staged/install.sh") }
             ctx.assets.open(asset).use { sftp.put(it, "$staged/unitt-server") }
             sftp.disconnect()
@@ -68,21 +68,28 @@ object SshDeployer {
                 append("UNITT_BIN=$staged/unitt-server ")
                 append("UNITT_PUBLIC_HOST=${shell(host.host)} ")
                 append("UNITT_RAW_PORT=$rawPort UNITT_DTLS_PORT=$dtlsPort ")
+                append("UNITT_LISTEN=${shell("0.0.0.0:$dtlsPort")} ")
+                append("UNITT_ADMIN_PORT=${host.adminPort.takeIf { it > 0 } ?: 56002} ")
                 append("UNITT_DNS=${shell(dns)} ")
-                append("UNITT_PASSWORD=${shell(password)} ")
+                if (effectiveConnPass.isNotBlank()) {
+                    append("UNITT_PASSWORD=${shell(effectiveConnPass)} ")
+                }
                 append("bash install.sh install")
             }
             val log = exec(session, cmd)
             out.append(log)
-            val pinOut = Regex("UNITT_PIN\\|(sha256/[A-Za-z0-9+/=]+)").find(log)?.groupValues?.get(1).orEmpty()
+            val adminPinOut = Regex("UNITT_PIN\\|(sha256/[A-Za-z0-9+/=]+)").find(log)?.groupValues?.get(1).orEmpty()
+            val adminTokenOut = Regex("UNITT_ADMIN_TOKEN\\|([^\\s]+)").find(log)?.groupValues?.get(1).orEmpty()
             val ver = Regex("UNITT_VERSION\\|([^\\s]+)").find(log)?.groupValues?.get(1).orEmpty()
-            exec(session, "rm -rf $staged")
+            runCatching { exec(session, "rm -rf $staged") }
             return DeployResult(
                 ok = log.contains("UNITT_OK"),
-                pin = pinOut.ifBlank { pin },
+                pin = sshPin,
+                adminPin = adminPinOut,
+                adminToken = adminTokenOut,
                 version = ver,
                 log = log,
-                error = if (log.contains("UNITT_OK")) "" else "installer did not finish",
+                error = if (log.contains("UNITT_OK")) "" else "Установщик не завершился успешно",
             )
         } catch (e: Exception) {
             return DeployResult(false, log = out.toString(), error = e.message ?: e.javaClass.simpleName)
@@ -91,17 +98,36 @@ object SshDeployer {
         }
     }
 
-    private fun exec(session: Session, cmd: String): String {
+    internal fun openSession(host: ManagedHost, sshPasswordOverride: String = ""): Session {
+        val jsch = JSch()
+        if (host.sshKey.isNotBlank()) {
+            jsch.addIdentity("unitt", host.sshKey.toByteArray(Charsets.UTF_8), null, null)
+        }
+        val session = jsch.getSession(host.sshUser.ifBlank { "root" }, host.host, host.sshPort.takeIf { it > 0 } ?: 22)
+        val pass = host.sshPassword.ifBlank { sshPasswordOverride }
+        if (host.sshKey.isBlank() && pass.isNotBlank()) {
+            session.setPassword(pass)
+        }
+        session.setConfig("StrictHostKeyChecking", "no")
+        session.setConfig(
+            "PreferredAuthentications",
+            if (host.sshKey.isNotBlank()) "publickey,password,keyboard-interactive" else "password,keyboard-interactive",
+        )
+        session.connect(15000)
+        return session
+    }
+
+    internal fun exec(session: Session, cmd: String): String {
         val ch = session.openChannel("exec") as ChannelExec
         ch.setCommand(cmd)
         val out = ByteArrayOutputStream()
         ch.setOutputStream(out)
         ch.setErrStream(out)
-        ch.connect()
+        ch.connect(15000)
         while (!ch.isClosed) Thread.sleep(100)
         ch.disconnect()
         return out.toString("UTF-8")
     }
 
-    private fun shell(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+    internal fun shell(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 }

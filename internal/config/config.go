@@ -63,6 +63,9 @@ type Profile struct {
 	VKAccessToken string `json:"vkAccessToken,omitempty"`
 	MAXToken      string `json:"maxToken,omitempty"`
 	JitsiRoom     string `json:"jitsiRoom,omitempty"`
+	TurnURLs      []string    `json:"turnUrls,omitempty"`
+	TurnUser      string      `json:"turnUser,omitempty"`
+	TurnPass      string      `json:"turnPass,omitempty"`
 	SplitTunnel   SplitTunnel `json:"splitTunnel,omitempty"`
 }
 

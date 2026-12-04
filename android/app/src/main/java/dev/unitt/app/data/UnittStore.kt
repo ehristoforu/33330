@@ -74,12 +74,29 @@ class UnittStore(private val ctx: Context) {
         return next
     }
 
+    fun updateSettings(transform: (AppSettings) -> AppSettings): AppConfig {
+        val cfg = load()
+        val next = cfg.copy(settings = transform(cfg.settings))
+        save(next)
+        return next
+    }
+
+    fun effectiveProfile(p: Profile, cfg: AppConfig = load()): Profile = p.copy(
+        vkAccessToken = p.vkAccessToken.ifBlank { cfg.settings.vkAccountToken },
+        maxToken = p.maxToken.ifBlank { cfg.settings.maxAccountToken },
+    )
+
     private fun encrypt(cfg: AppConfig): AppConfig = cfg.copy(
+        settings = cfg.settings.copy(
+            vkAccountToken = SecureStore.encrypt(cfg.settings.vkAccountToken),
+            maxAccountToken = SecureStore.encrypt(cfg.settings.maxAccountToken),
+        ),
         profiles = cfg.profiles.map { p ->
             p.copy(
                 server = p.server.copy(password = SecureStore.encrypt(p.server.password)),
                 vkAccessToken = SecureStore.encrypt(p.vkAccessToken),
                 maxToken = SecureStore.encrypt(p.maxToken),
+                turnPass = SecureStore.encrypt(p.turnPass),
                 room = p.room.copy(token = SecureStore.encrypt(p.room.token)),
                 s3 = p.s3.copy(
                     accessKey = SecureStore.encrypt(p.s3.accessKey),
@@ -98,11 +115,16 @@ class UnittStore(private val ctx: Context) {
     )
 
     private fun decrypt(cfg: AppConfig): AppConfig = cfg.copy(
+        settings = cfg.settings.copy(
+            vkAccountToken = SecureStore.decrypt(cfg.settings.vkAccountToken),
+            maxAccountToken = SecureStore.decrypt(cfg.settings.maxAccountToken),
+        ),
         profiles = cfg.profiles.map { p ->
             p.copy(
                 server = p.server.copy(password = SecureStore.decrypt(p.server.password)),
                 vkAccessToken = SecureStore.decrypt(p.vkAccessToken),
                 maxToken = SecureStore.decrypt(p.maxToken),
+                turnPass = SecureStore.decrypt(p.turnPass),
                 room = p.room.copy(token = SecureStore.decrypt(p.room.token)),
                 s3 = p.s3.copy(
                     accessKey = SecureStore.decrypt(p.s3.accessKey),

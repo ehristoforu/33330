@@ -5,14 +5,23 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.unitt.app.data.AppConfig
+import dev.unitt.app.data.AppSettings
 import dev.unitt.app.data.LinkParser
 import dev.unitt.app.data.ManagedHost
 import dev.unitt.app.data.Profile
+import dev.unitt.app.data.Server
 import dev.unitt.app.data.UnittStore
+import dev.unitt.app.deploy.AccessEntry
 import dev.unitt.app.deploy.DeployResult
+import dev.unitt.app.deploy.ServerAdminClient
+import dev.unitt.app.deploy.ServerInfo
 import dev.unitt.app.deploy.SshDeployer
+import dev.unitt.app.network.UnittNetworkHelper
 import dev.unitt.app.tunnel.CoreController
 import dev.unitt.app.tunnel.CoreState
+import dev.unitt.app.tunnel.DiagResult
+import dev.unitt.app.tunnel.LogEntry
+import dev.unitt.app.tunnel.PipelineStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,28 +32,70 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = UnittStore(app)
     private val _cfg = MutableStateFlow(store.load())
     val cfg: StateFlow<AppConfig> = _cfg
+
     val core: StateFlow<CoreState> = CoreController.state
-    val logs = CoreController.logs
+    val logs: StateFlow<List<LogEntry>> = CoreController.logs
+    val lastFatalError: StateFlow<String?> = CoreController.lastFatalError
+    val unreadErrors: StateFlow<Int> = CoreController.unreadErrors
+    val pipeline: StateFlow<PipelineStatus> = CoreController.pipeline
+    val diag: StateFlow<DiagResult> = CoreController.diag
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
+
     private val _deployLog = MutableStateFlow("")
     val deployLog: StateFlow<String> = _deployLog
+
+    private val _pings = MutableStateFlow<Map<String, String>>(emptyMap())
+    val pings: StateFlow<Map<String, String>> = _pings
+
+    private val _pinging = MutableStateFlow<Set<String>>(emptySet())
+    val pinging: StateFlow<Set<String>> = _pinging
+
+    private val _serverInfo = MutableStateFlow<ServerInfo?>(null)
+    val serverInfo: StateFlow<ServerInfo?> = _serverInfo
+
+    private val _accessList = MutableStateFlow<List<AccessEntry>>(emptyList())
+    val accessList: StateFlow<List<AccessEntry>> = _accessList
+
+    private val _adminBusy = MutableStateFlow(false)
+    val adminBusy: StateFlow<Boolean> = _adminBusy
+
+    private val _adminError = MutableStateFlow<String?>(null)
+    val adminError: StateFlow<String?> = _adminError
 
     fun clearMessage() { _message.value = null }
 
     fun notify(msg: String) { _message.value = msg }
+
+    fun clearLogs() = CoreController.clearLogs()
+
+    fun clearUnreadErrors() = CoreController.clearUnreadErrors()
+
+    fun dismissFatalError() = CoreController.dismissFatalError()
 
     fun active(): Profile? {
         val c = _cfg.value
         return c.profiles.firstOrNull { it.id == c.activeId } ?: c.profiles.firstOrNull()
     }
 
+    fun effectiveProfile(p: Profile): Profile = store.effectiveProfile(p, _cfg.value)
+
     fun addFromLink(raw: String, passphrase: String = ""): Boolean {
         return runCatching {
-            val p = LinkParser.parse(raw, passphrase)
-            store.upsertProfile(p)
-            _cfg.value = store.load()
-            _message.value = "Профиль «${p.name}» добавлен"
+            val list = LinkParser.parseMany(raw, passphrase)
+            list.forEach { store.upsertProfile(it) }
+            val loaded = store.load()
+            _cfg.value = if (loaded.activeId.isBlank() && list.isNotEmpty()) {
+                store.setActive(list.first().id)
+            } else {
+                loaded
+            }
+            _message.value = if (list.size == 1) {
+                "Профиль «${list.first().name.ifBlank { list.first().server.host }}» добавлен"
+            } else {
+                "Добавлено профилей: ${list.size}"
+            }
             true
         }.getOrElse {
             _message.value = "Ссылка не распознана: ${it.message}"
@@ -52,45 +103,109 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun importSubscriptionUrl(url: String, passphrase: String = "", onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val c = java.net.URL(url.trim()).openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 10000
+                    c.readTimeout = 10000
+                    c.inputStream.bufferedReader().readText()
+                }
+            }
+            res.onSuccess { body ->
+                val ok = addFromLink(body, passphrase)
+                onDone(ok)
+            }.onFailure {
+                _message.value = "Ошибка загрузки: ${it.message}"
+                onDone(false)
+            }
+        }
+    }
+
+    fun encodeProfile(p: Profile, passphrase: String = ""): String =
+        LinkParser.encode(p, passphrase)
+
     fun saveProfile(p: Profile) {
         store.upsertProfile(p)
-        _cfg.value = store.load()
+        val loaded = store.load()
+        _cfg.value = if (loaded.activeId.isBlank()) store.setActive(p.id) else loaded
     }
 
     fun deleteProfile(id: String) {
         _cfg.value = store.removeProfile(id)
     }
 
-    fun saveAuthToken(kind: String, token: String) {
-        var p = active()
-        if (p == null) {
-            p = Profile(name = if (kind == "max") "MAX" else "VK")
-            saveProfile(p)
-        }
-        val updated = if (kind == "max") {
-            p.copy(maxToken = token, provider = "max")
-        } else {
-            p.copy(vkAccessToken = token, provider = "vk")
-        }
-        saveProfile(updated)
-        _message.value = if (kind == "max") "Токен MAX сохранён" else "Токен VK сохранён"
-    }
-
     fun setActive(id: String) {
         _cfg.value = store.setActive(id)
     }
 
-    fun setTheme(theme: String) {
-        val c = _cfg.value
-        store.save(c.copy(settings = c.settings.copy(theme = theme)))
-        _cfg.value = store.load()
+    fun pingProfile(p: Profile) {
+        if (_pinging.value.contains(p.id)) return
+        _pinging.value = _pinging.value + p.id
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { UnittNetworkHelper.pingProfile(p) }
+            _pings.value = _pings.value + (p.id to res.fold(
+                onSuccess = { "${it} мс" },
+                onFailure = { "Ошибка: ${it.message?.take(32) ?: "нет ответа"}" },
+            ))
+            _pinging.value = _pinging.value - p.id
+        }
     }
 
-    fun setLogLevel(level: String) {
-        val c = _cfg.value
-        store.save(c.copy(settings = c.settings.copy(logLevel = level)))
-        _cfg.value = store.load()
+    fun saveAuthToken(kind: String, token: String) {
+        if (kind == "max") {
+            _cfg.value = store.updateSettings { it.copy(maxAccountToken = token) }
+            active()?.takeIf { it.provider == "max" }?.let { saveProfile(it.copy(maxToken = token)) }
+            _message.value = "Токен MAX сохранён"
+        } else {
+            _cfg.value = store.updateSettings { it.copy(vkAccountToken = token) }
+            active()?.takeIf { it.provider == "vk" }?.let { saveProfile(it.copy(vkAccessToken = token)) }
+            _message.value = "Токен VK сохранён"
+        }
     }
+
+    fun clearAuthToken(kind: String) {
+        if (kind == "max") {
+            _cfg.value = store.updateSettings { it.copy(maxAccountToken = "") }
+            active()?.let { if (it.maxToken.isNotBlank()) saveProfile(it.copy(maxToken = "")) }
+            _message.value = "Токен MAX удалён"
+        } else {
+            _cfg.value = store.updateSettings { it.copy(vkAccountToken = "") }
+            active()?.let { if (it.vkAccessToken.isNotBlank()) saveProfile(it.copy(vkAccessToken = "")) }
+            _message.value = "Токен VK удалён"
+        }
+    }
+
+    fun createVkCallForActive(onResult: (String?) -> Unit = {}) {
+        val p = active() ?: return
+        val eff = effectiveProfile(p)
+        if (eff.vkAccessToken.isBlank()) {
+            _message.value = "Сначала войдите в аккаунт VK"
+            onResult(null)
+            return
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { UnittNetworkHelper.createVkCallLink(eff.vkAccessToken) }
+            res.onSuccess { link ->
+                saveProfile(p.copy(invite = link))
+                _message.value = "Звонок VK создан и сохранён"
+                onResult(link)
+            }.onFailure { e ->
+                _message.value = "VK: ${e.message}"
+                onResult(null)
+            }
+        }
+    }
+
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        _cfg.value = store.updateSettings(transform)
+    }
+
+    fun setTheme(theme: String) = updateSettings { it.copy(theme = theme) }
+    fun setPalette(palette: String) = updateSettings { it.copy(palette = palette) }
+    fun setDynamicColor(enabled: Boolean) = updateSettings { it.copy(dynamicColor = enabled) }
+    fun setLogLevel(level: String) = updateSettings { it.copy(logLevel = level) }
 
     fun saveHost(h: ManagedHost) {
         store.upsertHost(h)
@@ -101,35 +216,57 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _cfg.value = store.removeHost(id)
     }
 
-    fun deploy(h: ManagedHost, password: String, onDone: (DeployResult) -> Unit) {
+    fun deploy(
+        h: ManagedHost,
+        sshPassword: String,
+        rawPort: Int,
+        dtlsPort: Int,
+        dns: String,
+        onDone: (DeployResult) -> Unit,
+    ) {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             _deployLog.value = "Подключение к ${h.host}…"
             val result = withContext(Dispatchers.IO) {
                 SshDeployer.deploy(
-                    ctx, h, password,
-                    rawPort = 56001,
-                    dtlsPort = 56000,
-                    dns = "1.1.1.1,1.0.0.1",
+                    ctx = ctx,
+                    host = h,
+                    sshPassword = sshPassword,
+                    connectionPassword = h.password,
+                    rawPort = rawPort,
+                    dtlsPort = dtlsPort,
+                    dns = dns,
                 )
             }
             _deployLog.value = result.log
             if (result.ok) {
-                val updated = h.copy(hostPin = result.pin, version = result.version)
-                saveHost(updated)
-                // Create a profile for the deployed node.
-                val p = Profile(
-                    name = updated.name.ifBlank { updated.host },
-                    server = dev.unitt.app.data.Server(
-                        host = updated.host,
-                        port = updated.dtlsPort,
-                        rawPort = updated.rawPort,
-                        password = updated.password,
-                    ),
-                    provider = "vk",
+                val updated = h.copy(
+                    sshPassword = sshPassword.ifBlank { h.sshPassword },
+                    hostPin = result.pin.ifBlank { h.hostPin },
+                    adminPin = result.adminPin.ifBlank { h.adminPin },
+                    adminToken = result.adminToken.ifBlank { h.adminToken },
+                    rawPort = rawPort,
+                    dtlsPort = dtlsPort,
+                    version = result.version.ifBlank { h.version },
                 )
-                saveProfile(p)
-                _message.value = "Сервер установлен. Профиль создан."
+                saveHost(updated)
+                val existing = _cfg.value.profiles.firstOrNull { it.server.host == updated.host }
+                if (existing == null) {
+                    val p = Profile(
+                        name = updated.name.ifBlank { updated.host },
+                        server = Server(
+                            host = updated.host,
+                            port = updated.dtlsPort,
+                            rawPort = updated.rawPort,
+                            password = updated.password,
+                        ),
+                        provider = "vk",
+                        authMode = "account",
+                        dns = dns.split(",").map(String::trim).filter(String::isNotEmpty),
+                    )
+                    saveProfile(p)
+                }
+                _message.value = "Сервер установлен. Профиль готов."
             } else {
                 _message.value = "Деплой не удался: ${result.error}"
             }
@@ -137,24 +274,122 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun connect(ctx: Context, onReady: () -> Unit, onError: (String) -> Unit) {
-        val p = active() ?: run {
-            onError("Нет профиля. Добавьте ссылку unitt://.")
+    fun createProfileFromHost(h: ManagedHost) {
+        val p = Profile(
+            name = h.name.ifBlank { h.host },
+            server = Server(
+                host = h.host,
+                port = h.dtlsPort.takeIf { it > 0 } ?: 56000,
+                rawPort = h.rawPort.takeIf { it > 0 } ?: 56001,
+                password = h.password,
+            ),
+            provider = "vk",
+            authMode = "account",
+        )
+        saveProfile(p)
+        setActive(p.id)
+        _message.value = "Профиль «${p.name}» создан и выбран"
+    }
+
+    fun refreshServerAdmin(host: ManagedHost) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            _adminError.value = null
+            val infoRes = withContext(Dispatchers.IO) { ServerAdminClient.fetchInfo(host) }
+            val accRes = withContext(Dispatchers.IO) { ServerAdminClient.listAccess(host) }
+            infoRes.onSuccess { _serverInfo.value = it }
+            accRes.onSuccess { _accessList.value = it }
+            val err = infoRes.exceptionOrNull() ?: accRes.exceptionOrNull()
+            if (err != null) _adminError.value = err.message ?: "Ошибка Admin API"
+            _adminBusy.value = false
+        }
+    }
+
+    fun createServerAccess(host: ManagedHost, label: String, password: String, maxDevices: Int) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val res = withContext(Dispatchers.IO) {
+                ServerAdminClient.createAccess(host, label, password, maxDevices)
+            }
+            res.onSuccess {
+                _message.value = "Доступ создан"
+                refreshServerAdmin(host)
+            }.onFailure {
+                _message.value = "Ошибка: ${it.message}"
+                _adminBusy.value = false
+            }
+        }
+    }
+
+    fun toggleServerAccess(host: ManagedHost, entry: AccessEntry) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val res = withContext(Dispatchers.IO) {
+                ServerAdminClient.updateAccess(host, entry.id, disabled = !entry.disabled)
+            }
+            res.onSuccess { refreshServerAdmin(host) }
+                .onFailure {
+                    _message.value = "Ошибка: ${it.message}"
+                    _adminBusy.value = false
+                }
+        }
+    }
+
+    fun extendServerAccess(host: ManagedHost, id: String, days: Int) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val res = withContext(Dispatchers.IO) {
+                ServerAdminClient.updateAccess(host, id, addDays = days)
+            }
+            res.onSuccess {
+                _message.value = "Продлено на $days дн."
+                refreshServerAdmin(host)
+            }.onFailure {
+                _message.value = "Ошибка: ${it.message}"
+                _adminBusy.value = false
+            }
+        }
+    }
+
+    fun deleteServerAccess(host: ManagedHost, id: String) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val res = withContext(Dispatchers.IO) { ServerAdminClient.deleteAccess(host, id) }
+            res.onSuccess {
+                _message.value = "Доступ удалён"
+                refreshServerAdmin(host)
+            }.onFailure {
+                _message.value = "Ошибка: ${it.message}"
+                _adminBusy.value = false
+            }
+        }
+    }
+
+    fun generateServerLink(host: ManagedHost, entry: AccessEntry, onLink: (String) -> Unit) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                ServerAdminClient.generateLink(
+                    host = host,
+                    password = entry.password,
+                    name = entry.label.ifBlank { host.name.ifBlank { host.host } },
+                    invite = active()?.invite.orEmpty(),
+                )
+            }
+            res.onSuccess(onLink).onFailure { _message.value = "Ошибка: ${it.message}" }
+        }
+    }
+
+    fun runDiagnostics(ctx: Context) {
+        val p = active()
+        if (p == null || p.server.host.isBlank()) {
+            _message.value = "Сначала выберите профиль с сервером"
             return
         }
-        CoreController.stop()
-        CoreController.start(ctx, p, 9000) { ip, dns, mtu ->
-            _message.value = "Туннель: $ip ($dns, MTU $mtu)"
-            onReady()
-        }
-        _message.value = "Подключение…"
+        CoreController.runDiagnostics(ctx, p)
     }
 
     fun disconnect() {
-        CoreController.stop()
+        CoreController.stop(preserveError = false)
         _message.value = "Отключено"
     }
-
-    fun hostFor(profile: Profile): ManagedHost? =
-        _cfg.value.managedHosts.firstOrNull { it.host == profile.server.host }
 }

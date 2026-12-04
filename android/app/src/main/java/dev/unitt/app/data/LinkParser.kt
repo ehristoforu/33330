@@ -3,18 +3,75 @@ package dev.unitt.app.data
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.URLDecoder
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.UUID
+import java.util.zip.Deflater
 import java.util.zip.Inflater
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** Parses unitt:// and imports the schemes used by the projects we studied. */
+/** Parses and encodes unitt:// and imports legacy/subscription formats. */
 object LinkParser {
     private const val FLAGS = Base64.NO_WRAP or Base64.NO_PADDING or Base64.URL_SAFE
+
+    fun encode(profile: Profile, passphrase: String = "", includeTokens: Boolean = false): String {
+        val clean = if (includeTokens) profile else profile.copy(vkAccessToken = "", maxToken = "")
+        val plain = clean.toJson().toString().toByteArray(Charsets.UTF_8)
+        if (passphrase.isNotEmpty()) {
+            val rng = SecureRandom()
+            val salt = ByteArray(16).also { rng.nextBytes(it) }
+            val nonce = ByteArray(12).also { rng.nextBytes(it) }
+            val key = pbkdf2(passphrase, salt, 210000)
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+            val enc = c.doFinal(plain)
+            val blob = ByteArray(salt.size + nonce.size + enc.size)
+            System.arraycopy(salt, 0, blob, 0, salt.size)
+            System.arraycopy(nonce, 0, blob, salt.size, nonce.size)
+            System.arraycopy(enc, 0, blob, salt.size + nonce.size, enc.size)
+            return "unitt://v1/" + b64e(blob) + "?enc=1"
+        }
+        val deflater = Deflater(Deflater.BEST_COMPRESSION, true)
+        deflater.setInput(plain)
+        deflater.finish()
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        while (!deflater.finished()) {
+            val n = deflater.deflate(buf)
+            if (n <= 0) break
+            out.write(buf, 0, n)
+        }
+        deflater.end()
+        return "unitt://v1/" + b64e(out.toByteArray())
+    }
+
+    fun parseMany(rawIn: String, passphrase: String = ""): List<Profile> {
+        val text = rawIn.trim()
+        if (text.isEmpty()) throw IllegalArgumentException("empty input")
+        if (text.startsWith("{")) {
+            val obj = JSONObject(text)
+            if (obj.has("profiles")) {
+                val arr = obj.getJSONArray("profiles")
+                return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { Profile.fromJson(it) } }
+            }
+            return listOf(fromJson(obj))
+        }
+        if (text.startsWith("[")) {
+            val arr = JSONArray(text)
+            return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { Profile.fromJson(it) } }
+        }
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        if (lines.size > 1) {
+            val parsed = lines.mapNotNull { line -> runCatching { parse(line, passphrase) }.getOrNull() }
+            if (parsed.isNotEmpty()) return parsed
+        }
+        return listOf(parse(text, passphrase))
+    }
 
     fun parse(rawIn: String, passphrase: String = ""): Profile {
         val raw = rawIn.trim()
@@ -24,14 +81,14 @@ object LinkParser {
             low.startsWith("qwdtt:") -> fromQwdtt(raw)
             low.startsWith("wdtt://") -> fromWdtt(raw)
             low.startsWith("freeturn://") -> fromFreeturn(raw)
-            low.startsWith("mrtt://") -> fromEncryptedQuery(raw.substring(9), "mrtt-chiper-key")
-            low.startsWith("csqtt://") -> fromEncryptedQuery(raw.substring(9), "csqtt-chiper-key")
+            low.startsWith("mrtt://") -> fromEncryptedQuery(raw.substring(7), "mrtt-chiper-key")
+            low.startsWith("csqtt://") -> fromEncryptedQuery(raw.substring(8), "csqtt-chiper-key")
             low.startsWith("olcrtc://") -> fromOlcrtc(raw)
             low.startsWith("openflux://") -> fromOpenFlux(raw)
             low.contains("vk.com/call/join/") || low.contains("vk.ru/call/join/") ->
                 Profile(name = "VK", provider = "vk", invite = raw)
             low.contains("ok.ru/joincall/") ->
-                Profile(name = "OK", provider = "ok", invite = raw)
+                Profile(name = "OK", provider = "ok", authMode = "guest", invite = raw)
             low.contains("telemost.yandex") ->
                 Profile(name = "Telemost", carrier = "telemost", room = Room(url = raw))
             else -> throw IllegalArgumentException("unsupported link")
@@ -39,86 +96,94 @@ object LinkParser {
     }
 
     private fun parseUnitt(raw: String, passphrase: String): Profile {
+        val low = raw.lowercase()
         val q = runCatching { android.net.Uri.parse(raw) }.getOrNull()
-        if (raw.startsWith("unitt://config") || raw.startsWith("unitt://connect")) {
+        if (low.startsWith("unitt://config") || low.startsWith("unitt://connect")) {
             val p = q ?: throw IllegalArgumentException("bad link")
             val host = p.getQueryParameter("host") ?: p.getQueryParameter("server")?.substringBefore(":")
             val port = p.getQueryParameter("port")?.toIntOrNull()
                 ?: p.getQueryParameter("server")?.substringAfter(":", "56000")?.toIntOrNull()
                 ?: 56000
+            val rawPort = p.getQueryParameter("rawPort")?.toIntOrNull() ?: 56001
+            val prov = p.getQueryParameter("provider") ?: "vk"
             return Profile(
                 name = p.getQueryParameter("name") ?: "Unitt",
-                server = Server(host.orEmpty(), port, 56001, p.getQueryParameter("pass") ?: p.getQueryParameter("password") ?: ""),
+                server = Server(host.orEmpty(), port, rawPort, p.getQueryParameter("pass") ?: p.getQueryParameter("password") ?: ""),
                 carrier = p.getQueryParameter("carrier") ?: "turn",
-                provider = p.getQueryParameter("provider") ?: "vk",
-                authMode = p.getQueryParameter("auth") ?: p.getQueryParameter("authMode") ?: "account",
+                provider = prov,
+                authMode = p.getQueryParameter("auth") ?: p.getQueryParameter("authMode") ?: when (prov) {
+                    "vk-anon" -> "hashes"; "ok" -> "guest"; "jitsi" -> "room"; else -> "account"
+                },
                 invite = p.getQueryParameter("invite") ?: p.getQueryParameter("vk") ?: "",
                 mode = p.getQueryParameter("mode") ?: "raw",
                 obfs = p.getQueryParameter("obfs") ?: "rtp-chacha",
+                transport = p.getQueryParameter("transport") ?: "udp",
                 workers = p.getQueryParameter("workers")?.toIntOrNull() ?: 9,
+                mtu = p.getQueryParameter("mtu")?.toIntOrNull() ?: 1280,
+                jitsiRoom = p.getQueryParameter("jitsiRoom").orEmpty(),
             )
         }
-        var body = raw.removePrefix("unitt://v1/")
+        if (!low.startsWith("unitt://v1/")) throw IllegalArgumentException("bad unitt link")
+        var body = raw.substring("unitt://v1/".length)
         val query = if (body.contains('?')) body.substringAfter('?') else ""
         body = body.substringBefore('?').substringBefore('#')
         val blob = b64d(body)
-        if (query.contains("enc=1") || (blob.size >= 28 && !looksInflated(blob) && !String(blob).startsWith("{"))) {
+        if (query.contains("enc=1")) {
             require(passphrase.isNotEmpty()) { "encrypted link: passphrase required" }
+            require(blob.size >= 28) { "encrypted link: too short" }
             val salt = blob.copyOfRange(0, 16)
             val nonce = blob.copyOfRange(16, 28)
             val key = pbkdf2(passphrase, salt, 210000)
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
             val plain = c.doFinal(blob.copyOfRange(28, blob.size))
-            return fromJson(JSONObject(String(plain)))
+            return fromJson(JSONObject(String(plain, Charsets.UTF_8)))
         }
-        val inflater = Inflater()
-        inflater.setInput(blob)
-        val out = ByteArray(1 shl 20)
-        val n = runCatching { inflater.inflate(out) }.getOrDefault(0)
-        inflater.end()
-        return if (n > 0) fromJson(JSONObject(String(out, 0, n))) else fromJson(JSONObject(String(blob)))
+        inflateAny(blob)?.let { plain ->
+            val str = String(plain, Charsets.UTF_8)
+            if (str.trimStart().startsWith("{")) return fromJson(JSONObject(str))
+        }
+        val rawStr = String(blob, Charsets.UTF_8)
+        if (rawStr.trimStart().startsWith("{")) return fromJson(JSONObject(rawStr))
+        if (blob.size >= 28 && passphrase.isNotEmpty()) {
+            val salt = blob.copyOfRange(0, 16)
+            val nonce = blob.copyOfRange(16, 28)
+            val key = pbkdf2(passphrase, salt, 210000)
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+            val plain = c.doFinal(blob.copyOfRange(28, blob.size))
+            return fromJson(JSONObject(String(plain, Charsets.UTF_8)))
+        }
+        throw IllegalArgumentException("encrypted or invalid unitt://v1 link")
     }
 
-    private fun looksInflated(b: ByteArray): Boolean =
-        b.isNotEmpty() && ((b[0].toInt() and 0xFF) and 0x0F) == 8
-
-    private fun fromJson(o: JSONObject): Profile {
-        val s = o.optJSONObject("server") ?: JSONObject()
-        val r = o.optJSONObject("room") ?: JSONObject()
-        val s3 = o.optJSONObject("s3") ?: JSONObject()
-        val dns = o.optJSONArray("dns")?.let { a -> List(a.length()) { a.optString(it) } }
-            ?: listOf("1.1.1.1", "1.0.0.1")
-        return Profile(
-            id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
-            name = o.optString("name", "Unitt"),
-            server = Server(
-                s.optString("host"), s.optInt("port", 56000),
-                s.optInt("rawPort", 56001), s.optString("password"),
-            ),
-            carrier = o.optString("carrier", "turn"),
-            provider = o.optString("provider", "vk"),
-            invite = o.optString("invite"),
-            mode = o.optString("mode", "raw"),
-            obfs = o.optString("obfs", "rtp-chacha"),
-            workers = o.optInt("workers", 9),
-            transport = o.optString("transport", "udp"),
-            dns = dns,
-            mtu = o.optInt("mtu", 1280),
-            room = Room(
-                r.optString("url"), r.optString("roomId"), r.optString("token"),
-                r.optString("userId"), r.optString("nickname", "Unitt"),
-            ),
-            s3 = S3(
-                s3.optString("endpoint"), s3.optString("region", "ru-central1"),
-                s3.optString("bucket"), s3.optString("prefix", "unitt"),
-                s3.optString("accessKey"), s3.optString("secretKey"), s3.optString("sessionId"),
-            ),
-            vkAccessToken = o.optString("vkAccessToken"),
-            maxToken = o.optString("maxToken"),
-            jitsiRoom = o.optString("jitsiRoom"),
-        )
+    private fun inflateAny(blob: ByteArray): ByteArray? {
+        for (nowrap in booleanArrayOf(true, false)) {
+            val inflater = Inflater(nowrap)
+            try {
+                inflater.setInput(blob)
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (!inflater.finished() && total < (1 shl 20)) {
+                    val n = inflater.inflate(buf)
+                    if (n == 0) {
+                        if (inflater.needsInput() || inflater.needsDictionary()) break
+                        continue
+                    }
+                    out.write(buf, 0, n)
+                    total += n
+                }
+                if (out.size() > 0 && inflater.finished()) return out.toByteArray()
+            } catch (_: Exception) {
+            } finally {
+                inflater.end()
+            }
+        }
+        return null
     }
+
+    private fun fromJson(o: JSONObject): Profile = Profile.fromJson(o)
 
     private fun fromQwdtt(raw: String): Profile {
         val u = android.net.Uri.parse(raw.replace("qwdtt:config", "qwdtt://config"))
@@ -221,13 +286,9 @@ object LinkParser {
     }
 
     private fun fromOpenFlux(raw: String): Profile {
-        val blob = b64d(raw.removePrefix("openflux://v1/"))
-        val inflater = Inflater()
-        inflater.setInput(blob)
-        val out = ByteArray(1 shl 20)
-        val n = inflater.inflate(out)
-        inflater.end()
-        val o = JSONObject(String(out, 0, n))
+        val blob = b64d(raw.substring("openflux://v1/".length))
+        val plain = inflateAny(blob) ?: throw IllegalArgumentException("invalid openflux payload")
+        val o = JSONObject(String(plain, Charsets.UTF_8))
         var p = Profile(name = o.optString("name", "OpenFlux"), server = Server(password = o.optString("secret")))
         val arr: JSONArray = o.optJSONArray("transports") ?: JSONArray()
         for (i in 0 until arr.length()) {
@@ -253,6 +314,8 @@ object LinkParser {
         }
         return p
     }
+
+    private fun b64e(b: ByteArray): String = Base64.encodeToString(b, FLAGS)
 
     private fun b64d(s: String): ByteArray {
         return runCatching { Base64.decode(s, FLAGS) }

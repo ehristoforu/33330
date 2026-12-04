@@ -53,10 +53,15 @@ var (
 	roomURL    = flag.String("room-url", "", "room/WebSocket URL")
 	roomID     = flag.String("room-id", "", "room id")
 	roomToken  = flag.String("room-token", "", "room token")
+	turnURLs   = flag.String("turn-urls", "", "comma-separated manual TURN URLs")
+	turnUser   = flag.String("turn-user", "", "manual TURN username")
+	turnPass   = flag.String("turn-pass", "", "manual TURN password")
+	diagMode   = flag.Bool("diag", false, "run step-by-step diagnostics and exit")
 )
 
 func main() {
 	flag.Parse()
+	log.SetFlags(0)
 	if *showLink {
 		p := profileFromFlags()
 		s, err := link.Encode(p, "")
@@ -70,18 +75,33 @@ func main() {
 	if *passStdin || p.Server.Password == "" {
 		p.Server.Password = readPassword()
 	}
+	if p.VKAccessToken == "" {
+		p.VKAccessToken = os.Getenv("UNITT_VK_TOKEN")
+	}
+	if p.MAXToken == "" {
+		p.MAXToken = os.Getenv("UNITT_MAX_TOKEN")
+	}
 	if p.Server.Host == "" {
-		log.Fatal("core: -server is required")
+		fmt.Println("ERR|server host is required")
+		os.Exit(1)
 	}
 	p.Defaults()
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
+	if *diagMode {
+		runDiagnostics(ctx, p)
+		return
+	}
+
+	fmt.Printf("STAGE|carrier|%s/%s\n", p.Carrier, p.Provider)
 	ch, err := carrier.Dial(ctx, p, carrier.Options{Providers: provider.NewRegistry(), DeviceID: p.ID})
 	if err != nil {
-		log.Fatalf("carrier: %v", err)
+		fmt.Printf("ERR|carrier: %v\n", err)
+		os.Exit(1)
 	}
+	fmt.Println("STAGE|auth|sending AUTH")
 	client := tunnel.NewClient(p, deviceIDOr(p.ID))
 	client.Channel = ch
 	if *logLevel == "debug" {
@@ -89,16 +109,44 @@ func main() {
 	}
 	bridge, err := tunnel.ListenUDPBridge(*listen)
 	if err != nil {
-		log.Fatalf("bridge: %v", err)
+		_ = ch.Close()
+		fmt.Printf("ERR|bridge: %v\n", err)
+		os.Exit(1)
 	}
 	defer bridge.Close()
 	if err := client.Connect(ctx); err != nil {
-		log.Fatalf("connect: %v", err)
+		_ = ch.Close()
+		fmt.Printf("ERR|connect: %v\n", err)
+		os.Exit(1)
 	}
 	fmt.Printf("CONF|%s|%s|%d\n", client.Conf.IP, strings.Join(client.Conf.DNS, ","), client.Conf.MTU)
 	if err := client.Run(ctx, bridge); err != nil && ctx.Err() == nil {
-		log.Fatalf("run: %v", err)
+		fmt.Printf("ERR|run: %v\n", err)
+		os.Exit(1)
 	}
+}
+
+func runDiagnostics(ctx context.Context, p config.Profile) {
+	dCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	t0 := time.Now()
+	fmt.Printf("DIAG|start|%s:%d|%s/%s\n", p.Server.Host, p.Server.Port, p.Carrier, p.Provider)
+	ch, err := carrier.Dial(dCtx, p, carrier.Options{Providers: provider.NewRegistry(), DeviceID: p.ID})
+	if err != nil {
+		fmt.Printf("DIAG|carrier|FAIL|%dms|%v\n", time.Since(t0).Milliseconds(), err)
+		os.Exit(1)
+	}
+	defer ch.Close()
+	fmt.Printf("DIAG|carrier|OK|%dms|channel ready\n", time.Since(t0).Milliseconds())
+	t1 := time.Now()
+	client := tunnel.NewClient(p, deviceIDOr(p.ID))
+	client.Channel = ch
+	if err := client.Connect(dCtx); err != nil {
+		fmt.Printf("DIAG|auth|FAIL|%dms|%v\n", time.Since(t1).Milliseconds(), err)
+		os.Exit(1)
+	}
+	fmt.Printf("DIAG|auth|OK|%dms|ip=%s mtu=%d\n", time.Since(t1).Milliseconds(), client.Conf.IP, client.Conf.MTU)
+	fmt.Printf("DIAG|done|OK|%dms|tunnel verified\n", time.Since(t0).Milliseconds())
 }
 
 func profileFromFlags() config.Profile {
@@ -129,7 +177,10 @@ func profileFromFlags() config.Profile {
 		VKAccessToken: *vkToken,
 		MAXToken:      *maxToken,
 		JitsiRoom:     *jitsiRoom,
-		Room: config.RoomConfig{URL: *roomURL, RoomID: *roomID, Token: *roomToken},
+		TurnURLs:      splitCSV(*turnURLs),
+		TurnUser:      *turnUser,
+		TurnPass:      *turnPass,
+		Room:          config.RoomConfig{URL: *roomURL, RoomID: *roomID, Token: *roomToken},
 		S3: config.S3Config{
 			Endpoint: *s3Endpoint, Region: *s3Region, Bucket: *s3Bucket,
 			Prefix: *s3Prefix, AccessKey: *s3Access, SecretKey: *s3Secret,
@@ -183,6 +234,17 @@ func first(v ...string) string {
 		}
 	}
 	return ""
+}
+
+func splitCSV(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 var _ = wire.HeaderLen

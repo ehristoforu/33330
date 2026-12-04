@@ -221,7 +221,7 @@ class AuthActivity : Activity() {
             web.loadUrl("https://web.max.ru/", headers)
             startMaxPolling()
         } else if (useOAuth) {
-            val url = "https://oauth.vk.ru/authorize?client_id=54670800&display=mobile" +
+            val url = "https://oauth.vk.ru/authorize?client_id=6287487&display=mobile" +
                 "&redirect_uri=https%3A%2F%2Foauth.vk.ru%2Fblank.html&response_type=token" +
                 "&state=unitt&v=5.199"
             web.loadUrl(url, headers)
@@ -262,7 +262,7 @@ class AuthActivity : Activity() {
             runOnUiThread {
                 if (token.isNotBlank() && !done) {
                     done = true
-                    setResult(RESULT_OK, Intent().putExtra("token", token))
+                    setResult(RESULT_OK, Intent().putExtra("token", token).putExtra("mode", mode))
                     finish()
                 } else {
                     status.text = "VK: код не обменялся. ${last.take(80)}"
@@ -315,7 +315,7 @@ class AuthActivity : Activity() {
                 checkingToken = false
                 if (token.isNotBlank() && !done) {
                     done = true
-                    setResult(RESULT_OK, Intent().putExtra("token", token))
+                    setResult(RESULT_OK, Intent().putExtra("token", token).putExtra("mode", mode))
                     finish()
                 } else {
                     status.text = "Вход в VK: ${last.take(80)}"
@@ -329,7 +329,7 @@ class AuthActivity : Activity() {
         val token = tokenFrom(url) ?: return
         done = true
         handler.removeCallbacksAndMessages(null)
-        setResult(RESULT_OK, Intent().putExtra("token", token))
+        setResult(RESULT_OK, Intent().putExtra("token", token).putExtra("mode", mode))
         finish()
     }
 
@@ -368,7 +368,7 @@ class AuthActivity : Activity() {
             if (token.length > 20 && !done) {
                 done = true
                 handler.removeCallbacksAndMessages(null)
-                setResult(RESULT_OK, Intent().putExtra("token", token))
+                setResult(RESULT_OK, Intent().putExtra("token", token).putExtra("mode", mode))
                 finish()
             }
         }

@@ -152,7 +152,6 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 	defer ch.Close()
 	asm := wire.NewAssemblerSize(wire.MaxPayload)
 	var sess *Session
-	first := true
 	for {
 		pkt, err := ch.Recv(ctx)
 		if err != nil {
@@ -165,10 +164,22 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 		if err != nil {
 			continue
 		}
+		if f.Type == wire.TypePing {
+			if sess != nil {
+				sess.last.Store(time.Now().Unix())
+				if b, merr := (wire.Frame{Type: wire.TypePong, Seq: f.Seq, FragTotal: 1}).Marshal(); merr == nil {
+					select {
+					case sess.out <- b:
+					default:
+					}
+				}
+			}
+			continue
+		}
 		if f.Type == wire.TypeControl {
 			msg := string(f.Payload)
 			switch {
-			case first && strings.HasPrefix(msg, "AUTH:"):
+			case strings.HasPrefix(msg, "AUTH:"):
 				parts := strings.SplitN(strings.TrimPrefix(msg, "AUTH:"), "|", 3)
 				if len(parts) < 2 {
 					_ = sendControl(ctx, ch, "DENIED:bad_auth", f.Seq)
@@ -194,6 +205,18 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 				if err := sendControl(ctx, ch, "CONF:"+string(conf), f.Seq); err != nil {
 					return err
 				}
+				if sess != nil {
+					// Re-authentication on same peer key: replace old session without closing ch.
+					s.mu.Lock()
+					if s.sessions[key] == sess {
+						delete(s.sessions, key)
+					}
+					if s.byIP[sess.ip.String()] == sess {
+						delete(s.byIP, sess.ip.String())
+					}
+					s.mu.Unlock()
+					sess.stopOnly()
+				}
 				sess = &Session{
 					key: key, deviceID: deviceID, accessID: acc.ID, ip: ip, ch: ch,
 					asm: asm, out: make(chan []byte, 1024), closed: make(chan struct{}), srv: s,
@@ -207,9 +230,14 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 				s.byIP[dev.IP] = sess
 				s.mu.Unlock()
 				go sess.writer()
-				first = false
 			case sess != nil && strings.HasPrefix(msg, "PING"):
-				_ = sendControl(ctx, ch, "PONG", f.Seq)
+				sess.last.Store(time.Now().Unix())
+				if b, merr := (wire.Frame{Type: wire.TypeControl, Seq: f.Seq, FragTotal: 1, Payload: []byte("PONG")}).Marshal(); merr == nil {
+					select {
+					case sess.out <- b:
+					default:
+					}
+				}
 			case sess != nil && strings.HasPrefix(msg, "DISCONNECT:"):
 				sess.Close()
 				return nil
@@ -250,8 +278,17 @@ func (s *Session) writer() {
 				s.Close()
 				return
 			}
+			if len(b) > wire.HeaderLen {
+				s.srv.Store.Touch(s.accessID, s.deviceID, 0, int64(len(b)-wire.HeaderLen))
+			}
 		}
 	}
+}
+
+func (s *Session) stopOnly() {
+	s.once.Do(func() {
+		close(s.closed)
+	})
 }
 
 func (s *Session) Close() {
@@ -287,7 +324,7 @@ func authReason(err error) string {
 		return "expired"
 	case strings.Contains(msg, "device"):
 		return "device_limit"
-	case strings.Contains(msg, "disabled"):
+	case strings.Contains(msg, "disabled"), strings.Contains(msg, "deactivated"):
 		return "deactivated"
 	default:
 		return "denied"

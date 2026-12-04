@@ -1,0 +1,50 @@
+package dev.unitt.app.ui.screens
+
+fun providerLabel(p: String): String = when (p) {
+    "vk" -> "VK (аккаунт)"
+    "vk-anon" -> "VK (хэши, legacy)"
+    "ok" -> "OK (гость)"
+    "max" -> "MAX (аккаунт)"
+    "jitsi" -> "Jitsi (комната)"
+    "manual" -> "Свой TURN"
+    else -> p
+}
+
+fun carrierLabel(c: String): String = when (c) {
+    "turn" -> "TURN / WebRTC"
+    "direct" -> "Direct UDP/TCP"
+    "s3" -> "S3 Storage"
+    "room-yadocs" -> "Яндекс Документы"
+    "room-volga" -> "Яндекс Волга"
+    "room-boards" -> "Яндекс Доски"
+    "room-mailru" -> "Mail.ru Документы"
+    "room-cups" -> "Cups.online"
+    "room-avito" -> "Avito"
+    "telemost" -> "Яндекс Телемост"
+    "oneme" -> "MAX WebRTC (oneme)"
+    else -> c
+}
+
+fun modeForProvider(provider: String): String = when (provider) {
+    "vk-anon" -> "hashes"
+    "ok" -> "guest"
+    "jitsi" -> "room"
+    else -> "account"
+}
+
+fun formatUptime(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val s = totalSec % 60L
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+}
+
+fun formatBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes Б"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return "%.1f КБ".format(kb)
+    val mb = kb / 1024.0
+    if (mb < 1024.0) return "%.1f МБ".format(mb)
+    return "%.2f ГБ".format(mb / 1024.0)
+}

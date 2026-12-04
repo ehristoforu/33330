@@ -9,10 +9,11 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.tunnel.UnittVpnService
 import dev.unitt.app.ui.UnittApp
@@ -22,23 +23,30 @@ class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
     private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) startService(
-            Intent(this, UnittVpnService::class.java).setAction(UnittVpnService.ACTION_START),
-        )
+        if (result.resultCode == Activity.RESULT_OK) {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, UnittVpnService::class.java).setAction(UnittVpnService.ACTION_START),
+            )
+        } else {
+            vm.notify("VPN-разрешение не выдано")
+        }
     }
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
-    private var authMode = "vk"
+    private var pendingAuthMode = "vk"
     private val authLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val token = result.data?.getStringExtra("token").orEmpty()
-            if (token.isNotBlank()) vm.saveAuthToken(authMode, token)
+            val mode = result.data?.getStringExtra("mode").orEmpty().ifBlank { pendingAuthMode }
+            if (token.isNotBlank()) vm.saveAuthToken(mode, token)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -47,7 +55,11 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
         setContent {
             val cfg by vm.cfg.collectAsStateWithLifecycle()
-            UnittTheme(cfg.settings.theme) {
+            UnittTheme(
+                themeMode = cfg.settings.theme,
+                dynamicColor = cfg.settings.dynamicColor,
+                palette = cfg.settings.palette,
+            ) {
                 UnittApp(
                     vm = vm,
                     onConnect = { startVpn() },
@@ -61,6 +73,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
     }
 
@@ -71,26 +84,32 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchAuth(mode: String) {
-        authMode = mode
+        pendingAuthMode = mode
         authLauncher.launch(Intent(this, AuthActivity::class.java).putExtra("mode", mode))
     }
 
     private fun startVpn() {
         val p = vm.active()
-        if (p == null || p.server.host.isBlank()) {
-            vm.notify("Нет профиля с сервером. Добавьте ссылку unitt://.")
+        if (p == null) {
+            vm.notify("Нет профиля. Добавьте ссылку или создайте профиль.")
+            return
+        }
+        if (p.server.host.isBlank()) {
+            vm.notify("Укажите IP / домен сервера в профиле.")
             return
         }
         val prep = VpnService.prepare(this)
         if (prep != null) {
             vpnPermission.launch(prep)
         } else {
-            startService(Intent(this, UnittVpnService::class.java).setAction(UnittVpnService.ACTION_START))
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, UnittVpnService::class.java).setAction(UnittVpnService.ACTION_START),
+            )
         }
     }
 
     private fun stopVpn() {
         startService(Intent(this, UnittVpnService::class.java).setAction(UnittVpnService.ACTION_STOP))
-        vm.disconnect()
     }
 }

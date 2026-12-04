@@ -69,10 +69,21 @@ func (t *transport) readPacket() ([]byte, error) {
 		return nil, err
 	}
 	n := int(binary.BigEndian.Uint16(hdr[2:4]))
-	total := 20 + n
 	if hdr[0] >= 0x40 && hdr[0] <= 0x7f {
-		total = 4 + n
+		// RFC 5766 §2.5: over TCP/TLS ChannelData is padded to 4-byte boundary.
+		padded := (n + 3) &^ 3
+		total := 4 + padded
+		if n < 0 || total > 65535 {
+			return nil, errSTUN
+		}
+		buf := make([]byte, total)
+		copy(buf[:4], hdr)
+		if _, err := io.ReadFull(t.br, buf[4:]); err != nil {
+			return nil, err
+		}
+		return buf[:4+n], nil
 	}
+	total := 20 + n
 	if n < 0 || total > 65535 {
 		return nil, errSTUN
 	}
@@ -146,20 +157,23 @@ func dialOne(ctx context.Context, raw string, opt Options) (*transport, error) {
 			host += ":3478"
 		}
 	}
-	tr := opt.Transport
+	tr := strings.ToLower(strings.TrimSpace(opt.Transport))
 	if tr == "" {
-		tr = "udp"
+		if q := strings.ToLower(u.Query().Get("transport")); q != "" {
+			tr = q
+		} else {
+			tr = "udp"
+		}
 	}
 	if scheme == "turns" {
 		tr = "tls"
 	}
-	if q := u.Query().Get("transport"); q != "" {
-		tr = q
-	}
 	d := net.Dialer{Timeout: opt.Timeout}
-	conn, err := d.DialContext(ctx, "udp", host)
+	var conn net.Conn
 	if tr == "tcp" || tr == "tls" {
 		conn, err = d.DialContext(ctx, "tcp", host)
+	} else {
+		conn, err = d.DialContext(ctx, "udp", host)
 	}
 	if err != nil {
 		return nil, err
@@ -283,38 +297,46 @@ func (c *Client) request(ctx context.Context, m *stunMsg) (*stunMsg, error) {
 	}
 }
 
+func (c *Client) requestWithAuth(ctx context.Context, build func() *stunMsg, errType uint16) (*stunMsg, error) {
+	for attempt := 0; attempt < 2; attempt++ {
+		m := build()
+		resp, err := c.request(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		if resp.Type == errType {
+			code, _ := errorCode(resp)
+			if (code == 401 || code == 438) && attempt == 0 {
+				if v, ok := resp.get(attrRealm); ok {
+					c.realm = string(v)
+				}
+				if v, ok := resp.get(attrNonce); ok {
+					c.nonce = string(v)
+				}
+				continue
+			}
+		}
+		return resp, nil
+	}
+	return nil, errSTUN
+}
+
 // Allocate asks for a relay address.
 func (c *Client) Allocate(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	m := newSTUN(typeAllocateRequest)
-	m.addU32(attrRequested, 17<<24)
-	m.addU32(attrLifetime, 600)
-	if c.creds.Username != "" {
-		m.add(attrUsername, []byte(c.creds.Username))
-	}
-	if c.realm != "" {
-		m.add(attrRealm, []byte(c.realm))
-	}
-	if c.nonce != "" {
-		m.add(attrNonce, []byte(c.nonce))
-	}
-	resp, err := c.request(ctx, m)
+	resp, err := c.requestWithAuth(ctx, func() *stunMsg {
+		m := newSTUN(typeAllocateRequest)
+		m.addU32(attrRequested, 17<<24)
+		m.addU32(attrLifetime, 600)
+		return m
+	}, typeAllocateError)
 	if err != nil {
 		return err
 	}
 	if resp.Type == typeAllocateError {
 		code, msg := errorCode(resp)
-		if code == 401 {
-			if v, ok := resp.get(attrRealm); ok {
-				c.realm = string(v)
-			}
-			if v, ok := resp.get(attrNonce); ok {
-				c.nonce = string(v)
-			}
-			return c.Allocate(ctx)
-		}
 		return fmt.Errorf("turn: allocate: %d %s", code, msg)
 	}
 	if resp.Type != typeAllocateSuccess {
@@ -339,9 +361,14 @@ func (c *Client) RelayAddr() *net.UDPAddr { return c.relay }
 func (c *Client) MappedAddr() *net.UDPAddr { return c.mapped }
 
 func (c *Client) CreatePermission(ctx context.Context, peer *net.UDPAddr) error {
-	m := newSTUN(typePermissionReq)
-	m.addXorAddr(attrXorPeer, peer.IP.To4(), peer.Port)
-	resp, err := c.request(ctx, m)
+	if peer == nil || peer.IP.To4() == nil {
+		return errors.New("turn: IPv4 peer required")
+	}
+	resp, err := c.requestWithAuth(ctx, func() *stunMsg {
+		m := newSTUN(typePermissionReq)
+		m.addXorAddr(attrXorPeer, peer.IP.To4(), peer.Port)
+		return m
+	}, typePermissionErr)
 	if err != nil {
 		return err
 	}
@@ -365,13 +392,15 @@ func (c *Client) Bind(ctx context.Context, peer *net.UDPAddr) error {
 		c.peerCh[key] = num
 	}
 	c.mu.Unlock()
-	m := newSTUN(typeChannelBindReq)
-	var ch [4]byte
-	binary.BigEndian.PutUint16(ch[0:2], num)
-	binary.BigEndian.PutUint16(ch[2:4], 0)
-	m.add(attrChannelNumber, ch[:])
-	m.addXorAddr(attrXorPeer, peer.IP.To4(), peer.Port)
-	resp, err := c.request(ctx, m)
+	resp, err := c.requestWithAuth(ctx, func() *stunMsg {
+		m := newSTUN(typeChannelBindReq)
+		var ch [4]byte
+		binary.BigEndian.PutUint16(ch[0:2], num)
+		binary.BigEndian.PutUint16(ch[2:4], 0)
+		m.add(attrChannelNumber, ch[:])
+		m.addXorAddr(attrXorPeer, peer.IP.To4(), peer.Port)
+		return m
+	}, typeChannelBindErr)
 	if err != nil {
 		return err
 	}
@@ -383,11 +412,18 @@ func (c *Client) Bind(ctx context.Context, peer *net.UDPAddr) error {
 }
 
 func (c *Client) WriteTo(p []byte, peer *net.UDPAddr) error {
+	if len(p) > 65531 {
+		return errors.New("turn: payload too large")
+	}
 	c.mu.Lock()
 	num, ok := c.peerCh[peer.String()]
 	c.mu.Unlock()
 	if ok {
-		buf := make([]byte, 4+len(p))
+		bufLen := 4 + len(p)
+		if c.tr.stream {
+			bufLen = 4 + ((len(p) + 3) &^ 3)
+		}
+		buf := make([]byte, bufLen)
 		binary.BigEndian.PutUint16(buf[0:2], num)
 		binary.BigEndian.PutUint16(buf[2:4], uint16(len(p)))
 		copy(buf[4:], p)
@@ -414,9 +450,11 @@ func (c *Client) ReadPacket(ctx context.Context) ([]byte, error) {
 }
 
 func (c *Client) Refresh(ctx context.Context) error {
-	m := newSTUN(typeRefreshRequest)
-	m.addU32(attrLifetime, 600)
-	resp, err := c.request(ctx, m)
+	resp, err := c.requestWithAuth(ctx, func() *stunMsg {
+		m := newSTUN(typeRefreshRequest)
+		m.addU32(attrLifetime, 600)
+		return m
+	}, typeRefreshError)
 	if err != nil {
 		return err
 	}
@@ -436,7 +474,10 @@ func parseXorAddr(v []byte) (net.IP, int, error) {
 	if len(v) < 8 {
 		return nil, 0, errSTUN
 	}
-	port := int(binary.BigEndian.Uint16(v[0:2]) ^ uint16(magicCookie>>16))
+	if v[1] != 0x01 {
+		return nil, 0, errSTUN
+	}
+	port := int(binary.BigEndian.Uint16(v[2:4]) ^ uint16(magicCookie>>16))
 	ip := make(net.IP, 4)
 	var cookie [4]byte
 	binary.BigEndian.PutUint32(cookie[:], magicCookie)

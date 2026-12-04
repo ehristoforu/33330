@@ -67,35 +67,66 @@ func (c *Client) Connect(ctx context.Context) error {
 	if err := c.sendControl(ctx, auth, 1); err != nil {
 		return err
 	}
-	deadline := time.Now().Add(15 * time.Second)
+	authCtx, authCancel := context.WithTimeout(ctx, 15*time.Second)
+	defer authCancel()
+
+	type recvMsg struct {
+		pkt []byte
+		err error
+	}
+	recvCh := make(chan recvMsg, 4)
+	go func() {
+		for {
+			pkt, err := c.Channel.Recv(authCtx)
+			select {
+			case recvCh <- recvMsg{pkt: pkt, err: err}:
+			case <-authCtx.Done():
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	retryTick := time.NewTicker(2 * time.Second)
+	defer retryTick.Stop()
+	var attempt uint32 = 1
 	for {
-		if time.Now().After(deadline) {
+		select {
+		case <-authCtx.Done():
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return errors.New("tunnel: auth timeout")
-		}
-		pkt, err := c.Channel.Recv(ctx)
-		if err != nil {
-			return err
-		}
-		f, err := wire.Parse(pkt)
-		if err != nil {
-			continue
-		}
-		if f.Type != wire.TypeControl {
-			continue
-		}
-		s := string(f.Payload)
-		switch {
-		case strings.HasPrefix(s, "CONF:"):
-			if err := json.Unmarshal([]byte(strings.TrimPrefix(s, "CONF:")), &c.Conf); err != nil {
-				return fmt.Errorf("tunnel: bad CONF: %w", err)
+		case <-retryTick.C:
+			attempt++
+			_ = c.sendControl(authCtx, auth, attempt)
+		case msg := <-recvCh:
+			if msg.err != nil {
+				if errors.Is(msg.err, context.DeadlineExceeded) && ctx.Err() == nil {
+					return errors.New("tunnel: auth timeout")
+				}
+				return msg.err
 			}
-			if c.Conf.MTU == 0 {
-				c.Conf.MTU = 1280
+			f, err := wire.Parse(msg.pkt)
+			if err != nil || f.Type != wire.TypeControl {
+				continue
 			}
-			c.logf("connected ip=%s mtu=%d", c.Conf.IP, c.Conf.MTU)
-			return nil
-		case strings.HasPrefix(s, "DENIED:"):
-			return fmt.Errorf("tunnel: %s", strings.TrimPrefix(s, "DENIED:"))
+			s := string(f.Payload)
+			switch {
+			case strings.HasPrefix(s, "CONF:"):
+				if err := json.Unmarshal([]byte(strings.TrimPrefix(s, "CONF:")), &c.Conf); err != nil {
+					return fmt.Errorf("tunnel: bad CONF: %w", err)
+				}
+				if c.Conf.MTU == 0 {
+					c.Conf.MTU = 1280
+				}
+				c.logf("connected ip=%s mtu=%d", c.Conf.IP, c.Conf.MTU)
+				return nil
+			case strings.HasPrefix(s, "DENIED:"):
+				return fmt.Errorf("tunnel: %s", strings.TrimPrefix(s, "DENIED:"))
+			}
 		}
 	}
 }
@@ -138,11 +169,17 @@ func (c *Client) uplink(ctx context.Context, io PacketIO) error {
 			if err != nil {
 				return err
 			}
-			if err := c.Channel.Send(ctx, b); err != nil {
+			if err := c.sendRaw(ctx, b); err != nil {
 				return err
 			}
 		}
 	}
+}
+
+func (c *Client) sendRaw(ctx context.Context, b []byte) error {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	return c.Channel.Send(ctx, b)
 }
 
 func (c *Client) downlink(ctx context.Context, io PacketIO) error {
@@ -165,7 +202,9 @@ func (c *Client) downlink(ctx context.Context, io PacketIO) error {
 				return err
 			}
 		case wire.TypePing:
-			_ = c.sendControl(ctx, "PONG", f.Seq)
+			if b, err := (wire.Frame{Type: wire.TypePong, Seq: f.Seq, FragTotal: 1}).Marshal(); err == nil {
+				_ = c.sendRaw(ctx, b)
+			}
 		}
 	}
 }
@@ -178,7 +217,10 @@ func (c *Client) keepalive(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			_ = c.sendControl(ctx, "PING", 0)
+			seq := c.seq.Add(1)
+			if b, err := (wire.Frame{Type: wire.TypePing, Seq: seq, FragTotal: 1}).Marshal(); err == nil {
+				_ = c.sendRaw(ctx, b)
+			}
 		}
 	}
 }
