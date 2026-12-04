@@ -24,7 +24,7 @@ jobs:
       - name: Build server
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/unitt-server ./cmd/unitt-server
       - name: Build core
-        run: CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -buildmode=pie -trimpath -o /tmp/libunitt.so ./cmd/unitt-core
+        run: CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -buildmode=pie -trimpath -ldflags="-s -w -checklinkname=0" -o /tmp/libunitt.so ./cmd/unitt-core
 
   android:
     runs-on: ubuntu-latest

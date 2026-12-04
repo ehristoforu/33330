@@ -9,8 +9,10 @@ for pair in "arm64-v8a arm64"; do
   abi="$1"; goarch="$2"
   mkdir -p "$OUT/$abi"
   echo "building $abi"
+  # pion/transport(stdnet) -> anet использует //go:linkname: на Go>=1.23
+  # нужен -checklinkname=0, как в examples (scripts/build-go-lib.sh).
   CGO_ENABLED=0 GOOS=android GOARCH="$goarch" \
-    go build -buildmode=pie -trimpath -ldflags="-s -w" \
+    go build -buildmode=pie -trimpath -ldflags="-s -w -checklinkname=0" \
     -o "$OUT/$abi/libunitt.so" ./cmd/unitt-core
 done
 echo "done: $OUT"
