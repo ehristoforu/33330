@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=android/app/src/main/jniLibs
-for pair in "arm64-v8a arm64" "x86_64 amd64"; do
+for pair in "arm64-v8a arm64"; do
   set -- $pair
   abi="$1"; goarch="$2"
   mkdir -p "$OUT/$abi"
