@@ -131,7 +131,8 @@ func okJoinConversationAt(ctx context.Context, endpoint, sessionKey, joinLink st
 	q.Set("application_key", okAppKey)
 	q.Set("session_key", sessionKey)
 	var out map[string]any
-	if err := postFormJSON(ctx, endpoint+"?"+q.Encode(), nil, &out); err != nil {
+	// Как VkApiJoin в examples: параметры формой в теле POST, а не в URL.
+	if err := postFormJSON(ctx, endpoint, q, &out); err != nil {
 		return turn.Credentials{}, err
 	}
 	if errMsg := okAPIError(out); errMsg != "" {
@@ -174,10 +175,10 @@ func postFormJSON(ctx context.Context, rawurl string, form url.Values, out any) 
 	}
 	req.Header.Set("User-Agent", browserUA)
 	req.Header.Set("Accept", "application/json")
-	if strings.Contains(rawurl, "okcdn.ru") {
-		req.Header.Set("Origin", "https://vk.ru")
-		req.Header.Set("Referer", "https://vk.ru/")
-	}
+	// VkApiJoin (examples) всегда шлёт Origin/Referer vk.ru — и на api.vk.ru,
+	// и на okcdn.ru. Без них VK отдаёт 401 на getCallToken/join.
+	req.Header.Set("Origin", "https://vk.ru")
+	req.Header.Set("Referer", "https://vk.ru/")
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}

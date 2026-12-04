@@ -1,5 +1,48 @@
 package dev.unitt.app.ui.screens
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.unitt.app.ui.theme.UnittColors
+import kotlinx.coroutines.delay
+
+/** Изолированный тикающий бейдж аптайма: тикает только сам, весь экран не трогает. */
+@Composable
+fun UptimeBadge(connectedSinceMs: Long, modifier: Modifier = Modifier) {
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(connectedSinceMs) {
+        if (connectedSinceMs <= 0L) return@LaunchedEffect
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = UnittColors.connected.copy(alpha = 0.18f),
+        modifier = modifier,
+    ) {
+        Text(
+            text = formatUptime(nowMs - connectedSinceMs),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = UnittColors.connected,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
 fun providerLabel(p: String): String = when (p) {
     "vk" -> "VK (аккаунт)"
     "vk-anon" -> "VK (хэши, legacy)"

@@ -77,13 +77,15 @@ fun LogsTab(vm: AppViewModel) {
         if (!core.connected || core.connectedSinceMs <= 0L) return@LaunchedEffect
         while (true) {
             nowMs = System.currentTimeMillis()
-            delay(1000)
+            delay(5000)
         }
     }
 
+    // shortcut: мгновенный скролл вместо анимации — animateScrollToItem на каждую
+    // строку вешал UI при шторме логов; апгрейд до анимации когда шторм утихнет.
     LaunchedEffect(logs.size) {
-        if (logs.isNotEmpty()) {
-            listState.animateScrollToItem(logs.size - 1)
+        if (logs.isNotEmpty() && !listState.isScrollInProgress) {
+            listState.scrollToItem(logs.size - 1)
         }
     }
 

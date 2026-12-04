@@ -96,7 +96,6 @@ fun TunnelTab(
     var showAdvanced by remember { mutableStateOf(false) }
     var creatingCall by remember { mutableStateOf(false) }
     var connectCancelArmed by remember { mutableStateOf(false) }
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val tunnelRunning = core.connected
     val tunnelConnecting = core.running && !core.connected
@@ -108,14 +107,6 @@ fun TunnelTab(
             if (vm.core.value.running && !vm.core.value.connected) {
                 connectCancelArmed = true
             }
-        }
-    }
-
-    LaunchedEffect(core.connected, core.connectedSinceMs) {
-        if (!core.connected || core.connectedSinceMs <= 0L) return@LaunchedEffect
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(1000)
         }
     }
 
@@ -159,18 +150,7 @@ fun TunnelTab(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 if (core.connected) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = UnittColors.connected.copy(alpha = 0.18f),
-                    ) {
-                        Text(
-                            text = formatUptime(nowMs - core.connectedSinceMs),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = UnittColors.connected,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
+                    UptimeBadge(core.connectedSinceMs)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
