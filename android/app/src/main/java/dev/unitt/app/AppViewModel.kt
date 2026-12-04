@@ -156,11 +156,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveAuthToken(kind: String, token: String) {
         if (kind == "max") {
             _cfg.value = store.updateSettings { it.copy(maxAccountToken = token) }
-            active()?.takeIf { it.provider == "max" }?.let { saveProfile(it.copy(maxToken = token)) }
+            active()?.let {
+                saveProfile(it.copy(provider = "max", authMode = "account", maxToken = token))
+            }
             _message.value = "Токен MAX сохранён"
         } else {
             _cfg.value = store.updateSettings { it.copy(vkAccountToken = token) }
-            active()?.takeIf { it.provider == "vk" }?.let { saveProfile(it.copy(vkAccessToken = token)) }
+            active()?.let {
+                saveProfile(it.copy(provider = "vk", authMode = "account", vkAccessToken = token))
+            }
             _message.value = "Токен VK сохранён"
         }
     }

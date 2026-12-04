@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
@@ -33,7 +34,13 @@ class UnittVpnService : VpnService() {
         }
         stopTunnel(preserveError = false)
         stopping = false
-        startForeground(NOTIF_ID, notification("Подключение…"))
+        val notif = notification("Подключение…")
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            @Suppress("DEPRECATION")
+            startForeground(NOTIF_ID, notif)
+        }
 
         val cfg = UnittStore(this).load()
         val p = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()

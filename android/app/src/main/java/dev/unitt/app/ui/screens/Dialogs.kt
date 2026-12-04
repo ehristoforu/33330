@@ -506,6 +506,9 @@ fun ProfileEditorDialog(
     onMaxLogin: () -> Unit,
 ) {
     var p by remember { mutableStateOf(initial) }
+    val cfg by vm.cfg.collectAsStateWithLifecycle()
+    val globalVk = cfg.settings.vkAccountToken.isNotBlank()
+    val globalMax = cfg.settings.maxAccountToken.isNotBlank()
     var carrierMenu by remember { mutableStateOf(false) }
     var providerMenu by remember { mutableStateOf(false) }
 
@@ -607,14 +610,14 @@ fun ProfileEditorDialog(
                             }
                             if (p.authMode == "account") {
                                 OutlinedButton(onClick = onVkLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (p.vkAccessToken.isNotBlank()) "VK токен сохранён (обновить)" else "Войти в VK")
+                                    Text(if (p.vkAccessToken.isNotBlank() || globalVk) "VK токен сохранён (обновить)" else "Войти в VK")
                                 }
                                 OutlinedTextField(p.vkAccessToken, { p = p.copy(vkAccessToken = it) }, label = { Text("VK access_token (необяз. если вошли глобально)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             }
                         }
                         if (p.provider == "max") {
                             OutlinedButton(onClick = onMaxLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                                Text(if (p.maxToken.isNotBlank()) "MAX токен сохранён (обновить)" else "Войти в MAX")
+                                Text(if (p.maxToken.isNotBlank() || globalMax) "MAX токен сохранён (обновить)" else "Войти в MAX")
                             }
                             OutlinedTextField(p.maxToken, { p = p.copy(maxToken = it) }, label = { Text("MAX token (необяз. если вошли глобально)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         }
