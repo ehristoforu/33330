@@ -162,7 +162,7 @@ func (c *Client) Allocate(ctx context.Context) error {
 	}
 	ch := make(chan res, 1)
 	go func() {
-		r, err := c.tc.AllocateWithContext(ctx)
+		r, err := c.tc.Allocate()
 		ch <- res{r, err}
 	}()
 	select {
