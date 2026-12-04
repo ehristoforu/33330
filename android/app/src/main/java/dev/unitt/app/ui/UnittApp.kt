@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
@@ -45,6 +46,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -89,6 +91,7 @@ import kotlinx.coroutines.isActive
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.ManagedHost
 import dev.unitt.app.data.Profile
+import dev.unitt.app.data.SplitTunnel
 import dev.unitt.app.data.UnittStore
 import dev.unitt.app.tunnel.CoreState
 
@@ -109,6 +112,7 @@ fun UnittApp(
     var showLink by remember { mutableStateOf(false) }
     var editProfile by remember { mutableStateOf<Profile?>(null) }
     var editHost by remember { mutableStateOf<ManagedHost?>(null) }
+    var showSettings by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
         message?.let { snack.showSnackbar(it); vm.clearMessage() }
@@ -122,7 +126,7 @@ fun UnittApp(
                     "Туннель" to Icons.Filled.Home,
                     "Серверы" to Icons.Filled.Cloud,
                     "Профили" to Icons.Filled.Folder,
-                    "Настройки" to Icons.Filled.Settings,
+                    "Обход" to Icons.Filled.FilterList,
                     "Логи" to Icons.Filled.Terminal,
                 )
                 items.forEachIndexed { i, (label, icon) ->
@@ -143,13 +147,14 @@ fun UnittApp(
                     onConnect = onConnect, onDisconnect = onDisconnect,
                     onAdd = { showLink = true },
                     onEdit = { editProfile = it },
+                    onSettings = { showSettings = true },
                 )
                 1 -> ServersScreen(vm, onAdd = { editHost = ManagedHost() }, onEdit = { editHost = it })
                 2 -> ProfilesScreen(
                     vm, onAdd = { showLink = true },
                     onEdit = { editProfile = it },
                 )
-                3 -> SettingsScreen(vm, onVk = onVkLogin, onMax = onMaxLogin)
+                3 -> ExceptionsScreen(vm)
                 else -> LogsScreen(logs)
             }
         }
@@ -180,6 +185,19 @@ fun UnittApp(
     editHost?.let { h ->
         HostDialog(vm, h, onDismiss = { editHost = null })
     }
+    if (showSettings) {
+        Dialog(onDismissRequest = { showSettings = false }) {
+            Surface(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().fillMaxHeight(0.95f)) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Настройки", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { showSettings = false }) { Text("Закрыть") }
+                    }
+                    SettingsScreen(vm, onVk = onVkLogin, onMax = onMaxLogin)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -187,6 +205,7 @@ private fun HomeScreen(
     vm: AppViewModel, core: CoreState,
     onConnect: () -> Unit, onDisconnect: () -> Unit,
     onAdd: () -> Unit, onEdit: (Profile) -> Unit,
+    onSettings: () -> Unit,
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val active = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
@@ -194,7 +213,10 @@ private fun HomeScreen(
         Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("UNITT", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("UNITT", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Настройки") }
+        }
         Text("UnifiedTT · один клиент на все протоколы", style = MaterialTheme.typography.bodyMedium)
 
         Card(
@@ -344,6 +366,61 @@ private fun ServersScreen(vm: AppViewModel, onAdd: () -> Unit, onEdit: (ManagedH
 }
 
 @Composable
+private fun ExceptionsScreen(vm: AppViewModel) {
+    val ctx = LocalContext.current
+    val cfg by vm.cfg.collectAsStateWithLifecycle()
+    val active = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
+    val pm = ctx.packageManager
+    val apps = remember {
+        pm.getInstalledApplications(0)
+            .filter { it.packageName != ctx.packageName }
+            .map { it to pm.getApplicationLabel(it).toString() }
+            .sortedBy { it.second.lowercase() }
+    }
+    var mode by remember(active?.id) { mutableStateOf(active?.split?.mode ?: "off") }
+    var selected by remember(active?.id) { mutableStateOf(active?.split?.packages?.toSet() ?: emptySet()) }
+
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Обход", style = MaterialTheme.typography.headlineSmall)
+        Text("Какие приложения пускать мимо туннеля.", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            MethodChip("Весь трафик", mode == "off") { mode = "off" }
+            MethodChip("Только выбранные", mode == "include") { mode = "include" }
+            MethodChip("Исключить выбранные", mode == "exclude") { mode = "exclude" }
+        }
+        if (active == null) {
+            Text("Сначала создайте профиль.")
+        } else {
+            LazyColumn(Modifier.weight(1f)) {
+                items(apps, key = { it.first.packageName }) { (info, label) ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        selected = if (selected.contains(info.packageName)) selected - info.packageName else selected + info.packageName
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = selected.contains(info.packageName),
+                            onCheckedChange = {
+                                selected = if (selected.contains(info.packageName)) selected - info.packageName else selected + info.packageName
+                            },
+                        )
+                        Column {
+                            Text(label, maxLines = 1)
+                            Text(info.packageName, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    vm.saveProfile(active.copy(split = SplitTunnel(mode, selected.toList(), active.split.cidrs)))
+                    vm.notify("Настройки обхода сохранены")
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Сохранить обход") }
+        }
+    }
+}
+
+@Composable
 private fun SettingsScreen(vm: AppViewModel, onVk: () -> Unit, onMax: () -> Unit) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -358,8 +435,16 @@ private fun SettingsScreen(vm: AppViewModel, onVk: () -> Unit, onMax: () -> Unit
         }
         HorizontalDivider()
         Text("Аккаунты", fontWeight = FontWeight.SemiBold)
-        OutlinedButton(onClick = onVk, modifier = Modifier.fillMaxWidth()) { Text("Войти в VK") }
-        OutlinedButton(onClick = onMax, modifier = Modifier.fillMaxWidth()) { Text("Войти в MAX") }
+        val active = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
+        val vkOk = active?.vkAccessToken?.isNotBlank() == true
+        val maxOk = active?.maxToken?.isNotBlank() == true
+        Text(
+            if (active == null) "Нет активного профиля"
+            else "VK: ${if (vkOk) "аккаунт подключён" else "не подключён"} · MAX: ${if (maxOk) "аккаунт подключён" else "не подключён"}",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        OutlinedButton(onClick = onVk, modifier = Modifier.fillMaxWidth()) { Text(if (vkOk) "VK: войти заново" else "Войти в VK") }
+        OutlinedButton(onClick = onMax, modifier = Modifier.fillMaxWidth()) { Text(if (maxOk) "MAX: войти заново" else "Войти в MAX") }
         Text("Токены хранятся в unitt.json, зашифрованы Android Keystore.", style = MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         Text("Логи", fontWeight = FontWeight.SemiBold)
@@ -371,7 +456,7 @@ private fun SettingsScreen(vm: AppViewModel, onVk: () -> Unit, onMax: () -> Unit
         }
         HorizontalDivider()
         Text("О проекте", fontWeight = FontWeight.SemiBold)
-        Text("Unitt 0.1.0 · GPL-3.0", style = MaterialTheme.typography.bodySmall)
+        Text("Unitt ${dev.unitt.app.BuildConfig.VERSION_NAME} · GPL-3.0", style = MaterialTheme.typography.bodySmall)
         Text("Один сервер поддерживает все транспорты: TURN, direct, S3, room-каналы, raw TUN.", style = MaterialTheme.typography.bodySmall)
     }
 }

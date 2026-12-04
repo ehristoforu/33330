@@ -62,7 +62,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveAuthToken(kind: String, token: String) {
-        val p = active() ?: return
+        var p = active()
+        if (p == null) {
+            p = Profile(name = if (kind == "max") "MAX" else "VK")
+            saveProfile(p)
+        }
         val updated = if (kind == "max") {
             p.copy(maxToken = token, provider = "max")
         } else {

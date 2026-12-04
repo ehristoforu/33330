@@ -95,7 +95,7 @@ class AuthActivity : Activity() {
             loadWithOverviewMode = true
             useWideViewPort = true
             blockNetworkLoads = false
-            cacheMode = WebSettings.LOAD_DEFAULT
+            cacheMode = WebSettings.LOAD_NO_CACHE
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             mediaPlaybackRequiresUserGesture = false
             allowFileAccess = false
@@ -195,6 +195,8 @@ class AuthActivity : Activity() {
 
     private fun load() {
         applyUA()
+        web.clearCache(true)
+        web.clearFormData()
         val ua = currentUA()
         val headers = mapOf(
             "User-Agent" to ua,
