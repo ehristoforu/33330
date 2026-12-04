@@ -40,7 +40,7 @@ object SshDeployer {
             session.setConfig("PreferredAuthentications", if (host.sshKey.isNotBlank()) "publickey" else "password,keyboard-interactive")
             session.connect(15000)
 
-            val key: ByteArray = session.hostKey ?: ByteArray(0)
+            val key: ByteArray = session.hostKey?.key ?: ByteArray(0)
             val pin = "sha256/" + Base64.getEncoder().encodeToString(
                 MessageDigest.getInstance("SHA-256").digest(key),
             )
