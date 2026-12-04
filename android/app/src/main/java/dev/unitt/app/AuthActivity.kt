@@ -37,6 +37,7 @@ class AuthActivity : Activity() {
     private var done = false
     private var desktopUA = false
     private var useOAuth = false
+    private var loginAttempt = 0
     private var checkingToken = false
     private var lastTokenAttempt = 0L
     private val handler = Handler(Looper.getMainLooper())
@@ -63,6 +64,13 @@ class AuthActivity : Activity() {
             setPadding(12, 8, 12, 8)
         }
         bar.addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(Button(this).apply {
+            text = "Повтор"
+            setOnClickListener {
+                loginAttempt++
+                load()
+            }
+        })
         bar.addView(Button(this).apply {
             text = "OAuth"
             setOnClickListener {
@@ -194,14 +202,12 @@ class AuthActivity : Activity() {
             host.endsWith("max.ru") || host.endsWith("oneme.ru")
 
     private fun currentUA(): String {
-        if (desktopUA) {
+        if (desktopUA || loginAttempt >= 2) {
             return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         }
-        val base = WebSettings.getDefaultUserAgent(this)
-        return base.replace("; wv", "")
-            .replace(Regex("Version/\\d+\\.\\d+ "), "")
-            .trim()
+        // qWDTT uses the WebView default UA for the first two login attempts.
+        return WebSettings.getDefaultUserAgent(this)
     }
 
     private fun applyUA() {
@@ -226,7 +232,12 @@ class AuthActivity : Activity() {
                 "&state=unitt&v=5.199"
             web.loadUrl(url, headers)
         } else {
-            web.loadUrl("https://m.vk.ru/login", headers)
+            val url = when (loginAttempt) {
+                0 -> "https://m.vk.ru/login"
+                1 -> "https://m.vk.ru/"
+                else -> "https://vk.ru/login"
+            }
+            web.loadUrl(url, headers)
         }
     }
 
