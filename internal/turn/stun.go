@@ -227,7 +227,9 @@ func errorCode(m *stunMsg) (int, string) {
 	if !ok || len(v) < 4 {
 		return 0, ""
 	}
-	code := int(v[2]&0x07)<<8 | int(v[3])
+	// STUN error code is class*100 + number (e.g. class=4, number=1 => 401),
+	// not a bit field. The old shift produced 1025 and broke 401/438 handling.
+	code := int(v[2]&0x07)*100 + int(v[3])
 	msg := string(v[4:])
 	return code, msg
 }
