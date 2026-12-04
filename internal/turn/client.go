@@ -144,7 +144,7 @@ func dialOne(ctx context.Context, creds Credentials, raw string, opt Options) (*
 	defer cancel()
 	_ = listenCtx
 	if err := tc.Listen(); err != nil {
-		_ = tc.Close()
+		tc.Close()
 		closer.Close()
 		return nil, err
 	}
@@ -264,7 +264,7 @@ func (c *Client) Close() error {
 		_ = c.relay.Close()
 	}
 	if c.tc != nil {
-		_ = c.tc.Close()
+		c.tc.Close()
 	}
 	return nil
 }
