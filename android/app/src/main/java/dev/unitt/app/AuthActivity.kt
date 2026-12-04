@@ -206,7 +206,7 @@ class AuthActivity : Activity() {
         } else {
             val url = "https://oauth.vk.ru/authorize?client_id=54670800&display=mobile" +
                 "&redirect_uri=https%3A%2F%2Foauth.vk.ru%2Fblank.html&response_type=token" +
-                "&scope=messages&state=unitt&v=5.199"
+                "&state=unitt&v=5.199"
             web.loadUrl(url, headers)
         }
     }
