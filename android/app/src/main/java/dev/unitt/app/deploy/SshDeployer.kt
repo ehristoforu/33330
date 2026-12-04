@@ -40,7 +40,7 @@ object SshDeployer {
             session.setConfig("PreferredAuthentications", if (host.sshKey.isNotBlank()) "publickey" else "password,keyboard-interactive")
             session.connect(15000)
 
-            val key = session.hostKey ?: ByteArray(0)
+            val key: ByteArray = session.hostKey ?: ByteArray(0)
             val pin = "sha256/" + Base64.getEncoder().encodeToString(
                 MessageDigest.getInstance("SHA-256").digest(key),
             )
@@ -95,7 +95,6 @@ object SshDeployer {
         val ch = session.openChannel("exec") as ChannelExec
         ch.setCommand(cmd)
         val out = ByteArrayOutputStream()
-        ch.setInputStream(out)
         ch.setOutputStream(out)
         ch.setErrStream(out)
         ch.connect()

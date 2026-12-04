@@ -358,7 +358,7 @@ private fun SettingsScreen(vm: AppViewModel, onVk: () -> Unit, onMax: () -> Unit
 
 @Composable
 private fun LogsScreen(logs: List<String>) {
-    val listState = remember { androidx.compose.foundation.lazy.rememberLazyListState() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(logs.size) {
         if (logs.isNotEmpty()) listState.animateScrollToItem(logs.size - 1)
     }

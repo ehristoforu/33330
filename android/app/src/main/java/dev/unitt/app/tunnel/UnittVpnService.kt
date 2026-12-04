@@ -52,7 +52,7 @@ class UnittVpnService : VpnService() {
 
     private fun openTun(p: Profile, ip: String, dns: String, mtu: Int) {
         if (tun != null) return
-        val builder = VpnService.Builder()
+        val builder = Builder()
             .setSession("Unitt")
             .setMtu(mtu.coerceIn(576, 1500))
             .addAddress(ip, 32)
