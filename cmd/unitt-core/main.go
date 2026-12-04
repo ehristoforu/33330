@@ -17,6 +17,7 @@ import (
 
 	"github.com/unitt/unitt/internal/carrier"
 	"github.com/unitt/unitt/internal/config"
+	"github.com/unitt/unitt/internal/dnsfix"
 	"github.com/unitt/unitt/internal/link"
 	"github.com/unitt/unitt/internal/provider"
 	"github.com/unitt/unitt/internal/tunnel"
@@ -57,6 +58,7 @@ var (
 	turnUser   = flag.String("turn-user", "", "manual TURN username")
 	turnPass   = flag.String("turn-pass", "", "manual TURN password")
 	diagMode   = flag.Bool("diag", false, "run step-by-step diagnostics and exit")
+	dnsServers = flag.String("dns-servers", "", "comma-separated DNS servers from the app/network")
 )
 
 func main() {
@@ -71,6 +73,7 @@ func main() {
 		fmt.Println(s)
 		return
 	}
+	dnsfix.Install(strings.Split(*dnsServers, ","))
 	p := profileFromFlags()
 	if *passStdin || p.Server.Password == "" {
 		p.Server.Password = readPassword()

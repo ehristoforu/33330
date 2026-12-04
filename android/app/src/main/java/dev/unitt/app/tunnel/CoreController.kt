@@ -147,6 +147,7 @@ object CoreController {
             "-device-id", deviceId,
             "-password-stdin",
             "-log-level", logLevel,
+            "-dns-servers", dev.unitt.app.network.UnittNetworkHelper.dnsServers(ctx).joinToString(","),
         )
         if (diag) args += "-diag"
         if (p.jitsiRoom.isNotBlank()) args += listOf("-jitsi-room", p.jitsiRoom)

@@ -1,5 +1,7 @@
 package dev.unitt.app.network
 
+import android.content.Context
+import android.net.ConnectivityManager
 import dev.unitt.app.data.Profile
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -9,6 +11,18 @@ import java.net.Socket
 import java.util.concurrent.TimeUnit
 
 object UnittNetworkHelper {
+    /** DNS servers of the currently active network (Wi-Fi/mobile), loopback filtered. */
+    fun dnsServers(ctx: Context): List<String> {
+        return runCatching {
+            val cm = ctx.getSystemService(ConnectivityManager::class.java)
+            val network = cm?.activeNetwork ?: return emptyList()
+            cm.getLinkProperties(network)?.dnsServers
+                ?.mapNotNull { it.hostAddress }
+                ?.filter { it.isNotBlank() && it != "::1" && it != "127.0.0.1" }
+                ?: emptyList()
+        }.getOrDefault(emptyList())
+    }
+
     private val http by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
