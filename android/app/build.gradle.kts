@@ -10,6 +10,12 @@ android {
     compileSdk = 35
 
     signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         if (unittKeystore != null) {
             create("release") {
                 storeFile = file(unittKeystore)
