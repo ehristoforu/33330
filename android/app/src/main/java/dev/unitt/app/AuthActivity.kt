@@ -36,6 +36,9 @@ class AuthActivity : Activity() {
     private var mode = "vk"
     private var done = false
     private var desktopUA = false
+    private var useOAuth = false
+    private var checkingToken = false
+    private var lastTokenAttempt = 0L
     private val handler = Handler(Looper.getMainLooper())
     private var poll: Runnable? = null
 
@@ -60,6 +63,13 @@ class AuthActivity : Activity() {
             setPadding(12, 8, 12, 8)
         }
         bar.addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(Button(this).apply {
+            text = "OAuth"
+            setOnClickListener {
+                useOAuth = !useOAuth
+                load()
+            }
+        })
         bar.addView(Button(this).apply {
             text = "UA"
             setOnClickListener {
@@ -120,7 +130,12 @@ class AuthActivity : Activity() {
                     view.evaluateJavascript("(function(){try{return location.href}catch(e){return ''}})()") { r ->
                         checkToken(r.trim().trim('"'))
                     }
-                    status.text = "Вход в VK"
+                    if (!useOAuth) {
+                        status.text = "Проверяю сессию VK…"
+                        tryWebToken()
+                    } else {
+                        status.text = "Вход в VK (OAuth)"
+                    }
                 }
             }
 
@@ -205,11 +220,13 @@ class AuthActivity : Activity() {
         if (mode == "max") {
             web.loadUrl("https://web.max.ru/", headers)
             startMaxPolling()
-        } else {
+        } else if (useOAuth) {
             val url = "https://oauth.vk.ru/authorize?client_id=54670800&display=mobile" +
                 "&redirect_uri=https%3A%2F%2Foauth.vk.ru%2Fblank.html&response_type=token" +
                 "&state=unitt&v=5.199"
             web.loadUrl(url, headers)
+        } else {
+            web.loadUrl("https://m.vk.ru/login", headers)
         }
     }
 
@@ -249,6 +266,59 @@ class AuthActivity : Activity() {
                     finish()
                 } else {
                     status.text = "VK: код не обменялся. ${last.take(80)}"
+                }
+            }
+        }.start()
+    }
+
+    private fun tryWebToken() {
+        if (done || checkingToken || mode != "vk") return
+        val now = System.currentTimeMillis()
+        if (now - lastTokenAttempt < 1500) return
+        lastTokenAttempt = now
+        val cm = CookieManager.getInstance()
+        val cookies = listOf(
+            "https://login.vk.ru/", "https://vk.ru/", "https://m.vk.ru/",
+            "https://login.vk.com/", "https://vk.com/", "https://m.vk.com/",
+        ).mapNotNull { cm.getCookie(it) }.joinToString("; ")
+        if (!cookies.contains("remixsid=")) return
+        checkingToken = true
+        val ua = currentUA()
+        Thread {
+            var token = ""
+            var last = ""
+            for (domain in listOf("vk.ru", "vk.com")) {
+                try {
+                    val c = java.net.URL("https://login.$domain/?act=web_token").openConnection() as java.net.HttpURLConnection
+                    c.requestMethod = "POST"
+                    c.connectTimeout = 10000
+                    c.readTimeout = 10000
+                    c.doOutput = true
+                    c.setRequestProperty("Cookie", cookies)
+                    c.setRequestProperty("User-Agent", ua)
+                    c.setRequestProperty("Origin", "https://$domain")
+                    c.setRequestProperty("Referer", "https://$domain/")
+                    c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                    val body = "version=1&app_id=6287487&access_token="
+                    c.outputStream.use { it.write(body.toByteArray()) }
+                    val text = c.inputStream.bufferedReader().readText()
+                    last = text.take(120)
+                    val o = org.json.JSONObject(text)
+                    token = o.optJSONObject("data")?.optString("access_token").orEmpty()
+                    if (token.isBlank()) token = o.optString("access_token")
+                    if (token.isNotBlank()) break
+                } catch (e: Exception) {
+                    last = e.message.orEmpty()
+                }
+            }
+            runOnUiThread {
+                checkingToken = false
+                if (token.isNotBlank() && !done) {
+                    done = true
+                    setResult(RESULT_OK, Intent().putExtra("token", token))
+                    finish()
+                } else {
+                    status.text = "Вход в VK: ${last.take(80)}"
                 }
             }
         }.start()
