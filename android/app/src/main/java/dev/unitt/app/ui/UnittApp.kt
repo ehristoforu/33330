@@ -119,7 +119,7 @@ fun UnittApp(
         bottomBar = {
             NavigationBar {
                 val items = listOf(
-                    "Подключение" to Icons.Filled.Home,
+                    "Туннель" to Icons.Filled.Home,
                     "Серверы" to Icons.Filled.Cloud,
                     "Профили" to Icons.Filled.Folder,
                     "Настройки" to Icons.Filled.Settings,
@@ -489,11 +489,17 @@ private fun ProfileDialog(
                         Text(if (hasToken) "VK: токен уже сохранён (войти заново)" else "Войти в VK")
                     }
                 }
-                if (p.provider == "max" || p.authMode == "account" && p.provider == "max") {
+                if (p.provider == "max") {
                     val hasToken = p.maxToken.isNotBlank()
                     OutlinedButton(onClick = onMaxLogin, modifier = Modifier.fillMaxWidth()) {
                         Text(if (hasToken) "MAX: токен уже сохранён (войти заново)" else "Войти в MAX")
                     }
+                }
+                if (p.provider == "vk" && p.authMode == "account") {
+                    OutlinedTextField(p.vkAccessToken, { p = p.copy(vkAccessToken = it) }, label = { Text("VK access_token (если вход не открылся)") }, modifier = Modifier.fillMaxWidth())
+                }
+                if (p.provider == "max") {
+                    OutlinedTextField(p.maxToken, { p = p.copy(maxToken = it) }, label = { Text("MAX token (если вход не открылся)") }, modifier = Modifier.fillMaxWidth())
                 }
                 if (p.authMode != "account" || p.provider == "ok" || p.provider == "vk-anon" || p.provider == "jitsi") {
                     val label = when (p.provider) {
