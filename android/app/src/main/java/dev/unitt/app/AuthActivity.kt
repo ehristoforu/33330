@@ -1,0 +1,255 @@
+package dev.unitt.app
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * Native WebView login. A WebView hosted inside a Compose Dialog does not
+ * always get a rendering surface on Android; qWDTT hits the same issue and
+ * attaches the WebView to the real Activity hierarchy. This Activity does the
+ * same and returns the token through setResult().
+ */
+class AuthActivity : Activity() {
+    private lateinit var web: WebView
+    private lateinit var status: TextView
+    private var mode = "vk"
+    private var done = false
+    private var desktopUA = false
+    private val handler = Handler(Looper.getMainLooper())
+    private var poll: Runnable? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        mode = intent.getStringExtra("mode") ?: "vk"
+        CookieManager.getInstance().setAcceptCookie(true)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.WHITE)
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(8, 8, 8, 8)
+            setBackgroundColor(Color.WHITE)
+        }
+        status = TextView(this).apply {
+            text = if (mode == "max") "Вход в MAX" else "Вход в VK"
+            setTextColor(Color.BLACK)
+            textSize = 16f
+            setPadding(12, 8, 12, 8)
+        }
+        bar.addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(Button(this).apply {
+            text = "UA"
+            setOnClickListener {
+                desktopUA = !desktopUA
+                applyUA()
+                load()
+            }
+        })
+        bar.addView(Button(this).apply {
+            text = "Закрыть"
+            setOnClickListener { finish() }
+        })
+        root.addView(bar)
+
+        web = WebView(this)
+        web.setBackgroundColor(Color.WHITE)
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+
+        configure()
+        load()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configure() {
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(true)
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            blockNetworkLoads = false
+            cacheMode = WebSettings.LOAD_DEFAULT
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = false
+            allowContentAccess = false
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+        web.webChromeClient = WebChromeClient()
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageCommitVisible(view: WebView, url: String?) {
+                if (mode == "vk") checkToken(url.orEmpty())
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                checkToken(url.orEmpty())
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (mode == "max") {
+                    readMaxToken()
+                } else {
+                    checkToken(url.orEmpty())
+                    view.evaluateJavascript("(function(){try{return location.href}catch(e){return ''}})()") { r ->
+                        checkToken(r.trim().trim('"'))
+                    }
+                    status.text = "Вход в VK"
+                }
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url.toString()
+                if (mode == "vk") checkToken(u)
+                if (mode == "max") {
+                    val h = request.url.host.orEmpty()
+                    return !(h.endsWith("max.ru") || h.endsWith("oneme.ru") || h.endsWith("okcdn.ru"))
+                }
+                return false
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                if (mode == "vk") checkToken(url.orEmpty())
+            }
+
+            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                val host = runCatching { Uri.parse(error.url).host.orEmpty() }.getOrDefault("")
+                if (allowedHost(host)) handler.proceed() else handler.cancel()
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) {
+                    status.text = "Ошибка сети: ${error.description}"
+                }
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                if (request.isForMainFrame) {
+                    status.text = "HTTP ${response.statusCode}: ${response.reasonPhrase.orEmpty()}"
+                }
+            }
+        }
+    }
+
+    private fun allowedHost(host: String): Boolean =
+        host.endsWith("vk.com") || host.endsWith("vk.ru") || host.endsWith("id.vk.com") ||
+            host.endsWith("id.vk.ru") || host.endsWith("okcdn.ru") ||
+            host.endsWith("max.ru") || host.endsWith("oneme.ru")
+
+    private fun currentUA(): String {
+        if (desktopUA) {
+            return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        }
+        val base = WebSettings.getDefaultUserAgent(this)
+        return base.replace("; wv", "")
+            .replace(Regex("Version/\\d+\\.\\d+ "), "")
+            .trim()
+    }
+
+    private fun applyUA() {
+        web.settings.userAgentString = currentUA()
+    }
+
+    private fun load() {
+        applyUA()
+        val ua = currentUA()
+        val headers = mapOf(
+            "User-Agent" to ua,
+            "Accept-Language" to "ru-RU,ru;q=0.9,en;q=0.8",
+        )
+        if (mode == "max") {
+            web.loadUrl("https://web.max.ru/", headers)
+            startMaxPolling()
+        } else {
+            val url = "https://oauth.vk.com/authorize?client_id=6287487&display=mobile" +
+                "&redirect_uri=https%3A%2F%2Foauth.vk.com%2Fblank.html&response_type=token" +
+                "&scope=messages&state=unitt&v=5.199"
+            web.loadUrl(url, headers)
+        }
+    }
+
+    private fun checkToken(url: String) {
+        if (done || mode != "vk") return
+        val token = tokenFrom(url) ?: return
+        done = true
+        handler.removeCallbacksAndMessages(null)
+        setResult(RESULT_OK, Intent().putExtra("token", token))
+        finish()
+    }
+
+    private fun tokenFrom(url: String): String? {
+        if (!url.contains("access_token=")) return null
+        val part = when {
+            url.contains('#') -> url.substringAfter('#')
+            url.contains('?') -> url.substringAfter('?')
+            else -> url
+        }
+        return part.split('&')
+            .firstOrNull { it.startsWith("access_token=") }
+            ?.substringAfter('=')
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    private fun startMaxPolling() {
+        poll?.let { handler.removeCallbacks(it) }
+        val r = object : Runnable {
+            override fun run() {
+                if (done || isFinishing) return
+                readMaxToken()
+                handler.postDelayed(this, 1200)
+            }
+        }
+        poll = r
+        handler.postDelayed(r, 1200)
+    }
+
+    private fun readMaxToken() {
+        if (done) return
+        val js = "(function(){try{var r=localStorage.getItem('__oneme_auth');" +
+            "if(!r)return '';var o=JSON.parse(r);return (o&&o.token)||''}catch(e){return ''}})()"
+        web.evaluateJavascript(js) { result ->
+            val token = result.trim().trim('"')
+            if (token.length > 20 && !done) {
+                done = true
+                handler.removeCallbacksAndMessages(null)
+                setResult(RESULT_OK, Intent().putExtra("token", token))
+                finish()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        runCatching { web.stopLoading() }
+        runCatching { (web.parent as? ViewGroup)?.removeView(web) }
+        runCatching { web.destroy() }
+        super.onDestroy()
+    }
+}

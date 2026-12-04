@@ -61,6 +61,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _cfg.value = store.removeProfile(id)
     }
 
+    fun saveAuthToken(kind: String, token: String) {
+        val p = active() ?: return
+        val updated = if (kind == "max") {
+            p.copy(maxToken = token, provider = "max")
+        } else {
+            p.copy(vkAccessToken = token, provider = "vk")
+        }
+        saveProfile(updated)
+        _message.value = if (kind == "max") "Токен MAX сохранён" else "Токен VK сохранён"
+    }
+
     fun setActive(id: String) {
         _cfg.value = store.setActive(id)
     }

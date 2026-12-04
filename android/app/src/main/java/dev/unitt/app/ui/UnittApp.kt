@@ -93,7 +93,13 @@ import dev.unitt.app.data.UnittStore
 import dev.unitt.app.tunnel.CoreState
 
 @Composable
-fun UnittApp(vm: AppViewModel, onConnect: () -> Unit, onDisconnect: () -> Unit) {
+fun UnittApp(
+    vm: AppViewModel,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onVkLogin: () -> Unit = {},
+    onMaxLogin: () -> Unit = {},
+) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
     val logs by vm.logs.collectAsStateWithLifecycle()
@@ -103,8 +109,6 @@ fun UnittApp(vm: AppViewModel, onConnect: () -> Unit, onDisconnect: () -> Unit) 
     var showLink by remember { mutableStateOf(false) }
     var editProfile by remember { mutableStateOf<Profile?>(null) }
     var editHost by remember { mutableStateOf<ManagedHost?>(null) }
-    var showVk by remember { mutableStateOf(false) }
-    var showMax by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
         message?.let { snack.showSnackbar(it); vm.clearMessage() }
@@ -145,7 +149,7 @@ fun UnittApp(vm: AppViewModel, onConnect: () -> Unit, onDisconnect: () -> Unit) 
                     vm, onAdd = { showLink = true },
                     onEdit = { editProfile = it },
                 )
-                3 -> SettingsScreen(vm, onVk = { showVk = true }, onMax = { showMax = true })
+                3 -> SettingsScreen(vm, onVk = onVkLogin, onMax = onMaxLogin)
                 else -> LogsScreen(logs)
             }
         }
@@ -165,20 +169,6 @@ fun UnittApp(vm: AppViewModel, onConnect: () -> Unit, onDisconnect: () -> Unit) 
     editHost?.let { h ->
         HostDialog(vm, h, onDismiss = { editHost = null })
     }
-    if (showVk) VkLoginDialog(
-        onDismiss = { showVk = false },
-        onToken = { token ->
-            vm.active()?.let { vm.saveProfile(it.copy(vkAccessToken = token, provider = "vk")) }
-            showVk = false
-        },
-    )
-    if (showMax) MaxLoginDialog(
-        onDismiss = { showMax = false },
-        onToken = { token ->
-            vm.active()?.let { vm.saveProfile(it.copy(maxToken = token, provider = "max")) }
-            showMax = false
-        },
-    )
 }
 
 @Composable
@@ -515,194 +505,4 @@ private fun HostDialog(vm: AppViewModel, initial: ManagedHost, onDismiss: () -> 
             }
         },
     )
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun VkLoginDialog(onDismiss: () -> Unit, onToken: (String) -> Unit) {
-    var attempt by remember { mutableIntStateOf(0) }
-    var error by remember { mutableStateOf("") }
-    var web by remember { mutableStateOf<WebView?>(null) }
-    val ctx = LocalContext.current
-    val ua = remember(attempt) {
-        if (attempt == 0) cleanWebViewUA(ctx)
-        else "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    }
-    val url = "https://oauth.vk.com/authorize?client_id=6287487&display=mobile" +
-        "&redirect_uri=https%3A%2F%2Foauth.vk.com%2Fblank.html&response_type=token" +
-        "&scope=messages&state=unitt&v=5.199"
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
-            Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Вход в VK", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { attempt++; error = "" }) { Text("Другой UA") }
-                    TextButton(onClick = onDismiss) { Text("Закрыть") }
-                }
-                if (error.isNotBlank()) {
-                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp))
-                }
-                AndroidView(
-                    modifier = Modifier.fillMaxSize().weight(1f),
-                    factory = { c ->
-                        WebView(c).apply {
-                            configureAuthWebView(this, ua, thirdParty = true)
-                            webChromeClient = WebChromeClient()
-                            webViewClient = object : WebViewClient() {
-                                override fun onPageStarted(view: WebView, u: String?, favicon: Bitmap?) {
-                                    tokenFrom(u.orEmpty())?.let { onToken(it); return }
-                                }
-                                override fun onPageFinished(view: WebView, u: String?) {
-                                    tokenFrom(u.orEmpty())?.let { onToken(it); return }
-                                    view.evaluateJavascript("(function(){try{return location.href}catch(e){return ''}})()") { r ->
-                                        tokenFrom(r.trim().trim('"'))?.let(onToken)
-                                    }
-                                }
-                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                    val u = request.url.toString()
-                                    tokenFrom(u)?.let { onToken(it); return true }
-                                    return false
-                                }
-                                override fun doUpdateVisitedHistory(view: WebView, u: String?, isReload: Boolean) {
-                                    tokenFrom(u.orEmpty())?.let(onToken)
-                                }
-                                override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, e: SslError) {
-                                    val host = runCatching { Uri.parse(e.url).host.orEmpty() }.getOrDefault("")
-                                    if (host.endsWith("vk.com") || host.endsWith("vk.ru") || host.endsWith("okcdn.ru")) handler.proceed() else handler.cancel()
-                                }
-                                override fun onReceivedError(view: WebView, request: WebResourceRequest, e: WebResourceError) {
-                                    if (request.isForMainFrame) error = "Не удалось загрузить VK. Нажмите «Другой UA»."
-                                }
-                            }
-                            web = this
-                            loadUrl(url, authHeaders(ua))
-                        }
-                    },
-                )
-            }
-        }
-    }
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun MaxLoginDialog(onDismiss: () -> Unit, onToken: (String) -> Unit) {
-    var error by remember { mutableStateOf("") }
-    var web by remember { mutableStateOf<WebView?>(null) }
-    val ctx = LocalContext.current
-    val ua = remember { cleanWebViewUA(ctx) }
-    var done by remember { mutableStateOf(false) }
-    val js = "(function(){try{var r=localStorage.getItem('__oneme_auth');" +
-        "if(!r)return '';var o=JSON.parse(r);return (o&&o.token)||''}catch(e){return ''}})()"
-
-    DisposableEffect(Unit) {
-        onDispose { web?.stopLoading() }
-    }
-    LaunchedEffect(web) {
-        val w = web ?: return@LaunchedEffect
-        while (isActive && !done) {
-            delay(1200)
-            w.evaluateJavascript(js) { result ->
-                val token = result.trim().trim('"')
-                if (token.length > 20 && !done) {
-                    done = true
-                    onToken(token)
-                }
-            }
-        }
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
-            Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Вход в MAX", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { web?.loadUrl("https://web.max.ru/", authHeaders(ua)); error = "" }) { Text("Повторить") }
-                    TextButton(onClick = onDismiss) { Text("Закрыть") }
-                }
-                if (error.isNotBlank()) {
-                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp))
-                }
-                AndroidView(
-                    modifier = Modifier.fillMaxSize().weight(1f),
-                    factory = { c ->
-                        WebView(c).apply {
-                            configureAuthWebView(this, ua, thirdParty = false)
-                            webChromeClient = WebChromeClient()
-                            webViewClient = object : WebViewClient() {
-                                override fun onPageFinished(view: WebView, u: String?) {
-                                    view.evaluateJavascript(js) { result ->
-                                        val token = result.trim().trim('"')
-                                        if (token.length > 20) onToken(token)
-                                    }
-                                }
-                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                    val h = request.url.host.orEmpty()
-                                    return !(h.endsWith("max.ru") || h.endsWith("oneme.ru") || h.endsWith("okcdn.ru"))
-                                }
-                                override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, e: SslError) {
-                                    val host = runCatching { Uri.parse(e.url).host.orEmpty() }.getOrDefault("")
-                                    if (host.endsWith("max.ru") || host.endsWith("oneme.ru") || host.endsWith("okcdn.ru")) handler.proceed() else handler.cancel()
-                                }
-                                override fun onReceivedError(view: WebView, request: WebResourceRequest, e: WebResourceError) {
-                                    if (request.isForMainFrame) error = "Не удалось загрузить MAX. Нажмите «Повторить»."
-                                }
-                            }
-                            web = this
-                            loadUrl("https://web.max.ru/", authHeaders(ua))
-                        }
-                    },
-                )
-            }
-        }
-    }
-}
-
-private fun cleanWebViewUA(ctx: android.content.Context): String {
-    val ua = WebSettings.getDefaultUserAgent(ctx)
-    return ua
-        .replace("; wv", "")
-        .replace(Regex("Version/\\d+\\.\\d+ "), "")
-        .trim()
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-private fun configureAuthWebView(w: WebView, ua: String, thirdParty: Boolean) {
-    w.settings.apply {
-        javaScriptEnabled = true
-        domStorageEnabled = true
-        databaseEnabled = true
-        javaScriptCanOpenWindowsAutomatically = true
-        setSupportMultipleWindows(true)
-        loadWithOverviewMode = true
-        useWideViewPort = true
-        blockNetworkLoads = false
-        cacheMode = WebSettings.LOAD_DEFAULT
-        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        mediaPlaybackRequiresUserGesture = false
-        userAgentString = ua
-    }
-    CookieManager.getInstance().setAcceptCookie(true)
-    CookieManager.getInstance().setAcceptThirdPartyCookies(w, thirdParty)
-    CookieManager.getInstance().flush()
-}
-
-private fun authHeaders(ua: String): Map<String, String> = mapOf(
-    "User-Agent" to ua,
-    "Accept-Language" to "ru-RU,ru;q=0.9,en;q=0.8",
-    "Referer" to "https://vk.com/",
-)
-
-private fun tokenFrom(url: String): String? {
-    if (!url.contains("access_token=")) return null
-    val part = when {
-        url.contains('#') -> url.substringAfter('#')
-        url.contains('?') -> url.substringAfter('?')
-        else -> url
-    }
-    return part.split('&')
-        .firstOrNull { it.startsWith("access_token=") }
-        ?.substringAfter('=')
-        ?.takeIf { it.isNotBlank() }
 }

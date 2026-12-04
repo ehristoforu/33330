@@ -29,6 +29,14 @@ class MainActivity : ComponentActivity() {
 
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    private var authMode = "vk"
+    private val authLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val token = result.data?.getStringExtra("token").orEmpty()
+            if (token.isNotBlank()) vm.saveAuthToken(authMode, token)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -44,6 +52,8 @@ class MainActivity : ComponentActivity() {
                     vm = vm,
                     onConnect = { startVpn() },
                     onDisconnect = { stopVpn() },
+                    onVkLogin = { launchAuth("vk") },
+                    onMaxLogin = { launchAuth("max") },
                 )
             }
         }
@@ -58,6 +68,11 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_VIEW) {
             intent.dataString?.let { vm.addFromLink(it) }
         }
+    }
+
+    private fun launchAuth(mode: String) {
+        authMode = mode
+        authLauncher.launch(Intent(this, AuthActivity::class.java).putExtra("mode", mode))
     }
 
     private fun startVpn() {
