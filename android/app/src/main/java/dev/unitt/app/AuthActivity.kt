@@ -126,7 +126,16 @@ class AuthActivity : Activity() {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url.toString()
-                if (mode == "vk") checkToken(u)
+                if (mode == "vk") {
+                    if (u.startsWith("vk://") || u.startsWith("intent://")) {
+                        // VK ID sometimes redirects to vk://id.vk.ru/code_auth.
+                        // The implicit Mini App flow must return a token; a code
+                        // redirect is not usable without PKCE exchange.
+                        status.text = "VK вернул код вместо токена. Нажмите UA и войдите снова."
+                        return true
+                    }
+                    checkToken(u)
+                }
                 if (mode == "max") {
                     val h = request.url.host.orEmpty()
                     return !(h.endsWith("max.ru") || h.endsWith("oneme.ru") || h.endsWith("okcdn.ru"))
@@ -144,7 +153,7 @@ class AuthActivity : Activity() {
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) {
+                if (request.isForMainFrame && !error.description.contains("UNKNOWN_URL_SCHEME")) {
                     status.text = "Ошибка сети: ${error.description}"
                 }
             }
@@ -188,8 +197,8 @@ class AuthActivity : Activity() {
             web.loadUrl("https://web.max.ru/", headers)
             startMaxPolling()
         } else {
-            val url = "https://oauth.vk.com/authorize?client_id=6287487&display=mobile" +
-                "&redirect_uri=https%3A%2F%2Foauth.vk.com%2Fblank.html&response_type=token" +
+            val url = "https://oauth.vk.ru/authorize?client_id=54670800&display=mobile" +
+                "&redirect_uri=https%3A%2F%2Foauth.vk.ru%2Fblank.html&response_type=token" +
                 "&scope=messages&state=unitt&v=5.199"
             web.loadUrl(url, headers)
         }

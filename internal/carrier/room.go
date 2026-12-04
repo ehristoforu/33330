@@ -93,7 +93,7 @@ var cursorRe = regexp.MustCompile(`"cursor"\s*:\s*"[^;]*;([^"]+)"`)
 
 func (r *roomChannel) decode(msg []byte) []byte {
 	switch r.kind {
-	case config.CarrierBoards, config.CarrierYadocs, config.CarrierMailru:
+	case config.CarrierBoards, config.CarrierYadocs, config.CarrierMailru, config.CarrierVolga:
 		if m := cursorRe.FindSubmatch(msg); len(m) == 2 {
 			return b64d(string(m[1]))
 		}
@@ -144,7 +144,7 @@ func (r *roomChannel) decode(msg []byte) []byte {
 func (r *roomChannel) encode(p []byte) ([]byte, error) {
 	enc := base64.StdEncoding.EncodeToString(p)
 	switch r.kind {
-	case config.CarrierBoards, config.CarrierYadocs:
+	case config.CarrierBoards, config.CarrierYadocs, config.CarrierVolga:
 		// Yandex expects the first number to equal the binary length.
 		return json.Marshal(map[string]any{
 			"type": "cursor",

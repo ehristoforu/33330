@@ -164,7 +164,18 @@ fun UnittApp(
         )
     }
     editProfile?.let { p ->
-        ProfileDialog(vm, p, onDismiss = { editProfile = null })
+        ProfileDialog(
+            vm, p,
+            onDismiss = { editProfile = null },
+            onVkLogin = {
+                vm.saveProfile(p); vm.setActive(p.id); onVkLogin()
+                editProfile = null
+            },
+            onMaxLogin = {
+                vm.saveProfile(p); vm.setActive(p.id); onMaxLogin()
+                editProfile = null
+            },
+        )
     }
     editHost?.let { h ->
         HostDialog(vm, h, onDismiss = { editHost = null })
@@ -238,7 +249,13 @@ private fun HomeScreen(
             Card(Modifier.fillMaxWidth().clickable { onEdit(active) }) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(active.name.ifBlank { "Без имени" }, style = MaterialTheme.typography.titleMedium)
-                    Text("${active.provider} · ${active.carrier} · ${active.obfs}", style = MaterialTheme.typography.bodySmall)
+                    Text("${providerLabel(active.provider)} · ${carrierLabel(active.carrier)}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (active.authMode == "account" && active.provider == "vk" && active.vkAccessToken.isBlank()) "аккаунт VK не подключён"
+                        else if (active.authMode == "account" && active.provider == "max" && active.maxToken.isBlank()) "аккаунт MAX не подключён"
+                        else "режим: ${active.authMode}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     Text(
                         if (active.server.host.isBlank()) "сервер не задан"
                         else "${active.server.host}:${active.server.port}",
@@ -403,10 +420,17 @@ private fun AddLinkDialog(onDismiss: () -> Unit, onAdd: (String, String) -> Unit
 }
 
 @Composable
-private fun ProfileDialog(vm: AppViewModel, initial: Profile, onDismiss: () -> Unit) {
+private fun ProfileDialog(
+    vm: AppViewModel,
+    initial: Profile,
+    onDismiss: () -> Unit,
+    onVkLogin: () -> Unit,
+    onMaxLogin: () -> Unit,
+) {
     var p by remember { mutableStateOf(initial) }
     var providerMenu by remember { mutableStateOf(false) }
     var carrierMenu by remember { mutableStateOf(false) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Профиль") },
@@ -415,49 +439,156 @@ private fun ProfileDialog(vm: AppViewModel, initial: Profile, onDismiss: () -> U
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Section("Сервер")
                 OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("Название") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(p.server.host, { p = p.copy(server = p.server.copy(host = it)) }, label = { Text("Хост") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(p.server.host, { p = p.copy(server = p.server.copy(host = it)) }, label = { Text("IP / домен") }, modifier = Modifier.weight(1f))
                     OutlinedTextField(p.server.port.toString(), { p = p.copy(server = p.server.copy(port = it.toIntOrNull() ?: 56000)) }, label = { Text("Порт") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(100.dp))
                 }
                 OutlinedTextField(p.server.password, { p = p.copy(server = p.server.copy(password = it)) }, label = { Text("Пароль соединения") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+
+                Section("Транспорт")
                 Box {
-                    OutlinedButton(onClick = { providerMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Провайдер: ${p.provider}") }
-                    DropdownMenu(providerMenu, { providerMenu = false }) {
-                        listOf("vk", "vk-anon", "ok", "max", "jitsi", "manual").forEach {
-                            DropdownMenuItem(text = { Text(it) }, onClick = { p = p.copy(provider = it); providerMenu = false })
-                        }
-                    }
-                }
-                Box {
-                    OutlinedButton(onClick = { carrierMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Транспорт: ${p.carrier}") }
+                    OutlinedButton(onClick = { carrierMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(carrierLabel(p.carrier)) }
                     DropdownMenu(carrierMenu, { carrierMenu = false }) {
-                        listOf("turn", "direct", "s3", "room-yadocs", "room-boards", "room-mailru", "room-cups", "room-avito", "telemost").forEach {
-                            DropdownMenuItem(text = { Text(it) }, onClick = { p = p.copy(carrier = it); carrierMenu = false })
+                        listOf("turn", "direct", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito", "telemost", "oneme").forEach {
+                            DropdownMenuItem(text = { Text(carrierLabel(it)) }, onClick = { p = p.copy(carrier = it); carrierMenu = false })
                         }
                     }
                 }
-                OutlinedTextField(p.invite, { p = p.copy(invite = it) }, label = { Text("Invite / хеш / MAX group") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(p.jitsiRoom, { p = p.copy(jitsiRoom = it) }, label = { Text("Jitsi host/room") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(p.room.url, { p = p.copy(room = p.room.copy(url = it)) }, label = { Text("Room URL (docs/boards/telemost)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(p.room.token, { p = p.copy(room = p.room.copy(token = it)) }, label = { Text("Room token") }, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(p.s3.endpoint, { p = p.copy(s3 = p.s3.copy(endpoint = it)) }, label = { Text("S3 endpoint") }, modifier = Modifier.weight(1f))
-                    OutlinedTextField(p.s3.bucket, { p = p.copy(s3 = p.s3.copy(bucket = it)) }, label = { Text("bucket") }, modifier = Modifier.weight(1f))
+                    MethodChip("udp", p.transport == "udp") { p = p.copy(transport = "udp") }
+                    MethodChip("tcp", p.transport == "tcp") { p = p.copy(transport = "tcp") }
                 }
-                OutlinedTextField(p.s3.accessKey, { p = p.copy(s3 = p.s3.copy(accessKey = it)) }, label = { Text("S3 access key") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(p.s3.secretKey, { p = p.copy(s3 = p.s3.copy(secretKey = it)) }, label = { Text("S3 secret key") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("rtp-chacha", "rtp-srtp").forEach { m ->
-                        if (p.obfs == m) Button(onClick = {}) { Text(m) } else OutlinedButton(onClick = { p = p.copy(obfs = m) }) { Text(m) }
+
+                Section("Как подключаться")
+                Box {
+                    OutlinedButton(onClick = { providerMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Сервис: ${providerLabel(p.provider)}") }
+                    DropdownMenu(providerMenu, { providerMenu = false }) {
+                        listOf("vk", "vk-anon", "ok", "max", "jitsi", "manual").forEach { prov ->
+                            DropdownMenuItem(text = { Text(providerLabel(prov)) }, onClick = {
+                                p = p.copy(provider = prov, authMode = modeFor(prov))
+                                providerMenu = false
+                            })
+                        }
                     }
                 }
-                TextButton(onClick = { vm.saveProfile(p); vm.setActive(p.id); onDismiss() }) { Text("Сделать активным") }
+                when (p.provider) {
+                    "vk" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MethodChip("Аккаунт VK", p.authMode == "account") { p = p.copy(authMode = "account", provider = "vk") }
+                        MethodChip("Хэши / ссылки", p.authMode == "hashes") { p = p.copy(authMode = "hashes", provider = "vk") }
+                    }
+                    "vk-anon" -> Text("Режим: гостевые хэши VK. Отключён VK 02.12.2026, оставлен для старых ссылок.")
+                    "ok" -> Text("Режим: OK-гостевые звонки, аккаунт не нужен.")
+                    "max" -> Text("Режим: вход в аккаунт MAX. Нужен токен из «Настройки → Войти в MAX».")
+                    "jitsi" -> Text("Режим: Jitsi-комната (XEP-0215 TURN, experimental).")
+                }
+                if (p.provider == "vk" && p.authMode == "account") {
+                    val hasToken = p.vkAccessToken.isNotBlank()
+                    OutlinedButton(onClick = onVkLogin, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (hasToken) "VK: токен уже сохранён (войти заново)" else "Войти в VK")
+                    }
+                }
+                if (p.provider == "max" || p.authMode == "account" && p.provider == "max") {
+                    val hasToken = p.maxToken.isNotBlank()
+                    OutlinedButton(onClick = onMaxLogin, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (hasToken) "MAX: токен уже сохранён (войти заново)" else "Войти в MAX")
+                    }
+                }
+                if (p.authMode != "account" || p.provider == "ok" || p.provider == "vk-anon" || p.provider == "jitsi") {
+                    val label = when (p.provider) {
+                        "ok" -> "Ссылка OK / joincall"
+                        "jitsi" -> "Jitsi host/room"
+                        "max" -> "MAX group id"
+                        else -> "Хэши VK (через запятую) или ссылки"
+                    }
+                    OutlinedTextField(p.invite, { p = p.copy(invite = it) }, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                }
+                if (p.provider == "max") {
+                    OutlinedTextField(p.invite, { p = p.copy(invite = it) }, label = { Text("MAX group id") }, modifier = Modifier.fillMaxWidth())
+                }
+                if (p.provider == "jitsi") {
+                    OutlinedTextField(p.jitsiRoom, { p = p.copy(jitsiRoom = it) }, label = { Text("Jitsi room") }, modifier = Modifier.fillMaxWidth())
+                }
+
+                if (p.carrier == "turn" || p.carrier == "direct") {
+                    Section("Обфускация")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MethodChip("RTP/ChaCha", p.obfs == "rtp-chacha") { p = p.copy(obfs = "rtp-chacha") }
+                        MethodChip("SRTP", p.obfs == "rtp-srtp") { p = p.copy(obfs = "rtp-srtp") }
+                    }
+                }
+                if (p.carrier == "s3" || p.carrier.startsWith("room-") || p.carrier == "telemost") {
+                    Section("Данные канала")
+                    OutlinedTextField(p.room.url, { p = p.copy(room = p.room.copy(url = it)) }, label = { Text("Room / WebSocket URL") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(p.room.token, { p = p.copy(room = p.room.copy(token = it)) }, label = { Text("Room token") }, modifier = Modifier.fillMaxWidth())
+                }
+                if (p.carrier == "s3") {
+                    OutlinedTextField(p.s3.endpoint, { p = p.copy(s3 = p.s3.copy(endpoint = it)) }, label = { Text("S3 endpoint") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(p.s3.bucket, { p = p.copy(s3 = p.s3.copy(bucket = it)) }, label = { Text("Bucket") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(p.s3.accessKey, { p = p.copy(s3 = p.s3.copy(accessKey = it)) }, label = { Text("Access key") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(p.s3.secretKey, { p = p.copy(s3 = p.s3.copy(secretKey = it)) }, label = { Text("Secret key") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                }
+
+                Section("Дополнительно")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(p.workers.toString(), { p = p.copy(workers = it.toIntOrNull() ?: 9) }, label = { Text("Воркеры") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    OutlinedTextField(p.mtu.toString(), { p = p.copy(mtu = it.toIntOrNull() ?: 1280) }, label = { Text("MTU") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                }
+                OutlinedTextField(p.dns.joinToString(","), { p = p.copy(dns = it.split(",").map(String::trim).filter(String::isNotEmpty)) }, label = { Text("DNS через запятую") }, modifier = Modifier.fillMaxWidth())
+                if (p.carrier == "s3") {
+                    OutlinedTextField(p.s3.region, { p = p.copy(s3 = p.s3.copy(region = it)) }, label = { Text("S3 region") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(p.s3.prefix, { p = p.copy(s3 = p.s3.copy(prefix = it)) }, label = { Text("S3 prefix") }, modifier = Modifier.fillMaxWidth())
+                }
+
+                TextButton(onClick = { vm.saveProfile(p); vm.setActive(p.id); onDismiss() }) { Text("Сохранить и сделать активным") }
             }
         },
         confirmButton = { TextButton(onClick = { vm.saveProfile(p); onDismiss() }) { Text("Сохранить") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
+}
+
+@Composable
+private fun Section(text: String) {
+    Text(text, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+}
+
+@Composable
+private fun MethodChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    if (selected) Button(onClick = onClick) { Text(label) } else OutlinedButton(onClick = onClick) { Text(label) }
+}
+
+private fun modeFor(provider: String): String = when (provider) {
+    "vk-anon" -> "hashes"
+    "ok" -> "guest"
+    "jitsi" -> "room"
+    else -> "account"
+}
+
+private fun providerLabel(p: String): String = when (p) {
+    "vk" -> "VK (аккаунт)"
+    "vk-anon" -> "VK (хэши, legacy)"
+    "ok" -> "OK (гость)"
+    "max" -> "MAX (аккаунт)"
+    "jitsi" -> "Jitsi (комната)"
+    "manual" -> "Свой TURN"
+    else -> p
+}
+
+private fun carrierLabel(c: String): String = when (c) {
+    "turn" -> "TURN/WebRTC звонок"
+    "direct" -> "Direct UDP/TCP"
+    "s3" -> "S3 object storage"
+    "room-yadocs" -> "Яндекс Документы"
+    "room-volga" -> "Яндекс Волга"
+    "oneme" -> "MAX WebRTC (oneme) — experimental"
+    "room-boards" -> "Яндекс Доски"
+    "room-mailru" -> "Mail.ru Документы"
+    "room-cups" -> "Cups.online"
+    "room-avito" -> "Avito"
+    "telemost" -> "Яндекс Телемост (experimental)"
+    else -> c
 }
 
 @Composable

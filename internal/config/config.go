@@ -28,6 +28,8 @@ const (
 	CarrierMailru   = "room-mailru"
 	CarrierCups     = "room-cups"
 	CarrierAvito    = "room-avito"
+	CarrierVolga    = "room-volga"
+	CarrierOneme    = "oneme"
 	CarrierTelemost = "telemost"
 
 	ProviderVK      = "vk"
@@ -46,6 +48,7 @@ type Profile struct {
 	Server   Server `json:"server"`
 	Carrier  string `json:"carrier"`
 	Provider string `json:"provider"`
+	AuthMode string `json:"authMode,omitempty"` // account|hashes|guest|room
 	Invite   string `json:"invite,omitempty"`
 	Mode     string `json:"mode"`
 	Obfs     string `json:"obfs,omitempty"`
@@ -186,6 +189,18 @@ func (p *Profile) Defaults() {
 	}
 	if p.Provider == "" {
 		p.Provider = ProviderVK
+	}
+	if p.AuthMode == "" {
+		switch p.Provider {
+		case ProviderVKAnon:
+			p.AuthMode = "hashes"
+		case ProviderOK:
+			p.AuthMode = "guest"
+		case ProviderJitsi:
+			p.AuthMode = "room"
+		default:
+			p.AuthMode = "account"
+		}
 	}
 	if p.Obfs == "" {
 		p.Obfs = "rtp-chacha"

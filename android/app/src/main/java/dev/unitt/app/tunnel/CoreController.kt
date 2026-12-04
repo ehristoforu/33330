@@ -49,6 +49,7 @@ object CoreController {
             "-listen", "127.0.0.1:$listenPort",
             "-carrier", p.carrier,
             "-provider", p.provider,
+            "-auth-mode", p.authMode,
             "-server", "${p.server.host}:${p.server.port}",
             "-invite", p.invite,
             "-obfs", p.obfs,

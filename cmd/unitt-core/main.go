@@ -29,6 +29,7 @@ var (
 	linkFlag   = flag.String("link", "", "unitt:// profile link")
 	carrierFl  = flag.String("carrier", "turn", "turn|direct|s3|telemost|room-*")
 	providerFl = flag.String("provider", "vk", "vk|vk-anon|ok|max|jitsi|manual")
+	authMode   = flag.String("auth-mode", "", "account|hashes|guest|room")
 	server     = flag.String("server", "", "host:port")
 	password   = flag.String("password", "", "connection password (prefer -password-stdin)")
 	passStdin  = flag.Bool("password-stdin", false, "read the password from stdin")
@@ -114,6 +115,7 @@ func profileFromFlags() config.Profile {
 		Name:     "CLI",
 		Carrier:  *carrierFl,
 		Provider: *providerFl,
+		AuthMode: *authMode,
 		Invite:   first(*invite, *maxGroup),
 		Mode:     *mode,
 		Obfs:      *obfsMode,

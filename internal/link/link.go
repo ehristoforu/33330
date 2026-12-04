@@ -197,6 +197,7 @@ func fromQWDTT(raw string) (config.Profile, error) {
 	p.Server = config.Server{Host: host, Port: port, Password: first(q.Get("pass"), q.Get("password"))}
 	p.Carrier = config.CarrierTurn
 	p.Provider = config.ProviderVKAnon
+	p.AuthMode = "hashes"
 	p.Invite = first(q.Get("hashes"), q.Get("vkHashes"))
 	p.Mode = config.ModeRaw
 	p.Workers = atoi(q.Get("workers"), 9)
@@ -218,6 +219,7 @@ func fromWDTT(raw string) (config.Profile, error) {
 	p.Name = "WDTT " + f[0]
 	p.Carrier = config.CarrierTurn
 	p.Provider = config.ProviderVKAnon
+	p.AuthMode = "hashes"
 	p.Mode = config.ModeRaw
 	p.Defaults()
 	return p, nil
@@ -239,7 +241,8 @@ func fromFreeturn(raw string) (config.Profile, error) {
 	p.Carrier = config.CarrierDirect
 	if str(m["provider"]) == "vk" {
 		p.Carrier = config.CarrierTurn
-		p.Provider = config.ProviderVK
+		p.Provider = config.ProviderVKAnon
+		p.AuthMode = "hashes"
 	}
 	p.Invite = first(str(m["vk"]), str(m["key"]))
 	p.Mode = config.ModeRaw
@@ -284,14 +287,17 @@ func fromEncryptedQuery(raw, prefix, seed string) (config.Profile, error) {
 	}
 	p.Server = config.Server{Host: hostport, Port: port, Password: q.Get("password")}
 	p.Carrier = config.CarrierTurn
-	p.Provider = config.ProviderVK
+	p.Provider = config.ProviderVKAnon
+	p.AuthMode = "hashes"
 	p.Invite = strings.ReplaceAll(q.Get("hashes"), "+", ",")
 	if q.Get("max") != "" {
 		p.Provider = config.ProviderMAX
+		p.AuthMode = "account"
 		p.Invite = q.Get("max")
 	}
 	if q.Get("jitsi") != "" {
 		p.Provider = config.ProviderJitsi
+		p.AuthMode = "room"
 		p.Invite = q.Get("jitsi")
 	}
 	p.Mode = config.ModeRaw

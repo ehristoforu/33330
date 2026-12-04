@@ -71,6 +71,7 @@ data class Profile(
     val server: Server = Server(),
     val carrier: String = "turn",
     val provider: String = "vk",
+    val authMode: String = "account",
     val invite: String = "",
     val mode: String = "raw",
     val obfs: String = "rtp-chacha",
@@ -89,6 +90,7 @@ data class Profile(
         put("id", id); put("name", name)
         put("server", server.toJson())
         put("carrier", carrier); put("provider", provider)
+        put("authMode", authMode)
         put("invite", invite); put("mode", mode); put("obfs", obfs)
         put("workers", workers); put("transport", transport)
         put("dns", JSONArray(dns)); put("mtu", mtu)
@@ -105,6 +107,7 @@ data class Profile(
             server = Server.fromJson(o.optJSONObject("server") ?: JSONObject()),
             carrier = o.optString("carrier", "turn"),
             provider = o.optString("provider", "vk"),
+            authMode = o.optString("authMode", defaultAuthMode(o.optString("provider", "vk"))),
             invite = o.optString("invite"),
             mode = o.optString("mode", "raw"),
             obfs = o.optString("obfs", "rtp-chacha"),
@@ -121,6 +124,13 @@ data class Profile(
             split = SplitTunnel.fromJson(o.optJSONObject("split") ?: JSONObject()),
         )
     }
+}
+
+private fun defaultAuthMode(provider: String): String = when (provider) {
+    "vk-anon" -> "hashes"
+    "ok" -> "guest"
+    "jitsi" -> "room"
+    else -> "account"
 }
 
 fun Server.toJson() = JSONObject().apply {

@@ -51,6 +51,7 @@ object LinkParser {
                 server = Server(host.orEmpty(), port, 56001, p.getQueryParameter("pass") ?: p.getQueryParameter("password") ?: ""),
                 carrier = p.getQueryParameter("carrier") ?: "turn",
                 provider = p.getQueryParameter("provider") ?: "vk",
+                authMode = p.getQueryParameter("auth") ?: p.getQueryParameter("authMode") ?: "account",
                 invite = p.getQueryParameter("invite") ?: p.getQueryParameter("vk") ?: "",
                 mode = p.getQueryParameter("mode") ?: "raw",
                 obfs = p.getQueryParameter("obfs") ?: "rtp-chacha",
@@ -128,7 +129,8 @@ object LinkParser {
         return Profile(
             name = u.getQueryParameter("name") ?: "qWDTT",
             server = Server(host, port, 56001, u.getQueryParameter("pass") ?: u.getQueryParameter("password").orEmpty()),
-            provider = "vk",
+            provider = "vk-anon",
+            authMode = "hashes",
             invite = hash,
             workers = u.getQueryParameter("workers")?.toIntOrNull() ?: 9,
         )
@@ -140,7 +142,8 @@ object LinkParser {
         return Profile(
             name = "WDTT ${f[0]}",
             server = Server(f[0], f[1].toIntOrNull() ?: 56000, 56001, f[4]),
-            provider = "vk",
+            provider = "vk-anon",
+            authMode = "hashes",
             invite = f.drop(5).joinToString(":"),
         )
     }
@@ -154,7 +157,8 @@ object LinkParser {
             name = o.optString("name", "FreeTurn"),
             server = Server(host, port, 56001),
             carrier = if (o.optString("provider") == "vk") "turn" else "direct",
-            provider = o.optString("provider", "vk"),
+            provider = if (o.optString("provider") == "vk") "vk-anon" else o.optString("provider", "vk-anon"),
+            authMode = "hashes",
             invite = o.optString("vk").ifBlank { o.optString("key") },
             obfs = if (o.optString("obfs").startsWith("rtpopus")) "rtp-chacha" else "rtp-chacha",
         )
@@ -185,7 +189,8 @@ object LinkParser {
         return Profile(
             name = params["name"] ?: "Legacy",
             server = Server(host, port, 56001, params["password"].orEmpty()),
-            provider = provider,
+            provider = if (provider == "vk") "vk-anon" else provider,
+            authMode = if (provider == "vk") "hashes" else "account",
             invite = invite,
         )
     }

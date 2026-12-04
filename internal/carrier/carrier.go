@@ -38,8 +38,10 @@ func Dial(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
 	case config.CarrierS3:
 		return dialS3(ctx, p)
 	case config.CarrierTelemost, config.CarrierYadocs, config.CarrierBoards,
-		config.CarrierMailru, config.CarrierCups, config.CarrierAvito:
+		config.CarrierMailru, config.CarrierCups, config.CarrierAvito, config.CarrierVolga:
 		return dialRoom(ctx, p)
+	case config.CarrierOneme:
+		return nil, fmt.Errorf("carrier: oneme/MAX WebRTC needs a live MAX call; use provider=max with carrier=turn")
 	default:
 		return nil, fmt.Errorf("carrier: unknown %q", p.Carrier)
 	}
@@ -140,9 +142,16 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 	if reg == nil {
 		reg = provider.NewRegistry()
 	}
+	prov := p.Provider
+	if p.AuthMode == "hashes" && prov == config.ProviderVK {
+		prov = config.ProviderVKAnon
+	}
+	if p.AuthMode == "account" && prov == config.ProviderVKAnon {
+		prov = config.ProviderVK
+	}
 	inv := provider.Invite{
 		Raw:       p.Invite,
-		Provider:  p.Provider,
+		Provider:  prov,
 		VKToken:   p.VKAccessToken,
 		MAXToken:  p.MAXToken,
 		MAXGroup:  p.Invite,
