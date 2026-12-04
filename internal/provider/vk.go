@@ -3,11 +3,13 @@ package provider
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/unitt/unitt/internal/turn"
@@ -30,6 +32,87 @@ func (VK) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error)
 	if inv.VKToken == "" {
 		return turn.Credentials{}, ErrNeedAccount
 	}
+	if c, ok := vkCredCache.get(inv); ok {
+		return c, nil
+	}
+	vkFetchThrottle(ctx)
+	c, err := vkCredentialsUncached(ctx, inv)
+	if err != nil {
+		return turn.Credentials{}, err
+	}
+	vkCredCache.put(inv, c)
+	return c, nil
+}
+
+// vkCredCache — как в qWDTT: TURN-набор живёт ~9 минут и переиспользуется
+// между подключениями, чтобы не выжигать квоту и не ловить rate limit 29.
+type vkCache struct {
+	sync.Mutex
+	key string
+	val turn.Credentials
+	exp time.Time
+}
+
+var vkCredCache vkCache
+
+func vkCacheKey(inv Invite) string {
+	h := sha256.Sum256([]byte(inv.Provider + "\x00" + inv.Raw + "\x00" + inv.VKToken + "\x00" + inv.DeviceID))
+	return hex.EncodeToString(h[:])
+}
+
+func (c *vkCache) get(inv Invite) (turn.Credentials, bool) {
+	k := vkCacheKey(inv)
+	c.Lock()
+	defer c.Unlock()
+	if c.key == k && time.Now().Before(c.exp) && len(c.val.URLs) > 0 {
+		return c.val, true
+	}
+	return turn.Credentials{}, false
+}
+
+func (c *vkCache) put(inv Invite, v turn.Credentials) {
+	c.Lock()
+	defer c.Unlock()
+	c.key = vkCacheKey(inv)
+	c.val = v
+	c.exp = time.Now().Add(9 * time.Minute)
+}
+
+// VKInvalidate сбрасывает кэш кредов — вызывать при 401 от TURN,
+// чтобы следующий Dial взял свежий набор, а не протухший.
+func VKInvalidate(inv Invite) {
+	vkCredCache.Lock()
+	defer vkCredCache.Unlock()
+	if vkCredCache.key == vkCacheKey(inv) {
+		vkCredCache.key = ""
+		vkCredCache.val = turn.Credentials{}
+	}
+}
+// в qWDTT (600–1000мс): иначе VK отвечает rate limit.
+// vkFetchThrottle — не чаще одного запроса кредов в ~800мс, как сериализация
+// в qWDTT (600–1000мс): иначе VK отвечает rate limit.
+var vkFetchMu sync.Mutex
+var vkLastFetch time.Time
+
+func vkFetchThrottle(ctx context.Context) {
+	vkFetchMu.Lock()
+	wait := 800*time.Millisecond - time.Since(vkLastFetch)
+	if wait <= 0 {
+		vkLastFetch = time.Now()
+		vkFetchMu.Unlock()
+		return
+	}
+	vkFetchMu.Unlock()
+	select {
+	case <-ctx.Done():
+	case <-time.After(wait):
+	}
+	vkFetchMu.Lock()
+	vkLastFetch = time.Now()
+	vkFetchMu.Unlock()
+}
+
+func vkCredentialsUncached(ctx context.Context, inv Invite) (turn.Credentials, error) {
 	hashes := splitVKInvites(inv.Raw)
 	if len(hashes) == 0 {
 		link, err := vkStartCall(ctx, inv.VKToken)
@@ -266,7 +349,8 @@ func okJoinWithAnon(ctx context.Context, sessionKey, link, anonToken string) (tu
 	q.Set("application_key", okAppKey)
 	q.Set("session_key", sessionKey)
 	var out map[string]any
-	if err := postFormJSON(ctx, okBase+"?"+q.Encode(), nil, &out); err != nil {
+	// Как остальные join-вызовы: параметры формой в теле POST.
+	if err := postFormJSON(ctx, okBase, q, &out); err != nil {
 		return turn.Credentials{}, err
 	}
 	return ParseTurn(out)

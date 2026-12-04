@@ -3,6 +3,7 @@ package tunnel
 
 import (
 	"context"
+	cryptorand "crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,21 @@ import (
 	"github.com/unitt/unitt/internal/config"
 	"github.com/unitt/unitt/internal/wire"
 )
+
+func randIntn(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	var b [1]byte
+	if _, err := cryptorand.Read(b[:]); err != nil {
+		return 0
+	}
+	return int(b[0]) % (n + 1)
+}
+
+func randRead(b []byte) {
+	_, _ = cryptorand.Read(b)
+}
 
 type Conf struct {
 	IP   string   `json:"ip"`
@@ -210,17 +226,23 @@ func (c *Client) downlink(ctx context.Context, io PacketIO) error {
 }
 
 func (c *Client) keepalive(ctx context.Context) {
-	t := time.NewTicker(10 * time.Second)
-	defer t.Stop()
 	for {
+		// Джиттер интервала и случайный размер, как keepalive в qWDTT:
+		// фиксированный ping раз в 10с — узнаваемая сигнатура.
+		d := time.Duration(8+randIntn(8)) * time.Second
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
-			seq := c.seq.Add(1)
-			if b, err := (wire.Frame{Type: wire.TypePing, Seq: seq, FragTotal: 1}).Marshal(); err == nil {
-				_ = c.sendRaw(ctx, b)
-			}
+		case <-time.After(d):
+		}
+		seq := c.seq.Add(1)
+		var payload []byte
+		if n := 25 + randIntn(20); n > 0 {
+			payload = make([]byte, n)
+			randRead(payload)
+		}
+		if b, err := (wire.Frame{Type: wire.TypePing, Seq: seq, FragTotal: 1, Payload: payload}).Marshal(); err == nil {
+			_ = c.sendRaw(ctx, b)
 		}
 	}
 }

@@ -51,6 +51,11 @@ func Dial(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
 func dialDirect(ctx context.Context, p config.Profile) (Channel, error) {
 	host := net.JoinHostPort(p.Server.Host, strconv.Itoa(p.Server.Port))
 	transport := strings.ToLower(p.Transport)
+	if transport == "tls" && (p.Obfs == "" || p.Obfs == "none" || p.Server.Password == "") {
+		// Серверного TLS-терминатора нет (и у qWDTT его нет для direct):
+		// без obfs+пароля AUTH ушёл бы открытым текстом. Требуем шифрование.
+		return nil, errors.New("carrier: transport=tls needs obfs + connection password (or use tcp)")
+	}
 	if transport == "tcp" || transport == "tls" {
 		d := net.Dialer{Timeout: 10 * time.Second}
 		c, err := d.DialContext(ctx, "tcp", host)
@@ -260,6 +265,10 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 		if err := c.Allocate(ctx); err != nil {
 			c.Close()
 			lastErr = err
+			// Протухшие креды из кэша — сбросить, чтобы повтор взял свежие.
+			if isAuthFailure(err) {
+				provider.VKInvalidate(inv)
+			}
 			continue
 		}
 		if err := c.Bind(ctx, peer); err != nil {
@@ -338,4 +347,12 @@ func firstMode(s string) string {
 		return obfs.ModeChacha
 	}
 	return s
+}
+
+func isAuthFailure(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "401") || strings.Contains(s, "unauthorized")
 }

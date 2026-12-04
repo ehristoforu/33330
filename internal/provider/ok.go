@@ -86,6 +86,10 @@ func okAnonymLogin(ctx context.Context, sessionData map[string]any) (string, err
 }
 
 func okAnonymLoginWithKey(ctx context.Context, endpoint, appKey string, sessionData map[string]any) (string, error) {
+	return okAnonymLoginWithKeyOrigin(ctx, endpoint, appKey, sessionData, "https://vk.ru")
+}
+
+func okAnonymLoginWithKeyOrigin(ctx context.Context, endpoint, appKey string, sessionData map[string]any, origin string) (string, error) {
 	if endpoint == "" {
 		endpoint = okBase
 	}
@@ -96,7 +100,7 @@ func okAnonymLoginWithKey(ctx context.Context, endpoint, appKey string, sessionD
 	form.Set("format", "JSON")
 	form.Set("application_key", appKey)
 	var out map[string]any
-	if err := postFormJSON(ctx, endpoint, form, &out); err != nil {
+	if err := postFormWithOrigin(ctx, endpoint, form, origin, &out); err != nil {
 		return "", err
 	}
 	if errMsg := okAPIError(out); errMsg != "" {
@@ -165,6 +169,10 @@ func okAPIError(out map[string]any) string {
 }
 
 func postFormJSON(ctx context.Context, rawurl string, form url.Values, out any) error {
+	return postFormWithOrigin(ctx, rawurl, form, "https://vk.ru", out)
+}
+
+func postFormWithOrigin(ctx context.Context, rawurl string, form url.Values, origin string, out any) error {
 	var body io.Reader
 	if form != nil {
 		body = strings.NewReader(form.Encode())
@@ -175,10 +183,13 @@ func postFormJSON(ctx context.Context, rawurl string, form url.Values, out any) 
 	}
 	req.Header.Set("User-Agent", browserUA)
 	req.Header.Set("Accept", "application/json")
-	// VkApiJoin (examples) всегда шлёт Origin/Referer vk.ru — и на api.vk.ru,
-	// и на okcdn.ru. Без них VK отдаёт 401 на getCallToken/join.
-	req.Header.Set("Origin", "https://vk.ru")
-	req.Header.Set("Referer", "https://vk.ru/")
+	// Как референсы (VkApiJoin, MRTT): Origin/Referer обязательны. У VK/OK это
+	// https://vk.ru, у MAX — https://web.max.ru.
+	if origin == "" {
+		origin = "https://vk.ru"
+	}
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Referer", origin+"/")
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}

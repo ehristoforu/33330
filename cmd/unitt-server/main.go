@@ -133,7 +133,7 @@ func main() {
 	}
 	if cfg.S3.Bucket != "" {
 		go func() {
-			l := server.NewS3Listener(cfg.S3, h)
+			l := server.NewS3Listener(cfg.S3, h, store.Passwords)
 			if err := l.Run(ctx); err != nil && ctx.Err() == nil {
 				log.Printf("s3 listener: %v", err)
 			}

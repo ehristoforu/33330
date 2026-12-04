@@ -90,8 +90,10 @@ type Session struct {
 	block cipher.Block
 	mac   []byte
 	mu    sync.Mutex
-	seq   uint16
-	ts    uint32
+	count uint64
+	init  uint16
+	ts0   uint32
+	replay *replayWindow
 }
 
 // Config returns a copy of the session configuration (including the resolved
@@ -142,18 +144,99 @@ func New(cfg Config) (*Session, error) {
 	}
 	var b [2]byte
 	_, _ = rand.Read(b[:])
-	s.seq = binary.BigEndian.Uint16(b[:])
-	s.ts = cfg.SSRC
+	s.init = binary.BigEndian.Uint16(b[:])
+	s.ts0 = cfg.SSRC
+	s.replay = newReplayWindow()
 	return s, nil
 }
 
+// replayWindow drops duplicated/obsolete datagrams (see qWDTT obfs.go:
+// span 4096*961 timestamp units, 8192 entries, SSRC binding).
+const (
+	replaySpan = uint64(4096 * 961)
+	replayMax  = 8192
+)
+
+type replayWindow struct {
+	mu      sync.Mutex
+	seen    map[[12]byte]uint64
+	ssrc    uint32
+	highest uint64
+	init    bool
+}
+
+func newReplayWindow() *replayWindow {
+	return &replayWindow{seen: make(map[[12]byte]uint64, 4096)}
+}
+
+func replayKey(ssrc uint32, seq uint16, ts uint32) [12]byte {
+	var k [12]byte
+	binary.BigEndian.PutUint32(k[0:4], ssrc)
+	binary.BigEndian.PutUint16(k[4:6], seq)
+	binary.BigEndian.PutUint32(k[8:12], ts)
+	return k
+}
+
+func (w *replayWindow) accept(ssrc uint32, seq uint16, ts uint32) bool {
+	k := replayKey(ssrc, seq, ts)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.init {
+		w.ssrc = ssrc
+		w.highest = uint64(ts)
+		w.init = true
+	} else if w.ssrc != ssrc {
+		return false
+	}
+	if _, ok := w.seen[k]; ok {
+		return false
+	}
+	base := w.highest &^ uint64(0xffffffff)
+	ext := base | uint64(ts)
+	if ext+(1<<31) < w.highest {
+		ext += 1 << 32
+	} else if ext > w.highest+(1<<31) && ext >= 1<<32 {
+		ext -= 1 << 32
+	}
+	if ext+replaySpan < w.highest {
+		return false
+	}
+	if ext > w.highest {
+		w.highest = ext
+	}
+	if len(w.seen) >= replayMax {
+		cutoff := w.highest - min(w.highest, replaySpan)
+		for v, t := range w.seen {
+			if t < cutoff {
+				delete(w.seen, v)
+			}
+		}
+		if len(w.seen) >= replayMax {
+			return false
+		}
+	}
+	w.seen[k] = ext
+	return true
+}
+
+func min(a, b uint64) uint64 {
+	if a < b {
+		return a
+	}
+	return b
+}
+
 // Wrap encrypts one payload and returns an RTP-shaped datagram.
+// Padding is always present (like qWDTT): fixed-size packets are a DPI signal.
 func (s *Session) Wrap(payload []byte) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.seq++
-	s.ts += 960
-	return s.wrapLocked(s.seq, s.ts, payload)
+	c := s.count
+	s.count++
+	// Как в examples: ts растёт на 960 за пакет плюс дробная часть счётчика.
+	seq := s.init + uint16(c)
+	ts := s.ts0 + uint32(c)*960 + uint32(c>>16)
+	return s.wrapLocked(seq, ts, payload)
 }
 
 // Unwrap decrypts a datagram and returns the payload.
@@ -161,6 +244,9 @@ func (s *Session) Unwrap(pkt []byte) ([]byte, error) {
 	hdr, ssrc, seq, ts, err := parseHeader(pkt, s.cfg.Mode)
 	if err != nil {
 		return nil, err
+	}
+	if !s.replay.accept(ssrc, seq, ts) {
+		return nil, ErrAuth
 	}
 	if s.cfg.Mode == ModeSRTP {
 		return s.unwrapSRTP(pkt, hdr, ssrc, seq, ts)
@@ -182,24 +268,23 @@ func (s *Session) Unwrap(pkt []byte) ([]byte, error) {
 
 func (s *Session) wrapLocked(seq uint16, ts uint32, payload []byte) ([]byte, error) {
 	var hdr int
-	padding := 0
 	if s.cfg.Mode == ModeSRTP {
 		hdr = ExtHeaderLen
 	} else {
 		hdr = HeaderLen
 	}
-	if s.cfg.Padding {
-		padding = randomInt(24)
+	// Паддинг всегда: 1..25 байт (audio) или 1..61 (video), как в examples.
+	padMax := 24
+	if s.cfg.Video {
+		padMax = 60
 	}
+	padding := randomInt(padMax) + 1
 	overhead := TagLen
 	if s.cfg.Mode == ModeSRTP {
 		overhead = MACLen
 	}
 	out := make([]byte, hdr+len(payload)+overhead+padding+1)
-	out[0] = 0x80
-	if padding > 0 {
-		out[0] |= 0x20
-	}
+	out[0] = 0x80 | 0x20 // V=2, P=1 (padding всегда)
 	out[1] = s.cfg.PT & 0x7f
 	binary.BigEndian.PutUint16(out[2:4], seq)
 	binary.BigEndian.PutUint32(out[4:8], ts)
@@ -225,15 +310,11 @@ func (s *Session) wrapLocked(seq uint16, ts uint32, payload []byte) ([]byte, err
 		nonce := makeNonce(s.cfg.SSRC, seq, ts)
 		s.aead.Seal(body[:0], nonce, payload, out[:hdr])
 	}
-	if padding > 0 {
-		if _, err := rand.Read(out[hdr+len(payload)+overhead : len(out)-1]); err != nil {
-			return nil, err
-		}
-		out[len(out)-1] = byte(padding)
-	} else {
-		// No padding: drop the trailing byte. The RTP P bit is clear.
-		out = out[:len(out)-1]
+	if _, err := rand.Read(out[hdr+len(payload)+overhead : len(out)-1]); err != nil {
+		return nil, err
 	}
+	// Последний байт = число случайных байт паддинга; padLen() срежет +1 (сам байт).
+	out[len(out)-1] = byte(padding)
 	return out, nil
 }
 

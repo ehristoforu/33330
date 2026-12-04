@@ -199,10 +199,21 @@ func (c *Client) Bind(ctx context.Context, peer *net.UDPAddr) error {
 	if c.relay == nil {
 		return errors.New("turn: not allocated")
 	}
-	// pion's relayed conn creates the permission on first WriteTo.
-	// Send one empty datagram? No — empty would break framing.
-	// Just verify the relay is usable; permission is created lazily.
-	return nil
+	// pion создаёт permission и сам при первом WriteTo; явный вызов —
+	// для строгих relay. Allocation и permissions pion обновляет сам.
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	done := make(chan error, 1)
+	go func() { done <- c.tc.CreatePermission(peer) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(15 * time.Second):
+		return errors.New("turn: permission timeout")
+	}
 }
 
 func (c *Client) WriteTo(p []byte, peer *net.UDPAddr) error {

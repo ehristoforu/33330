@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/unitt/unitt/internal/config"
+	"github.com/unitt/unitt/internal/obfs"
 )
 
 // s3Client is a minimal path-style S3 client with SigV4.
@@ -176,6 +177,8 @@ type s3Channel struct {
 	prefix  string
 	session string
 	seq     uint32
+	wrap    *obfs.Session
+	unwrap  *obfs.Session
 	mu      sync.Mutex
 	closed  chan struct{}
 	once    sync.Once
@@ -183,6 +186,15 @@ type s3Channel struct {
 
 func dialS3(ctx context.Context, p config.Profile) (Channel, error) {
 	c, err := newS3(p.S3)
+	if err != nil {
+		return nil, err
+	}
+	// Кадры лежат в чужом бакете открытым текстом — без пароля нельзя:
+	// там же окажется и пароль AUTH. Шифруем тем же obfs, что и остальные carrier.
+	if p.Server.Password == "" {
+		return nil, errors.New("s3: connection password required (frames are stored encrypted)")
+	}
+	w, r, err := newObfsPair(p)
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +212,8 @@ func dialS3(ctx context.Context, p config.Profile) (Channel, error) {
 		c:       c,
 		prefix:  prefix + "/" + sid,
 		session: sid,
+		wrap:    w,
+		unwrap:  r,
 		closed:  make(chan struct{}),
 	}
 	// Advertise the session so the server can start polling it.
@@ -217,7 +231,11 @@ func (s *s3Channel) Send(ctx context.Context, p []byte) error {
 	if len(p) > 1<<20 {
 		return errors.New("s3: frame too large")
 	}
-	return s.c.put(ctx, fmt.Sprintf("%s/c2s/%010d.bin", s.prefix, seq), p)
+	b, err := s.wrap.Wrap(p)
+	if err != nil {
+		return err
+	}
+	return s.c.put(ctx, fmt.Sprintf("%s/c2s/%010d.bin", s.prefix, seq), b)
 }
 
 func (s *s3Channel) Recv(ctx context.Context) ([]byte, error) {
@@ -232,7 +250,15 @@ func (s *s3Channel) Recv(ctx context.Context) ([]byte, error) {
 				return nil, err
 			}
 			_ = s.c.del(context.Background(), keys[0])
-			return b, nil
+			out, err := s.unwrap.Unwrap(b)
+			if err != nil {
+				// Чужой/битый объект — пропускаем, как в UDP-carrier.
+				if errors.Is(err, obfs.ErrAuth) || errors.Is(err, obfs.ErrShort) {
+					continue
+				}
+				return nil, err
+			}
+			return out, nil
 		}
 		select {
 		case <-ctx.Done():
@@ -246,6 +272,14 @@ func (s *s3Channel) Recv(ctx context.Context) ([]byte, error) {
 
 func (s *s3Channel) Close() error {
 	s.once.Do(func() { close(s.closed) })
+	// Best-effort GC собственных объектов, чтобы бакет не рос.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if keys, err := s.c.list(ctx, s.prefix+"/"); err == nil {
+		for _, k := range keys {
+			_ = s.c.del(ctx, k)
+		}
+	}
 	return nil
 }
 
