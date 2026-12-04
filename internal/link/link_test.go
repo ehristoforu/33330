@@ -35,6 +35,9 @@ func TestQwDTT(t *testing.T) {
 	if p.Server.Host != "1.2.3.4" || p.Server.Password != "x" || p.Provider != config.ProviderVKAnon {
 		t.Fatalf("unexpected: %+v", p)
 	}
+	if p.AuthMode != "hashes" {
+		t.Fatalf("auth mode: %+v", p.AuthMode)
+	}
 }
 
 func TestWDTT(t *testing.T) {

@@ -190,7 +190,7 @@ object LinkParser {
             name = params["name"] ?: "Legacy",
             server = Server(host, port, 56001, params["password"].orEmpty()),
             provider = if (provider == "vk") "vk-anon" else provider,
-            authMode = if (provider == "vk") "hashes" else "account",
+            authMode = when (provider) { "vk" -> "hashes"; "jitsi" -> "room"; else -> "account" },
             invite = invite,
         )
     }

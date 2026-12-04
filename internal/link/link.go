@@ -300,6 +300,9 @@ func fromEncryptedQuery(raw, prefix, seed string) (config.Profile, error) {
 		p.AuthMode = "room"
 		p.Invite = q.Get("jitsi")
 	}
+	if p.AuthMode == "" {
+		p.AuthMode = "hashes"
+	}
 	p.Mode = config.ModeRaw
 	p.Defaults()
 	return p, nil

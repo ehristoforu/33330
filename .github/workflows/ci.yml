@@ -59,6 +59,10 @@ jobs:
       - name: Build Android core
         run: ./scripts/build-core-android.sh
 
+      - name: Unit tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
       - name: Assemble debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace

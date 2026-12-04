@@ -128,10 +128,17 @@ class AuthActivity : Activity() {
                 val u = request.url.toString()
                 if (mode == "vk") {
                     if (u.startsWith("vk://") || u.startsWith("intent://")) {
-                        // VK ID sometimes redirects to vk://id.vk.ru/code_auth.
-                        // The implicit Mini App flow must return a token; a code
-                        // redirect is not usable without PKCE exchange.
-                        status.text = "VK вернул код вместо токена. Нажмите UA и войдите снова."
+                        val code = runCatching {
+                            val q = Uri.parse(u).getQueryParameter("auth_code")
+                                ?: Uri.parse(u).getQueryParameter("code")
+                            q.orEmpty()
+                        }.getOrDefault("")
+                        if (code.isNotBlank()) {
+                            status.text = "Обмен кода VK на токен…"
+                            exchangeVkCode(code)
+                        } else {
+                            status.text = "VK не выдал ни токен, ни код. Попробуйте UA."
+                        }
                         return true
                     }
                     checkToken(u)
@@ -202,6 +209,47 @@ class AuthActivity : Activity() {
                 "&scope=messages&state=unitt&v=5.199"
             web.loadUrl(url, headers)
         }
+    }
+
+    private fun exchangeVkCode(code: String) {
+        Thread {
+            val enc = java.net.URLEncoder.encode(code, "UTF-8")
+            val redirect = java.net.URLEncoder.encode("https://oauth.vk.com/blank.html", "UTF-8")
+            val attempts = listOf(
+                "https://oauth.vk.com/access_token?client_id=6287487&client_secret=MuAxFaKDYDOICzGnEOhp&redirect_uri=$redirect&code=$enc&v=5.199",
+                "https://oauth.vk.com/access_token?client_id=8202606&client_secret=lMRsTiMCyPnp5vfoldmn&redirect_uri=$redirect&code=$enc&v=5.199",
+                "https://api.vk.com/oauth/access_token?client_id=6287487&client_secret=MuAxFaKDYDOICzGnEOhp&redirect_uri=$redirect&code=$enc&v=5.199",
+            )
+            var token = ""
+            var last = ""
+            for (url in attempts) {
+                try {
+                    val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 10000
+                    c.readTimeout = 10000
+                    c.setRequestProperty("User-Agent", currentUA())
+                    val body = c.inputStream.bufferedReader().readText()
+                    last = body.take(160)
+                    val o = org.json.JSONObject(body)
+                    token = o.optString("access_token")
+                    if (token.isBlank() && o.has("response")) {
+                        token = o.optJSONObject("response")?.optString("access_token").orEmpty()
+                    }
+                    if (token.isNotBlank()) break
+                } catch (e: Exception) {
+                    last = e.message.orEmpty()
+                }
+            }
+            runOnUiThread {
+                if (token.isNotBlank() && !done) {
+                    done = true
+                    setResult(RESULT_OK, Intent().putExtra("token", token))
+                    finish()
+                } else {
+                    status.text = "VK: код не обменялся. ${last.take(80)}"
+                }
+            }
+        }.start()
     }
 
     private fun checkToken(url: String) {
