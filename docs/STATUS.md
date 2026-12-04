@@ -45,9 +45,16 @@
 - Автообновление APK.
 - iOS.
 
+## Что уже проверено в CI
+
+- `go test ./...` и `go vet ./...` — зелёные.
+- Сборка `linux/amd64`, `linux/arm64`.
+- Сборка Android `arm64-v8a` (чистый Go PIE) и `assembleDebug`.
+- Release `v0.1.0` с APK и серверными бинарниками.
+
 ## Что проверить перед релизом
 
-1. `go mod tidy` и `go build ./...` (не запускалось на рабочей машине).
+1. `go build ./...` на чистой машине (CI уже собирает).
 2. `./scripts/build-core-android.sh` — PIE-бинарники в jniLibs.
 3. `./scripts/build-server.sh` — серверные ассеты.
 4. Реальный деплой на чистый VPS Debian/Ubuntu.

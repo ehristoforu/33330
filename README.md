@@ -56,6 +56,15 @@ Android SDK (compileSdk 35). NDK не нужен: клиентское ядро 
 cd android && ./gradlew assembleDebug
 ```
 
+## CI и релизы
+
+- `.github/workflows/ci.yml` — `go test`, `go vet`, сборка сервера и Android APK.
+- `.github/workflows/release.yml` — по тегу `v*` собирает APK и серверные бинарники,
+  публикует в GitHub Releases. Если заданы секреты `ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` —
+  APK подписывается release-ключом, иначе публикуется debug APK.
+- Текущий релиз: `v0.1.0`.
+
 ## Честный статус
 
 Не всё одинаково зрелое. Полная карта — `docs/STATUS.md`: что готово, что
