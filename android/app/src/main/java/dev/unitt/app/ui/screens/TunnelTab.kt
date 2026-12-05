@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.Profile
+import dev.unitt.app.tunnel.CoreController
 import dev.unitt.app.ui.components.AppSectionCard
 import dev.unitt.app.ui.components.ProtocolChip
 import dev.unitt.app.ui.components.SegmentedModeSwitch
