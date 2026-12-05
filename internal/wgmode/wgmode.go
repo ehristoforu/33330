@@ -43,6 +43,8 @@ type chanConn struct {
 	closed   chan struct{}
 	closedFn func()
 	fakeAddr *net.UDPAddr
+	sent     atomic.Uint64
+	recv     atomic.Uint64
 }
 
 func newChanConn(ch carrier.Channel) *chanConn {
@@ -79,6 +81,7 @@ func (c *chanConn) Read(b []byte) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	c.recv.Add(uint64(len(p)))
 	return copy(b, p), nil
 }
 
@@ -98,6 +101,7 @@ func (c *chanConn) Write(b []byte) (int, error) {
 	if err := c.ch.Send(ctx, append([]byte(nil), b...)); err != nil {
 		return 0, err
 	}
+	c.sent.Add(uint64(len(b)))
 	return len(b), nil
 }
 
@@ -157,15 +161,21 @@ func FetchConfig(ctx context.Context, ch carrier.Channel, deviceID, password str
 		chres <- res{c, err}
 	}()
 	var dc *dtls.Conn
-	select {
-	case r := <-chres:
-		if r.err != nil {
-			return "", nil, fmt.Errorf("wgmode: dtls: %w", r.err)
+	tick := time.NewTicker(5 * time.Second)
+	defer tick.Stop()
+	for dc == nil {
+		select {
+		case r := <-chres:
+			if r.err != nil {
+				return "", nil, fmt.Errorf("wgmode: dtls: %w", r.err)
+			}
+			dc = r.c
+		case <-tick.C:
+			fmt.Printf("STAGE|dtls|handshake sent=%d recv=%d\n", cc.sent.Load(), cc.recv.Load())
+		case <-dl.Done():
+			cc.Close()
+			return "", nil, fmt.Errorf("wgmode: dtls timeout sent=%d recv=%d: %w", cc.sent.Load(), cc.recv.Load(), dl.Err())
 		}
-		dc = r.c
-	case <-dl.Done():
-		cc.Close()
-		return "", nil, fmt.Errorf("wgmode: dtls timeout: %w", dl.Err())
 	}
 	payload := fmt.Sprintf("GETCONF:%s|%s|%s", LocalPort, deviceID, password)
 	_ = dc.SetWriteDeadline(time.Now().Add(15 * time.Second))

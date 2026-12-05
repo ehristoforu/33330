@@ -140,6 +140,8 @@ func main() {
 // Печатает WGCONF|<base64 ini>, затем либо поднимает in-core WG-устройство на
 // TUN-fd из -tun-sock (android), либо проксирует локальный UDP (desktop).
 func runWGMode(ctx context.Context, p config.Profile, ch carrier.Channel) {
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
 	fmt.Println("STAGE|auth|sending GETCONF")
 	ini, dtlsConn, err := wgmode.FetchConfig(ctx, ch, deviceIDOr(p.ID), p.Server.Password)
 	if err != nil {
