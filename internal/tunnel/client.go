@@ -165,6 +165,11 @@ func (c *Client) Connect(ctx context.Context) error {
 					continue // NOCONF-подобное: сервер IP ещё не назначил
 				}
 				c.raw = true
+				if pr, ok := c.Channel.(interface {
+					Prime(context.Context, []byte) error
+				}); ok {
+					_ = pr.Prime(authCtx, []byte(fmt.Sprintf("AUTH:%s|%s", c.DeviceID, c.Profile.Server.Password)))
+				}
 				c.logf("connected ip=%s mtu=%d (raw)", c.Conf.IP, c.Conf.MTU)
 				return nil
 			} else if strings.HasPrefix(s, "DENIED:") {
