@@ -74,6 +74,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissFatalError() = CoreController.dismissFatalError()
 
+    init {
+        // Контур qWDTT: ядро просит TURN-креды — добываем нативным API-путём и
+        // отдаём обратно в stdin (VK_AUTH_REQUIRED → TURN_CREDS).
+        CoreController.onVkAuthRequired = { hash -> handleVkAuthRequired(hash) }
+    }
+
+    private var authFetchJob: kotlinx.coroutines.Job? = null
+
+    private fun handleVkAuthRequired(hash: String) {
+        authFetchJob?.cancel()
+        val p = active() ?: return
+        val eff = effectiveProfile(p)
+        if (eff.vkAccessToken.isBlank()) {
+            _message.value = "Ядро просит TURN VK, но токен аккаунта пуст — войдите в VK"
+            return
+        }
+        _message.value = "Обновление TURN-кредов VK…"
+        authFetchJob = viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                UnittNetworkHelper.fetchVkTurnCreds(getApplication(), eff.vkAccessToken, hash)
+            }
+            res.onSuccess { creds ->
+                CoreController.feedLine(creds.toTurnCredsLine(hash.ifBlank { eff.invite }))
+                _message.value = "TURN-креды VK обновлены"
+            }.onFailure { e ->
+                _message.value = "TURN VK: ${e.message}"
+            }
+        }
+    }
+
     fun active(): Profile? {
         val c = _cfg.value
         return c.profiles.firstOrNull { it.id == c.activeId } ?: c.profiles.firstOrNull()

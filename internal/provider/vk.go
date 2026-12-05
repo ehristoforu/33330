@@ -35,13 +35,41 @@ func (VK) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error)
 	if c, ok := vkCredCache.get(inv); ok {
 		return c, nil
 	}
+	if c, ok := injectedGet(inv.Raw); ok {
+		return c, nil
+	}
 	vkFetchThrottle(ctx)
 	c, err := vkCredentialsUncached(ctx, inv)
-	if err != nil {
-		return turn.Credentials{}, err
+	if err == nil {
+		vkCredCache.put(inv, c)
+		return c, nil
 	}
-	vkCredCache.put(inv, c)
-	return c, nil
+	// Прямой путь не дал креды — просим приложение (WebView/API в Android),
+	// как VK_AUTH_REQUIRED в qWDTT. Ждём до 90с, потом отдаём исходную ошибку.
+	link := inv.Raw
+	if h := splitVKInvites(inv.Raw); len(h) > 0 {
+		link = h[0]
+	}
+	fmt.Printf("VK_AUTH_REQUIRED|%s\n", link)
+	if c, ok := waitInjected(ctx, link, 90*time.Second); ok {
+		return c, nil
+	}
+	return turn.Credentials{}, err
+}
+
+func waitInjected(ctx context.Context, link string, timeout time.Duration) (turn.Credentials, bool) {
+	dl := time.Now().Add(timeout)
+	for time.Now().Before(dl) {
+		if c, ok := injectedGet(link); ok {
+			return c, true
+		}
+		select {
+		case <-ctx.Done():
+			return turn.Credentials{}, false
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	return turn.Credentials{}, false
 }
 
 // vkCredCache — как в qWDTT: TURN-набор живёт ~9 минут и переиспользуется

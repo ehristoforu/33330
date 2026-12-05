@@ -212,13 +212,31 @@ func splitHostPort(s string) (string, int) {
 
 func readPassword() string {
 	if v := os.Getenv("UNITT_PASSWORD"); v != "" {
+		feedStdinLines()
 		return v
 	}
 	sc := bufio.NewScanner(os.Stdin)
+	var first string
 	if sc.Scan() {
-		return strings.TrimSpace(sc.Text())
+		first = strings.TrimSpace(sc.Text())
 	}
-	return ""
+	// stdin остаётся открытым: приложение докидывает TURN_CREDS|...,
+	// как в qWDTT (TURN_CREDS|... в stdin Go-ядра).
+	go func() {
+		for sc.Scan() {
+			provider.HandleStdinLine(sc.Text())
+		}
+	}()
+	return first
+}
+
+func feedStdinLines() {
+	go func() {
+		sc := bufio.NewScanner(os.Stdin)
+		for sc.Scan() {
+			provider.HandleStdinLine(sc.Text())
+		}
+	}()
 }
 
 func deviceIDOr(id string) string {

@@ -62,8 +62,12 @@ data class DiagResult(
 /** Runs the Go data plane as an executable from nativeLibraryDir. */
 object CoreController {
     private var process: Process? = null
+    private var coreStdin: java.io.BufferedWriter? = null
     private val stopped = AtomicBoolean(true)
     private var nextLogId = 1L
+
+    /** Вызывается, когда ядро просит TURN-креды: VK_AUTH_REQUIRED|<hash>. */
+    var onVkAuthRequired: ((String) -> Unit)? = null
 
     private val _state = MutableStateFlow(CoreState())
     val state: StateFlow<CoreState> = _state
@@ -226,11 +230,12 @@ object CoreController {
         process = proc
 
         runCatching {
-            proc.outputStream.bufferedWriter().use { w ->
-                w.write(p.server.password)
-                w.write("\n")
-                w.flush()
-            }
+            // stdin НЕ закрываем: ядро дальше читает TURN_CREDS|... (контур qWDTT).
+            val w = proc.outputStream.bufferedWriter()
+            w.write(p.server.password)
+            w.write("\n")
+            w.flush()
+            coreStdin = w
         }
 
         Thread {
@@ -240,6 +245,9 @@ object CoreController {
                     val line = reader.readLine() ?: break
                     log(line)
                     when {
+                        line.startsWith("VK_AUTH_REQUIRED|") -> {
+                            onVkAuthRequired?.invoke(line.substringAfter("VK_AUTH_REQUIRED|").trim())
+                        }
                         line.startsWith("STAGE|carrier") -> {
                             _pipeline.value = _pipeline.value.copy(
                                 provider = PipelineStepState.RUNNING,
@@ -388,6 +396,8 @@ object CoreController {
 
     fun stop(preserveError: Boolean = false) {
         stopped.set(true)
+        runCatching { coreStdin?.close() }
+        coreStdin = null
         runCatching { process?.destroy() }
         process = null
         val prevErr = if (preserveError) _state.value.error else ""
@@ -398,4 +408,13 @@ object CoreController {
     }
 
     fun isRunning(): Boolean = process?.isAlive == true
+
+    /** Докинуть строку в stdin ядра (TURN_CREDS|...). */
+    fun feedLine(line: String) {
+        runCatching {
+            coreStdin?.write(line)
+            coreStdin?.write("\n")
+            coreStdin?.flush()
+        }
+    }
 }
