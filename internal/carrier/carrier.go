@@ -227,7 +227,9 @@ func newObfsPair(p config.Profile) (*obfs.Session, *obfs.Session, error) {
 	return w, r, nil
 }
 
-func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
+// prepareTURN получает TURN-креды провайдера и peer-адрес сервера.
+func prepareTURN(ctx context.Context, p config.Profile, opt Options) (turn.Credentials, *net.UDPAddr, provider.Invite, error) {
+	var creds turn.Credentials
 	reg := opt.Providers
 	if reg == nil {
 		reg = provider.NewRegistry()
@@ -253,18 +255,36 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 	}
 	creds, err := reg.Credentials(ctx, inv)
 	if err != nil {
-		return nil, err
+		return creds, nil, inv, err
 	}
 	peer := &net.UDPAddr{IP: net.ParseIP(p.Server.Host), Port: PeerPort(p)}
 	if peer.IP == nil {
 		ips, err := net.DefaultResolver.LookupHost(ctx, p.Server.Host)
 		if err != nil || len(ips) == 0 {
-			return nil, fmt.Errorf("carrier: resolve peer: %w", err)
+			return creds, nil, inv, fmt.Errorf("carrier: resolve peer: %w", err)
 		}
 		peer.IP = net.ParseIP(ips[0])
 	}
 	if len(creds.URLs) == 0 {
-		return nil, errors.New("turn: no urls")
+		return creds, nil, inv, errors.New("turn: no urls")
+	}
+	return creds, peer, inv, nil
+}
+
+// DialWorker поднимает один дополнительный TURN-канал с теми же кредами.
+// Используется wg-режимом для группы DTLS-потоков.
+func DialWorker(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
+	creds, peer, inv, err := prepareTURN(ctx, p, opt)
+	if err != nil {
+		return nil, err
+	}
+	return openTURNWorker(ctx, p, creds, peer, inv)
+}
+
+func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
+	creds, peer, inv, err := prepareTURN(ctx, p, opt)
+	if err != nil {
+		return nil, err
 	}
 	first, err := openTURNWorker(ctx, p, creds, peer, inv)
 	if err != nil {
@@ -272,7 +292,7 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 	}
 	// qWDTT-группа воркеров: первый канал нужен сразу (auth не ждёт),
 	// остальные дозаводятся в фоне и подключаются к диспетчеру.
-	n := plannedWorkers(p)
+	n := PlannedWorkers(p)
 	if p.Mode != config.ModeRaw || n <= 1 {
 		return first, nil
 	}
@@ -296,7 +316,7 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 // plannedWorkers — сколько потоков открывать. VK даёт аккаунту квоту около
 // 10 аллокаций на ссылку; qWDTT по умолчанию держит 8 на ссылку. Для анонимных
 // хешей оставляем запрошенное число.
-func plannedWorkers(p config.Profile) int {
+func PlannedWorkers(p config.Profile) int {
 	n := p.Workers
 	if n < 1 {
 		n = 1

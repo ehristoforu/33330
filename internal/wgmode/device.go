@@ -5,10 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
-	"net"
 	"os"
 	"sync"
-	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
@@ -53,9 +51,8 @@ func (t *fdTun) BatchSize() int           { return 1 }
 
 // RunDevice brings up an in-core WireGuard device on tunFile and serves it
 // until ctx ends. ini is the server-issued config; its Endpoint points at
-// 127.0.0.1:<LocalPort>, where the local UDP relay listens and forwards every
-// datagram through the DTLS tunnel — exactly the qWDTT layout.
-func RunDevice(ctx context.Context, dtlsConn net.Conn, tunFile *os.File, ini string, logf func(string, ...any)) error {
+// local UDP relay, which balances datagrams across the DTLS worker group.
+func RunDevice(ctx context.Context, relay *Relay, tunFile *os.File, ini string, logf func(string, ...any)) error {
 	cfg, err := ParseWGConfig(ini)
 	if err != nil {
 		return err
@@ -64,16 +61,7 @@ func RunDevice(ctx context.Context, dtlsConn net.Conn, tunFile *os.File, ini str
 	if mtu <= 0 {
 		mtu = 1280
 	}
-
-	// Local relay: WG <-> DTLS. Must be up before the WG device sends.
-	relayAddr := "127.0.0.1:" + LocalPort
-	go func() {
-		if err := ProxyLocal(ctx, dtlsConn, relayAddr); err != nil && ctx.Err() == nil && logf != nil {
-			logf("wgmode: relay: %v", err)
-		}
-	}()
-	// Give the listener a moment so the first WG handshake is not lost.
-	time.Sleep(150 * time.Millisecond)
+	relayAddr := relay.Addr()
 
 	tunDev := newFdTun(tunFile, mtu)
 	logger := device.NewLogger(device.LogLevelSilent, "")

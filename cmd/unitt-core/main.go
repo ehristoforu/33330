@@ -142,9 +142,10 @@ func main() {
 // Печатает WGCONF|<base64 ini>, затем либо поднимает in-core WG-устройство на
 // TUN-fd из -tun-sock (android), либо проксирует локальный UDP (desktop).
 func runWGMode(ctx context.Context, p config.Profile, ch carrier.Channel) {
+	deviceID := deviceIDOr(p.ID)
 	fmt.Println("STAGE|auth|sending GETCONF")
 	fetchCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	ini, dtlsConn, err := wgmode.FetchConfig(fetchCtx, ch, deviceIDOr(p.ID), p.Server.Password)
+	ini, first, err := wgmode.FetchConfig(fetchCtx, ch, deviceID, p.Server.Password)
 	cancel()
 	if err != nil {
 		_ = ch.Close()
@@ -152,21 +153,51 @@ func runWGMode(ctx context.Context, p config.Profile, ch carrier.Channel) {
 		os.Exit(1)
 	}
 	fmt.Printf("WGCONF|%s\n", wgmode.EncodeWGConf(ini))
+
+	n := carrier.PlannedWorkers(p)
+	relay, err := wgmode.NewRelay(ctx, "127.0.0.1:"+wgmode.LocalPort, n)
+	if err != nil {
+		_ = first.Close()
+		fmt.Printf("ERR|relay: %v\n", err)
+		os.Exit(1)
+	}
+	defer relay.Close()
+	relay.Add(first)
+	go addWGWorkers(ctx, p, deviceID, relay, n)
+
 	if *tunSock != "" {
 		f, err := wgmode.ReceiveFD(*tunSock, 60*time.Second)
 		if err != nil {
 			fmt.Printf("ERR|tunfd: %v\n", err)
 			os.Exit(1)
 		}
-		if err := wgmode.RunDevice(ctx, dtlsConn, f, ini, log.Printf); err != nil && ctx.Err() == nil {
+		if err := wgmode.RunDevice(ctx, relay, f, ini, log.Printf); err != nil && ctx.Err() == nil {
 			fmt.Printf("ERR|run: %v\n", err)
 			os.Exit(1)
 		}
 		return
 	}
-	if err := wgmode.ProxyLocal(ctx, dtlsConn, "127.0.0.1:"+wgmode.LocalPort); err != nil && ctx.Err() == nil {
-		fmt.Printf("ERR|run: %v\n", err)
-		os.Exit(1)
+	<-ctx.Done()
+}
+
+// addWGWorkers дозаводит DTLS-потоки и подключает их к relay. Каждый шлёт
+// AUTH тому же устройству; qWDTT-сервер затем проксирует их WG-пакеты.
+func addWGWorkers(ctx context.Context, p config.Profile, deviceID string, relay *wgmode.Relay, n int) {
+	opt := carrier.Options{Providers: provider.NewRegistry(), DeviceID: deviceID}
+	for i := 1; i < n; i++ {
+		if ctx.Err() != nil {
+			return
+		}
+		c, err := carrier.DialWorker(ctx, p, opt)
+		if err != nil {
+			continue
+		}
+		conn, err := wgmode.AuthOnly(ctx, c, deviceID, p.Server.Password)
+		if err != nil {
+			_ = c.Close()
+			continue
+		}
+		relay.Add(conn)
 	}
 }
 

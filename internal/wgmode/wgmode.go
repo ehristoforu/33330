@@ -13,6 +13,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -151,9 +152,8 @@ func deadlineUnix(t time.Time) int64 {
 	return t.UnixNano()
 }
 
-// FetchConfig runs the DTLS handshake over ch and requests the WG config.
-// Returns the ini text and the live DTLS conn (for proxy/device + keepalive).
-func FetchConfig(ctx context.Context, ch carrier.Channel, deviceID, password string) (string, net.Conn, error) {
+// dialDTLS поднимает DTLS поверх carrier-канала с параметрами qWDTT.
+func dialDTLS(ctx context.Context, ch carrier.Channel) (net.Conn, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -162,7 +162,7 @@ func FetchConfig(ctx context.Context, ch carrier.Channel, deviceID, password str
 	defer cancel()
 	cert, err := selfsign.GenerateSelfSigned()
 	if err != nil {
-		return "", nil, fmt.Errorf("wgmode: cert: %w", err)
+		return nil, fmt.Errorf("wgmode: cert: %w", err)
 	}
 	type res struct {
 		c   *dtls.Conn
@@ -173,27 +173,48 @@ func FetchConfig(ctx context.Context, ch carrier.Channel, deviceID, password str
 		c, err := dtls.Client(cc, cc.RemoteAddr(), dtlsConfig(cert))
 		chres <- res{c, err}
 	}()
-	var dc *dtls.Conn
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
-	for dc == nil {
+	for {
 		select {
 		case r := <-chres:
 			if r.err != nil {
-				return "", nil, fmt.Errorf("wgmode: dtls: %w", r.err)
+				return nil, fmt.Errorf("wgmode: dtls: %w", r.err)
 			}
-			dc = r.c
+			return r.c, nil
 		case <-tick.C:
 			fmt.Printf("STAGE|dtls|handshake sent=%d recv=%d\n", cc.sent.Load(), cc.recv.Load())
 		case <-dl.Done():
 			cc.Close()
-			return "", nil, fmt.Errorf("wgmode: dtls timeout sent=%d recv=%d: %w", cc.sent.Load(), cc.recv.Load(), dl.Err())
+			return nil, fmt.Errorf("wgmode: dtls timeout sent=%d recv=%d: %w", cc.sent.Load(), cc.recv.Load(), dl.Err())
 		}
 	}
+}
+
+// tunnelConn закрывает и DTLS, и лежащий под ним carrier-канал.
+type tunnelConn struct {
+	net.Conn
+	ch   carrier.Channel
+	once sync.Once
+}
+
+func (t *tunnelConn) Close() error {
+	t.once.Do(func() { _ = t.ch.Close() })
+	return t.Conn.Close()
+}
+
+// FetchConfig runs the DTLS handshake over ch and requests the WG config.
+// Returns the ini text and the live DTLS conn (for proxy/device + keepalive).
+func FetchConfig(ctx context.Context, ch carrier.Channel, deviceID, password string) (string, net.Conn, error) {
+	dc, err := dialDTLS(ctx, ch)
+	if err != nil {
+		return "", nil, err
+	}
+	conn := &tunnelConn{Conn: dc, ch: ch}
 	payload := fmt.Sprintf("GETCONF:%s|%s|%s", LocalPort, deviceID, password)
 	_ = dc.SetWriteDeadline(time.Now().Add(15 * time.Second))
 	if _, err := dc.Write([]byte(payload)); err != nil {
-		dc.Close()
+		conn.Close()
 		return "", nil, fmt.Errorf("wgmode: getconf write: %w", err)
 	}
 	buf := make([]byte, 8192)
@@ -201,23 +222,39 @@ func FetchConfig(ctx context.Context, ch carrier.Channel, deviceID, password str
 	n, err := dc.Read(buf)
 	_ = dc.SetReadDeadline(time.Time{})
 	if err != nil {
-		dc.Close()
+		conn.Close()
 		return "", nil, fmt.Errorf("wgmode: getconf read: %w", err)
 	}
 	resp := string(buf[:n])
 	switch {
 	case resp == "NOCONF":
-		dc.Close()
+		conn.Close()
 		return "", nil, errors.New("wgmode: server has no config yet (NOCONF)")
 	case strings.HasPrefix(resp, "DENIED:"):
-		dc.Close()
+		conn.Close()
 		return "", nil, fmt.Errorf("wgmode: %s", denReason(resp))
 	case strings.Contains(resp, "[Interface]") && strings.Contains(resp, "PrivateKey"):
-		return resp, dc, nil
+		return resp, conn, nil
 	default:
-		dc.Close()
+		conn.Close()
 		return "", nil, fmt.Errorf("wgmode: unexpected reply: %q", clip(resp, 120))
 	}
+}
+
+// AuthOnly подключает дополнительный DTLS-поток к уже авторизованному
+// устройству (сервер ждёт AUTH, затем первый WG-пакет).
+func AuthOnly(ctx context.Context, ch carrier.Channel, deviceID, password string) (net.Conn, error) {
+	dc, err := dialDTLS(ctx, ch)
+	if err != nil {
+		return nil, err
+	}
+	conn := &tunnelConn{Conn: dc, ch: ch}
+	_ = dc.SetWriteDeadline(time.Now().Add(15 * time.Second))
+	if _, err := dc.Write([]byte(fmt.Sprintf("AUTH:%s|%s", deviceID, password))); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("wgmode: auth write: %w", err)
+	}
+	return conn, nil
 }
 
 func denReason(resp string) string {
