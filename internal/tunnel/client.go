@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -51,6 +52,7 @@ type Client struct {
 	DeviceID string
 	Channel  carrier.Channel
 	Conf     Conf
+	raw      bool // сторонний (qWDTT) сервер: сырые IP-пакеты без wire-фреймов
 
 	seq      atomic.Uint32
 	asm      *wire.Assembler
@@ -75,14 +77,19 @@ func NewClient(p config.Profile, deviceID string) *Client {
 }
 
 // Connect performs AUTH and waits for CONF.
+//
+// Двусторонняя совместимость: шлём и наш wire-AUTH, и qWDTT-сырой
+// GETCONF_RAW. Наш сервер отвечает CONF:, сторонний (qWDTT) — RAWCONF:.
 func (c *Client) Connect(ctx context.Context) error {
 	if c.Channel == nil {
 		return errors.New("tunnel: no channel")
 	}
 	auth := fmt.Sprintf("AUTH:%s|%s|unitt/1", c.DeviceID, c.Profile.Server.Password)
+	rawHello := fmt.Sprintf("GETCONF_RAW:%s|%s", c.DeviceID, c.Profile.Server.Password)
 	if err := c.sendControl(ctx, auth, 1); err != nil {
 		return err
 	}
+	_ = c.sendRaw(ctx, []byte(rawHello))
 	authCtx, authCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer authCancel()
 
@@ -122,6 +129,7 @@ func (c *Client) Connect(ctx context.Context) error {
 		case <-retryTick.C:
 			attempt++
 			_ = c.sendControl(authCtx, auth, attempt)
+			_ = c.sendRaw(authCtx, []byte(rawHello))
 		case msg := <-recvCh:
 			if msg.err != nil {
 				if errors.Is(msg.err, context.DeadlineExceeded) && ctx.Err() == nil {
@@ -133,6 +141,32 @@ func (c *Client) Connect(ctx context.Context) error {
 				return msg.err
 			}
 			got++
+			// Сырые ответы стороннего (qWDTT) сервера — без wire-фрейма.
+			if s := string(msg.pkt); strings.HasPrefix(s, "RAWCONF:") {
+				parts := strings.Split(strings.TrimPrefix(s, "RAWCONF:"), "|")
+				if len(parts) != 3 {
+					return fmt.Errorf("tunnel: bad RAWCONF: %q", s)
+				}
+				c.Conf.IP = strings.TrimSpace(parts[0])
+				if dns := strings.TrimSpace(parts[1]); dns != "" {
+					c.Conf.DNS = strings.Split(dns, ",")
+				}
+				if mtu, err := strconv.Atoi(strings.TrimSpace(parts[2])); err == nil && mtu > 0 {
+					c.Conf.MTU = mtu
+				} else {
+					c.Conf.MTU = 1280
+				}
+				if c.Conf.IP == "" {
+					continue // NOCONF-подобное: сервер IP ещё не назначил
+				}
+				c.raw = true
+				c.logf("connected ip=%s mtu=%d (raw)", c.Conf.IP, c.Conf.MTU)
+				return nil
+			} else if strings.HasPrefix(s, "DENIED:") {
+				return fmt.Errorf("tunnel: %s", strings.TrimPrefix(s, "DENIED:"))
+			} else if s == "NOCONF" {
+				continue
+			}
 			f, err := wire.Parse(msg.pkt)
 			if err != nil || f.Type != wire.TypeControl {
 				continue
@@ -183,6 +217,13 @@ func (c *Client) uplink(ctx context.Context, io PacketIO) error {
 		if n == 0 {
 			continue
 		}
+		if c.raw {
+			// Сторонний сервер ждёт сырые IP-пакеты без фреймов.
+			if err := c.sendRaw(ctx, buf[:n]); err != nil {
+				return err
+			}
+			continue
+		}
 		seq := c.seq.Add(1)
 		frags, err := wire.Split(seq, wire.TypeData, buf[:n], wire.MaxPayload)
 		if err != nil {
@@ -212,6 +253,19 @@ func (c *Client) downlink(ctx context.Context, io PacketIO) error {
 		if err != nil {
 			return err
 		}
+		if c.raw {
+			// Сырой режим: 0xFF — keepalive-pong сервера, остальное —
+			// IP-пакеты напрямую в TUN.
+			if len(pkt) == 0 || pkt[0] == 0xFF {
+				continue
+			}
+			if len(pkt) >= 20 && pkt[0]>>4 == 4 {
+				if _, err := io.WritePacket(pkt); err != nil {
+					return err
+				}
+			}
+			continue
+		}
 		f, err := wire.Parse(pkt)
 		if err != nil {
 			continue
@@ -235,13 +289,21 @@ func (c *Client) downlink(ctx context.Context, io PacketIO) error {
 
 func (c *Client) keepalive(ctx context.Context) {
 	for {
-		// Джиттер интервала и случайный размер, как keepalive в qWDTT:
-		// фиксированный ping раз в 10с — узнаваемая сигнатура.
 		d := time.Duration(8+randIntn(8)) * time.Second
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(d):
+		}
+		if c.raw {
+			// Сырой keepalive qWDTT: 0xFF + 25..44 байта.
+			n := 25 + randIntn(20)
+			pkt := make([]byte, n)
+			for i := range pkt {
+				pkt[i] = 0xFF
+			}
+			_ = c.sendRaw(ctx, pkt)
+			continue
 		}
 		seq := c.seq.Add(1)
 		var payload []byte

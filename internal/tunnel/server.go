@@ -48,6 +48,7 @@ type Session struct {
 	ch       carrier.Channel
 	asm      *wire.Assembler
 	out      chan []byte
+	raw      bool // qWDTT-совместимость: сырые IP-пакеты без wire-фреймов
 	last     atomic.Int64
 	closed   chan struct{}
 	once     sync.Once
@@ -99,6 +100,15 @@ func (s *Server) downlink(ctx context.Context) {
 		sess := s.byIP[dst]
 		s.mu.RUnlock()
 		if sess == nil {
+			continue
+		}
+		if sess.raw {
+			// Сырой клиент: без wire-фрагментации.
+			b := append([]byte(nil), buf[:n]...)
+			select {
+			case sess.out <- b:
+			default:
+			}
 			continue
 		}
 		seq := atomic.AddUint32(&sessSeq, 1)
@@ -162,6 +172,13 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 		}
 		f, err := wire.Parse(pkt)
 		if err != nil {
+			// Не wire-фрейм — возможно сырой qWDTT-клиент.
+			if qdone := s.serveRaw(ctx, ch, key, pkt, &sess); qdone {
+				if sess != nil {
+					sess.Close()
+				}
+				return nil
+			}
 			continue
 		}
 		if f.Type == wire.TypePing {
@@ -304,6 +321,111 @@ func (s *Session) Close() {
 		s.srv.mu.Unlock()
 		_ = s.ch.Close()
 	})
+}
+
+// serveRaw принимает сырой протокол qWDTT: GETCONF_RAW / AUTH / keepalive 0xFF /
+// сырые IPv4-пакеты. Возвращает true, если канал надо закрыть (DISCONNECT).
+func (s *Server) serveRaw(ctx context.Context, ch carrier.Channel, key string, pkt []byte, sessp **Session) bool {
+	sess := *sessp
+	msg := string(pkt)
+	switch {
+	case strings.HasPrefix(msg, "GETCONF_RAW:"), strings.HasPrefix(msg, "AUTH:") && isBareAuth(msg):
+		var deviceID, password string
+		reply := strings.HasPrefix(msg, "GETCONF_RAW:")
+		rest := msg
+		if reply {
+			rest = strings.TrimPrefix(msg, "GETCONF_RAW:")
+		} else {
+			rest = strings.TrimPrefix(msg, "AUTH:")
+		}
+		parts := strings.Split(strings.TrimSpace(rest), "|")
+		if len(parts) > 0 {
+			deviceID = parts[0]
+		}
+		if len(parts) > 1 {
+			password = parts[1]
+		}
+		acc, dev, err := s.Store.Authenticate(password, deviceID)
+		if err != nil {
+			reason := authReason(err)
+			if reason == "device_limit" {
+				reason = "device_mismatch" // диалект qWDTT
+			}
+			_ = ch.Send(ctx, []byte("DENIED:"+reason))
+			return true
+		}
+		dev, err = s.Store.AssignDevice(acc, deviceID, "")
+		if err != nil {
+			_ = ch.Send(ctx, []byte("DENIED:"+authReason(err)))
+			return true
+		}
+		ip := net.ParseIP(dev.IP)
+		if ip == nil {
+			_ = ch.Send(ctx, []byte("DENIED:no_ip"))
+			return true
+		}
+		if reply {
+			dns := strings.Join(s.DNS, ",")
+			_ = ch.Send(ctx, []byte(fmt.Sprintf("RAWCONF:%s|%s|%d", dev.IP, dns, s.MTU)))
+		}
+		sess = s.registerRaw(key, ch, deviceID, acc.ID, ip)
+		*sessp = sess
+		return false
+	case strings.HasPrefix(msg, "DISCONNECT_RAW:"), msg == "DISCONNECT:":
+		return true
+	}
+	if len(pkt) == 0 {
+		return false
+	}
+	if pkt[0] == 0xFF {
+		// Сырой keepalive: отвечаем однобайтовым pong, как qWDTT.
+		if sess != nil {
+			sess.last.Store(time.Now().Unix())
+		}
+		_ = ch.Send(ctx, []byte{0xFF})
+		return false
+	}
+	if sess == nil || !sess.raw {
+		return false
+	}
+	if len(pkt) < 20 || pkt[0]>>4 != 4 {
+		return false
+	}
+	if !net.IP(pkt[12:16]).Equal(sess.ip) {
+		return false
+	}
+	sess.last.Store(time.Now().Unix())
+	if _, err := s.Tun.WritePacket(pkt); err != nil {
+		s.logf("tun write: %v", err)
+	}
+	s.Store.Touch(sess.accessID, sess.deviceID, int64(len(pkt)), 0)
+	return false
+}
+
+// isBareAuth отличает сырой qWDTT AUTH:dev|pass от прочего мусора:
+// ровно 2 части без нашего суффикса.
+func isBareAuth(msg string) bool {
+	rest := strings.TrimPrefix(msg, "AUTH:")
+	parts := strings.Split(rest, "|")
+	return len(parts) == 2
+}
+
+func (s *Server) registerRaw(key string, ch carrier.Channel, deviceID, accessID string, ip net.IP) *Session {
+	sess := &Session{
+		key: key, deviceID: deviceID, accessID: accessID, ip: ip, ch: ch,
+		asm: wire.NewAssemblerSize(wire.MaxPayload), raw: true,
+		out: make(chan []byte, 1024), closed: make(chan struct{}), srv: s,
+	}
+	sess.last.Store(time.Now().Unix())
+	s.mu.Lock()
+	if old := s.sessions[key]; old != nil {
+		old.Close()
+	}
+	s.sessions[key] = sess
+	s.byIP[ip.String()] = sess
+	s.mu.Unlock()
+	go sess.writer()
+	return sess
 }
 
 func sendControl(ctx context.Context, ch carrier.Channel, msg string, seq uint32) error {
