@@ -74,7 +74,9 @@ object TorEngine {
 
         var ptPort = 0
         if (plugin != null) {
-            val c = ctrl ?: throw IllegalStateException("IPtProxy не инициализировался${goLogTail()}")
+            val c = ctrl ?: throw IllegalStateException(
+                "IPtProxy не инициализировался (${ptVersions()})${goLogTail()}",
+            )
             if (plugin == IPtProxy.Snowflake) {
                 c.snowflakeBrokerUrl = "https://snowflake-broker.torproject.net/"
                 c.snowflakeFrontDomains = "www.google.com"
@@ -145,6 +147,10 @@ object TorEngine {
         }
         return null
     }
+
+    private fun ptVersions(): String = runCatching {
+        "lyrebird ${IPtProxy.lyrebirdVersion()}, snowflake ${IPtProxy.snowflakeVersion()}"
+    }.getOrElse { "IPtProxy не загрузился: ${it.message}" }
 
     /** Хвост Go-лога (gomobile пишет в logcat с тегом GoLog/IPtProxy). */
     private fun goLogTail(): String = runCatching {
