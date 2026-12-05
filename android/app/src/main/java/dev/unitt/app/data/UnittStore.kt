@@ -81,10 +81,21 @@ class UnittStore(private val ctx: Context) {
         return next
     }
 
-    fun effectiveProfile(p: Profile, cfg: AppConfig = load()): Profile = p.copy(
-        vkAccessToken = p.vkAccessToken.ifBlank { cfg.settings.vkAccountToken },
-        maxToken = p.maxToken.ifBlank { cfg.settings.maxAccountToken },
-    )
+    fun effectiveProfile(p: Profile, cfg: AppConfig = load()): Profile {
+        val vkToken = p.vkAccessToken.ifBlank { cfg.settings.vkAccountToken }
+        // Анонимный VK отключён сервисом: при наличии токена аккаунта старые
+        // qwdtt-профили должны идти через аккаунт, иначе подключаются в мёртвый
+        // vk-anon и висят в auth.
+        val base = if (vkToken.isNotBlank() && (p.provider == "vk-anon" || (p.provider == "vk" && p.authMode == "hashes"))) {
+            p.copy(provider = "vk", authMode = "account")
+        } else {
+            p
+        }
+        return base.copy(
+            vkAccessToken = vkToken,
+            maxToken = p.maxToken.ifBlank { cfg.settings.maxAccountToken },
+        )
+    }
 
     private fun encrypt(cfg: AppConfig): AppConfig = cfg.copy(
         settings = cfg.settings.copy(

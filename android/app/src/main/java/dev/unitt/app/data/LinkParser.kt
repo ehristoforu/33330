@@ -191,12 +191,13 @@ object LinkParser {
         val peer = u.getQueryParameter("peer") ?: throw IllegalArgumentException("no peer")
         val host = peer.substringBeforeLast(":", peer)
         val port = peer.substringAfterLast(":", "56000").toIntOrNull() ?: 56000
+        val rawPort = u.getQueryParameter("raw")?.toIntOrNull() ?: 56003
         val hash = u.getQueryParameter("hashes") ?: u.getQueryParameter("vkHashes").orEmpty()
         return Profile(
             name = u.getQueryParameter("name") ?: "qWDTT",
-            server = Server(host, port, 56003, u.getQueryParameter("pass") ?: u.getQueryParameter("password").orEmpty()),
-            provider = "vk-anon",
-            authMode = "hashes",
+            server = Server(host, port, rawPort, u.getQueryParameter("pass") ?: u.getQueryParameter("password").orEmpty()),
+            provider = "vk",
+            authMode = "account",
             invite = hash,
             workers = u.getQueryParameter("workers")?.toIntOrNull() ?: 9,
         )

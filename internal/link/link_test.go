@@ -34,11 +34,14 @@ func TestQwDTT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Server.Host != "1.2.3.4" || p.Server.Password != "x" || p.Provider != config.ProviderVKAnon {
+	if p.Server.Host != "1.2.3.4" || p.Server.Password != "x" || p.Provider != config.ProviderVK {
 		t.Fatalf("unexpected: %+v", p)
 	}
-	if p.AuthMode != "hashes" {
+	if p.AuthMode != "account" {
 		t.Fatalf("auth mode: %+v", p.AuthMode)
+	}
+	if p.Server.RawPort != 56003 {
+		t.Fatalf("raw port: %d", p.Server.RawPort)
 	}
 }
 

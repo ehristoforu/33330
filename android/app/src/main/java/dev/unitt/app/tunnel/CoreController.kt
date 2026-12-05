@@ -162,6 +162,7 @@ object CoreController {
             "-log-level", logLevel,
             "-dns-servers", dev.unitt.app.network.UnittNetworkHelper.dnsServers(ctx).joinToString(","),
         )
+        if (p.server.rawPort > 0) args += listOf("-raw-port", p.server.rawPort.toString())
         if (diag) args += "-diag"
         if (p.mode == "wg") {
             args += listOf("-tun-sock", tunSockPath(ctx))

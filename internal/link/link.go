@@ -8,8 +8,8 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
-	"crypto/sha256"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -32,7 +32,7 @@ const (
 	prefixShort  = "unitt://connect?"
 )
 
-func b64(b []byte) string     { return base64.RawURLEncoding.EncodeToString(b) }
+func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 func unb64(s string) ([]byte, error) {
 	return base64.RawURLEncoding.DecodeString(strings.TrimSpace(s))
 }
@@ -196,10 +196,12 @@ func fromQWDTT(raw string) (config.Profile, error) {
 	p.Name = q.Get("name")
 	peer := q.Get("peer")
 	host, port := splitPeer(peer, 56000)
-	p.Server = config.Server{Host: host, Port: port, RawPort: 56003, Password: first(q.Get("pass"), q.Get("password"))}
+	p.Server = config.Server{Host: host, Port: port, RawPort: atoi(q.Get("raw"), 56003), Password: first(q.Get("pass"), q.Get("password"))}
 	p.Carrier = config.CarrierTurn
-	p.Provider = config.ProviderVKAnon
-	p.AuthMode = "hashes"
+	// VK отключил анонимные звонки 02.12.2026: qWDTT-ссылки открываются
+	// аккаунтом, а хеш из ссылки остаётся приглашением в звонок.
+	p.Provider = config.ProviderVK
+	p.AuthMode = "account"
 	p.Invite = first(q.Get("hashes"), q.Get("vkHashes"))
 	p.Mode = config.ModeRaw
 	p.Workers = atoi(q.Get("workers"), 9)
@@ -464,7 +466,6 @@ func str(v any) string {
 	}
 	return fmt.Sprint(v)
 }
-
 
 // pbkdf2Key is a local implementation to keep the Go version requirement low.
 func pbkdf2Key(password, salt []byte, iter, keyLen int) []byte {

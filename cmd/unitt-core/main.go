@@ -33,6 +33,7 @@ var (
 	providerFl = flag.String("provider", "vk", "vk|vk-anon|ok|max|jitsi|manual")
 	authMode   = flag.String("auth-mode", "", "account|hashes|guest|room")
 	server     = flag.String("server", "", "host:port")
+	rawPort    = flag.Int("raw-port", 0, "peer port for raw/direct mode (0 = 56001)")
 	password   = flag.String("password", "", "connection password (prefer -password-stdin)")
 	passStdin  = flag.Bool("password-stdin", false, "read the password from stdin")
 	invite     = flag.String("invite", "", "VK/OK invite or MAX group")
@@ -231,6 +232,7 @@ func profileFromFlags() config.Profile {
 		Server: config.Server{
 			Host:     host,
 			Port:     port,
+			RawPort:  *rawPort,
 			Password: *password,
 		},
 		VKAccessToken: *vkToken,
