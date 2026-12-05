@@ -89,7 +89,8 @@ func (c *Client) Connect(ctx context.Context) error {
 	if err := c.sendControl(ctx, auth, 1); err != nil {
 		return err
 	}
-	_ = c.sendRaw(ctx, []byte(rawHello))
+	// Сырой хендшейк — только если wire молчит (сторонний сервер):
+	// иначе наш сервер ответит RAWCONF раньше CONF и будет гонка режимов.
 	authCtx, authCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer authCancel()
 
@@ -129,6 +130,7 @@ func (c *Client) Connect(ctx context.Context) error {
 		case <-retryTick.C:
 			attempt++
 			_ = c.sendControl(authCtx, auth, attempt)
+			// Первый тик — через 2с: wire уже должен был ответить.
 			_ = c.sendRaw(authCtx, []byte(rawHello))
 		case msg := <-recvCh:
 			if msg.err != nil {
