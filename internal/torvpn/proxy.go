@@ -67,7 +67,7 @@ func handleSocks(c net.Conn, torSocks, torDNS string) {
 	socksConn++
 	n := socksConn
 	statMu.Unlock()
-	if n <= 3 || n%25 == 0 {
+	if n <= 30 || n%25 == 0 {
 		stage("socks-conn|%d", n)
 	}
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
@@ -214,7 +214,7 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	statMu.Lock()
 	connN := socksConn
 	statMu.Unlock()
-	if upBytes+downBytes == 0 || connN <= 3 || connN%25 == 0 {
+	if upBytes+downBytes == 0 || connN <= 30 || connN%25 == 0 {
 		stage("tcp-done|dst=%s up=%d down=%d", socksDest(request), upBytes, downBytes)
 	}
 }
@@ -253,9 +253,9 @@ func udpAssociate(control net.Conn, torSocks, torDNS string) {
 			continue
 		}
 		udpFirstOnce.Do(func() { stage("udp|dns-query len=%d", len(payload)) })
-		// Как в Orbot: UDP-DNS отвечаем усечённым ответом (TC), клиент
-		// повторяет по TCP — а TCP идёт через Tor без SOCKS UDP.
-		ans, err := truncatedDNS(payload)
+		// UDP-DNS отвечаем полным ответом, запрос уходит DNS-over-TCP
+		// через Tor SOCKS: Tor не несёт UDP.
+		ans, err := dnsQuery(torDNS, torSocks, payload)
 		if err != nil {
 			statDNS(false)
 			dnsFailOnce.Do(func() { stage("dns-fail|%v", err) })
@@ -317,6 +317,7 @@ func parseUDPHeader(b []byte) (payload []byte, atyp byte, addrTail []byte, ok bo
 
 // dnsOverTCP обслуживает DNS-over-TCP через Tor DNSPort.
 func dnsOverTCP(c net.Conn, torSocks, torDNS string) {
+	stage("dns-tcp|client")
 	if _, err := c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
 		return
 	}

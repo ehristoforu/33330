@@ -37,7 +37,7 @@ func Run(ctx context.Context, tunFile *os.File, torSocks, torDNS string, mtu int
 		Device:   fmt.Sprintf("fd://%d", tunFile.Fd()),
 		Proxy:    "socks5://" + relay.ln.Addr().String(),
 		MTU:      mtu,
-		LogLevel: "warn",
+		LogLevel: "info",
 	})
 	engine.Start()
 	go selfTest(relay.ln.Addr().String())
