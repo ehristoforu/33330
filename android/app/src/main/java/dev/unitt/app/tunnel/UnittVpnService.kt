@@ -99,7 +99,7 @@ class UnittVpnService : VpnService() {
         if (tun != null || stopping) return
         val builder = Builder()
             .setSession("Unitt Tor")
-            .setMtu(1500)
+            .setMtu(1280)
             .addAddress("10.99.0.2", 32)
             .addRoute("0.0.0.0", 0)
             .addDnsServer("10.99.0.1")

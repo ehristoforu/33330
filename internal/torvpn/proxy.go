@@ -63,6 +63,13 @@ func readN(c net.Conn, n int) ([]byte, error) {
 
 func handleSocks(c net.Conn, torSocks, torDNS string) {
 	defer c.Close()
+	statMu.Lock()
+	socksConn++
+	n := socksConn
+	statMu.Unlock()
+	if n <= 3 || n%25 == 0 {
+		stage("socks-conn|%d", n)
+	}
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 
 	// client greeting
@@ -97,6 +104,29 @@ func handleSocks(c net.Conn, torSocks, torDNS string) {
 	default:
 		_, _ = c.Write([]byte{5, 7, 0, 1, 0, 0, 0, 0, 0, 0})
 	}
+}
+
+// socksDest печатает адрес из SOCKS-запроса (ATYP ADDR PORT) для лога.
+func socksDest(request []byte) string {
+	if len(request) < 5 {
+		return "?"
+	}
+	switch request[3] {
+	case 1:
+		if len(request) >= 10 {
+			return net.IP(request[4:8]).String() + ":" + fmt.Sprint(binary.BigEndian.Uint16(request[8:10]))
+		}
+	case 4:
+		if len(request) >= 22 {
+			return "[" + net.IP(request[4:20]).String() + "]:" + fmt.Sprint(binary.BigEndian.Uint16(request[20:22]))
+		}
+	case 3:
+		l := int(request[4])
+		if len(request) >= 5+l+2 {
+			return string(request[5:5+l]) + ":" + fmt.Sprint(binary.BigEndian.Uint16(request[5+l:5+l+2]))
+		}
+	}
+	return "?"
 }
 
 func readAddr(c net.Conn, atyp byte) ([]byte, error) {
@@ -177,9 +207,16 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	_ = c.SetDeadline(time.Time{})
 	_ = up.SetDeadline(time.Time{})
 	done := make(chan struct{}, 2)
-	go func() { _, _ = io.Copy(up, c); done <- struct{}{} }()
-	go func() { _, _ = io.Copy(c, up); done <- struct{}{} }()
+	var upBytes, downBytes int64
+	go func() { upBytes, _ = io.Copy(up, c); done <- struct{}{} }()
+	go func() { downBytes, _ = io.Copy(c, up); done <- struct{}{} }()
 	<-done
+	statMu.Lock()
+	connN := socksConn
+	statMu.Unlock()
+	if upBytes+downBytes == 0 || connN <= 3 || connN%25 == 0 {
+		stage("tcp-done|dst=%s up=%d down=%d", socksDest(request), upBytes, downBytes)
+	}
 }
 
 // udpAssociate отвечает на UDP ASSOCIATE и проксирует DNS (порт 53) в Tor DNSPort.
@@ -384,6 +421,7 @@ var (
 	udpFirstOnce sync.Once
 	tcpFailOnce  sync.Once
 	tcpOKOnce    sync.Once
+	socksConn    int
 )
 
 // Счётчики релея: раз в 10 событий печатают сводку в лог приложения.
