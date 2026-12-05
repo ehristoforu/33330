@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/pion/ice/v4"
+	"github.com/pion/transport/v5"
 	"github.com/pion/transport/v5/stdnet"
 	"github.com/pion/webrtc/v4"
 )
@@ -43,16 +44,46 @@ type Channel struct {
 	once   sync.Once
 }
 
-func newAPI(localIP string) (*webrtc.API, error) {
+func newAPI(localIPs ...string) (*webrtc.API, error) {
 	se := webrtc.SettingEngine{}
-	// Нулевой Net: без перечисления интерфейсов (denied на части прошивок).
-	se.SetNet(new(stdnet.Net))
+	// Нулевой Net + статический список адресов: без перечисления интерфейсов
+	// (NETLINK_ROUTE denied на части прошивок). Адреса — loopback и исходящий
+	// IP сигнального маршрута через getsockname (пакетов не отправляет).
+	se.SetNet(&staticNet{Net: new(stdnet.Net), addrs: localIPs})
 	// mDNS-кандидаты (.local) на мобильных сетях бесполезны и шумят.
 	se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
-	if localIP != "" {
-		se.SetNAT1To1IPs([]string{localIP}, webrtc.ICECandidateTypeHost)
-	}
+	// Loopback-кандидаты нужны для тестов и локальных сетапов.
+	se.SetIncludeLoopbackCandidate(true)
 	return webrtc.NewAPI(webrtc.WithSettingEngine(se)), nil
+}
+
+// staticNet отдаёт ICE фиксированный набор адресов вместо перечисления
+// интерфейсов через netlink.
+type staticNet struct {
+	*stdnet.Net
+	addrs []string
+}
+
+func (n *staticNet) Interfaces() ([]*transport.Interface, error) {
+	lo := transport.NewInterface(net.Interface{Index: 1, MTU: 65536, Name: "lo", Flags: net.FlagLoopback | net.FlagUp})
+	lo.AddAddress(&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)})
+	out := []*transport.Interface{lo}
+	seen := map[string]bool{"127.0.0.1": true, "::1": true}
+	for i, a := range n.addrs {
+		ip := net.ParseIP(strings.TrimSpace(a))
+		if ip == nil || seen[ip.String()] {
+			continue
+		}
+		seen[ip.String()] = true
+		bits := 32
+		if ip.To4() == nil {
+			bits = 128
+		}
+		ifc := transport.NewInterface(net.Interface{Index: i + 2, MTU: 1500, Name: fmt.Sprintf("un%d", i), Flags: net.FlagUp | net.FlagMulticast})
+		ifc.AddAddress(&net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+		out = append(out, ifc)
+	}
+	return out, nil
 }
 
 // localOutboundIP возвращает локальный IP для маршрута к addr без отправки
