@@ -413,8 +413,17 @@ object CoreController {
         stopped.set(true)
         runCatching { coreStdin?.close() }
         coreStdin = null
-        runCatching { process?.destroy() }
+        val old = process
         process = null
+        runCatching { old?.destroy() }
+        if (old != null) {
+            // Ядро может висеть в блокирующем ReceiveFD и не ловить SIGTERM;
+            // через 2с добиваем, иначе оно держит 9000 и старый TUN.
+            kotlin.concurrent.thread(isDaemon = true) {
+                runCatching { old.waitFor(2, java.util.concurrent.TimeUnit.SECONDS) }
+                runCatching { old.destroyForcibly() }
+            }
+        }
         val prevErr = if (preserveError) _state.value.error else ""
         _state.value = CoreState(error = prevErr)
         if (!preserveError) {
@@ -444,7 +453,12 @@ object CoreController {
             var server: android.net.LocalServerSocket? = null
             try {
                 runCatching { java.io.File(sockPath).delete() }
-                server = android.net.LocalServerSocket(sockPath)
+                // FILESYSTEM обязателен: Go-ядро делает net.Dial("unix", путь),
+                // а LocalServerSocket(name) по умолчанию создаёт abstract-сокет.
+                server = android.net.LocalServerSocket(
+                    sockPath,
+                    android.net.LocalSocketAddress.Namespace.FILESYSTEM,
+                )
                 val peer = server.accept() ?: return@thread
                 peer.setFileDescriptorsForSend(arrayOf(fd.fileDescriptor))
                 peer.outputStream.write(1)
