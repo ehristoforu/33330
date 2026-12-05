@@ -51,6 +51,7 @@ import dev.unitt.app.ui.screens.ProfileEditorDialog
 import dev.unitt.app.ui.screens.ProfilesTab
 import dev.unitt.app.ui.screens.ServersTab
 import dev.unitt.app.ui.screens.SettingsDialog
+import dev.unitt.app.ui.screens.TorTab
 import dev.unitt.app.ui.screens.TunnelTab
 import kotlin.math.abs
 
@@ -185,18 +186,22 @@ fun UnittApp(
                     label = "unitt_tab",
                 ) { tab ->
                     when (tab) {
-                        0 -> TunnelTab(
-                            vm = vm,
-                            onConnect = ::handleConnect,
-                            onDisconnect = onDisconnect,
-                            onAddLink = { showImport = true },
-                            onEditProfile = { editProfile = it },
-                            onOpenProfiles = { selectedTab = 2 },
-                            onOpenDiagnostics = { showDiagnostics = true },
-                            onOpenSettings = { showSettings = true },
-                            onVkLogin = onVkLogin,
-                            onMaxLogin = onMaxLogin,
-                        )
+                        0 -> if (cfg.settings.netMode == "tor") {
+                            TorTab(vm = vm, onConnect = ::handleConnect, onDisconnect = onDisconnect)
+                        } else {
+                            TunnelTab(
+                                vm = vm,
+                                onConnect = ::handleConnect,
+                                onDisconnect = onDisconnect,
+                                onAddLink = { showImport = true },
+                                onEditProfile = { editProfile = it },
+                                onOpenProfiles = { selectedTab = 2 },
+                                onOpenDiagnostics = { showDiagnostics = true },
+                                onOpenSettings = { showSettings = true },
+                                onVkLogin = onVkLogin,
+                                onMaxLogin = onMaxLogin,
+                            )
+                        }
                         1 -> ServersTab(vm = vm)
                         2 -> ProfilesTab(
                             vm = vm,

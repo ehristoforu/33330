@@ -43,6 +43,18 @@ class UnittVpnService : VpnService() {
         }
 
         val cfg = UnittStore(this).load()
+        if (cfg.settings.netMode == "tor") {
+            val p = Profile(
+                name = "Tor",
+                carrier = "tor",
+                mode = "raw",
+                torTransport = cfg.settings.torTransport,
+                torBridges = cfg.settings.torBridges,
+                torExit = cfg.settings.torExit,
+            )
+            startTor(p, cfg)
+            return START_STICKY
+        }
         val p = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
         if (p == null) {
             fatal("нет активного профиля")

@@ -89,7 +89,7 @@ func handleSocks(c net.Conn, torSocks, torDNS string) {
 
 	switch req[1] {
 	case 1: // CONNECT
-		copySocksConnect(c, torSocks, request)
+		copySocksConnect(c, torSocks, torDNS, request)
 	case 3: // UDP ASSOCIATE
 		_ = c.SetDeadline(time.Time{})
 		udpAssociate(c, torDNS)
@@ -118,7 +118,20 @@ func readAddr(c net.Conn, atyp byte) ([]byte, error) {
 	return nil, errors.New("socks: bad atyp")
 }
 
-func copySocksConnect(c net.Conn, torSocks string, request []byte) {
+func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
+	// DNS-over-TCP к фейковому DNS в туннеле нельзя отдавать в Tor
+	// (10.99.0.1 — не интернет-адрес): 53 обслуживаем через DNSPort,
+	// 853 (DoT) отклоняем, чтобы Android откатился на 53.
+	if len(request) >= 2 {
+		switch binary.BigEndian.Uint16(request[len(request)-2:]) {
+		case 53:
+			dnsOverTCP(c, torDNS)
+			return
+		case 853:
+			_, _ = c.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
+			return
+		}
+	}
 	up, err := net.Dial("tcp", torSocks)
 	if err != nil {
 		_, _ = c.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
@@ -240,6 +253,38 @@ func parseUDPHeader(b []byte) (payload []byte, atyp byte, addrTail []byte, ok bo
 	}
 	off += 2 // port
 	return b[off:], atyp, b[4:off], true
+}
+
+// dnsOverTCP обслуживает DNS-over-TCP через Tor DNSPort.
+func dnsOverTCP(c net.Conn, torDNS string) {
+	if _, err := c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
+		return
+	}
+	_ = c.SetDeadline(time.Time{})
+	for {
+		l := make([]byte, 2)
+		if _, err := io.ReadFull(c, l); err != nil {
+			return
+		}
+		n := int(binary.BigEndian.Uint16(l))
+		if n == 0 {
+			return
+		}
+		q := make([]byte, n)
+		if _, err := io.ReadFull(c, q); err != nil {
+			return
+		}
+		ans, err := queryDNS(torDNS, q)
+		if err != nil || len(ans) > 65535 {
+			return
+		}
+		out := make([]byte, 2+len(ans))
+		binary.BigEndian.PutUint16(out, uint16(len(ans)))
+		copy(out[2:], ans)
+		if _, err := c.Write(out); err != nil {
+			return
+		}
+	}
 }
 
 func queryDNS(torDNS string, q []byte) ([]byte, error) {

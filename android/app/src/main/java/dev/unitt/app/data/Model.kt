@@ -180,6 +180,10 @@ data class AppSettings(
     val keepAliveSeconds: Int = 10,
     val vkAccountToken: String = "",
     val maxAccountToken: String = "",
+    val netMode: String = "tunnel", // tunnel|tor
+    val torTransport: String = "snowflake",
+    val torBridges: String = "",
+    val torExit: String = "",
 )
 
 data class ManagedHost(
@@ -244,6 +248,10 @@ data class AppConfig(
             put("keepAliveSeconds", settings.keepAliveSeconds)
             put("vkAccountToken", settings.vkAccountToken)
             put("maxAccountToken", settings.maxAccountToken)
+            put("netMode", settings.netMode)
+            put("torTransport", settings.torTransport)
+            put("torBridges", settings.torBridges)
+            put("torExit", settings.torExit)
         })
         put("profiles", JSONArray().apply { profiles.forEach { put(it.toJson()) } })
         put("managedHosts", JSONArray().apply { managedHosts.forEach { put(it.toJson()) } })
@@ -273,6 +281,10 @@ data class AppConfig(
                     keepAliveSeconds = s.optInt("keepAliveSeconds", 10),
                     vkAccountToken = s.optString("vkAccountToken"),
                     maxAccountToken = s.optString("maxAccountToken"),
+                    netMode = s.optString("netMode", "tunnel"),
+                    torTransport = s.optString("torTransport", "snowflake"),
+                    torBridges = s.optString("torBridges"),
+                    torExit = s.optString("torExit"),
                 ),
                 profiles = o.optJSONArray("profiles")?.let { a ->
                     (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile.fromJson(it) } }

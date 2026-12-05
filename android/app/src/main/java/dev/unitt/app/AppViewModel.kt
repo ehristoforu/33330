@@ -244,6 +244,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _cfg.value = store.updateSettings(transform)
     }
 
+    fun setNetMode(mode: String) = updateSettings { it.copy(netMode = mode) }
+    fun setTorTransport(v: String) = updateSettings { it.copy(torTransport = v) }
+    fun setTorBridges(v: String) = updateSettings { it.copy(torBridges = v) }
+    fun setTorExit(v: String) = updateSettings { it.copy(torExit = v.trim().lowercase()) }
     fun setTheme(theme: String) = updateSettings { it.copy(theme = theme) }
     fun setPalette(palette: String) = updateSettings { it.copy(palette = palette) }
     fun setDynamicColor(enabled: Boolean) = updateSettings { it.copy(dynamicColor = enabled) }

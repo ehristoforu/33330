@@ -67,6 +67,7 @@ import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.Profile
 import dev.unitt.app.tunnel.CoreController
 import dev.unitt.app.ui.components.AppSectionCard
+import dev.unitt.app.ui.components.NetModeSwitch
 import dev.unitt.app.ui.components.ProtocolChip
 import dev.unitt.app.ui.components.SegmentedModeSwitch
 import dev.unitt.app.ui.components.SwitchOption
@@ -135,6 +136,7 @@ fun TunnelTab(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        NetModeSwitch(cfg.settings.netMode, enabled = !core.running) { vm.setNetMode(it) }
         // ═══ Top Header (qWDTT-style) ═══
         Row(
             modifier = Modifier
@@ -241,7 +243,6 @@ fun TunnelTab(
 
             if (active != null) {
                 val quickCarriers = buildList {
-                    add(SwitchOption("tor", "Tor"))
                     add(SwitchOption("turn", "TURN"))
                     add(SwitchOption("direct", "Direct"))
                     add(SwitchOption("webrtc", "WebRTC"))
@@ -259,13 +260,7 @@ fun TunnelTab(
                     onSelect = { c ->
                         // WG совместим только с TURN/direct; для S3/WebRTC/Tor — raw.
                         val rawOnly = c != "turn" && c != "direct"
-                        vm.saveProfile(
-                            active.copy(
-                                carrier = c,
-                                mode = if (rawOnly) "raw" else active.mode,
-                                provider = if (c == "tor") "manual" else active.provider,
-                            ),
-                        )
+                        vm.saveProfile(active.copy(carrier = c, mode = if (rawOnly) "raw" else active.mode))
                     },
                 )
                 if (active.carrier == "turn" || active.carrier == "direct") {

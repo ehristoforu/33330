@@ -13,10 +13,6 @@ object ProfileCompat {
 
     fun sanitize(p: Profile): Profile {
         var q = p
-        if (q.carrier == "tor") {
-            // Tor-режим не использует сервер, провайдера и транспорт обфускации.
-            return q.copy(mode = "raw", provider = "manual")
-        }
         if (!supportsWg(q.carrier) && q.mode != "raw") q = q.copy(mode = "raw")
         // direct+tls без obfs и пароля ядро отвергает.
         if (q.carrier == "direct" && q.transport == "tls" &&

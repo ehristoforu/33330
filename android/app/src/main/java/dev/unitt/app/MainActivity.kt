@@ -89,6 +89,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVpn() {
+        if (vm.cfg.value.settings.netMode == "tor") {
+            val prep = VpnService.prepare(this)
+            if (prep != null) {
+                vpnPermission.launch(prep)
+            } else {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, UnittVpnService::class.java).setAction(UnittVpnService.ACTION_START),
+                )
+            }
+            return
+        }
         val p = vm.active()
         if (p == null) {
             vm.notify("Нет профиля. Добавьте ссылку или создайте профиль.")

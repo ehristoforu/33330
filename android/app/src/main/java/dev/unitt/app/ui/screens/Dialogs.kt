@@ -586,7 +586,7 @@ fun ProfileEditorDialog(
                             Text(carrierLabel(p.carrier))
                         }
                         DropdownMenu(carrierMenu, { carrierMenu = false }) {
-                            listOf("tor", "turn", "direct", "webrtc", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito").forEach { c ->
+                            listOf("turn", "direct", "webrtc", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito").forEach { c ->
                                 // telemost не реализован (carrier.Dial возвращает ошибку) — не предлагаем.
                                 DropdownMenuItem(text = { Text(carrierLabel(c)) }, onClick = {
                                     // WG есть только поверх TURN/direct (DTLS+obfs).
