@@ -69,14 +69,12 @@ object TorEngine {
         }
 
         // Controller нужен только с мостами. Direct идёт в Tor напрямую, без IPtProxy.
-        val ctrl = if (plugin == null) null else newController(ctx)
-        controller = ctrl
-
         var ptPort = 0
         if (plugin != null) {
-            val c = ctrl ?: throw IllegalStateException(
+            val c = controllerOnce(ctx) ?: throw IllegalStateException(
                 "IPtProxy не инициализировался (${ptVersions()})${goLogTail()}",
             )
+            runCatching { c.stop(plugin) }
             if (plugin == IPtProxy.Snowflake) {
                 c.snowflakeBrokerUrl = "https://snowflake-broker.torproject.net/"
                 c.snowflakeFrontDomains = "www.google.com"
@@ -95,6 +93,7 @@ object TorEngine {
                 }
                 Thread.sleep(200)
             }
+            if (ptPort == 0) throw IllegalStateException("Транспорт $pluginKey не открыл порт${goLogTail()}")
         }
 
         val torrc = buildString {
@@ -127,6 +126,20 @@ object TorEngine {
      * конструктор в этом случае получает NULL_REFNUM и падает в trackGoRef.
      * Перебираем каталоги и режим логов, чтобы найти рабочий вариант.
      */
+    /**
+     * Один Controller на процесс, как в Orbot. Повторный NewController после
+     * stop() возвращает nil: глобальное состояние транспортов уже инициализировано.
+     */
+    private fun controllerOnce(ctx: Context): Controller? {
+        controller?.let { return it }
+        synchronized(this) {
+            controller?.let { return it }
+            val c = newController(ctx) ?: return null
+            controller = c
+            return c
+        }
+    }
+
     private fun newController(ctx: Context): Controller? {
         val events = object : OnTransportEvents {
             override fun connected(name: String?) {}
@@ -214,10 +227,11 @@ object TorEngine {
     }
 
     fun stop(ctx: Context) {
+        // Controller не обнуляем: IPtProxy не переживает повторный NewController
+        // в одном процессе, остановленных транспортов достаточно.
         runCatching { controller?.stop(IPtProxy.Snowflake) }
         runCatching { controller?.stop(IPtProxy.Obfs4) }
         runCatching { controller?.stop(IPtProxy.MeekLite) }
-        controller = null
         conn?.let { runCatching { ctx.unbindService(it) } }
         conn = null
         bound = false
