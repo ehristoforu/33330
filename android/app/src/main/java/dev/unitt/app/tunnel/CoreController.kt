@@ -442,7 +442,10 @@ object CoreController {
         }
     }
 
-    fun tunSockPath(ctx: Context): String = File(ctx.filesDir, "unitt_wg.sock").absolutePath
+    // Abstract namespace: LocalServerSocket(name) с именем без '/' биндится в
+    // abstract-сокет, а Go коннектится к нему как "@name". Путь файла не нужен
+    // и LocalSocketAddress(FILESYSTEM) — скрытый API, в SDK его нет.
+    fun tunSockPath(ctx: Context): String = "@unitt_wg_${android.os.Process.myUid()}"
 
     /**
      * Отдаёт TUN-fd ядру через LocalSocket (SCM_RIGHTS). Ядро коннектится само
@@ -452,15 +455,9 @@ object CoreController {
         kotlin.concurrent.thread(name = "unitt-tunfd", isDaemon = true) {
             var server: android.net.LocalServerSocket? = null
             try {
-                runCatching { java.io.File(sockPath).delete() }
-                // FILESYSTEM обязателен: Go-ядро делает net.Dial("unix", путь),
-                // а LocalServerSocket(name) по умолчанию создаёт abstract-сокет.
-                server = android.net.LocalServerSocket(
-                    android.net.LocalSocketAddress(
-                        sockPath,
-                        android.net.LocalSocketAddress.Namespace.FILESYSTEM,
-                    ),
-                )
+                val name = if (sockPath.startsWith("@")) sockPath.substring(1) else sockPath
+                if (!sockPath.startsWith("@")) runCatching { java.io.File(sockPath).delete() }
+                server = android.net.LocalServerSocket(name)
                 val peer = server.accept() ?: return@thread
                 peer.setFileDescriptorsForSend(arrayOf(fd.fileDescriptor))
                 peer.outputStream.write(1)
@@ -469,7 +466,7 @@ object CoreController {
             } catch (_: Exception) {
             } finally {
                 runCatching { server?.close() }
-                runCatching { java.io.File(sockPath).delete() }
+                if (!sockPath.startsWith("@")) runCatching { java.io.File(sockPath).delete() }
             }
         }
     }
