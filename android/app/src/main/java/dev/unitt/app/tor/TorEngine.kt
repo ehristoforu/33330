@@ -229,6 +229,9 @@ object TorEngine {
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                 val svc = (binder as? TorService.LocalBinder)?.getService()
                 if (svc == null) {
+                    dev.unitt.app.tunnel.CoreController.log(
+                        "[tor] binder ${binder?.javaClass?.name} не LocalBinder",
+                    )
                     latch.countDown()
                     return
                 }
@@ -246,14 +249,16 @@ object TorEngine {
 
             override fun onServiceDisconnected(name: ComponentName?) {
                 bound = false
+                torService = null
             }
         }
         ctx.bindService(Intent(ctx, TorService::class.java), sc, Context.BIND_AUTO_CREATE)
         conn = sc
-        bound = true
         if (!latch.await(60, TimeUnit.SECONDS)) {
             throw IllegalStateException("TorService не подключился за 60 с")
         }
+        if (torService == null) throw IllegalStateException("TorService вернул не локальный binder")
+        bound = true
         dev.unitt.app.tunnel.CoreController.log("[tor] TorService подключён")
     }
 

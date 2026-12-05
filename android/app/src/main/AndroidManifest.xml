@@ -50,9 +50,10 @@
             android:exported="false"
             android:theme="@style/Theme.Unitt" />
 
+        <!-- Тот же процесс: TorService отдаёт LocalBinder, с прокси из :tor
+             control-соединение и SocksPort недоступны. -->
         <service
             android:name="org.torproject.jni.TorService"
-            android:process=":tor"
             tools:node="merge" />
 
         <service
