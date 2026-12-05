@@ -40,6 +40,8 @@ object TorEngine {
     private var statusReceiver: android.content.BroadcastReceiver? = null
 
     fun start(ctx: Context, p: Profile): Result<Unit> = runCatching {
+        socksPort = SOCKS_PORT
+        dnsPort = DNS_PORT
         val asset = readBridges(ctx)
         val transport = p.torTransport.ifBlank { "snowflake" }.lowercase()
         val custom = p.torBridges.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -131,6 +133,7 @@ object TorEngine {
         val svc = torService ?: throw IllegalStateException("TorService недоступен")
         waitTorSocks(svc)
         waitBootstrap(svc)
+        refreshDnsPort(svc)
         dev.unitt.app.tunnel.CoreController.log("[tor] SOCKS 127.0.0.1:$socksPort готов")
     }
 
@@ -147,6 +150,18 @@ object TorEngine {
             Thread.sleep(500)
         }
         throw IllegalStateException("Tor не открыл SocksPort${goLogTail()}")
+    }
+
+    /** DNSPort мог не подняться: если слушателя нет, ядро уйдёт в DNS через SOCKS. */
+    private fun refreshDnsPort(svc: TorService) {
+        val raw = runCatching { svc.getInfo("net/listeners/dns").trim() }.getOrNull().orEmpty()
+        val port = Regex(":(\\d+)").findAll(raw).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
+        if (port != null && port > 0) {
+            dnsPort = port
+            dev.unitt.app.tunnel.CoreController.log("[tor] Tor слушает DNS на $port")
+        } else {
+            dev.unitt.app.tunnel.CoreController.log("[tor] DNSPort не поднят, DNS через SOCKS")
+        }
     }
 
     private fun waitBootstrap(svc: TorService) {

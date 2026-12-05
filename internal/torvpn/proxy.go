@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"sync"
@@ -92,7 +93,7 @@ func handleSocks(c net.Conn, torSocks, torDNS string) {
 		copySocksConnect(c, torSocks, torDNS, request)
 	case 3: // UDP ASSOCIATE
 		_ = c.SetDeadline(time.Time{})
-		udpAssociate(c, torDNS)
+		udpAssociate(c, torSocks, torDNS)
 	default:
 		_, _ = c.Write([]byte{5, 7, 0, 1, 0, 0, 0, 0, 0, 0})
 	}
@@ -125,7 +126,7 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	if len(request) >= 2 {
 		switch binary.BigEndian.Uint16(request[len(request)-2:]) {
 		case 53:
-			dnsOverTCP(c, torDNS)
+			dnsOverTCP(c, torSocks, torDNS)
 			return
 		case 853:
 			_, _ = c.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
@@ -134,6 +135,7 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	}
 	up, err := net.Dial("tcp", torSocks)
 	if err != nil {
+		tcpFailOnce.Do(func() { stage("tcp-fail|dial tor: %v", err) })
 		_, _ = c.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
@@ -161,9 +163,13 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	if err != nil {
 		return
 	}
+	if rep[1] != 0 {
+		tcpFailOnce.Do(func() { stage("tcp-fail|rep=%d", rep[1]) })
+	}
 	if _, err := c.Write(append(rep, rest...)); err != nil || rep[1] != 0 {
 		return
 	}
+	tcpOKOnce.Do(func() { stage("tcp-ok") })
 	_ = c.SetDeadline(time.Time{})
 	_ = up.SetDeadline(time.Time{})
 	done := make(chan struct{}, 2)
@@ -173,7 +179,7 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 }
 
 // udpAssociate отвечает на UDP ASSOCIATE и проксирует DNS (порт 53) в Tor DNSPort.
-func udpAssociate(control net.Conn, torDNS string) {
+func udpAssociate(control net.Conn, torSocks, torDNS string) {
 	uc, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		_, _ = control.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
@@ -205,8 +211,9 @@ func udpAssociate(control net.Conn, torDNS string) {
 		if len(addrTail) < 2 || binary.BigEndian.Uint16(addrTail[len(addrTail)-2:]) != 53 {
 			continue
 		}
-		ans, err := queryDNS(torDNS, payload)
+		ans, err := dnsQuery(torDNS, torSocks, payload)
 		if err != nil {
+			dnsFailOnce.Do(func() { stage("dns-fail|%v", err) })
 			continue
 		}
 		out := make([]byte, 0, 3+1+len(addrTail)+len(ans))
@@ -256,7 +263,7 @@ func parseUDPHeader(b []byte) (payload []byte, atyp byte, addrTail []byte, ok bo
 }
 
 // dnsOverTCP обслуживает DNS-over-TCP через Tor DNSPort.
-func dnsOverTCP(c net.Conn, torDNS string) {
+func dnsOverTCP(c net.Conn, torSocks, torDNS string) {
 	if _, err := c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
 		return
 	}
@@ -274,7 +281,7 @@ func dnsOverTCP(c net.Conn, torDNS string) {
 		if _, err := io.ReadFull(c, q); err != nil {
 			return
 		}
-		ans, err := queryDNS(torDNS, q)
+		ans, err := dnsQuery(torDNS, torSocks, q)
 		if err != nil || len(ans) > 65535 {
 			return
 		}
@@ -285,6 +292,81 @@ func dnsOverTCP(c net.Conn, torDNS string) {
 			return
 		}
 	}
+}
+
+// dnsQuery: сначала Tor DNSPort (UDP), затем DNS-over-TCP через Tor SOCKS.
+// DNSPort может быть не поднят, а UDP Tor не несёт.
+func dnsQuery(torDNS, torSocks string, q []byte) ([]byte, error) {
+	ans, err := queryDNS(torDNS, q)
+	if err == nil {
+		return ans, nil
+	}
+	ans, err2 := queryDNSOverSocks(torSocks, q)
+	if err2 != nil {
+		return nil, fmt.Errorf("dnsport: %v; socks-tcp: %v", err, err2)
+	}
+	return ans, nil
+}
+
+// queryDNSOverSocks шлёт DNS-over-TCP к 9.9.9.9:53 через Tor SOCKS.
+func queryDNSOverSocks(torSocks string, q []byte) ([]byte, error) {
+	up, err := net.Dial("tcp", torSocks)
+	if err != nil {
+		return nil, err
+	}
+	defer up.Close()
+	_ = up.SetDeadline(time.Now().Add(15 * time.Second))
+	if _, err := up.Write([]byte{5, 1, 0}); err != nil {
+		return nil, err
+	}
+	g, err := readN(up, 2)
+	if err != nil || g[0] != 5 || g[1] != 0 {
+		return nil, errors.New("socks: greeting")
+	}
+	req := []byte{5, 1, 0, 1, 9, 9, 9, 9, 0, 53}
+	if _, err := up.Write(req); err != nil {
+		return nil, err
+	}
+	rep, err := readN(up, 4)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := readAddr(up, rep[3]); err != nil {
+		return nil, err
+	}
+	if rep[1] != 0 {
+		return nil, fmt.Errorf("socks: connect rep=%d", rep[1])
+	}
+	msg := make([]byte, 2+len(q))
+	binary.BigEndian.PutUint16(msg, uint16(len(q)))
+	copy(msg[2:], q)
+	if _, err := up.Write(msg); err != nil {
+		return nil, err
+	}
+	l, err := readN(up, 2)
+	if err != nil {
+		return nil, err
+	}
+	n := int(binary.BigEndian.Uint16(l))
+	if n == 0 || n > 65535 {
+		return nil, errors.New("dns: bad size")
+	}
+	ans := make([]byte, n)
+	if _, err := io.ReadFull(up, ans); err != nil {
+		return nil, err
+	}
+	return ans, nil
+}
+
+var (
+	dnsFailOnce sync.Once
+	tcpFailOnce sync.Once
+	tcpOKOnce   sync.Once
+)
+
+// stage печатает машинную строку в лог приложения (редко: только факты отказов).
+func stage(format string, args ...any) {
+	fmt.Printf("STAGE|tor|"+format+"\n", args...)
 }
 
 func queryDNS(torDNS string, q []byte) ([]byte, error) {
