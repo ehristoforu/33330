@@ -41,6 +41,7 @@ var (
 	jitsiRoom  = flag.String("jitsi-room", "", "Jitsi host/room")
 	deviceID   = flag.String("device-id", "", "stable device id")
 	obfsMode   = flag.String("obfs", "rtp-chacha", "rtp-chacha|rtp-srtp")
+	wrapSalt   = flag.String("wrap-salt", "", "obfs hkdf salt family: wdtt|mrtt|csqtt|unitt (default wdtt)")
 	transport  = flag.String("transport", "udp", "udp|tcp|tls")
 	workers    = flag.Int("workers", 9, "worker count hint")
 	logLevel   = flag.String("log-level", "info", "info|debug")
@@ -170,6 +171,7 @@ func profileFromFlags() config.Profile {
 		Invite:   first(*invite, *maxGroup),
 		Mode:     *mode,
 		Obfs:      *obfsMode,
+		WrapSalt:  *wrapSalt,
 		Transport: *transport,
 		Workers:   *workers,
 		Server: config.Server{

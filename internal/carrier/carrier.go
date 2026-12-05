@@ -197,7 +197,10 @@ type turnChannel struct {
 }
 
 func newObfsPair(p config.Profile) (*obfs.Session, *obfs.Session, error) {
-	key := obfs.DeriveKey(p.Server.Password, obfs.SaltUnitt)
+	// Соль из профиля (по умолчанию WDTT) — единый знаменатель со всеми
+	// examples (qWDTT/MRTT/CSQTT/turnplus): их серверы знают только свою.
+	// Наш сервер принимает все соли, старые клиенты продолжают работать.
+	key := obfs.DeriveKey(p.Server.Password, obfs.SaltFor(p.WrapSalt))
 	var srtp []byte
 	if p.Obfs == obfs.ModeSRTP {
 		srtp = obfs.DeriveSRTP(p.Server.Password, obfs.SaltUnitt)

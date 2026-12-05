@@ -147,7 +147,7 @@ func (s *s3ServerChannel) unwrap(b []byte) ([]byte, error) {
 		return rd.Unwrap(b)
 	}
 	for _, pw := range s.pw() {
-		for _, salt := range []string{obfs.SaltUnitt, obfs.SaltWDTT} {
+		for _, salt := range obfs.AllSalts {
 			key := obfs.DeriveKey(pw, salt)
 			r, err := obfs.New(obfs.Config{Key: key, Mode: obfs.ModeChacha})
 			if err != nil {

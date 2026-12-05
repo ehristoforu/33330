@@ -119,6 +119,7 @@ func parseUnitt(raw string) (config.Profile, error) {
 		}
 		p.Mode = first(q.Get("mode"), config.ModeRaw)
 		p.Obfs = q.Get("obfs")
+		p.WrapSalt = q.Get("wrapSalt")
 		p.Workers = atoi(q.Get("workers"), 9)
 		p.Defaults()
 		return p, nil

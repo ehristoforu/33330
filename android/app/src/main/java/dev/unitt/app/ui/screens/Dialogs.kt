@@ -650,6 +650,20 @@ fun ProfileEditorDialog(
                             ProtocolChip("RTP / ChaCha20", p.obfs == "rtp-chacha", modifier = Modifier.weight(1f)) { p = p.copy(obfs = "rtp-chacha") }
                             ProtocolChip("SRTP", p.obfs == "rtp-srtp", modifier = Modifier.weight(1f)) { p = p.copy(obfs = "rtp-srtp") }
                         }
+                        var saltMenu by remember { mutableStateOf(false) }
+                        val saltLabel = when (p.wrapSalt) {
+                            "mrtt" -> "MRTT"; "csqtt" -> "CSQTT"; "unitt" -> "Unitt (legacy)"; else -> "WDTT / qWDTT / TurnPlus"
+                        }
+                        Box {
+                            OutlinedButton(onClick = { saltMenu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                Text("Соль: $saltLabel")
+                            }
+                            DropdownMenu(saltMenu, { saltMenu = false }) {
+                                listOf("" to "WDTT / qWDTT / TurnPlus", "mrtt" to "MRTT", "csqtt" to "CSQTT", "unitt" to "Unitt (legacy)").forEach { (v, label) ->
+                                    DropdownMenuItem(text = { Text(label) }, onClick = { p = p.copy(wrapSalt = v); saltMenu = false })
+                                }
+                            }
+                        }
                     }
 
                     if (p.carrier == "s3") {

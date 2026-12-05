@@ -81,8 +81,8 @@ object LinkParser {
             low.startsWith("qwdtt:") -> fromQwdtt(raw)
             low.startsWith("wdtt://") -> fromWdtt(raw)
             low.startsWith("freeturn://") -> fromFreeturn(raw)
-            low.startsWith("mrtt://") -> fromEncryptedQuery(raw.substring(7), "mrtt-chiper-key")
-            low.startsWith("csqtt://") -> fromEncryptedQuery(raw.substring(8), "csqtt-chiper-key")
+            low.startsWith("mrtt://") -> fromEncryptedQuery(raw.substring(7), "mrtt-chiper-key", "mrtt")
+            low.startsWith("csqtt://") -> fromEncryptedQuery(raw.substring(8), "csqtt-chiper-key", "csqtt")
             low.startsWith("olcrtc://") -> fromOlcrtc(raw)
             low.startsWith("openflux://") -> fromOpenFlux(raw)
             low.contains("vk.com/call/join/") || low.contains("vk.ru/call/join/") ->
@@ -117,6 +117,7 @@ object LinkParser {
                 invite = p.getQueryParameter("invite") ?: p.getQueryParameter("vk") ?: "",
                 mode = p.getQueryParameter("mode") ?: "raw",
                 obfs = p.getQueryParameter("obfs") ?: "rtp-chacha",
+                wrapSalt = p.getQueryParameter("wrapSalt").orEmpty(),
                 transport = p.getQueryParameter("transport") ?: "udp",
                 workers = p.getQueryParameter("workers")?.toIntOrNull() ?: 9,
                 mtu = p.getQueryParameter("mtu")?.toIntOrNull() ?: 1280,
@@ -229,7 +230,7 @@ object LinkParser {
         )
     }
 
-    private fun fromEncryptedQuery(body: String, seed: String): Profile {
+    private fun fromEncryptedQuery(body: String, seed: String, salt: String = ""): Profile {
         val blob = b64d(body)
         val key = MessageDigest.getInstance("SHA-256").digest(seed.toByteArray())
         val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -257,6 +258,7 @@ object LinkParser {
             provider = if (provider == "vk") "vk-anon" else provider,
             authMode = when (provider) { "vk" -> "hashes"; "jitsi" -> "room"; else -> "account" },
             invite = invite,
+            wrapSalt = salt,
         )
     }
 

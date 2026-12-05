@@ -141,7 +141,7 @@ func (l *UDPListener) identify(pkt []byte) (bool, []byte, *obfs.Session, error) 
 			}
 			continue
 		}
-		for _, salt := range uniqueSalts(l.compat) {
+		for _, salt := range obfs.AllSalts {
 			key := obfs.DeriveKey(pw, salt)
 			s, err := obfs.New(obfs.Config{Key: key, Mode: obfs.ModeChacha, Compat: l.compat})
 			if err != nil {
@@ -155,11 +155,10 @@ func (l *UDPListener) identify(pkt []byte) (bool, []byte, *obfs.Session, error) 
 	return false, nil, nil, errors.New("no matching key")
 }
 
+// uniqueSalts оставлена для совместимости конфигов: сервер теперь всегда
+// перебирает все соли семейств (см. obfs.AllSalts).
 func uniqueSalts(compat bool) []string {
-	if compat {
-		return []string{obfs.SaltUnitt, obfs.SaltWDTT}
-	}
-	return []string{obfs.SaltUnitt}
+	return obfs.AllSalts
 }
 
 func (p *peer) Send(ctx context.Context, b []byte) error {

@@ -75,6 +75,7 @@ data class Profile(
     val invite: String = "",
     val mode: String = "raw",
     val obfs: String = "rtp-chacha",
+    val wrapSalt: String = "",
     val workers: Int = 9,
     val transport: String = "udp",
     val dns: List<String> = listOf("1.1.1.1", "1.0.0.1"),
@@ -95,6 +96,7 @@ data class Profile(
         put("carrier", carrier); put("provider", provider)
         put("authMode", authMode)
         put("invite", invite); put("mode", mode); put("obfs", obfs)
+        put("wrapSalt", wrapSalt)
         put("workers", workers); put("transport", transport)
         put("dns", JSONArray(dns)); put("mtu", mtu)
         put("room", room.toJson()); put("s3", s3.toJson())
@@ -116,6 +118,7 @@ data class Profile(
             invite = o.optString("invite"),
             mode = o.optString("mode", "raw"),
             obfs = o.optString("obfs", "rtp-chacha"),
+            wrapSalt = o.optString("wrapSalt"),
             workers = o.optInt("workers", 9),
             transport = o.optString("transport", "udp"),
             dns = o.optJSONArray("dns")?.let { a -> List(a.length()) { a.optString(it) } }

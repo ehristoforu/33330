@@ -142,6 +142,7 @@ object CoreController {
             "-server", "${p.server.host}:${p.server.port}",
             "-invite", p.invite,
             "-obfs", p.obfs,
+            "-wrap-salt", p.wrapSalt,
             "-workers", p.workers.toString(),
             "-transport", p.transport,
             "-device-id", deviceId,

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 
 	"golang.org/x/crypto/chacha20poly1305"
@@ -40,6 +41,8 @@ const (
 
 	SaltUnitt = "UNITT-WRAP-v1"
 	SaltWDTT  = "WDTT-WRAP-v1"
+	SaltMRTT  = "MRTT-WRAP-v1"
+	SaltCSQTT = "CSQTT-WRAP-v1"
 	KeyInfo   = "rtp-obfs/chacha20poly1305"
 	SrtpInfo  = "rtp-obfs/srtp"
 )
@@ -50,7 +53,24 @@ var (
 	ErrMode  = errors.New("obfs: unknown mode")
 )
 
-// DeriveKey returns a 32-byte key. salt is SaltUnitt or SaltWDTT.
+// AllSalts — все семейства wire-совместимых клиентов. Сервер перебирает их
+// при identify (порядок: сначала самые распространённые).
+var AllSalts = []string{SaltWDTT, SaltMRTT, SaltCSQTT, SaltUnitt}
+
+// SaltFor отображает имя соли из профиля в байты. Пусто = WDTT по умолчанию.
+func SaltFor(name string) string {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "mrtt":
+		return SaltMRTT
+	case "csqtt":
+		return SaltCSQTT
+	case "unitt":
+		return SaltUnitt
+	default:
+		return SaltWDTT
+	}
+}
+// DeriveKey returns a 32-byte key. salt is one of SaltUnitt/SaltWDTT/SaltMRTT/SaltCSQTT.
 func DeriveKey(password, salt string) []byte {
 	if salt == "" {
 		salt = SaltUnitt

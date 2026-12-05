@@ -52,6 +52,7 @@ type Profile struct {
 	Invite   string `json:"invite,omitempty"`
 	Mode     string `json:"mode"`
 	Obfs     string `json:"obfs,omitempty"`
+	WrapSalt string `json:"wrapSalt,omitempty"` // wdtt|mrtt|csqtt|unitt, default wdtt
 	Workers  int    `json:"workers,omitempty"`
 	Transport string `json:"transport,omitempty"` // udp|tcp|tls
 	DNS      []string `json:"dns,omitempty"`

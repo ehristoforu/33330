@@ -151,8 +151,29 @@ do_install() {
   need_root
   install_deps
   install_server
+  open_ports
   write_service
   verify
+}
+
+# Открываем UDP-порты туннеля в фаерволе, если он есть. Без этого сервер
+# молчит, а клиент показывает auth timeout (server silent).
+open_ports() {
+  local p1="${LISTEN##*:}" p2="$RAW_PORT"
+  if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+    log "ufw open $p1,$p2/udp"
+    ufw allow "$p1/udp" >/dev/null || true
+    ufw allow "$p2/udp" >/dev/null || true
+  elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+    log "firewalld open $p1,$p2/udp"
+    firewall-cmd --permanent --add-port="$p1/udp" >/dev/null || true
+    firewall-cmd --permanent --add-port="$p2/udp" >/dev/null || true
+    firewall-cmd --reload >/dev/null || true
+  elif command -v iptables >/dev/null; then
+    log "iptables open $p1,$p2/udp"
+    iptables -C INPUT -p udp --dport "$p1" -j ACCEPT 2>/dev/null || iptables -I INPUT -p udp --dport "$p1" -j ACCEPT || true
+    iptables -C INPUT -p udp --dport "$p2" -j ACCEPT 2>/dev/null || iptables -I INPUT -p udp --dport "$p2" -j ACCEPT || true
+  fi
 }
 
 do_uninstall() {
