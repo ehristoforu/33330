@@ -456,8 +456,10 @@ object CoreController {
                 // FILESYSTEM обязателен: Go-ядро делает net.Dial("unix", путь),
                 // а LocalServerSocket(name) по умолчанию создаёт abstract-сокет.
                 server = android.net.LocalServerSocket(
-                    sockPath,
-                    android.net.LocalSocketAddress.Namespace.FILESYSTEM,
+                    android.net.LocalSocketAddress(
+                        sockPath,
+                        android.net.LocalSocketAddress.Namespace.FILESYSTEM,
+                    ),
                 )
                 val peer = server.accept() ?: return@thread
                 peer.setFileDescriptorsForSend(arrayOf(fd.fileDescriptor))
