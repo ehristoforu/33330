@@ -135,6 +135,7 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	}
 	up, err := net.Dial("tcp", torSocks)
 	if err != nil {
+		statTCP(false)
 		tcpFailOnce.Do(func() { stage("tcp-fail|dial tor: %v", err) })
 		_, _ = c.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
@@ -164,7 +165,10 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 		return
 	}
 	if rep[1] != 0 {
+		statTCP(false)
 		tcpFailOnce.Do(func() { stage("tcp-fail|rep=%d", rep[1]) })
+	} else {
+		statTCP(true)
 	}
 	if _, err := c.Write(append(rep, rest...)); err != nil || rep[1] != 0 {
 		return
@@ -211,11 +215,21 @@ func udpAssociate(control net.Conn, torSocks, torDNS string) {
 		if len(addrTail) < 2 || binary.BigEndian.Uint16(addrTail[len(addrTail)-2:]) != 53 {
 			continue
 		}
+		udpFirstOnce.Do(func() { stage("udp|dns-query len=%d", len(payload)) })
 		ans, err := dnsQuery(torDNS, torSocks, payload)
 		if err != nil {
+			statDNS(false)
 			dnsFailOnce.Do(func() { stage("dns-fail|%v", err) })
 			continue
 		}
+		statDNS(true)
+		dnsFirstOnce.Do(func() {
+			rcode := -1
+			if len(ans) >= 4 {
+				rcode = int(ans[3] & 0x0f)
+			}
+			stage("dns-ok|rcode=%d len=%d", rcode, len(ans))
+		})
 		out := make([]byte, 0, 3+1+len(addrTail)+len(ans))
 		out = append(out, 0, 0, 0) // RSV, FRAG
 		out = append(out, atyp)
@@ -283,8 +297,10 @@ func dnsOverTCP(c net.Conn, torSocks, torDNS string) {
 		}
 		ans, err := dnsQuery(torDNS, torSocks, q)
 		if err != nil || len(ans) > 65535 {
+			statDNS(false)
 			return
 		}
+		statDNS(true)
 		out := make([]byte, 2+len(ans))
 		binary.BigEndian.PutUint16(out, uint16(len(ans)))
 		copy(out[2:], ans)
@@ -359,10 +375,47 @@ func queryDNSOverSocks(torSocks string, q []byte) ([]byte, error) {
 }
 
 var (
-	dnsFailOnce sync.Once
-	tcpFailOnce sync.Once
-	tcpOKOnce   sync.Once
+	dnsFailOnce  sync.Once
+	dnsFirstOnce sync.Once
+	udpFirstOnce sync.Once
+	tcpFailOnce  sync.Once
+	tcpOKOnce    sync.Once
 )
+
+// Счётчики релея: раз в 10 событий печатают сводку в лог приложения.
+var (
+	statMu                    sync.Mutex
+	tcpTries, tcpOks, tcpErrs int
+	dnsTries, dnsOks, dnsErrs int
+)
+
+func statTCP(ok bool) {
+	statMu.Lock()
+	defer statMu.Unlock()
+	tcpTries++
+	if ok {
+		tcpOks++
+	} else {
+		tcpErrs++
+	}
+	if tcpTries%10 == 0 || tcpTries == 1 {
+		stage("tcp|tries=%d ok=%d fail=%d", tcpTries, tcpOks, tcpErrs)
+	}
+}
+
+func statDNS(ok bool) {
+	statMu.Lock()
+	defer statMu.Unlock()
+	dnsTries++
+	if ok {
+		dnsOks++
+	} else {
+		dnsErrs++
+	}
+	if dnsTries%10 == 0 || dnsTries == 1 {
+		stage("dns|tries=%d ok=%d fail=%d", dnsTries, dnsOks, dnsErrs)
+	}
+}
 
 // stage печатает машинную строку в лог приложения (редко: только факты отказов).
 func stage(format string, args ...any) {
