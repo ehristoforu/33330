@@ -310,18 +310,22 @@ func dnsOverTCP(c net.Conn, torSocks, torDNS string) {
 	}
 }
 
-// dnsQuery: сначала Tor DNSPort (UDP), затем DNS-over-TCP через Tor SOCKS.
-// DNSPort может быть не поднят, а UDP Tor не несёт.
+// dnsQuery: сначала DNS-over-TCP к 9.9.9.9 через Tor SOCKS, затем DNSPort.
+// DNSPort Tor отвечает NOTIMP на EDNS-запросы Android (rcode=4), поэтому он
+// только как запасной путь.
 func dnsQuery(torDNS, torSocks string, q []byte) ([]byte, error) {
-	ans, err := queryDNS(torDNS, q)
-	if err == nil {
+	ans, err := queryDNSOverSocks(torSocks, q)
+	if err == nil && len(ans) >= 4 && ans[3]&0x0f != 4 {
 		return ans, nil
 	}
-	ans, err2 := queryDNSOverSocks(torSocks, q)
-	if err2 != nil {
-		return nil, fmt.Errorf("dnsport: %v; socks-tcp: %v", err, err2)
+	ans2, err2 := queryDNS(torDNS, q)
+	if err2 == nil {
+		return ans2, nil
 	}
-	return ans, nil
+	if err != nil {
+		return nil, fmt.Errorf("socks-tcp: %v; dnsport: %v", err, err2)
+	}
+	return nil, err2
 }
 
 // queryDNSOverSocks шлёт DNS-over-TCP к 9.9.9.9:53 через Tor SOCKS.
