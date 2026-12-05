@@ -185,6 +185,13 @@ fun UnittApp(
                         .padding(bottom = navOverlayReserve),
                     label = "unitt_tab",
                 ) { tab ->
+                    // Единый content color для всех экранов: без этого Text вне
+                    // Surface наследует чёрный и пропадает на тёмном фоне.
+                    androidx.compose.material3.Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = Color.Transparent,
+                        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
+                    ) {
                     when (tab) {
                         0 -> if (cfg.settings.netMode == "tor") {
                             TorTab(vm = vm, onConnect = ::handleConnect, onDisconnect = onDisconnect)
@@ -213,6 +220,7 @@ fun UnittApp(
                         )
                         3 -> ExceptionsTab(vm = vm)
                         else -> LogsTab(vm = vm)
+                    }
                     }
                 }
 
