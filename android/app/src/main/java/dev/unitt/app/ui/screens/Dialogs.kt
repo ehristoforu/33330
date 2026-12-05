@@ -145,6 +145,7 @@ fun SettingsDialog(
                     if (!s.dynamicColor || !supportsDynamic) {
                         Text("Цветовая палитра", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PaletteCircle("mono", "Ч/Б", 0xFF111111, s.palette) { vm.setPalette("mono") }
                             PaletteCircle("indigo", "Индиго", 0xFF5B588D, s.palette) { vm.setPalette("indigo") }
                             PaletteCircle("forest", "Графит", 0xFF5F5D68, s.palette) { vm.setPalette("forest") }
                             PaletteCircle("espresso", "Эспрессо", 0xFF6D4C41, s.palette) { vm.setPalette("espresso") }
@@ -584,7 +585,12 @@ fun ProfileEditorDialog(
                         }
                         DropdownMenu(carrierMenu, { carrierMenu = false }) {
                             listOf("turn", "direct", "webrtc", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito").forEach { c ->
-                                DropdownMenuItem(text = { Text(carrierLabel(c)) }, onClick = { p = p.copy(carrier = c); carrierMenu = false })
+                                DropdownMenuItem(text = { Text(carrierLabel(c)) }, onClick = {
+                                    // WG есть только поверх TURN/direct (DTLS+obfs).
+                                    val rawOnly = c != "turn" && c != "direct"
+                                    p = p.copy(carrier = c, mode = if (rawOnly) "raw" else p.mode)
+                                    carrierMenu = false
+                                })
                             }
                         }
                     }
@@ -599,9 +605,17 @@ fun ProfileEditorDialog(
                     }
 
                     Text("Режим ядра", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        ProtocolChip("Сырой IP (raw)", p.mode != "wg", modifier = Modifier.weight(1f)) { p = p.copy(mode = "raw") }
-                        ProtocolChip("WireGuard", p.mode == "wg", modifier = Modifier.weight(1f)) { p = p.copy(mode = "wg") }
+                    if (p.carrier == "turn" || p.carrier == "direct") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            ProtocolChip("Сырой IP (raw)", p.mode != "wg", modifier = Modifier.weight(1f)) { p = p.copy(mode = "raw") }
+                            ProtocolChip("WireGuard", p.mode == "wg", modifier = Modifier.weight(1f)) { p = p.copy(mode = "wg") }
+                        }
+                    } else {
+                        Text(
+                            "Для ${carrierLabel(p.carrier)} доступен только сырой IP (raw).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
 
                     if (p.carrier == "turn") {
@@ -611,7 +625,8 @@ fun ProfileEditorDialog(
                                 Text(providerLabel(p.provider))
                             }
                             DropdownMenu(providerMenu, { providerMenu = false }) {
-                                listOf("vk", "vk-anon", "ok", "max", "jitsi", "manual").forEach { prov ->
+                                // vk-anon отключён VK 02.12.2026 — не предлагаем.
+                                listOf("vk", "ok", "max", "jitsi", "manual").forEach { prov ->
                                     DropdownMenuItem(text = { Text(providerLabel(prov)) }, onClick = {
                                         p = p.copy(provider = prov, authMode = modeForProvider(prov))
                                         providerMenu = false

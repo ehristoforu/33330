@@ -159,6 +159,44 @@ private val EspressoDarkColorScheme = darkColorScheme(
     outlineVariant = Color(0xFF4E342E),
 )
 
+private val MonoLightColorScheme = lightColorScheme(
+    primary = Color(0xFF111111),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE6E6E6),
+    onPrimaryContainer = Color(0xFF0A0A0A),
+    secondary = Color(0xFF3A3A3A),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFEDEDED),
+    onSecondaryContainer = Color(0xFF111111),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF101010),
+    surface = Color(0xFFF6F6F6),
+    onSurface = Color(0xFF101010),
+    surfaceVariant = Color(0xFFE2E2E2),
+    onSurfaceVariant = Color(0xFF4A4A4A),
+    outline = Color(0xFF8A8A8A),
+    outlineVariant = Color(0xFFCFCFCF),
+)
+
+private val MonoDarkColorScheme = darkColorScheme(
+    primary = Color(0xFFF2F2F2),
+    onPrimary = Color(0xFF101010),
+    primaryContainer = Color(0xFF2A2A2A),
+    onPrimaryContainer = Color(0xFFEDEDED),
+    secondary = Color(0xFFC4C4C4),
+    onSecondary = Color(0xFF101010),
+    secondaryContainer = Color(0xFF2A2A2A),
+    onSecondaryContainer = Color(0xFFEDEDED),
+    background = Color(0xFF0B0B0B),
+    onBackground = Color(0xFFEDEDED),
+    surface = Color(0xFF161616),
+    onSurface = Color(0xFFEDEDED),
+    surfaceVariant = Color(0xFF2A2A2A),
+    onSurfaceVariant = Color(0xFFC7C7C7),
+    outline = Color(0xFF757575),
+    outlineVariant = Color(0xFF3A3A3A),
+)
+
 object UnittColors {
     val connected = Color(0xFF4CAF50)
     val warning = Color(0xFFFFA726)
@@ -173,14 +211,15 @@ object UnittColors {
 private fun getAppColorScheme(palette: String, isDark: Boolean): ColorScheme = when (palette) {
     "espresso" -> if (isDark) EspressoDarkColorScheme else EspressoLightColorScheme
     "forest" -> if (isDark) ForestDarkColorScheme else ForestLightColorScheme
-    else -> if (isDark) IndigoDarkColorScheme else IndigoLightColorScheme
+    "indigo" -> if (isDark) IndigoDarkColorScheme else IndigoLightColorScheme
+    else -> if (isDark) MonoDarkColorScheme else MonoLightColorScheme
 }
 
 @Composable
 fun UnittTheme(
     themeMode: String = "system",
     dynamicColor: Boolean = false,
-    palette: String = "indigo",
+    palette: String = "mono",
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {

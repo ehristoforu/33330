@@ -4,45 +4,41 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strings"
 	"syscall"
 	"time"
 )
 
-// ReceiveFD dials a unix socket and receives one passed file descriptor
-// (SCM_RIGHTS). The app sends the TUN fd after building the VPN.
+// ReceiveFD слушает unix-сокет и получает один TUN-fd через SCM_RIGHTS.
+//
+// Как в qWDTT (go_client/tun_fd.go): Go-ядро — сервер, Android — клиент.
+// Раньше было наоборот — Android слушал, ядро дозванивалось, и первая попытка
+// почти всегда получала connection refused (гонка с establish()).
 func ReceiveFD(sockPath string, timeout time.Duration) (*os.File, error) {
-	deadline := time.Now().Add(timeout)
-	var last error
-	for time.Now().Before(deadline) {
-		f, err := receiveFDOnce(sockPath, 2*time.Second)
-		if err == nil {
-			return f, nil
-		}
-		last = err
-		time.Sleep(500 * time.Millisecond)
+	name := sockPath
+	if !strings.HasPrefix(name, "@") {
+		name = "@" + name
 	}
-	return nil, fmt.Errorf("wgmode: tun sock: %w", last)
-}
-
-func receiveFDOnce(sockPath string, timeout time.Duration) (*os.File, error) {
-	d := net.Dialer{Timeout: timeout}
-	conn, err := d.Dial("Unix", sockPath)
+	addr := &net.UnixAddr{Name: name, Net: "unix"}
+	ln, err := net.ListenUnix("unix", addr)
 	if err != nil {
-		return nil, fmt.Errorf("wgmode: tun sock dial: %w", err)
+		return nil, fmt.Errorf("wgmode: tun sock listen: %w", err)
 	}
-	defer conn.Close()
-	uc, ok := conn.(*net.UnixConn)
-	if !ok {
-		return nil, fmt.Errorf("wgmode: not a unix conn")
+	defer ln.Close()
+	_ = ln.SetDeadline(time.Now().Add(timeout))
+	uc, err := ln.AcceptUnix()
+	if err != nil {
+		return nil, fmt.Errorf("wgmode: tun sock accept: %w", err)
 	}
-	_ = uc.SetReadDeadline(time.Now().Add(timeout))
-	data := make([]byte, 1)
+	defer uc.Close()
+	_ = uc.SetReadDeadline(time.Now().Add(10 * time.Second))
+	buf := make([]byte, 4)
 	oob := make([]byte, 512)
-	_, _, _, _, err = uc.ReadMsgUnix(data, oob)
+	_, oobn, _, _, err := uc.ReadMsgUnix(buf, oob)
 	if err != nil {
 		return nil, fmt.Errorf("wgmode: fd read: %w", err)
 	}
-	scms, err := syscall.ParseSocketControlMessage(oob)
+	scms, err := syscall.ParseSocketControlMessage(oob[:oobn])
 	if err != nil || len(scms) == 0 {
 		return nil, fmt.Errorf("wgmode: no control message")
 	}

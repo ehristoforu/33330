@@ -161,7 +161,7 @@ fun SplitTunnel.toJson() = JSONObject().apply {
 }
 data class AppSettings(
     val theme: String = "system", // system|light|dark
-    val palette: String = "indigo", // indigo|forest|espresso
+    val palette: String = "mono", // mono|indigo|forest|espresso
     val dynamicColor: Boolean = false,
     val interfaceRole: String = "admin", // admin|user
     val autoSwitchToLogs: Boolean = true,
@@ -245,12 +245,16 @@ data class AppConfig(
     companion object {
         fun fromJson(o: JSONObject): AppConfig {
             val s = o.optJSONObject("settings") ?: JSONObject()
+            val oldVersion = o.optInt("version", 1)
+            val storedPalette = s.optString("palette", "mono")
+            // v2: чёрно-белая тема по умолчанию; старый дефолт indigo переносим.
+            val palette = if (oldVersion < 2 && storedPalette == "indigo") "mono" else storedPalette
             return AppConfig(
-                version = o.optInt("version", 1),
+                version = 2,
                 activeId = o.optString("activeId"),
                 settings = AppSettings(
                     theme = s.optString("theme", "system"),
-                    palette = s.optString("palette", "indigo"),
+                    palette = palette,
                     dynamicColor = s.optBoolean("dynamicColor", false),
                     interfaceRole = s.optString("interfaceRole", "admin"),
                     autoSwitchToLogs = s.optBoolean("autoSwitchToLogs", true),

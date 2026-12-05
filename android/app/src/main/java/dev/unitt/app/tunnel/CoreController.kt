@@ -144,9 +144,11 @@ object CoreController {
     fun buildCoreArgs(ctx: Context, p: Profile, listenPort: Int, logLevel: String, diag: Boolean = false): List<String> {
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libunitt.so")
         val deviceId = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "android"
+        // WG возможен только поверх TURN/direct; для S3/WebRTC/room принудительно raw.
+        val useWg = p.mode == "wg" && (p.carrier == "turn" || p.carrier == "direct")
         val args = mutableListOf(
             bin.absolutePath,
-            "-mode", if (p.mode == "wg") "wg" else "raw",
+            "-mode", if (useWg) "wg" else "raw",
             "-listen", "127.0.0.1:$listenPort",
             "-carrier", p.carrier,
             "-provider", p.provider,
@@ -164,7 +166,7 @@ object CoreController {
         )
         if (p.server.rawPort > 0) args += listOf("-raw-port", p.server.rawPort.toString())
         if (diag) args += "-diag"
-        if (p.mode == "wg") {
+        if (useWg) {
             args += listOf("-tun-sock", tunSockPath(ctx))
         }
         if (p.jitsiRoom.isNotBlank()) args += listOf("-jitsi-room", p.jitsiRoom)
@@ -440,31 +442,36 @@ object CoreController {
         }
     }
 
-    // Abstract namespace: LocalServerSocket(name) с именем без '/' биндится в
-    // abstract-сокет, а Go коннектится к нему как "@name". Путь файла не нужен
-    // и LocalSocketAddress(FILESYSTEM) — скрытый API, в SDK его нет.
-    fun tunSockPath(ctx: Context): String = "@unitt_wg_${android.os.Process.myUid()}"
+    // Голое имя abstract-сокета. Go-ядро слушает его как "@name", Android
+    // подключается с Namespace.ABSTRACT — как в qWDTT (TunFdBridge.kt).
+    fun tunSockPath(ctx: Context): String = "unitt_tun_${android.os.Process.myUid()}"
 
     /**
-     * Отдаёт TUN-fd ядру через LocalSocket (SCM_RIGHTS). Ядро коннектится само
-     * после печати WGCONF|. Вызывать до старта ядра; приём в фоне.
+     * Отдаёт TUN-fd ядру через LocalSocket (SCM_RIGHTS). Ядро слушает сокет
+     * (как в qWDTT), Android подключается. Повторы закрывают гонку с Listen.
      */
     fun serveTunFd(sockPath: String, fd: android.os.ParcelFileDescriptor) {
         kotlin.concurrent.thread(name = "unitt-tunfd", isDaemon = true) {
-            var server: android.net.LocalServerSocket? = null
-            try {
-                val name = if (sockPath.startsWith("@")) sockPath.substring(1) else sockPath
-                if (!sockPath.startsWith("@")) runCatching { java.io.File(sockPath).delete() }
-                server = android.net.LocalServerSocket(name)
-                val peer = server.accept() ?: return@thread
-                peer.setFileDescriptorsForSend(arrayOf(fd.fileDescriptor))
-                peer.outputStream.write(1)
-                peer.outputStream.flush()
-                peer.close()
-            } catch (_: Exception) {
-            } finally {
-                runCatching { server?.close() }
-                if (!sockPath.startsWith("@")) runCatching { java.io.File(sockPath).delete() }
+            val name = sockPath.removePrefix("@")
+            repeat(25) {
+                var client: android.net.LocalSocket? = null
+                try {
+                    client = android.net.LocalSocket()
+                    client.connect(
+                        android.net.LocalSocketAddress(
+                            name,
+                            android.net.LocalSocketAddress.Namespace.ABSTRACT,
+                        ),
+                    )
+                    client.setFileDescriptorsForSend(arrayOf(fd.fileDescriptor))
+                    client.outputStream.write(1)
+                    client.outputStream.flush()
+                    return@thread
+                } catch (_: Exception) {
+                    Thread.sleep(200)
+                } finally {
+                    runCatching { client?.close() }
+                }
             }
         }
     }

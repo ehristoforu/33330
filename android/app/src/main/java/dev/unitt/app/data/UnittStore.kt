@@ -13,22 +13,35 @@ class UnittStore(private val ctx: Context) {
     private val file = File(ctx.filesDir, "unitt.json")
     private val lock = Any()
 
+    // Кэш в памяти: UI-клики больше не читают и не расшифровывают файл на
+    // каждое обновление. Запись — в одном фоновом потоке, чтобы не блокировать
+    // main thread (это и давало «кнопки не всегда обновляются быстро»).
+    @Volatile private var cache: AppConfig? = null
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "unitt-store-io").apply { isDaemon = true }
+    }
+
     fun load(): AppConfig {
         synchronized(lock) {
-            if (!file.exists()) return AppConfig()
-            return runCatching {
-                val o = JSONObject(file.readText())
-                val cfg = AppConfig.fromJson(o)
-                decrypt(cfg)
+            cache?.let { return it }
+            val cfg = if (!file.exists()) {
+                AppConfig()
+            } else runCatching {
+                decrypt(AppConfig.fromJson(JSONObject(file.readText())))
             }.getOrDefault(AppConfig())
+            cache = cfg
+            return cfg
         }
     }
 
     fun save(cfg: AppConfig) {
-        synchronized(lock) {
-            val tmp = File(ctx.filesDir, "unitt.json.tmp")
-            tmp.writeText(encrypt(cfg).toJson().toString(2))
-            tmp.renameTo(file)
+        synchronized(lock) { cache = cfg }
+        writer.execute {
+            synchronized(lock) {
+                val tmp = File(ctx.filesDir, "unitt.json.tmp")
+                tmp.writeText(encrypt(cfg).toJson().toString(2))
+                tmp.renameTo(file)
+            }
         }
     }
 

@@ -244,9 +244,10 @@ fun TunnelTab(
                     add(SwitchOption("turn", "TURN"))
                     add(SwitchOption("direct", "Direct"))
                     add(SwitchOption("webrtc", "WebRTC"))
+                    val s3Ready = active.s3.endpoint.isNotBlank() && active.s3.bucket.isNotBlank()
                     if (active.carrier != "turn" && active.carrier != "direct" && active.carrier != "webrtc") {
                         add(SwitchOption(active.carrier, carrierLabel(active.carrier)))
-                    } else {
+                    } else if (s3Ready) {
                         add(SwitchOption("s3", "S3"))
                     }
                 }
@@ -254,7 +255,11 @@ fun TunnelTab(
                     options = quickCarriers,
                     selected = active.carrier,
                     enabled = !core.running,
-                    onSelect = { c -> vm.saveProfile(active.copy(carrier = c)) },
+                    onSelect = { c ->
+                        // WG совместим только с TURN/direct; для S3/WebRTC — raw.
+                        val rawOnly = c != "turn" && c != "direct"
+                        vm.saveProfile(active.copy(carrier = c, mode = if (rawOnly) "raw" else active.mode))
+                    },
                 )
                 if (active.carrier == "turn" || active.carrier == "direct") {
                     Spacer(modifier = Modifier.height(4.dp))
