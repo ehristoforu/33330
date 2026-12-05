@@ -43,7 +43,7 @@ func dialRoom(ctx context.Context, p config.Profile) (Channel, error) {
 		return nil, errors.New("room: room URL is required")
 	}
 	if p.Carrier == config.CarrierTelemost {
-		return nil, errors.New("room: telemost requires the WebRTC carrier (build tag webrtc)")
+		return nil, errors.New("room: telemost conferencing is not a tunnel transport (use turn/direct/webrtc profiles)")
 	}
 	u, err := url.Parse(raw)
 	if err != nil {

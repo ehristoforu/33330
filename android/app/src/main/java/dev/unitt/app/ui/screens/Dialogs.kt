@@ -573,14 +573,18 @@ fun ProfileEditorDialog(
                             Text(carrierLabel(p.carrier))
                         }
                         DropdownMenu(carrierMenu, { carrierMenu = false }) {
-                            listOf("turn", "direct", "webrtc", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito", "telemost").forEach { c ->
+                            listOf("turn", "direct", "webrtc", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito").forEach { c ->
                                 DropdownMenuItem(text = { Text(carrierLabel(c)) }, onClick = { p = p.copy(carrier = c); carrierMenu = false })
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        listOf("udp" to "UDP", "tcp" to "TCP", "tls" to "TLS").forEach { (k, label) ->
-                            ProtocolChip(label, p.transport == k, modifier = Modifier.weight(1f)) { p = p.copy(transport = k) }
+                    // Транспорт релевантен только там, где есть выбор UDP/TCP:
+                    // у WebRTC свой ICE, у S3/room — свой канал.
+                    if (p.carrier == "turn" || p.carrier == "direct") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("Udp" to "UDP", "tcp" to "TCP", "tls" to "TLS").forEach { (k, label) ->
+                                ProtocolChip(label, p.transport == k, modifier = Modifier.weight(1f)) { p = p.copy(transport = k) }
+                            }
                         }
                     }
 

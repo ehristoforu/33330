@@ -144,7 +144,7 @@ fun TunnelTab(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "UNITT",
+                    text = "UnifiedTT",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -541,7 +541,8 @@ fun TunnelTab(
                     Column {
                         Text("Тонкие настройки", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            "Транспорт ${active.transport.uppercase()} · ${active.obfs} · MTU ${active.mtu}",
+                            if (active.carrier == "webrtc") "WebRTC DataChannel · MTU ${active.mtu}"
+                            else "Транспорт ${active.transport.uppercase()} · ${active.obfs} · MTU ${active.mtu}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -558,6 +559,7 @@ fun TunnelTab(
                     exit = shrinkVertically() + fadeOut(),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (active.carrier == "turn" || active.carrier == "direct") {
                         Text("Транспорт до relay / сервера", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             listOf("udp" to "UDP", "tcp" to "TCP", "tls" to "TLS").forEach { (k, label) ->
@@ -581,14 +583,7 @@ fun TunnelTab(
                                 ) { vm.saveProfile(active.copy(obfs = k)) }
                             }
                         }
-
-                        Text("Воркеры: ${active.workers}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                        Slider(
-                            value = active.workers.toFloat().coerceIn(1f, 18f),
-                            onValueChange = { vm.saveProfile(active.copy(workers = it.roundToInt())) },
-                            valueRange = 1f..18f,
-                            enabled = !core.running,
-                        )
+                        }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedButton(

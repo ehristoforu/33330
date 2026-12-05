@@ -54,7 +54,7 @@ fun providerLabel(p: String): String = when (p) {
 }
 
 fun carrierLabel(c: String): String = when (c) {
-    "turn" -> "TURN / WebRTC"
+    "turn" -> "TURN"
     "direct" -> "Direct UDP/TCP"
     "webrtc" -> "WebRTC DataChannel"
     "s3" -> "S3 Storage"
