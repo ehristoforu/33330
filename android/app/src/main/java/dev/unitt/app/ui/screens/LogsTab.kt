@@ -7,7 +7,6 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -185,19 +183,18 @@ fun LogsTab(vm: AppViewModel) {
             }
         }
 
-        val isDark = isSystemInDarkTheme()
-        val terminalBg = if (isDark) UnittColors.terminalBgDark else UnittColors.terminalBg
+        val colors = MaterialTheme.colorScheme
 
         Card(
             modifier = Modifier.fillMaxSize(),
-            colors = CardDefaults.cardColors(containerColor = terminalBg),
+            colors = CardDefaults.cardColors(containerColor = colors.surface),
             shape = RoundedCornerShape(22.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 if (core.connected || uptimeText != null) {
                     Surface(
-                        color = Color(0xFF14223B),
+                        color = colors.surfaceVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -209,7 +206,7 @@ fun LogsTab(vm: AppViewModel) {
                         ) {
                             Text(
                                 text = "IP ${core.ip} · MTU ${core.mtu} · ${core.activeCarrier}/${core.activeProvider}",
-                                color = UnittColors.terminalBlue,
+                                color = colors.onSurfaceVariant,
                                 fontSize = 11.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 maxLines = 1,
@@ -247,7 +244,7 @@ fun LogsTab(vm: AppViewModel) {
                     ) {
                         Text(
                             text = "Событий пока нет.\nНажмите «Подключить» на вкладке «Туннель».",
-                            color = UnittColors.terminalText.copy(alpha = 0.55f),
+                            color = colors.onSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 12.5.sp,
                         )
@@ -265,7 +262,7 @@ fun LogsTab(vm: AppViewModel) {
                                 LogSeverity.OK -> UnittColors.terminalGreen
                                 LogSeverity.ERROR -> UnittColors.terminalRed
                                 LogSeverity.WARN -> UnittColors.warning
-                                LogSeverity.INFO -> UnittColors.terminalText
+                                LogSeverity.INFO -> colors.onSurface
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -283,7 +280,7 @@ fun LogsTab(vm: AppViewModel) {
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = "×${entry.count}",
-                                        color = UnittColors.terminalBlue,
+                                        color = colors.onSurfaceVariant,
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
