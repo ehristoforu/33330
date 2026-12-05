@@ -118,7 +118,8 @@ object TorEngine {
                 appendLine("StrictNodes 1")
             }
         }
-        TorService.getTorrc(ctx).writeText(TorService.getDefaultsTorrc(ctx) + "\n" + torrc)
+        val defaults = runCatching { TorService.getDefaultsTorrc(ctx).readText() }.getOrDefault("")
+        TorService.getTorrc(ctx).writeText(defaults + "\n" + torrc)
 
         bindTor(ctx)
         waitPort(SOCKS_PORT, 90_000)
