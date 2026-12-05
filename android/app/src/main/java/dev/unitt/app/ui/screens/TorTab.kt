@@ -117,14 +117,13 @@ fun TorTab(
         )
 
         Button(
-            onClick = { if (core.connected) onDisconnect() else onConnect() },
-            enabled = !core.running || core.connected,
+            onClick = { if (core.running || core.connected) onDisconnect() else onConnect() },
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
                 when {
                     core.connected -> "Отключить"
-                    core.running -> "Подключение…"
+                    core.running -> "Отменить"
                     else -> "Подключить Tor"
                 },
             )

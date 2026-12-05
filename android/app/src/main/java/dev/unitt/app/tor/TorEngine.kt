@@ -165,7 +165,7 @@ object TorEngine {
     }
 
     private fun waitBootstrap(svc: TorService) {
-        val end = System.currentTimeMillis() + 180_000
+        val end = System.currentTimeMillis() + 300_000
         var lastPct = -1
         while (System.currentTimeMillis() < end) {
             val phase = runCatching { svc.getInfo("status/bootstrap-phase") }.getOrNull().orEmpty()
