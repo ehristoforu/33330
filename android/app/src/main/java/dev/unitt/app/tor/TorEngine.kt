@@ -68,34 +68,25 @@ object TorEngine {
             }
         }
 
-        // Как Orbot (OrbotApp/Transport): state-каталог — cacheDir, он существует
-        // и доступен IPtProxy; логирование включено.
-        val stateDir = File(ctx.cacheDir, "iptproxy").apply { mkdirs() }
-        val ctrl = Controller(
-            stateDir.absolutePath,
-            true, false, "INFO",
-            object : OnTransportEvents {
-                override fun connected(name: String?) {}
-                override fun error(name: String?, error: Exception?) {}
-                override fun stopped(name: String?, error: Exception?) {}
-            },
-        )
+        // Controller нужен только с мостами. Direct идёт в Tor напрямую, без IPtProxy.
+        val ctrl = if (plugin == null) null else newController(ctx)
         controller = ctrl
 
         var ptPort = 0
         if (plugin != null) {
+            val c = ctrl ?: throw IllegalStateException("IPtProxy не инициализировался${goLogTail()}")
             if (plugin == IPtProxy.Snowflake) {
-                ctrl.snowflakeBrokerUrl = "https://snowflake-broker.torproject.net/"
-                ctrl.snowflakeFrontDomains = "www.google.com"
-                ctrl.snowflakeIceServers = ""
-                ctrl.snowflakeAmpCacheUrl = ""
-                ctrl.snowflakeSqsUrl = ""
-                ctrl.snowflakeSqsCreds = ""
+                c.snowflakeBrokerUrl = "https://snowflake-broker.torproject.net/"
+                c.snowflakeFrontDomains = "www.google.com"
+                c.snowflakeIceServers = ""
+                c.snowflakeAmpCacheUrl = ""
+                c.snowflakeSqsUrl = ""
+                c.snowflakeSqsCreds = ""
             }
-            ctrl.start(plugin, null)
+            c.start(plugin, null)
             val deadline = System.currentTimeMillis() + 15_000
             while (System.currentTimeMillis() < deadline) {
-                val port = ctrl.port(plugin)
+                val port = c.port(plugin)
                 if (port in 1..65535) {
                     ptPort = port.toInt()
                     break
@@ -127,6 +118,40 @@ object TorEngine {
         bindTor(ctx)
         waitPort(SOCKS_PORT, 90_000)
     }
+
+    /**
+     * IPtProxy.newController возвращает null, когда Go-сторона не смогла создать
+     * Controller (каталог, лог-файл, инициализация транспортов). Публичный
+     * конструктор в этом случае получает NULL_REFNUM и падает в trackGoRef.
+     * Перебираем каталоги и режим логов, чтобы найти рабочий вариант.
+     */
+    private fun newController(ctx: Context): Controller? {
+        val events = object : OnTransportEvents {
+            override fun connected(name: String?) {}
+            override fun error(name: String?, error: Exception?) {}
+            override fun stopped(name: String?, error: Exception?) {}
+        }
+        for (base in listOf(ctx.filesDir, ctx.noBackupFilesDir, ctx.cacheDir)) {
+            val dir = File(base, "iptproxy").apply { mkdirs() }
+            for (logging in listOf(false, true)) {
+                val c = runCatching {
+                    IPtProxy.newController(dir.absolutePath, true, logging, "INFO", events)
+                }.getOrNull()
+                if (c != null) {
+                    dev.unitt.app.tunnel.CoreController.log("[tor] PT init: ${dir.absolutePath}, logging=$logging")
+                    return c
+                }
+            }
+        }
+        return null
+    }
+
+    /** Хвост Go-лога (gomobile пишет в logcat с тегом GoLog/IPtProxy). */
+    private fun goLogTail(): String = runCatching {
+        val p = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "200", "-s", "GoLog:V", "IPtProxy:V"))
+        if (!p.waitFor(2, TimeUnit.SECONDS)) p.destroy()
+        p.inputStream.bufferedReader().readText().trim().takeLast(1200).let { if (it.isEmpty()) "" else "\n$it" }
+    }.getOrDefault("")
 
     private fun bindTor(ctx: Context) {
         if (bound) return
