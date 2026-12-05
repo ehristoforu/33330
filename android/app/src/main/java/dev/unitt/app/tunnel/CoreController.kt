@@ -84,6 +84,14 @@ object CoreController {
     private val _unreadErrors = MutableStateFlow(0)
     val unreadErrors: StateFlow<Int> = _unreadErrors
 
+    /** Прогресс bootstrap Tor, -1 если не актуален. */
+    private val _torProgress = MutableStateFlow(-1)
+    val torProgress: StateFlow<Int> = _torProgress
+
+    fun setTorProgress(pct: Int) {
+        _torProgress.value = pct
+    }
+
     private val _pipeline = MutableStateFlow(PipelineStatus())
     val pipeline: StateFlow<PipelineStatus> = _pipeline
 
@@ -167,8 +175,8 @@ object CoreController {
                 bin.absolutePath,
                 "-mode", "tor",
                 "-tun-sock", tunSockPath(ctx),
-                "-socks", "127.0.0.1:${dev.unitt.app.tor.TorEngine.SOCKS_PORT}",
-                "-tor-dns", "127.0.0.1:${dev.unitt.app.tor.TorEngine.DNS_PORT}",
+                "-socks", "127.0.0.1:${dev.unitt.app.tor.TorEngine.socksPort}",
+                "-tor-dns", "127.0.0.1:${dev.unitt.app.tor.TorEngine.dnsPort}",
                 "-mtu", p.mtu.toString(),
                 "-log-level", logLevel,
             )
@@ -461,6 +469,7 @@ object CoreController {
         }
         val prevErr = if (preserveError) _state.value.error else ""
         _state.value = CoreState(error = prevErr)
+        _torProgress.value = -1
         if (!preserveError) {
             _pipeline.value = PipelineStatus()
         }

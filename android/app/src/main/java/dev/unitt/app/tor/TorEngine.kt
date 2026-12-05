@@ -24,12 +24,20 @@ import java.util.concurrent.TimeUnit
  * DNS — в Tor DNSPort.
  */
 object TorEngine {
+    /** Порт по умолчанию; реальный берётся из TorService после старта. */
     const val SOCKS_PORT = 9050
     const val DNS_PORT = 5353
 
+    @Volatile var socksPort: Int = SOCKS_PORT
+        private set
+    @Volatile var dnsPort: Int = DNS_PORT
+        private set
+
     @Volatile private var controller: Controller? = null
     @Volatile private var bound = false
+    @Volatile private var torService: TorService? = null
     private var conn: ServiceConnection? = null
+    private var statusReceiver: android.content.BroadcastReceiver? = null
 
     fun start(ctx: Context, p: Profile): Result<Unit> = runCatching {
         val asset = readBridges(ctx)
@@ -98,7 +106,8 @@ object TorEngine {
         }
 
         val torrc = buildString {
-            appendLine("SocksPort $SOCKS_PORT")
+            // auto: Tor сам выберет свободный порт, реальный спросим у TorService.
+            appendLine("SocksPort auto")
             appendLine("DNSPort $DNS_PORT")
             appendLine("DataDirectory ${File(ctx.filesDir, "tor").absolutePath}")
             if (plugin != null) {
@@ -119,8 +128,45 @@ object TorEngine {
         dev.unitt.app.tunnel.CoreController.log("[tor] torrc записан, запускаю TorService")
 
         bindTor(ctx)
-        waitPort(SOCKS_PORT, 90_000)
-        dev.unitt.app.tunnel.CoreController.log("[tor] SOCKS 127.0.0.1:$SOCKS_PORT готов")
+        val svc = torService ?: throw IllegalStateException("TorService недоступен")
+        waitTorSocks(svc)
+        waitBootstrap(svc)
+        dev.unitt.app.tunnel.CoreController.log("[tor] SOCKS 127.0.0.1:$socksPort готов")
+    }
+
+    /** Реальный SocksPort и статусы Tor приходят из control-соединения TorService. */
+    private fun waitTorSocks(svc: TorService) {
+        val end = System.currentTimeMillis() + 60_000
+        while (System.currentTimeMillis() < end) {
+            val port = runCatching { svc.socksPort }.getOrDefault(0)
+            if (port > 0) {
+                socksPort = port
+                dev.unitt.app.tunnel.CoreController.log("[tor] Tor слушает SOCKS на $port")
+                return
+            }
+            Thread.sleep(500)
+        }
+        throw IllegalStateException("Tor не открыл SocksPort${goLogTail()}")
+    }
+
+    private fun waitBootstrap(svc: TorService) {
+        val end = System.currentTimeMillis() + 180_000
+        var lastPct = -1
+        while (System.currentTimeMillis() < end) {
+            val phase = runCatching { svc.getInfo("status/bootstrap-phase") }.getOrNull().orEmpty()
+            val pct = Regex("PROGRESS=(\\d+)").find(phase)?.groupValues?.get(1)?.toIntOrNull() ?: -1
+            if (pct != lastPct && pct >= 0) {
+                lastPct = pct
+                dev.unitt.app.tunnel.CoreController.setTorProgress(pct)
+                dev.unitt.app.tunnel.CoreController.log("[tor] bootstrap $pct%")
+            }
+            if (pct >= 100) {
+                dev.unitt.app.tunnel.CoreController.setTorProgress(-1)
+                return
+            }
+            Thread.sleep(1500)
+        }
+        throw IllegalStateException("Tor не загрузился (bootstrap $lastPct%)${goLogTail()}")
     }
 
     /**
@@ -177,6 +223,7 @@ object TorEngine {
 
     private fun bindTor(ctx: Context) {
         if (bound) return
+        registerTorStatus(ctx)
         val latch = CountDownLatch(1)
         val sc = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -185,6 +232,7 @@ object TorEngine {
                     latch.countDown()
                     return
                 }
+                torService = svc
                 Thread {
                     runCatching {
                         val end = System.currentTimeMillis() + 60_000
@@ -207,6 +255,35 @@ object TorEngine {
             throw IllegalStateException("TorService не подключился за 60 с")
         }
         dev.unitt.app.tunnel.CoreController.log("[tor] TorService подключён")
+    }
+
+    /** Статусы и ошибки TorService транслируются в лог приложения. */
+    private fun registerTorStatus(ctx: Context) {
+        if (statusReceiver != null) return
+        runCatching { TorService.setBroadcastPackageName(ctx.packageName) }
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                if (intent?.action == TorService.ACTION_ERROR) {
+                    val msg = intent.getStringExtra("android.intent.extra.TEXT") ?: return
+                    dev.unitt.app.tunnel.CoreController.log("[ERR] Tor: $msg")
+                    return
+                }
+                val status = intent?.getStringExtra(TorService.EXTRA_STATUS) ?: return
+                dev.unitt.app.tunnel.CoreController.log("[tor] статус: $status")
+            }
+        }
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                ctx,
+                r,
+                android.content.IntentFilter().apply {
+                    addAction(TorService.ACTION_STATUS)
+                    addAction(TorService.ACTION_ERROR)
+                },
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            statusReceiver = r
+        }
     }
 
     private fun waitPort(port: Int, timeoutMs: Long) {
@@ -244,5 +321,8 @@ object TorEngine {
         conn?.let { runCatching { ctx.unbindService(it) } }
         conn = null
         bound = false
+        torService = null
+        statusReceiver?.let { runCatching { ctx.unregisterReceiver(it) } }
+        statusReceiver = null
     }
 }

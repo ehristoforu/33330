@@ -31,6 +31,7 @@ fun TorTab(
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
+    val progress by vm.torProgress.collectAsStateWithLifecycle()
     val s = cfg.settings
 
     Column(
@@ -65,6 +66,19 @@ fun TorTab(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (core.running && !core.connected && progress >= 0) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    )
+                    Text(
+                        "Bootstrap Tor: $progress%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
