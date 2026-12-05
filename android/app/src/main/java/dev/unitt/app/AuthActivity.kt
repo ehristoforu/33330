@@ -36,7 +36,7 @@ class AuthActivity : Activity() {
     private var mode = "vk"
     private var done = false
     private var desktopUA = false
-    private var useOAuth = false
+    private var useOAuth = true
     private var loginAttempt = 0
     private var checkingToken = false
     private var lastTokenAttempt = 0L
@@ -229,7 +229,7 @@ class AuthActivity : Activity() {
         } else if (useOAuth) {
             val url = "https://oauth.vk.ru/authorize?client_id=6287487&display=mobile" +
                 "&redirect_uri=https%3A%2F%2Foauth.vk.ru%2Fblank.html&response_type=token" +
-                "&state=unitt&v=5.199"
+                "&scope=messages&state=unitt&v=5.199"
             web.loadUrl(url, headers)
         } else {
             val url = when (loginAttempt) {

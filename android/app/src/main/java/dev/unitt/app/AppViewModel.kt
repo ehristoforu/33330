@@ -99,7 +99,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 CoreController.feedLine(creds.toTurnCredsLine(hash.ifBlank { eff.invite }))
                 _message.value = "TURN-креды VK обновлены"
             }.onFailure { e ->
-                _message.value = "TURN VK: ${e.message}"
+                val msg = e.message.orEmpty()
+                if (msg.contains("authorization failed", true) || msg.contains(": 5 ")) {
+                    clearAuthToken("vk")
+                    _message.value = "VK-токен недействителен — войдите в VK заново"
+                } else {
+                    _message.value = "TURN VK: ${e.message}"
+                }
             }
         }
     }
