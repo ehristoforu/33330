@@ -102,7 +102,10 @@ class UnittVpnService : VpnService() {
             .setMtu(1280)
             .addAddress("10.99.0.2", 32)
             .addRoute("0.0.0.0", 0)
+            .addRoute("10.99.0.1", 32)
             .addDnsServer("10.99.0.1")
+            // gVisor fdbased ждёт блокирующий fd, как в Orbot.
+            .setBlocking(true)
         if (cfg.settings.blockIPv6) {
             runCatching {
                 builder.addAddress("fd00:99::2", 128)
