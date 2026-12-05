@@ -274,16 +274,21 @@ func (s *Session) Unwrap(pkt []byte) ([]byte, error) {
 	if len(pkt) < hdr+TagLen {
 		return nil, ErrShort
 	}
-	body := pkt[hdr : len(pkt)-padLen(pkt)]
-	if len(body) < TagLen {
-		return nil, ErrShort
-	}
 	nonce := makeNonce(ssrc, seq, ts)
-	out, err := s.aead.Open(nil, nonce, body, pkt[:hdr])
-	if err != nil {
-		return nil, ErrAuth
+	// Формат хвоста qWDTT: последний байт = сколько байт хвоста срезать
+	// (включая сам байт длины). Старый Unitt писал на 1 байт больше — принимаем
+	// и его, иначе кадры от старых клиентов перестали бы проходить.
+	for _, tail := range []int{padLen(pkt), padLen(pkt) + 1} {
+		end := len(pkt) - tail
+		if end < hdr+TagLen {
+			continue
+		}
+		out, err := s.aead.Open(nil, nonce, pkt[hdr:end], pkt[:hdr])
+		if err == nil {
+			return out, nil
+		}
 	}
-	return out, nil
+	return nil, ErrAuth
 }
 
 func (s *Session) wrapLocked(seq uint16, ts uint32, payload []byte) ([]byte, error) {
@@ -293,17 +298,19 @@ func (s *Session) wrapLocked(seq uint16, ts uint32, payload []byte) ([]byte, err
 	} else {
 		hdr = HeaderLen
 	}
-	// Паддинг всегда: 1..25 байт (audio) или 1..61 (video), как в examples.
+	// Паддинг всегда, как в qWDTT: padTotal = 1..padMax — столько байт идёт
+	// после AEAD-тега, включая последний байт-длину. Значение последнего байта
+	// равно длине хвоста (у examples именно так, иначе сервер срежет тег).
 	padMax := 24
 	if s.cfg.Video {
 		padMax = 60
 	}
-	padding := randomInt(padMax) + 1
+	padTotal := randomInt(padMax-1) + 1
 	overhead := TagLen
 	if s.cfg.Mode == ModeSRTP {
 		overhead = MACLen
 	}
-	out := make([]byte, hdr+len(payload)+overhead+padding+1)
+	out := make([]byte, hdr+len(payload)+overhead+padTotal)
 	out[0] = 0x80 | 0x20 // V=2, P=1 (padding всегда)
 	out[1] = s.cfg.PT & 0x7f
 	binary.BigEndian.PutUint16(out[2:4], seq)
@@ -330,11 +337,11 @@ func (s *Session) wrapLocked(seq uint16, ts uint32, payload []byte) ([]byte, err
 		nonce := makeNonce(s.cfg.SSRC, seq, ts)
 		s.aead.Seal(body[:0], nonce, payload, out[:hdr])
 	}
+	// Случайные байты паддинга: padTotal-1 (последний байт — длина хвоста).
 	if _, err := rand.Read(out[hdr+len(payload)+overhead : len(out)-1]); err != nil {
 		return nil, err
 	}
-	// Последний байт = число случайных байт паддинга; padLen() срежет +1 (сам байт).
-	out[len(out)-1] = byte(padding)
+	out[len(out)-1] = byte(padTotal)
 	return out, nil
 }
 
@@ -342,20 +349,24 @@ func (s *Session) unwrapSRTP(pkt []byte, hdr int, ssrc uint32, seq uint16, ts ui
 	if len(pkt) < hdr+MACLen {
 		return nil, ErrShort
 	}
-	end := len(pkt) - padLen(pkt)
-	if end < hdr+MACLen {
-		return nil, ErrShort
+	// Хвост: пробуем оба формата (новый qWDTT и legacy Unitt).
+	for _, tail := range []int{padLen(pkt), padLen(pkt) + 1} {
+		end := len(pkt) - tail
+		if end < hdr+MACLen {
+			continue
+		}
+		bodyEnd := end - MACLen
+		m := hmac.New(sha1.New, s.mac)
+		m.Write(pkt[:bodyEnd])
+		if !hmac.Equal(pkt[bodyEnd:end], m.Sum(nil)[:MACLen]) {
+			continue
+		}
+		out := make([]byte, bodyEnd-hdr)
+		iv := srtpIV(ssrc, seq, ts)
+		cipher.NewCTR(s.block, iv).XORKeyStream(out, pkt[hdr:bodyEnd])
+		return out, nil
 	}
-	bodyEnd := end - MACLen
-	m := hmac.New(sha1.New, s.mac)
-	m.Write(pkt[:bodyEnd])
-	if !hmac.Equal(pkt[bodyEnd:end], m.Sum(nil)[:MACLen]) {
-		return nil, ErrAuth
-	}
-	out := make([]byte, bodyEnd-hdr)
-	iv := srtpIV(ssrc, seq, ts)
-	cipher.NewCTR(s.block, iv).XORKeyStream(out, pkt[hdr:bodyEnd])
-	return out, nil
+	return nil, ErrAuth
 }
 
 func parseHeader(pkt []byte, mode string) (hdr int, ssrc uint32, seq uint16, ts uint32, err error) {
@@ -378,15 +389,14 @@ func parseHeader(pkt []byte, mode string) (hdr int, ssrc uint32, seq uint16, ts 
 	return hdr, ssrc, seq, ts, nil
 }
 
+// padLen возвращает значение последнего байта кадра — длину хвоста в
+// байтах (включая сам байт-длину), как в qWDTT. Legacy-кадры Unitt писали
+// на 1 меньше, поэтому приём пробует оба варианта (см. Unwrap).
 func padLen(pkt []byte) int {
 	if len(pkt) == 0 || pkt[0]&0x20 == 0 {
 		return 0
 	}
-	n := int(pkt[len(pkt)-1])
-	if n+1 > len(pkt) {
-		return 0
-	}
-	return n + 1
+	return int(pkt[len(pkt)-1])
 }
 
 func makeNonce(ssrc uint32, seq uint16, ts uint32) []byte {
