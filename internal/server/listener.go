@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"github.com/unitt/unitt/internal/obfs"
 	"github.com/unitt/unitt/internal/tunnel"
 	"github.com/unitt/unitt/internal/wire"
+	"github.com/unitt/unitt/internal/wrtc"
 )
 
 type UDPListener struct {
@@ -236,10 +238,34 @@ func (t *TCPListener) Run(ctx context.Context) error {
 			}
 			return err
 		}
-		tp := &tcpPeer{conn: c}
-		key := "tcp:" + c.RemoteAddr().String()
 		go func() {
-			err := t.handler.Serve(ctx, tp, key)
+			// Первая строка решает: SDP: → WebRTC-хендшейк, иначе wire-поток.
+			br := bufio.NewReader(c)
+			_ = c.SetReadDeadline(time.Now().Add(30 * time.Second))
+			line, err := br.ReadString('\n')
+			_ = c.SetReadDeadline(time.Time{})
+			if err != nil {
+				_ = c.Close()
+				return
+			}
+			if wrtc.IsOffer(line) {
+				wch, err := wrtc.Accept(ctx, &bufferedConn{Reader: br, Conn: c, first: line})
+				if err != nil {
+					key := "wrtc:" + c.RemoteAddr().String()
+					log.Printf("wrtc accept %s: %v", key, err)
+					_ = c.Close()
+					return
+				}
+				wkey := "wrtc:" + c.RemoteAddr().String()
+				if err := t.handler.Serve(ctx, wch, wkey); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, io.EOF) {
+					log.Printf("wrtc session %s: %v", wkey, err)
+				}
+				_ = wch.Close()
+				return
+			}
+			tp := &tcpPeer{conn: &bufferedConn{Reader: br, Conn: c, first: line}}
+			key := "tcp:" + c.RemoteAddr().String()
+			err = t.handler.Serve(ctx, tp, key)
 			if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, io.EOF) {
 				log.Printf("tcp session %s: %v", key, err)
 			}
@@ -251,6 +277,25 @@ func (t *TCPListener) Run(ctx context.Context) error {
 type tcpPeer struct {
 	conn    net.Conn
 	writeMu sync.Mutex
+}
+
+// bufferedConn отдаёт сначала уже прочитанную первую строку, затем остальное.
+type bufferedConn struct {
+	net.Conn
+	Reader *bufio.Reader
+	first  string
+	mu     sync.Mutex
+}
+
+func (b *bufferedConn) Read(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.first != "" {
+		n := copy(p, b.first)
+		b.first = b.first[n:]
+		return n, nil
+	}
+	return b.Reader.Read(p)
 }
 
 func (p *tcpPeer) Send(_ context.Context, b []byte) error {

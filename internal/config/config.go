@@ -23,6 +23,7 @@ const (
 	CarrierDirect   = "direct"
 	CarrierTurn     = "turn"
 	CarrierS3       = "s3"
+	CarrierWebRTC   = "webrtc"
 	CarrierYadocs   = "room-yadocs"
 	CarrierBoards   = "room-boards"
 	CarrierMailru   = "room-mailru"

@@ -242,7 +242,8 @@ fun TunnelTab(
                 val quickCarriers = buildList {
                     add(SwitchOption("turn", "TURN"))
                     add(SwitchOption("direct", "Direct"))
-                    if (active.carrier != "turn" && active.carrier != "direct") {
+                    add(SwitchOption("webrtc", "WebRTC"))
+                    if (active.carrier != "turn" && active.carrier != "direct" && active.carrier != "webrtc") {
                         add(SwitchOption(active.carrier, carrierLabel(active.carrier)))
                     } else {
                         add(SwitchOption("s3", "S3"))

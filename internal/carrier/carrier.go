@@ -15,6 +15,7 @@ import (
 	"github.com/unitt/unitt/internal/obfs"
 	"github.com/unitt/unitt/internal/provider"
 	"github.com/unitt/unitt/internal/turn"
+	"github.com/unitt/unitt/internal/wrtc"
 )
 
 // Channel carries already framed messages.
@@ -34,6 +35,8 @@ func Dial(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
 	switch p.Carrier {
 	case "", config.CarrierTurn:
 		return dialTURN(ctx, p, opt)
+	case config.CarrierWebRTC:
+		return dialWebRTC(ctx, p)
 	case config.CarrierDirect:
 		return dialDirect(ctx, p)
 	case config.CarrierS3:
@@ -46,6 +49,13 @@ func Dial(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
 	default:
 		return nil, fmt.Errorf("carrier: unknown %q", p.Carrier)
 	}
+}
+
+// dialWebRTC поднимает DataChannel поверх TCP-сигналинга к серверу.
+// Шифрование даёт DTLS-SCTP, пароль проверяется обычным AUTH выше.
+func dialWebRTC(ctx context.Context, p config.Profile) (Channel, error) {
+	host := net.JoinHostPort(p.Server.Host, strconv.Itoa(p.Server.Port))
+	return wrtc.Dial(ctx, host, 20*time.Second)
 }
 
 func dialDirect(ctx context.Context, p config.Profile) (Channel, error) {

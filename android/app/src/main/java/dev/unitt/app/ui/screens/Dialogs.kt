@@ -573,7 +573,7 @@ fun ProfileEditorDialog(
                             Text(carrierLabel(p.carrier))
                         }
                         DropdownMenu(carrierMenu, { carrierMenu = false }) {
-                            listOf("turn", "direct", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito", "telemost").forEach { c ->
+                            listOf("turn", "direct", "webrtc", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito", "telemost").forEach { c ->
                                 DropdownMenuItem(text = { Text(carrierLabel(c)) }, onClick = { p = p.copy(carrier = c); carrierMenu = false })
                             }
                         }
