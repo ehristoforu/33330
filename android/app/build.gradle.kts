@@ -83,6 +83,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.github.mwiede:jsch:0.2.20")
     implementation("com.google.zxing:core:3.5.3")
+    // Tor и pluggable transports (как в Orbot, GPL-3.0).
+    implementation("info.guardianproject:tor-android:0.4.9.18.1")
+    implementation("com.netzarchitekten:IPtProxy:5.10.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

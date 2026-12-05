@@ -89,6 +89,9 @@ data class Profile(
     val turnUser: String = "",
     val turnPass: String = "",
     val split: SplitTunnel = SplitTunnel(),
+    val torTransport: String = "snowflake",
+    val torBridges: String = "",
+    val torExit: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name)
@@ -105,6 +108,7 @@ data class Profile(
         put("turnUrls", JSONArray(turnUrls))
         put("turnUser", turnUser); put("turnPass", turnPass)
         put("split", split.toJson())
+        put("torTransport", torTransport); put("torBridges", torBridges); put("torExit", torExit)
     }
 
     companion object {
@@ -133,6 +137,9 @@ data class Profile(
             turnUser = o.optString("turnUser"),
             turnPass = o.optString("turnPass"),
             split = SplitTunnel.fromJson((o.optJSONObject("split") ?: o.optJSONObject("splitTunnel")) ?: JSONObject()),
+            torTransport = o.optString("torTransport", "snowflake"),
+            torBridges = o.optString("torBridges"),
+            torExit = o.optString("torExit"),
         )
     }
 }

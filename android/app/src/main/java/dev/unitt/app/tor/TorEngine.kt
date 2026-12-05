@@ -1,0 +1,190 @@
+package dev.unitt.app.tor
+
+import IPtProxy.Controller
+import IPtProxy.IPtProxy
+import IPtProxy.OnTransportEvents
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
+import dev.unitt.app.data.Profile
+import org.json.JSONArray
+import org.json.JSONObject
+import org.torproject.jni.TorService
+import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Tor + pluggable transports (IPtProxy) как в Orbot: Snowflake по умолчанию,
+ * obfs4, meek_lite, пользовательские мосты. Ядро (tun2socks) ходит в Tor SOCKS,
+ * DNS — в Tor DNSPort.
+ */
+object TorEngine {
+    const val SOCKS_PORT = 9050
+    const val DNS_PORT = 5353
+
+    @Volatile private var controller: Controller? = null
+    @Volatile private var bound = false
+    private var conn: ServiceConnection? = null
+
+    fun start(ctx: Context, p: Profile): Result<Unit> = runCatching {
+        val asset = readBridges(ctx)
+        val transport = p.torTransport.ifBlank { "snowflake" }.lowercase()
+        val custom = p.torBridges.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+
+        var plugin: String? = null
+        var pluginKey = ""
+        var bridges = emptyList<String>()
+        when (transport) {
+            "direct" -> Unit
+            "obfs4" -> {
+                plugin = IPtProxy.Obfs4; pluginKey = "obfs4"
+                bridges = custom.ifEmpty { asset.strings("obfs4") }
+            }
+            "meek" -> {
+                plugin = IPtProxy.MeekLite; pluginKey = "meek_lite"
+                bridges = custom.ifEmpty { asset.strings("meek") }
+            }
+            "custom" -> {
+                plugin = when {
+                    custom.any { it.startsWith("obfs4 ") } -> IPtProxy.Obfs4
+                    custom.any { it.startsWith("meek") } -> IPtProxy.MeekLite
+                    else -> IPtProxy.Snowflake
+                }
+                pluginKey = when (plugin) {
+                    IPtProxy.Obfs4 -> "obfs4"
+                    IPtProxy.MeekLite -> "meek_lite"
+                    else -> "snowflake"
+                }
+                bridges = custom
+            }
+            else -> {
+                plugin = IPtProxy.Snowflake; pluginKey = "snowflake"
+                bridges = custom.ifEmpty { asset.strings("snowflake") }
+            }
+        }
+
+        val ctrl = Controller(
+            File(ctx.filesDir, "iptproxy").absolutePath,
+            false, false, "INFO",
+            object : OnTransportEvents {
+                override fun connected(name: String?) {}
+                override fun error(name: String?, error: Exception?) {}
+                override fun stopped(name: String?, error: Exception?) {}
+            },
+        )
+        controller = ctrl
+
+        var ptPort = 0
+        if (plugin != null) {
+            if (plugin == IPtProxy.Snowflake) {
+                ctrl.snowflakeBrokerUrl = "https://snowflake-broker.torproject.net/"
+                ctrl.snowflakeFrontDomains = "www.google.com"
+                ctrl.snowflakeIceServers = ""
+                ctrl.snowflakeAmpCacheUrl = ""
+                ctrl.snowflakeSqsUrl = ""
+                ctrl.snowflakeSqsCreds = ""
+            }
+            ctrl.start(plugin, null)
+            val deadline = System.currentTimeMillis() + 15_000
+            while (System.currentTimeMillis() < deadline) {
+                val port = ctrl.port(plugin)
+                if (port in 1..65535) {
+                    ptPort = port.toInt()
+                    break
+                }
+                Thread.sleep(200)
+            }
+        }
+
+        val torrc = buildString {
+            appendLine("SocksPort $SOCKS_PORT")
+            appendLine("DNSPort $DNS_PORT")
+            appendLine("DataDirectory ${File(ctx.filesDir, "tor").absolutePath}")
+            if (plugin != null) {
+                appendLine("UseBridges 1")
+                if (ptPort > 0) appendLine("ClientTransportPlugin $pluginKey socks5 127.0.0.1:$ptPort")
+                bridges.forEach { appendLine("Bridge $it") }
+            } else {
+                appendLine("UseBridges 0")
+            }
+            val exit = p.torExit.trim().lowercase()
+            if (exit.length == 2) {
+                appendLine("ExitNodes {$exit}")
+                appendLine("StrictNodes 1")
+            }
+        }
+        TorService.getTorrc(ctx).writeText(TorService.getDefaultsTorrc(ctx) + "\n" + torrc)
+
+        bindTor(ctx)
+        waitPort(SOCKS_PORT, 90_000)
+    }
+
+    private fun bindTor(ctx: Context) {
+        if (bound) return
+        val latch = CountDownLatch(1)
+        val sc = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                val svc = (binder as? TorService.LocalBinder)?.getService()
+                if (svc == null) {
+                    latch.countDown()
+                    return
+                }
+                Thread {
+                    runCatching {
+                        while (svc.torControlConnection == null) Thread.sleep(300)
+                    }
+                    latch.countDown()
+                }.start()
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                bound = false
+            }
+        }
+        ctx.bindService(Intent(ctx, TorService::class.java), sc, Context.BIND_AUTO_CREATE)
+        conn = sc
+        bound = true
+        latch.await(60, TimeUnit.SECONDS)
+    }
+
+    private fun waitPort(port: Int, timeoutMs: Long) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            try {
+                Socket().use {
+                    it.connect(InetSocketAddress("127.0.0.1", port), 500)
+                    return
+                }
+            } catch (_: Exception) {
+            }
+            Thread.sleep(300)
+        }
+        throw IllegalStateException("Tor SOCKS не поднялся на $port")
+    }
+
+    private fun readBridges(ctx: Context): JSONObject = runCatching {
+        JSONObject(ctx.assets.open("builtin-bridges.json").bufferedReader().readText())
+    }.getOrDefault(JSONObject())
+
+    private fun JSONObject.strings(key: String): List<String> {
+        val a: JSONArray = optJSONArray(key) ?: return emptyList()
+        return (0 until a.length()).mapNotNull {
+            a.optString(it).takeIf { s -> s.isNotBlank() }
+        }
+    }
+
+    fun stop(ctx: Context) {
+        runCatching { controller?.stop(IPtProxy.Snowflake) }
+        runCatching { controller?.stop(IPtProxy.Obfs4) }
+        runCatching { controller?.stop(IPtProxy.MeekLite) }
+        controller = null
+        conn?.let { runCatching { ctx.unbindService(it) } }
+        conn = null
+        bound = false
+    }
+}

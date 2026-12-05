@@ -51,6 +51,11 @@
             android:theme="@style/Theme.Unitt" />
 
         <service
+            android:name="org.torproject.jni.TorService"
+            android:process=":tor"
+            tools:node="merge" />
+
+        <service
             android:name=".tunnel.UnittVpnService"
             android:exported="false"
             android:permission="android.permission.BIND_VPN_SERVICE"

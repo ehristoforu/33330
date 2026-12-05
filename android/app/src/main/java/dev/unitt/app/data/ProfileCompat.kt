@@ -13,6 +13,10 @@ object ProfileCompat {
 
     fun sanitize(p: Profile): Profile {
         var q = p
+        if (q.carrier == "tor") {
+            // Tor-режим не использует сервер, провайдера и транспорт обфускации.
+            return q.copy(mode = "raw", provider = "manual")
+        }
         if (!supportsWg(q.carrier) && q.mode != "raw") q = q.copy(mode = "raw")
         // direct+tls без obfs и пароля ядро отвергает.
         if (q.carrier == "direct" && q.transport == "tls" &&
@@ -30,6 +34,7 @@ object ProfileCompat {
     /** Чего не хватает профилю перед подключением. Пусто = можно пробовать. */
     fun blockers(p: Profile): List<String> {
         val out = mutableListOf<String>()
+        if (p.carrier == "tor") return out
         if (p.server.host.isBlank()) out += "не задан сервер"
         if (p.carrier == "telemost") out += "Telemost не реализован"
         if (p.carrier == "s3" && (p.s3.endpoint.isBlank() || p.s3.bucket.isBlank())) {

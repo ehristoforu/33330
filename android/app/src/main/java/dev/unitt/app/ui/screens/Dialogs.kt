@@ -546,6 +546,7 @@ fun ProfileEditorDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (p.carrier != "tor") {
                     Text("Сервер", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -577,6 +578,7 @@ fun ProfileEditorDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    }
 
                     Text("Транспорт до сервера", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Box {
@@ -584,7 +586,7 @@ fun ProfileEditorDialog(
                             Text(carrierLabel(p.carrier))
                         }
                         DropdownMenu(carrierMenu, { carrierMenu = false }) {
-                            listOf("turn", "direct", "webrtc", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito").forEach { c ->
+                            listOf("tor", "turn", "direct", "webrtc", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito").forEach { c ->
                                 // telemost не реализован (carrier.Dial возвращает ошибку) — не предлагаем.
                                 DropdownMenuItem(text = { Text(carrierLabel(c)) }, onClick = {
                                     // WG есть только поверх TURN/direct (DTLS+obfs).
@@ -594,6 +596,40 @@ fun ProfileEditorDialog(
                                 })
                             }
                         }
+                    }
+                    if (p.carrier == "tor") {
+                        Text("Tor: транспорт", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("snowflake" to "Snowflake", "obfs4" to "obfs4", "meek" to "Meek").forEach { (k, l) ->
+                                ProtocolChip(l, p.torTransport == k, modifier = Modifier.weight(1f)) { p = p.copy(torTransport = k) }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("direct" to "Direct", "custom" to "Свои мосты").forEach { (k, l) ->
+                                ProtocolChip(l, p.torTransport == k, modifier = Modifier.weight(1f)) { p = p.copy(torTransport = k) }
+                            }
+                        }
+                        if (p.torTransport == "custom" || p.torBridges.isNotBlank()) {
+                            OutlinedTextField(
+                                p.torBridges,
+                                { p = p.copy(torBridges = it) },
+                                label = { Text("Мосты, по одному в строке") },
+                                minLines = 2,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        OutlinedTextField(
+                            p.torExit,
+                            { p = p.copy(torExit = it.trim().lowercase()) },
+                            label = { Text("Выходная страна (пусто = мир/авто, напр. de)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "Snowflake по умолчанию. Для obfs4/meek пустые мосты берутся из встроенного списка.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     // Транспорт релевантен только там, где есть выбор UDP/TCP:
                     // у WebRTC свой ICE, у S3/room — свой канал.
@@ -605,6 +641,7 @@ fun ProfileEditorDialog(
                         }
                     }
 
+                    if (p.carrier != "tor") {
                     Text("Режим ядра", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     if (p.carrier == "turn" || p.carrier == "direct") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -617,6 +654,7 @@ fun ProfileEditorDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
                     }
 
                     if (p.carrier == "turn") {

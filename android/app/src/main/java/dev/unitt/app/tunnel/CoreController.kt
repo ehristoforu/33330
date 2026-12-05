@@ -144,6 +144,17 @@ object CoreController {
     fun buildCoreArgs(ctx: Context, p: Profile, listenPort: Int, logLevel: String, diag: Boolean = false): List<String> {
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libunitt.so")
         val deviceId = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "android"
+        if (p.carrier == "tor") {
+            return mutableListOf(
+                bin.absolutePath,
+                "-mode", "tor",
+                "-tun-sock", tunSockPath(ctx),
+                "-socks", "127.0.0.1:${dev.unitt.app.tor.TorEngine.SOCKS_PORT}",
+                "-tor-dns", "127.0.0.1:${dev.unitt.app.tor.TorEngine.DNS_PORT}",
+                "-mtu", p.mtu.toString(),
+                "-log-level", logLevel,
+            )
+        }
         // WG возможен только поверх TURN/direct; для S3/WebRTC/room принудительно raw.
         val useWg = p.mode == "wg" && (p.carrier == "turn" || p.carrier == "direct")
         val args = mutableListOf(

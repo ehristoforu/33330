@@ -48,6 +48,10 @@ class UnittVpnService : VpnService() {
             fatal("нет активного профиля")
             return START_NOT_STICKY
         }
+        if (p.carrier == "tor") {
+            startTor(p, cfg)
+            return START_STICKY
+        }
         CoreController.start(this, p, 9000) { ip, dns, mtu ->
             openTun(p, ip, dns, mtu, cfg.settings.blockIPv6)
         }
@@ -62,6 +66,44 @@ class UnittVpnService : VpnService() {
             }
         }
         return START_STICKY
+    }
+
+    private fun startTor(p: Profile, cfg: dev.unitt.app.data.AppConfig) {
+        thread(name = "unitt-tor", isDaemon = true) {
+            try {
+                dev.unitt.app.tor.TorEngine.start(this, p).getOrThrow()
+                if (stopping) return@thread
+                CoreController.start(this, p, 9000) { _, _, _ -> }
+                openTorTun(p, cfg)
+            } catch (e: Exception) {
+                fatal("Tor: ${e.message}")
+            }
+        }
+    }
+
+    private fun openTorTun(p: Profile, cfg: dev.unitt.app.data.AppConfig) {
+        if (tun != null || stopping) return
+        val builder = Builder()
+            .setSession("Unitt Tor")
+            .setMtu(1500)
+            .addAddress("10.99.0.2", 32)
+            .addRoute("0.0.0.0", 0)
+            .addDnsServer("10.99.0.1")
+        if (cfg.settings.blockIPv6) {
+            runCatching {
+                builder.addAddress("fd00:99::2", 128)
+                builder.addRoute("::", 0)
+            }
+        }
+        runCatching { builder.addDisallowedApplication(packageName) }
+        val fd = builder.establish() ?: run {
+            fatal("VpnService.establish() вернул null")
+            return
+        }
+        tun = fd
+        CoreController.serveTunFd(CoreController.tunSockPath(this), fd)
+        CoreController.setTunReady("10.99.0.2")
+        updateNotification("Tor подключён")
     }
 
     private fun openTun(p: Profile, ip: String, dns: String, mtu: Int, blockIPv6: Boolean) {
@@ -178,6 +220,7 @@ class UnittVpnService : VpnService() {
         bridge?.stop()
         bridge = null
         CoreController.onWgConf = null
+        runCatching { dev.unitt.app.tor.TorEngine.stop(this) }
         runCatching { tun?.close() }
         tun = null
         CoreController.stop(preserveError = preserveError)

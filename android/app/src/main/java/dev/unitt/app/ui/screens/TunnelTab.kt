@@ -241,6 +241,7 @@ fun TunnelTab(
 
             if (active != null) {
                 val quickCarriers = buildList {
+                    add(SwitchOption("tor", "Tor"))
                     add(SwitchOption("turn", "TURN"))
                     add(SwitchOption("direct", "Direct"))
                     add(SwitchOption("webrtc", "WebRTC"))
@@ -256,9 +257,15 @@ fun TunnelTab(
                     selected = active.carrier,
                     enabled = !core.running,
                     onSelect = { c ->
-                        // WG совместим только с TURN/direct; для S3/WebRTC — raw.
+                        // WG совместим только с TURN/direct; для S3/WebRTC/Tor — raw.
                         val rawOnly = c != "turn" && c != "direct"
-                        vm.saveProfile(active.copy(carrier = c, mode = if (rawOnly) "raw" else active.mode))
+                        vm.saveProfile(
+                            active.copy(
+                                carrier = c,
+                                mode = if (rawOnly) "raw" else active.mode,
+                                provider = if (c == "tor") "manual" else active.provider,
+                            ),
+                        )
                     },
                 )
                 if (active.carrier == "turn" || active.carrier == "direct") {

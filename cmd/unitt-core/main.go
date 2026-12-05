@@ -20,6 +20,7 @@ import (
 	"github.com/unitt/unitt/internal/dnsfix"
 	"github.com/unitt/unitt/internal/link"
 	"github.com/unitt/unitt/internal/provider"
+	"github.com/unitt/unitt/internal/torvpn"
 	"github.com/unitt/unitt/internal/tunnel"
 	"github.com/unitt/unitt/internal/wgmode"
 	"github.com/unitt/unitt/internal/wire"
@@ -46,6 +47,7 @@ var (
 	wrapSalt   = flag.String("wrap-salt", "", "obfs hkdf salt family: wdtt|mrtt|csqtt|unitt (default wdtt)")
 	transport  = flag.String("transport", "udp", "udp|tcp|tls")
 	workers    = flag.Int("workers", 9, "worker count hint")
+	mtuFlag    = flag.Int("mtu", 0, "MTU override (0 = profile/default)")
 	logLevel   = flag.String("log-level", "info", "info|debug")
 	showLink   = flag.Bool("print-link", false, "print the canonical link and exit")
 	s3Endpoint = flag.String("s3-endpoint", "", "S3 endpoint")
@@ -63,6 +65,8 @@ var (
 	tunSock    = flag.String("tun-sock", "", "unix socket path to receive TUN fd from (wg mode, android)")
 	diagMode   = flag.Bool("diag", false, "run step-by-step diagnostics and exit")
 	dnsServers = flag.String("dns-servers", "", "comma-separated DNS servers from the app/network")
+	socksAddr  = flag.String("socks", "127.0.0.1:9050", "Tor SOCKS address (-mode tor)")
+	torDNSAddr = flag.String("tor-dns", "127.0.0.1:5353", "Tor DNSPort address (-mode tor)")
 )
 
 func main() {
@@ -79,7 +83,7 @@ func main() {
 	}
 	dnsfix.Install(strings.Split(*dnsServers, ","))
 	p := profileFromFlags()
-	if *passStdin || p.Server.Password == "" {
+	if p.Mode != "tor" && (*passStdin || p.Server.Password == "") {
 		p.Server.Password = readPassword()
 	}
 	if p.VKAccessToken == "" {
@@ -88,15 +92,34 @@ func main() {
 	if p.MAXToken == "" {
 		p.MAXToken = os.Getenv("UNITT_MAX_TOKEN")
 	}
-	if p.Server.Host == "" {
-		fmt.Println("ERR|server host is required")
-		os.Exit(1)
-	}
 	p.Defaults()
 	fmt.Printf("STAGE|workers|%d\n", p.Workers)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
+
+	if p.Mode == "tor" {
+		if *tunSock == "" {
+			fmt.Println("ERR|tor: -tun-sock is required")
+			os.Exit(1)
+		}
+		f, err := wgmode.ReceiveFD(*tunSock, 60*time.Second)
+		if err != nil {
+			fmt.Printf("ERR|tunfd: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("STAGE|tor|socks=%s|dns=%s\n", *socksAddr, *torDNSAddr)
+		if err := torvpn.Run(ctx, f, *socksAddr, *torDNSAddr, p.MTU); err != nil && ctx.Err() == nil {
+			fmt.Printf("ERR|tor: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if p.Server.Host == "" {
+		fmt.Println("ERR|server host is required")
+		os.Exit(1)
+	}
 
 	if *diagMode {
 		runDiagnostics(ctx, p)
@@ -265,6 +288,7 @@ func profileFromFlags() config.Profile {
 		WrapSalt:  *wrapSalt,
 		Transport: *transport,
 		Workers:   *workers,
+		MTU:       *mtuFlag,
 		Server: config.Server{
 			Host:     host,
 			Port:     port,
