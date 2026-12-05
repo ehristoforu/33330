@@ -83,9 +83,11 @@ class UnittVpnService : VpnService() {
     private fun startTor(p: Profile, cfg: dev.unitt.app.data.AppConfig) {
         thread(name = "unitt-tor", isDaemon = true) {
             try {
+                CoreController.markConnecting("Tor", "tor")
+                CoreController.log("[tor] старт: ${p.torTransport.ifBlank { "snowflake" }}")
                 dev.unitt.app.tor.TorEngine.start(this, p).getOrThrow()
                 if (stopping) return@thread
-                CoreController.start(this, p, 9000) { _, _, _ -> }
+                CoreController.start(this, p, 9000, resetLogs = false) { _, _, _ -> }
                 openTorTun(p, cfg)
             } catch (e: Exception) {
                 fatal("Tor: ${e.message}")

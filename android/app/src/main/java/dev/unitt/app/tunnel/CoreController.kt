@@ -107,8 +107,26 @@ object CoreController {
         _lastFatalError.value = null
     }
 
+    /** Показывает «Подключение…» до того, как ядро реально запущено (Tor стартует долго). */
+    fun markConnecting(name: String, carrier: String) {
+        _state.value = CoreState(
+            running = true,
+            activeProfileName = name,
+            activeCarrier = carrier,
+            activeProvider = "tor",
+        )
+    }
+
     fun setTunReady(ip: String) {
         _pipeline.value = _pipeline.value.copy(tun = PipelineStepState.OK)
+        // Tor-режим не печатает CONF|, поэтому «подключено» ставим здесь.
+        _state.value = _state.value.copy(
+            running = true,
+            connected = true,
+            ip = ip,
+            error = "",
+            connectedSinceMs = _state.value.connectedSinceMs.takeIf { it > 0 } ?: System.currentTimeMillis(),
+        )
         log("[OK] TUN поднят · $ip")
     }
 
@@ -202,10 +220,16 @@ object CoreController {
         return args
     }
 
-    fun start(ctx: Context, rawProfile: Profile, listenPort: Int, onConf: (String, String, Int) -> Unit) {
+    fun start(
+        ctx: Context,
+        rawProfile: Profile,
+        listenPort: Int,
+        resetLogs: Boolean = true,
+        onConf: (String, String, Int) -> Unit,
+    ) {
         stop(preserveError = false)
         stopped.set(false)
-        clearLogs()
+        if (resetLogs) clearLogs()
         _lastFatalError.value = null
 
         val store = UnittStore(ctx)

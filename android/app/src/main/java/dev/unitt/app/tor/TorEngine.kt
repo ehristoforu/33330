@@ -94,6 +94,7 @@ object TorEngine {
                 Thread.sleep(200)
             }
             if (ptPort == 0) throw IllegalStateException("Транспорт $pluginKey не открыл порт${goLogTail()}")
+            dev.unitt.app.tunnel.CoreController.log("[tor] транспорт $pluginKey на 127.0.0.1:$ptPort")
         }
 
         val torrc = buildString {
@@ -115,9 +116,11 @@ object TorEngine {
         }
         val defaults = runCatching { TorService.getDefaultsTorrc(ctx).readText() }.getOrDefault("")
         TorService.getTorrc(ctx).writeText(defaults + "\n" + torrc)
+        dev.unitt.app.tunnel.CoreController.log("[tor] torrc записан, запускаю TorService")
 
         bindTor(ctx)
         waitPort(SOCKS_PORT, 90_000)
+        dev.unitt.app.tunnel.CoreController.log("[tor] SOCKS 127.0.0.1:$SOCKS_PORT готов")
     }
 
     /**
@@ -184,7 +187,10 @@ object TorEngine {
                 }
                 Thread {
                     runCatching {
-                        while (svc.torControlConnection == null) Thread.sleep(300)
+                        val end = System.currentTimeMillis() + 60_000
+                        while (svc.torControlConnection == null && System.currentTimeMillis() < end) {
+                            Thread.sleep(300)
+                        }
                     }
                     latch.countDown()
                 }.start()
@@ -197,7 +203,10 @@ object TorEngine {
         ctx.bindService(Intent(ctx, TorService::class.java), sc, Context.BIND_AUTO_CREATE)
         conn = sc
         bound = true
-        latch.await(60, TimeUnit.SECONDS)
+        if (!latch.await(60, TimeUnit.SECONDS)) {
+            throw IllegalStateException("TorService не подключился за 60 с")
+        }
+        dev.unitt.app.tunnel.CoreController.log("[tor] TorService подключён")
     }
 
     private fun waitPort(port: Int, timeoutMs: Long) {
