@@ -588,6 +588,12 @@ fun ProfileEditorDialog(
                         }
                     }
 
+                    Text("Режим ядра", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        ProtocolChip("Сырой IP (raw)", p.mode != "wg", modifier = Modifier.weight(1f)) { p = p.copy(mode = "raw") }
+                        ProtocolChip("WireGuard", p.mode == "wg", modifier = Modifier.weight(1f)) { p = p.copy(mode = "wg") }
+                    }
+
                     if (p.carrier == "turn") {
                         Text("Провайдер TURN", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         Box {

@@ -20,6 +20,7 @@ import (
 	"github.com/unitt/unitt/internal/dnsfix"
 	"github.com/unitt/unitt/internal/link"
 	"github.com/unitt/unitt/internal/provider"
+	"github.com/unitt/unitt/internal/wgmode"
 	"github.com/unitt/unitt/internal/tunnel"
 	"github.com/unitt/unitt/internal/wire"
 )
@@ -58,6 +59,7 @@ var (
 	turnURLs   = flag.String("turn-urls", "", "comma-separated manual TURN URLs")
 	turnUser   = flag.String("turn-user", "", "manual TURN username")
 	turnPass   = flag.String("turn-pass", "", "manual TURN password")
+	tunSock    = flag.String("tun-sock", "", "unix socket path to receive TUN fd from (wg mode, android)")
 	diagMode   = flag.Bool("diag", false, "run step-by-step diagnostics and exit")
 	dnsServers = flag.String("dns-servers", "", "comma-separated DNS servers from the app/network")
 )
@@ -105,6 +107,10 @@ func main() {
 		fmt.Printf("ERR|carrier: %v\n", err)
 		os.Exit(1)
 	}
+	if p.Mode == "wg" {
+		runWGMode(ctx, p, ch)
+		return
+	}
 	fmt.Println("STAGE|auth|sending AUTH")
 	client := tunnel.NewClient(p, deviceIDOr(p.ID))
 	client.Channel = ch
@@ -130,6 +136,36 @@ func main() {
 	}
 }
 
+// runWGMode — классический путь qWDTT: TURN → DTLS → GETCONF → WireGuard.
+// Печатает WGCONF|<base64 ini>, затем либо поднимает in-core WG-устройство на
+// TUN-fd из -tun-sock (android), либо проксирует локальный UDP (desktop).
+func runWGMode(ctx context.Context, p config.Profile, ch carrier.Channel) {
+	fmt.Println("STAGE|auth|sending GETCONF")
+	ini, dtlsConn, err := wgmode.FetchConfig(ctx, ch, deviceIDOr(p.ID), p.Server.Password)
+	if err != nil {
+		_ = ch.Close()
+		fmt.Printf("ERR|connect: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("WGCONF|%s\n", wgmode.EncodeWGConf(ini))
+	if *tunSock != "" {
+		f, err := wgmode.ReceiveFD(*tunSock, 60*time.Second)
+		if err != nil {
+			fmt.Printf("ERR|tunfd: %v\n", err)
+			os.Exit(1)
+		}
+		if err := wgmode.RunDevice(ctx, dtlsConn, f, ini, log.Printf); err != nil && ctx.Err() == nil {
+			fmt.Printf("ERR|run: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if err := wgmode.ProxyLocal(ctx, dtlsConn, "127.0.0.1:"+wgmode.LocalPort); err != nil && ctx.Err() == nil {
+		fmt.Printf("ERR|run: %v\n", err)
+		os.Exit(1)
+	}
+}
+
 func runDiagnostics(ctx context.Context, p config.Profile) {
 	dCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
@@ -143,6 +179,22 @@ func runDiagnostics(ctx context.Context, p config.Profile) {
 	defer ch.Close()
 	fmt.Printf("DIAG|carrier|OK|%dms|channel ready\n", time.Since(t0).Milliseconds())
 	t1 := time.Now()
+	if p.Mode == "wg" {
+		ini, dtlsConn, err := wgmode.FetchConfig(dCtx, ch, deviceIDOr(p.ID), p.Server.Password)
+		if err != nil {
+			fmt.Printf("DIAG|auth|FAIL|%dms|%v\n", time.Since(t1).Milliseconds(), err)
+			os.Exit(1)
+		}
+		dtlsConn.Close()
+		cfg, err := wgmode.ParseWGConfig(ini)
+		if err != nil {
+			fmt.Printf("DIAG|auth|FAIL|%dms|%v\n", time.Since(t1).Milliseconds(), err)
+			os.Exit(1)
+		}
+		fmt.Printf("DIAG|auth|OK|%dms|ip=%s mtu=%d (wg)\n", time.Since(t1).Milliseconds(), cfg.Address, cfg.MTU)
+		fmt.Printf("DIAG|done|OK|%dms|tunnel verified\n", time.Since(t0).Milliseconds())
+		return
+	}
 	client := tunnel.NewClient(p, deviceIDOr(p.ID))
 	client.Channel = ch
 	if err := client.Connect(dCtx); err != nil {

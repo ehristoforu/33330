@@ -51,6 +51,9 @@ class UnittVpnService : VpnService() {
         CoreController.start(this, p, 9000) { ip, dns, mtu ->
             openTun(p, ip, dns, mtu, cfg.settings.blockIPv6)
         }
+        if (p.mode == "wg") {
+            CoreController.onWgConf = { b64 -> openWgTun(p, b64) }
+        }
         thread(name = "unitt-core-watch", isDaemon = true) {
             while (!stopping && CoreController.isRunning()) Thread.sleep(400)
             if (!stopping) {
@@ -128,10 +131,53 @@ class UnittVpnService : VpnService() {
         updateNotification("Подключено · $ip")
     }
 
+    private fun openWgTun(p: Profile, b64: String) {
+        if (tun != null || stopping) return
+        val ini = runCatching {
+            String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), Charsets.UTF_8)
+        }.getOrElse {
+            fatal("WGCONF не декодируется")
+            return
+        }
+        val wg = WgConfig.parse(ini)
+        if (wg.address.isBlank()) {
+            fatal("WGCONF без адреса")
+            return
+        }
+        val blockIPv6 = UnittStore(this).load().settings.blockIPv6
+        val builder = Builder()
+            .setSession("UnifiedTT")
+            .setMtu(wg.mtu.coerceIn(576, 1500))
+            .addAddress(wg.address.substringBefore("/"), wg.address.substringAfter("/", "32").toIntOrNull() ?: 32)
+
+        if (blockIPv6) {
+            runCatching {
+                builder.addAddress("fd00:77::2", 128)
+                builder.addRoute("::", 0)
+            }
+        }
+        builder.addRoute("0.0.0.0", 0)
+        val dnsList = wg.dns.ifEmpty { p.dns.ifEmpty { listOf("1.1.1.1", "1.0.0.1") } }
+        dnsList.forEach { runCatching { builder.addDnsServer(it) } }
+        runCatching { builder.addDisallowedApplication(packageName) }
+
+        val fd = builder.establish() ?: run {
+            fatal("VpnService.establish() вернул null")
+            return
+        }
+        tun = fd
+        // Ядро уже ждёт fd на сокете (печатает WGCONF прямо перед dial).
+        CoreController.serveTunFd(CoreController.tunSockPath(this), fd)
+        CoreController.setTunReady(wg.address)
+        CoreController.log("[OK] WireGuard поднят · ${wg.address}")
+        updateNotification("Подключено · ${wg.address}")
+    }
+
     private fun stopTunnel(preserveError: Boolean) {
         stopping = true
         bridge?.stop()
         bridge = null
+        CoreController.onWgConf = null
         runCatching { tun?.close() }
         tun = null
         CoreController.stop(preserveError = preserveError)

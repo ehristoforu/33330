@@ -1,0 +1,365 @@
+// Package wgmode implements the qWDTT classic client path: DTLS handshake over
+// the TURN carrier, GETCONF request, then either a local UDP proxy (desktop)
+// or an in-core WireGuard device bound to a TUN fd passed from the app.
+package wgmode
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"net"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/pion/dtls/v3"
+	"github.com/pion/dtls/v3/pkg/crypto/selfsign"
+
+	"github.com/unitt/unitt/internal/carrier"
+)
+
+// LocalPort is the fixed loopback port the WG stack talks to, like qWDTT.
+const LocalPort = "9000"
+
+// dtlsConfig repeats the qWDTT client exactly: self-signed server cert is
+// accepted, single cipher suite, no SNI.
+func dtlsConfig() *dtls.Config {
+	return &dtls.Config{
+		InsecureSkipVerify:    true,
+		ExtendedMasterSecret:  dtls.RequireExtendedMasterSecret,
+		CipherSuites:          []dtls.CipherSuiteID{dtls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
+		ConnectionIDGenerator: dtls.OnlySendCIDGenerator(),
+	}
+}
+
+// chanConn adapts a carrier.Channel to net.PacketConn for the DTLS client.
+type chanConn struct {
+	ch       carrier.Channel
+	rdl      atomic.Int64 // unixnano, 0 = none
+	wmu      chan struct{}
+	closed   chan struct{}
+	closedFn func()
+	fakeAddr *net.UDPAddr
+}
+
+func newChanConn(ch carrier.Channel) *chanConn {
+	return &chanConn{ch: ch, wmu: make(chan struct{}, 1), closed: make(chan struct{}), fakeAddr: &net.UDPAddr{}}
+}
+
+func randIntn(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	var b [1]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return 0
+	}
+	return int(b[0]) % (n + 1)
+}
+
+func randRead(b []byte) { _, _ = rand.Read(b) }
+
+// Read implements net.Conn. DTLS needs datagram boundaries; carriers preserve them.
+func (c *chanConn) Read(b []byte) (int, error) {
+	var ctx context.Context = context.Background()
+	if dl := c.rdl.Load(); dl != 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, time.Unix(0, dl))
+		defer cancel()
+	}
+	select {
+	case <-c.closed:
+		return 0, net.ErrClosed
+	default:
+	}
+	p, err := c.ch.Recv(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return copy(b, p), nil
+}
+
+func (c *chanConn) Write(b []byte) (int, error) {
+	select {
+	case c.wmu <- struct{}{}:
+		defer func() { <-c.wmu }()
+	case <-c.closed:
+		return 0, net.ErrClosed
+	}
+	ctx := context.Background()
+	if dl := c.rdl.Load(); dl != 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, time.Unix(0, dl))
+		defer cancel()
+	}
+	if err := c.ch.Send(ctx, append([]byte(nil), b...)); err != nil {
+		return 0, err
+	}
+	return len(b), nil
+}
+
+func (c *chanConn) Close() error {
+	select {
+	case <-c.closed:
+	default:
+		close(c.closed)
+	}
+	if c.closedFn != nil {
+		c.closedFn()
+	}
+	return nil
+}
+
+func (c *chanConn) LocalAddr() net.Addr  { return c.fakeAddr }
+func (c *chanConn) RemoteAddr() net.Addr { return c.fakeAddr }
+
+// ReadFrom implements net.PacketConn for dtls.Client.
+func (c *chanConn) ReadFrom(b []byte) (int, net.Addr, error) {
+	n, err := c.Read(b)
+	return n, c.fakeAddr, err
+}
+
+// WriteTo implements net.PacketConn for dtls.Client.
+func (c *chanConn) WriteTo(b []byte, _ net.Addr) (int, error) {
+	n, err := c.Write(b)
+	return n, err
+}
+func (c *chanConn) SetDeadline(t time.Time) error      { c.SetReadDeadline(t); c.SetWriteDeadline(t); return nil }
+func (c *chanConn) SetReadDeadline(t time.Time) error  { c.rdl.Store(deadlineUnix(t)); return nil }
+func (c *chanConn) SetWriteDeadline(t time.Time) error { return nil }
+
+func deadlineUnix(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixNano()
+}
+
+// FetchConfig runs the DTLS handshake over ch and requests the WG config.
+// Returns the ini text and the live DTLS conn (for proxy/device + keepalive).
+func FetchConfig(ctx context.Context, ch carrier.Channel, deviceID, password string) (string, net.Conn, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cc := newChanConn(ch)
+	dl, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	type res struct {
+		c   *dtls.Conn
+		err error
+	}
+	chres := make(chan res, 1)
+	go func() {
+		c, err := dtls.Client(cc, cc.RemoteAddr(), dtlsConfig())
+		chres <- res{c, err}
+	}()
+	var dc *dtls.Conn
+	select {
+	case r := <-chres:
+		if r.err != nil {
+			return "", nil, fmt.Errorf("wgmode: dtls: %w", r.err)
+		}
+		dc = r.c
+	case <-dl.Done():
+		cc.Close()
+		return "", nil, fmt.Errorf("wgmode: dtls timeout: %w", dl.Err())
+	}
+	payload := fmt.Sprintf("GETCONF:%s|%s|%s", LocalPort, deviceID, password)
+	_ = dc.SetWriteDeadline(time.Now().Add(15 * time.Second))
+	if _, err := dc.Write([]byte(payload)); err != nil {
+		dc.Close()
+		return "", nil, fmt.Errorf("wgmode: getconf write: %w", err)
+	}
+	buf := make([]byte, 8192)
+	_ = dc.SetReadDeadline(time.Now().Add(45 * time.Second))
+	n, err := dc.Read(buf)
+	_ = dc.SetReadDeadline(time.Time{})
+	if err != nil {
+		dc.Close()
+		return "", nil, fmt.Errorf("wgmode: getconf read: %w", err)
+	}
+	resp := string(buf[:n])
+	switch {
+	case resp == "NOCONF":
+		dc.Close()
+		return "", nil, errors.New("wgmode: server has no config yet (NOCONF)")
+	case strings.HasPrefix(resp, "DENIED:"):
+		dc.Close()
+		return "", nil, fmt.Errorf("wgmode: %s", denReason(resp))
+	case strings.Contains(resp, "[Interface]") && strings.Contains(resp, "PrivateKey"):
+		return resp, dc, nil
+	default:
+		dc.Close()
+		return "", nil, fmt.Errorf("wgmode: unexpected reply: %q", clip(resp, 120))
+	}
+}
+
+func denReason(resp string) string {
+	reason := strings.TrimPrefix(resp, "DENIED:")
+	switch reason {
+	case "wrong_password":
+		return "FATAL_AUTH: неверный пароль подключения"
+	case "expired":
+		return "FATAL_AUTH: срок действия пароля истёк"
+	case "device_mismatch":
+		return "FATAL_AUTH: пароль привязан к другому устройству"
+	default:
+		return "FATAL_AUTH: доступ запрещён (" + reason + ")"
+	}
+}
+
+// WGConfig is the parsed client ini from the server.
+type WGConfig struct {
+	PrivateKey   string
+	Address      string
+	DNS          string
+	MTU          int
+	PeerPublic   string
+	AllowedIPs   string
+	Endpoint     string
+	Keepalive    int
+}
+
+func ParseWGConfig(ini string) (WGConfig, error) {
+	var c WGConfig
+	section := ""
+	for _, line := range strings.Split(ini, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			section = strings.ToLower(strings.Trim(line, "[]"))
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k, v = strings.ToLower(strings.TrimSpace(k)), strings.TrimSpace(v)
+		set := func(dst *string) { *dst = v }
+		switch section + "/" + k {
+		case "interface/privatekey":
+			set(&c.PrivateKey)
+		case "interface/address":
+			set(&c.Address)
+		case "interface/dns":
+			set(&c.DNS)
+		case "interface/mtu":
+			if n, err := strconv.Atoi(v); err == nil {
+				c.MTU = n
+			}
+		case "peer/publickey":
+			set(&c.PeerPublic)
+		case "peer/allowedips":
+			set(&c.AllowedIPs)
+		case "peer/endpoint":
+			set(&c.Endpoint)
+		case "peer/persistentkeepalive":
+			if n, err := strconv.Atoi(v); err == nil {
+				c.Keepalive = n
+			}
+		}
+	}
+	if c.PrivateKey == "" || c.Address == "" || c.PeerPublic == "" {
+		return c, fmt.Errorf("wgmode: incomplete config")
+	}
+	if c.MTU == 0 {
+		c.MTU = 1280
+	}
+	return c, nil
+}
+
+// Keepalive sends 0xFF-prefixed random packets like the qWDTT client; the
+// server answers with a 1-byte 0xFF pong.
+func Keepalive(ctx context.Context, dtlsConn net.Conn) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(15 * time.Second):
+		}
+		n := 25 + randIntn(20)
+		pkt := make([]byte, n)
+		for i := range pkt {
+			pkt[i] = 0xFF
+		}
+		randRead(pkt[1:])
+		_ = dtlsConn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		_, _ = dtlsConn.Write(pkt)
+	}
+}
+
+// ProxyLocal bridges the DTLS conn and a loopback UDP socket (desktop mode).
+// Packets arriving from the server go to local; local packets go to the server.
+func ProxyLocal(ctx context.Context, dtlsConn net.Conn, listenAddr string) error {
+	laddr, err := net.ResolveUDPAddr("udp", listenAddr)
+	if err != nil {
+		return err
+	}
+	lc, err := net.ListenUDP("udp", laddr)
+	if err != nil {
+		return err
+	}
+	defer lc.Close()
+	go Keepalive(ctx, dtlsConn)
+	errCh := make(chan error, 2)
+	var peer atomic.Pointer[net.UDPAddr]
+	go func() {
+		buf := make([]byte, 65536)
+		for {
+			n, addr, err := lc.ReadFromUDP(buf)
+			if err != nil {
+				errCh <- err
+				return
+			}
+			peer.Store(addr)
+			_ = dtlsConn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if _, err := dtlsConn.Write(buf[:n]); err != nil {
+				errCh <- err
+				return
+			}
+		}
+	}()
+	go func() {
+		buf := make([]byte, 65536)
+		for {
+			_ = dtlsConn.SetReadDeadline(time.Now().Add(35 * time.Second))
+			n, err := dtlsConn.Read(buf)
+			if err != nil {
+				errCh <- err
+				return
+			}
+			if n == 1 && buf[0] == 0xFF {
+				continue // keepalive pong
+			}
+			dst := peer.Load()
+			if dst == nil {
+				continue
+			}
+			if _, err := lc.WriteToUDP(buf[:n], dst); err != nil {
+				errCh <- err
+				return
+			}
+		}
+	}()
+	select {
+	case <-ctx.Done():
+		return nil
+	case err := <-errCh:
+		return err
+	}
+}
+
+// SelfSignedServerCert issues a throwaway cert for tests.
+func SelfSignedServerCert() (tls.Certificate, error) { return selfsign.GenerateSelfSigned() }
+
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
+}

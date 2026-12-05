@@ -69,6 +69,9 @@ object CoreController {
     /** Вызывается, когда ядро просит TURN-креды: VK_AUTH_REQUIRED|<hash>. */
     var onVkAuthRequired: ((String) -> Unit)? = null
 
+    /** Вызывается, когда ядро в wg-режиме получило конфиг: WGCONF|<base64 ini>. */
+    var onWgConf: ((String) -> Unit)? = null
+
     private val _state = MutableStateFlow(CoreState())
     val state: StateFlow<CoreState> = _state
 
@@ -138,7 +141,7 @@ object CoreController {
         val deviceId = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "android"
         val args = mutableListOf(
             bin.absolutePath,
-            "-mode", "raw",
+            "-mode", if (p.mode == "wg") "wg" else "raw",
             "-listen", "127.0.0.1:$listenPort",
             "-carrier", p.carrier,
             "-provider", p.provider,
@@ -155,6 +158,9 @@ object CoreController {
             "-dns-servers", dev.unitt.app.network.UnittNetworkHelper.dnsServers(ctx).joinToString(","),
         )
         if (diag) args += "-diag"
+        if (p.mode == "wg") {
+            args += listOf("-tun-sock", tunSockPath(ctx))
+        }
         if (p.jitsiRoom.isNotBlank()) args += listOf("-jitsi-room", p.jitsiRoom)
         if (p.turnUrls.isNotEmpty()) args += listOf("-turn-urls", p.turnUrls.joinToString(","))
         if (p.turnUser.isNotBlank()) args += listOf("-turn-user", p.turnUser)
@@ -247,6 +253,9 @@ object CoreController {
                     when {
                         line.startsWith("VK_AUTH_REQUIRED|") -> {
                             onVkAuthRequired?.invoke(line.substringAfter("VK_AUTH_REQUIRED|").trim())
+                        }
+                        line.startsWith("WGCONF|") -> {
+                            onWgConf?.invoke(line.substringAfter("WGCONF|").trim())
                         }
                         line.startsWith("STAGE|carrier") -> {
                             _pipeline.value = _pipeline.value.copy(
@@ -415,6 +424,31 @@ object CoreController {
             coreStdin?.write(line)
             coreStdin?.write("\n")
             coreStdin?.flush()
+        }
+    }
+
+    fun tunSockPath(ctx: Context): String = File(ctx.filesDir, "unitt_wg.sock").absolutePath
+
+    /**
+     * Отдаёт TUN-fd ядру через LocalSocket (SCM_RIGHTS). Ядро коннектится само
+     * после печати WGCONF|. Вызывать до старта ядра; приём в фоне.
+     */
+    fun serveTunFd(sockPath: String, fd: android.os.ParcelFileDescriptor) {
+        kotlin.concurrent.thread(name = "unitt-tunfd", isDaemon = true) {
+            var server: android.net.LocalServerSocket? = null
+            try {
+                runCatching { java.io.File(sockPath).delete() }
+                server = android.net.LocalServerSocket(sockPath)
+                val peer = server.accept() ?: return@thread
+                peer.setFileDescriptorsForSend(arrayOf(fd.fileDescriptor))
+                peer.outputStream.write(1)
+                peer.outputStream.flush()
+                peer.close()
+            } catch (_: Exception) {
+            } finally {
+                runCatching { server?.close() }
+                runCatching { java.io.File(sockPath).delete() }
+            }
         }
     }
 }
