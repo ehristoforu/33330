@@ -199,7 +199,7 @@ object CoreController {
 
         val store = UnittStore(ctx)
         val cfg = store.load()
-        val p = store.effectiveProfile(rawProfile, cfg)
+        val p = dev.unitt.app.data.ProfileCompat.sanitize(store.effectiveProfile(rawProfile, cfg))
         val showPipeline = cfg.settings.connectionPipelineEnabled
 
         _state.value = CoreState(
@@ -337,7 +337,7 @@ object CoreController {
     fun runDiagnostics(ctx: Context, rawProfile: Profile) {
         val store = UnittStore(ctx)
         val cfg = store.load()
-        val p = store.effectiveProfile(rawProfile, cfg)
+        val p = dev.unitt.app.data.ProfileCompat.sanitize(store.effectiveProfile(rawProfile, cfg))
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libunitt.so")
         if (!bin.exists()) {
             _diag.value = DiagResult(

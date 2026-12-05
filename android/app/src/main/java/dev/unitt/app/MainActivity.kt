@@ -98,6 +98,11 @@ class MainActivity : ComponentActivity() {
             vm.notify("Укажите IP / домен сервера в профиле.")
             return
         }
+        val missing = dev.unitt.app.data.ProfileCompat.blockers(vm.effectiveProfile(p))
+        if (missing.isNotEmpty()) {
+            vm.notify("Профиль: " + missing.joinToString(", "))
+            return
+        }
         val prep = VpnService.prepare(this)
         if (prep != null) {
             vpnPermission.launch(prep)

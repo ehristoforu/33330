@@ -585,6 +585,7 @@ fun ProfileEditorDialog(
                         }
                         DropdownMenu(carrierMenu, { carrierMenu = false }) {
                             listOf("turn", "direct", "webrtc", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito").forEach { c ->
+                                // telemost не реализован (carrier.Dial возвращает ошибку) — не предлагаем.
                                 DropdownMenuItem(text = { Text(carrierLabel(c)) }, onClick = {
                                     // WG есть только поверх TURN/direct (DTLS+obfs).
                                     val rawOnly = c != "turn" && c != "direct"
@@ -635,20 +636,14 @@ fun ProfileEditorDialog(
                             }
                         }
                         if (p.provider == "vk") {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                ProtocolChip("Аккаунт VK", p.authMode == "account", modifier = Modifier.weight(1f)) {
-                                    p = p.copy(authMode = "account")
-                                }
-                                ProtocolChip("Хэши (legacy)", p.authMode == "hashes", modifier = Modifier.weight(1f)) {
-                                    p = p.copy(authMode = "hashes")
-                                }
+                            // Анонимные хэши отключены VK — оставляем только аккаунт.
+                            ProtocolChip("Аккаунт VK", true, modifier = Modifier.fillMaxWidth()) {
+                                p = p.copy(authMode = "account")
                             }
-                            if (p.authMode == "account") {
-                                OutlinedButton(onClick = onVkLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Text(if (p.vkAccessToken.isNotBlank() || globalVk) "VK токен сохранён (обновить)" else "Войти в VK")
-                                }
-                                OutlinedTextField(p.vkAccessToken, { p = p.copy(vkAccessToken = it) }, label = { Text("VK access_token (необяз. если вошли глобально)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedButton(onClick = onVkLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                Text(if (p.vkAccessToken.isNotBlank() || globalVk) "VK токен сохранён (обновить)" else "Войти в VK")
                             }
+                            OutlinedTextField(p.vkAccessToken, { p = p.copy(vkAccessToken = it) }, label = { Text("VK access_token (необяз. если вошли глобально)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         }
                         if (p.provider == "max") {
                             OutlinedButton(onClick = onMaxLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {

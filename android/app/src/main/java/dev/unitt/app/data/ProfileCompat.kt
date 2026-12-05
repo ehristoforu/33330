@@ -1,0 +1,50 @@
+package dev.unitt.app.data
+
+/**
+ * Совместимость параметров профиля для всех протоколов в одном месте.
+ * Ядро и UI не должны допускать комбинации, которые заведомо не работают.
+ */
+object ProfileCompat {
+    /** WG идёт только поверх TURN/direct (DTLS+obfs); у остальных каналов свой транспорт. */
+    fun supportsWg(carrier: String): Boolean = carrier == "turn" || carrier == "direct"
+
+    /** Выбор UDP/TCP/TLS и obfs имеет смысл только у TURN/direct. */
+    fun supportsTransport(carrier: String): Boolean = supportsWg(carrier)
+
+    fun sanitize(p: Profile): Profile {
+        var q = p
+        if (!supportsWg(q.carrier) && q.mode != "raw") q = q.copy(mode = "raw")
+        // direct+tls без obfs и пароля ядро отвергает.
+        if (q.carrier == "direct" && q.transport == "tls" &&
+            (q.server.password.isBlank() || q.obfs == "none")
+        ) {
+            q = q.copy(transport = "tcp")
+        }
+        // Анонимный VK отключён; при токене — только аккаунт.
+        if (q.provider == "vk-anon" && q.vkAccessToken.isNotBlank()) {
+            q = q.copy(provider = "vk", authMode = "account")
+        }
+        return q
+    }
+
+    /** Чего не хватает профилю перед подключением. Пусто = можно пробовать. */
+    fun blockers(p: Profile): List<String> {
+        val out = mutableListOf<String>()
+        if (p.server.host.isBlank()) out += "не задан сервер"
+        if (p.carrier == "telemost") out += "Telemost не реализован"
+        if (p.carrier == "s3" && (p.s3.endpoint.isBlank() || p.s3.bucket.isBlank())) {
+            out += "S3: endpoint и bucket"
+        }
+        if (p.carrier.startsWith("room-") && p.room.url.isBlank()) out += "room: URL"
+        if (p.provider == "ok" && p.invite.isBlank()) out += "OK: ссылка"
+        if (p.provider == "max" && (p.maxToken.isBlank() || p.invite.isBlank())) {
+            out += "MAX: токен и группа"
+        }
+        if (p.provider == "jitsi" && p.jitsiRoom.isBlank()) out += "Jitsi: host/room"
+        if (p.provider == "manual" && p.turnUrls.isEmpty()) out += "manual: TURN URL"
+        if (p.provider == "vk" && p.authMode == "account" && p.vkAccessToken.isBlank()) {
+            out += "VK: войдите в аккаунт"
+        }
+        return out
+    }
+}

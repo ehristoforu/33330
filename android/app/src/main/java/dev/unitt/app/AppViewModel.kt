@@ -163,7 +163,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         LinkParser.encode(p, passphrase)
 
     fun saveProfile(p: Profile) {
-        store.upsertProfile(p)
+        val clean = ProfileCompat.sanitize(p)
+        store.upsertProfile(clean)
         val loaded = store.load()
         _cfg.value = if (loaded.activeId.isBlank()) store.setActive(p.id) else loaded
     }
