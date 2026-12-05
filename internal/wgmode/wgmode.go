@@ -24,14 +24,17 @@ import (
 // LocalPort is the fixed loopback port the WG stack talks to, like qWDTT.
 const LocalPort = "9000"
 
-// dtlsConfig repeats the qWDTT client exactly: self-signed server cert is
-// accepted, single cipher suite, no SNI.
-func dtlsConfig() *dtls.Config {
+// dtlsConfig repeats the qWDTT client exactly: self-signed client cert,
+// EMS-required, single cipher suite, no SNI, MTU 1100, 500ms flight retry.
+func dtlsConfig(cert tls.Certificate) *dtls.Config {
 	return &dtls.Config{
+		Certificates:          []tls.Certificate{cert},
 		InsecureSkipVerify:    true,
 		ExtendedMasterSecret:  dtls.RequireExtendedMasterSecret,
 		CipherSuites:          []dtls.CipherSuiteID{dtls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
 		ConnectionIDGenerator: dtls.OnlySendCIDGenerator(),
+		MTU:                   1100,
+		FlightInterval:        500 * time.Millisecond,
 	}
 }
 
@@ -151,13 +154,17 @@ func FetchConfig(ctx context.Context, ch carrier.Channel, deviceID, password str
 	cc := newChanConn(ch)
 	dl, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	cert, err := selfsign.GenerateSelfSigned()
+	if err != nil {
+		return "", nil, fmt.Errorf("wgmode: cert: %w", err)
+	}
 	type res struct {
 		c   *dtls.Conn
 		err error
 	}
 	chres := make(chan res, 1)
 	go func() {
-		c, err := dtls.Client(cc, cc.RemoteAddr(), dtlsConfig())
+		c, err := dtls.Client(cc, cc.RemoteAddr(), dtlsConfig(cert))
 		chres <- res{c, err}
 	}()
 	var dc *dtls.Conn
