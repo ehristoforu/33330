@@ -109,6 +109,9 @@ func main() {
 		fmt.Printf("ERR|carrier: %v\n", err)
 		os.Exit(1)
 	}
+	// Закрытие канала отпускает TURN-аллокации при выходе, иначе VK держит
+	// квоту и следующий запуск получает 486 Allocation Quota Reached.
+	defer ch.Close()
 	if p.Mode == "wg" {
 		runWGMode(ctx, p, ch)
 		return
@@ -188,6 +191,7 @@ func addWGWorkers(ctx context.Context, p config.Profile, deviceID string, relay 
 		if ctx.Err() != nil {
 			return
 		}
+		time.Sleep(200 * time.Millisecond)
 		c, err := carrier.DialWorker(ctx, p, opt)
 		if err != nil {
 			continue

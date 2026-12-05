@@ -278,7 +278,7 @@ func DialWorker(ctx context.Context, p config.Profile, opt Options) (Channel, er
 	if err != nil {
 		return nil, err
 	}
-	return openTURNWorker(ctx, p, creds, peer, inv)
+	return openTURNWorker(ctx, p, creds, peer, inv, 0)
 }
 
 func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
@@ -286,7 +286,7 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 	if err != nil {
 		return nil, err
 	}
-	first, err := openTURNWorker(ctx, p, creds, peer, inv)
+	first, err := openTURNWorker(ctx, p, creds, peer, inv, 3)
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +303,10 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 			if wctx.Err() != nil {
 				return
 			}
-			c, err := openTURNWorker(wctx, p, creds, peer, inv)
+			// Стаггеринг аллокаций, как allocateGate в qWDTT: не выжигать
+			// квоту VK пачкой одновременных Allocate.
+			time.Sleep(200 * time.Millisecond)
+			c, err := openTURNWorker(wctx, p, creds, peer, inv, 0)
 			if err != nil {
 				continue
 			}
@@ -343,13 +346,43 @@ func splitInvites(s string) []string {
 }
 
 // openTURNWorker поднимает один TURN-канал: Dial → Allocate → Bind peer.
-func openTURNWorker(ctx context.Context, p config.Profile, creds turn.Credentials, peer *net.UDPAddr, inv provider.Invite) (*turnChannel, error) {
+func openTURNWorker(ctx context.Context, p config.Profile, creds turn.Credentials, peer *net.UDPAddr, inv provider.Invite, quotaAttempts int) (*turnChannel, error) {
+	for attempt := 0; ; attempt++ {
+		tc, lastErr := allocateTURN(ctx, p, creds, peer, inv)
+		if tc == nil {
+			// 486 Quota — у VK ещё живы аллокации прошлой сессии. qWDTT
+			// ждёт с нарастающей паузой, а не падает сразу.
+			if !isQuotaErr(lastErr) || attempt >= quotaAttempts {
+				return nil, lastErr
+			}
+			delay := time.Duration(1<<uint(attempt)) * 2 * time.Second
+			fmt.Printf("STAGE|turn|quota|retry=%d|delay=%s\n", attempt+1, delay)
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(delay):
+			}
+			continue
+		}
+		return finishTURNWorker(p, tc, peer)
+	}
+}
+
+func isQuotaErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "quota") || strings.Contains(err.Error(), "486")
+}
+
+// allocateTURN пробует все TURN URL/транспорты и возвращает готовый клиент.
+func allocateTURN(ctx context.Context, p config.Profile, creds turn.Credentials, peer *net.UDPAddr, inv provider.Invite) (*turn.Client, error) {
 	// Как в qWDTT: если UDP до TURN-relay душится оператором, пробуем TCP.
 	transports := []string{p.Transport}
 	if t := strings.ToLower(strings.TrimSpace(p.Transport)); t == "" || t == "udp" {
 		transports = append(transports, "tcp")
 	}
-	var tc *turn.Client
 	var lastErr error
 	for _, tr := range transports {
 		for _, rawURL := range creds.URLs {
@@ -373,19 +406,16 @@ func openTURNWorker(ctx context.Context, p config.Profile, creds turn.Credential
 				lastErr = err
 				continue
 			}
-			tc = c
-			break
-		}
-		if tc != nil {
-			break
+			return c, nil
 		}
 	}
-	if tc == nil {
-		if lastErr == nil {
-			lastErr = errors.New("turn: all endpoints failed")
-		}
-		return nil, lastErr
+	if lastErr == nil {
+		lastErr = errors.New("turn: all endpoints failed")
 	}
+	return nil, lastErr
+}
+
+func finishTURNWorker(p config.Profile, tc *turn.Client, peer *net.UDPAddr) (*turnChannel, error) {
 	w, r, err := newObfsPair(p)
 	if err != nil {
 		tc.Close()
