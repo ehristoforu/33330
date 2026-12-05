@@ -68,9 +68,12 @@ object TorEngine {
             }
         }
 
+        // Как Orbot (OrbotApp/Transport): state-каталог — cacheDir, он существует
+        // и доступен IPtProxy; логирование включено.
+        val stateDir = File(ctx.cacheDir, "iptproxy").apply { mkdirs() }
         val ctrl = Controller(
-            File(ctx.filesDir, "iptproxy").absolutePath,
-            false, false, "INFO",
+            stateDir.absolutePath,
+            true, false, "INFO",
             object : OnTransportEvents {
                 override fun connected(name: String?) {}
                 override fun error(name: String?, error: Exception?) {}

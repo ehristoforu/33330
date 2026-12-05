@@ -40,7 +40,12 @@ fun TorTab(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Tor", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(
+            "Tor",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
         NetModeSwitch(s.netMode, enabled = !core.running) { vm.setNetMode(it) }
 
         Surface(shape = MaterialTheme.shapes.large) {
@@ -63,7 +68,12 @@ fun TorTab(
             }
         }
 
-        Text("Транспорт", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(
+            "Транспорт",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             listOf("snowflake" to "Snowflake", "obfs4" to "obfs4", "meek" to "Meek").forEach { (k, l) ->
                 ProtocolChip(l, s.torTransport == k, modifier = Modifier.weight(1f)) { vm.setTorTransport(k) }
