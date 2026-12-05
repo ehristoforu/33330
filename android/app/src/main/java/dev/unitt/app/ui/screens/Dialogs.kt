@@ -558,6 +558,16 @@ fun ProfileEditorDialog(
                             modifier = Modifier.width(100.dp),
                         )
                     }
+                    if (p.carrier == "turn" || p.carrier == "direct") {
+                        OutlinedTextField(
+                            p.server.rawPort.takeIf { it != 0 }?.toString().orEmpty(),
+                            { p = p.copy(server = p.server.copy(rawPort = it.toIntOrNull() ?: 0)) },
+                            label = { Text("Raw-порт пира (пусто = основной; qWDTT raw: 56003)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     OutlinedTextField(
                         p.server.password,
                         { p = p.copy(server = p.server.copy(password = it)) },

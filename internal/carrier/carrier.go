@@ -59,7 +59,7 @@ func dialWebRTC(ctx context.Context, p config.Profile) (Channel, error) {
 }
 
 func dialDirect(ctx context.Context, p config.Profile) (Channel, error) {
-	host := net.JoinHostPort(p.Server.Host, strconv.Itoa(p.Server.Port))
+	host := net.JoinHostPort(p.Server.Host, strconv.Itoa(PeerPort(p)))
 	transport := strings.ToLower(p.Transport)
 	if transport == "tls" && (p.Obfs == "" || p.Obfs == "none" || p.Server.Password == "") {
 		// Серверного TLS-терминатора нет (и у qWDTT его нет для direct):
@@ -254,7 +254,7 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 	if err != nil {
 		return nil, err
 	}
-	peer := &net.UDPAddr{IP: net.ParseIP(p.Server.Host), Port: p.Server.Port}
+	peer := &net.UDPAddr{IP: net.ParseIP(p.Server.Host), Port: PeerPort(p)}
 	if peer.IP == nil {
 		ips, err := net.DefaultResolver.LookupHost(ctx, p.Server.Host)
 		if err != nil || len(ips) == 0 {
@@ -364,6 +364,16 @@ func (t *turnChannel) Close() error {
 		}
 	})
 	return t.client.Close()
+}
+
+// peerPort — порт пира: для сырого режима и direct берём rawPort, если задан
+// (у qWDTT raw живёт на отдельном порту, по умолчанию 56003), иначе основной.
+// PeerPort is exported for logging/diagnostics.
+func PeerPort(p config.Profile) int {
+	if p.Server.RawPort != 0 && (p.Mode == config.ModeRaw || p.Carrier == config.CarrierDirect) {
+		return p.Server.RawPort
+	}
+	return p.Server.Port
 }
 
 func firstMode(s string) string {

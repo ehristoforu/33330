@@ -194,7 +194,7 @@ object LinkParser {
         val hash = u.getQueryParameter("hashes") ?: u.getQueryParameter("vkHashes").orEmpty()
         return Profile(
             name = u.getQueryParameter("name") ?: "qWDTT",
-            server = Server(host, port, 56001, u.getQueryParameter("pass") ?: u.getQueryParameter("password").orEmpty()),
+            server = Server(host, port, 56003, u.getQueryParameter("pass") ?: u.getQueryParameter("password").orEmpty()),
             provider = "vk-anon",
             authMode = "hashes",
             invite = hash,

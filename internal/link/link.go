@@ -196,7 +196,7 @@ func fromQWDTT(raw string) (config.Profile, error) {
 	p.Name = q.Get("name")
 	peer := q.Get("peer")
 	host, port := splitPeer(peer, 56000)
-	p.Server = config.Server{Host: host, Port: port, Password: first(q.Get("pass"), q.Get("password"))}
+	p.Server = config.Server{Host: host, Port: port, RawPort: 56003, Password: first(q.Get("pass"), q.Get("password"))}
 	p.Carrier = config.CarrierTurn
 	p.Provider = config.ProviderVKAnon
 	p.AuthMode = "hashes"

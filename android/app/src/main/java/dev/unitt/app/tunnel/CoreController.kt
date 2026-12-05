@@ -90,6 +90,11 @@ object CoreController {
     private val _diag = MutableStateFlow(DiagResult())
     val diag: StateFlow<DiagResult> = _diag
 
+    /** Порт пира: сырой режим и direct берут rawPort, если задан. */
+    fun peerPort(p: Profile): Int =
+        if (p.server.rawPort != 0 && (p.mode == "raw" || p.carrier == "direct")) p.server.rawPort
+        else p.server.port
+
     fun clearLogs() {
         _logs.value = emptyList()
     }
@@ -223,7 +228,7 @@ object CoreController {
         if (p.vkAccessToken.isNotBlank()) pb.environment()["UNITT_VK_TOKEN"] = p.vkAccessToken
         if (p.maxToken.isNotBlank()) pb.environment()["UNITT_MAX_TOKEN"] = p.maxToken
 
-        log("[INFO] Запуск ядра: ${p.carrier}/${p.provider} -> ${p.server.host}:${p.server.port}")
+        log("[INFO] Запуск ядра: ${p.carrier}/${p.provider} -> ${p.server.host}:${peerPort(p)}${if (p.mode == "wg") " [wg]" else ""}")
 
         val proc = runCatching { pb.start() }.getOrElse {
             val err = "Не удалось запустить ядро: ${it.message}"

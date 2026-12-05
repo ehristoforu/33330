@@ -380,7 +380,7 @@ fun TunnelTab(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "${providerLabel(active.provider)} · ${carrierLabel(active.carrier)} · ${active.server.host.ifBlank { "сервер не задан" }}:${active.server.port}",
+                            text = "${providerLabel(active.provider)} · ${carrierLabel(active.carrier)} · ${active.server.host.ifBlank { "сервер не задан" }}:${CoreController.peerPort(active)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
