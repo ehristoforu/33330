@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/unitt/unitt/internal/config"
+	"github.com/unitt/unitt/internal/obfs"
 )
 
 var ErrNotLink = errors.New("link: not recognized")
@@ -78,9 +79,9 @@ func Decode(raw string) (config.Profile, error) {
 	case strings.HasPrefix(low, "freeturn://"):
 		return fromFreeturn(raw)
 	case strings.HasPrefix(low, "mrtt://"):
-		return fromEncryptedQuery(raw, "mrtt://", "mrtt-chiper-key")
+		return fromEncryptedQuery(raw, "mrtt://", "mrtt-chiper-key", obfs.SaltMRTT)
 	case strings.HasPrefix(low, "csqtt://"):
-		return fromEncryptedQuery(raw, "csqtt://", "csqtt-chiper-key")
+		return fromEncryptedQuery(raw, "csqtt://", "csqtt-chiper-key", obfs.SaltCSQTT)
 	case strings.HasPrefix(low, "olcrtc://"):
 		return fromOlcrtc(raw)
 	case strings.HasPrefix(low, "openflux://"):
@@ -251,7 +252,7 @@ func fromFreeturn(raw string) (config.Profile, error) {
 	return p, nil
 }
 
-func fromEncryptedQuery(raw, prefix, seed string) (config.Profile, error) {
+func fromEncryptedQuery(raw, prefix, seed, salt string) (config.Profile, error) {
 	var p config.Profile
 	blob, err := unb64(raw[len(prefix):])
 	if err != nil {
@@ -290,6 +291,7 @@ func fromEncryptedQuery(raw, prefix, seed string) (config.Profile, error) {
 	p.Carrier = config.CarrierTurn
 	p.Provider = config.ProviderVKAnon
 	p.AuthMode = "hashes"
+	p.WrapSalt = salt
 	p.Invite = strings.ReplaceAll(q.Get("hashes"), "+", ",")
 	if q.Get("max") != "" {
 		p.Provider = config.ProviderMAX
@@ -367,7 +369,7 @@ func fromOpenFlux(raw string) (config.Profile, error) {
 		case "boards":
 			p.Carrier = config.CarrierBoards
 			p.Room.URL = t.URL
-		case "yandex":
+		case "yandex", "vyandex":
 			p.Carrier = config.CarrierYadocs
 			p.Room.URL = t.URL
 		case "mailru":

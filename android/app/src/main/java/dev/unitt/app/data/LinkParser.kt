@@ -307,7 +307,7 @@ object LinkParser {
                     )
                 }
                 "boards" -> p = p.copy(carrier = "room-boards", room = Room(url = t.optString("url")))
-                "yandex" -> p = p.copy(carrier = "room-yadocs", room = Room(url = t.optString("url")))
+                "yandex", "vyandex" -> p = p.copy(carrier = "room-yadocs", room = Room(url = t.optString("url")))
                 "mailru" -> p = p.copy(carrier = "room-mailru", room = Room(url = t.optString("url")))
                 "cupsonline" -> p = p.copy(carrier = "room-cups", room = Room(url = t.optString("url")))
                 "avito" -> p = p.copy(carrier = "room-avito", room = Room(url = t.optString("url")))

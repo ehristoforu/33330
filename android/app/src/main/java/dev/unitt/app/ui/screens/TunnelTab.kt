@@ -255,6 +255,15 @@ fun TunnelTab(
                     enabled = !core.running,
                     onSelect = { c -> vm.saveProfile(active.copy(carrier = c)) },
                 )
+                if (active.carrier == "turn" || active.carrier == "direct") {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    SegmentedModeSwitch(
+                        options = listOf(SwitchOption("raw", "Сырой IP"), SwitchOption("wg", "WireGuard")),
+                        selected = active.mode.ifBlank { "raw" },
+                        enabled = !core.running,
+                        onSelect = { m -> vm.saveProfile(active.copy(mode = m)) },
+                    )
+                }
             }
 
             val secretsMissing = active == null || active.server.host.isBlank() || active.server.password.isBlank()

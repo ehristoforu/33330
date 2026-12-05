@@ -1,6 +1,8 @@
 package link
 
 import (
+	"bytes"
+	"compress/flate"
 	"testing"
 
 	"github.com/unitt/unitt/internal/config"
@@ -65,5 +67,24 @@ func TestEncodePassphrase(t *testing.T) {
 	}
 	if got.Server.Password != "p" {
 		t.Fatalf("unexpected: %+v", got)
+	}
+}
+
+func TestOpenFluxVyandex(t *testing.T) {
+	raw := `{"name":"OF","secret":"s3cr3t","transports":[{"type":"vyandex","url":"wss://volga.example/x"}]}`
+	var buf bytes.Buffer
+	w, _ := flate.NewWriter(&buf, flate.BestCompression)
+	_, _ = w.Write([]byte(raw))
+	_ = w.Close()
+	link := "openflux://v1/" + b64(buf.Bytes())
+	p, err := Decode(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Carrier != config.CarrierYadocs || p.Room.URL != "wss://volga.example/x" {
+		t.Fatalf("unexpected: %+v", p)
+	}
+	if p.Server.Password != "s3cr3t" {
+		t.Fatalf("secret not mapped: %+v", p)
 	}
 }
