@@ -35,6 +35,7 @@
 | room-boards/yadocs/mailru/cups/avito | нужен готовый WebSocket relay URL и токен провайдера; полный bootstrap провайдера не перенесён |
 | Telemost | требует SFU-мост: в v1 адаптер не реализован, возвращает ошибку |
 | DTLS | серверный листенер есть в плане, клиент v1 использует raw/obfs; DTLS не включён в приложение |
+| Tor | beta: Snowflake/obfs4/meek/свои мосты, tun2socks; нужен живой прогон на LTE |
 
 ## Не реализовано намеренно
 

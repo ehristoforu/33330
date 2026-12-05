@@ -19,6 +19,7 @@ Android (Kotlin/Compose)                 VPS (Go)
 |---|---|
 | Провайдеры TURN | VK (аккаунт OAuth), VK anonymous (legacy), OK guest, MAX (токен аккаунта), Jitsi (room, experimental) |
 | Транспорт до сервера | TURN + RTP-obfs, direct UDP/TCP, DTLS, S3 object relay |
+| Tor (beta) | Snowflake по умолчанию, obfs4, meek, свои мосты; VPN через tun2socks, выход по стране |
 | Обфускация | RTP/OPUS-подобный заголовок, ChaCha20-Poly1305 (WDTT-совместимый ключ), SRTP-режим AES-CTR+HMAC |
 | Туннель | Raw IPv4 TUN, фрагментация, keepalive, control-протокол |
 | Сервер | Мульти-листенер, raw TUN + NAT, DTLS, admin API, access store, S3 relay |
