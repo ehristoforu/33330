@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/pion/dtls/v3"
@@ -135,7 +136,11 @@ func (c *chanConn) WriteTo(b []byte, _ net.Addr) (int, error) {
 	n, err := c.Write(b)
 	return n, err
 }
-func (c *chanConn) SetDeadline(t time.Time) error      { c.SetReadDeadline(t); c.SetWriteDeadline(t); return nil }
+func (c *chanConn) SetDeadline(t time.Time) error {
+	c.SetReadDeadline(t)
+	c.SetWriteDeadline(t)
+	return nil
+}
 func (c *chanConn) SetReadDeadline(t time.Time) error  { c.rdl.Store(deadlineUnix(t)); return nil }
 func (c *chanConn) SetWriteDeadline(t time.Time) error { return nil }
 
@@ -231,14 +236,14 @@ func denReason(resp string) string {
 
 // WGConfig is the parsed client ini from the server.
 type WGConfig struct {
-	PrivateKey   string
-	Address      string
-	DNS          string
-	MTU          int
-	PeerPublic   string
-	AllowedIPs   string
-	Endpoint     string
-	Keepalive    int
+	PrivateKey string
+	Address    string
+	DNS        string
+	MTU        int
+	PeerPublic string
+	AllowedIPs string
+	Endpoint   string
+	Keepalive  int
 }
 
 func ParseWGConfig(ini string) (WGConfig, error) {
@@ -314,16 +319,39 @@ func Keepalive(ctx context.Context, dtlsConn net.Conn) {
 // ProxyLocal bridges the DTLS conn and a loopback UDP socket (desktop mode).
 // Packets arriving from the server go to local; local packets go to the server.
 func ProxyLocal(ctx context.Context, dtlsConn net.Conn, listenAddr string) error {
-	laddr, err := net.ResolveUDPAddr("udp", listenAddr)
+	// SO_REUSEADDR, как в qWDTT: после режима raw порт 9000 может ещё держать
+	// предыдущий процесс, и без этого relay не поднимается — WG «подключён»,
+	// но трафика нет.
+	lconf := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+		var serr error
+		if err := c.Control(func(fd uintptr) {
+			serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
+		}); err != nil {
+			return err
+		}
+		return serr
+	}}
+	pc, err := lconf.ListenPacket(ctx, "udp", listenAddr)
 	if err != nil {
 		return err
 	}
-	lc, err := net.ListenUDP("udp", laddr)
-	if err != nil {
-		return err
-	}
+	lc := pc.(*net.UDPConn)
 	defer lc.Close()
+	fmt.Printf("STAGE|wg|relay|%s\n", listenAddr)
 	go Keepalive(ctx, dtlsConn)
+	var up, down atomic.Int64
+	go func() {
+		t := time.NewTicker(10 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				fmt.Printf("STAGE|wg|relay up=%d down=%d\n", up.Load(), down.Load())
+			}
+		}
+	}()
 	errCh := make(chan error, 2)
 	var peer atomic.Pointer[net.UDPAddr]
 	go func() {
@@ -340,6 +368,7 @@ func ProxyLocal(ctx context.Context, dtlsConn net.Conn, listenAddr string) error
 				errCh <- err
 				return
 			}
+			up.Add(int64(n))
 		}
 	}()
 	go func() {
@@ -365,6 +394,7 @@ func ProxyLocal(ctx context.Context, dtlsConn net.Conn, listenAddr string) error
 				errCh <- err
 				return
 			}
+			down.Add(int64(n))
 		}
 	}()
 	select {

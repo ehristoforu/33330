@@ -93,6 +93,7 @@ func main() {
 		os.Exit(1)
 	}
 	p.Defaults()
+	fmt.Printf("STAGE|workers|%d\n", p.Workers)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
@@ -218,7 +219,7 @@ func profileFromFlags() config.Profile {
 	}
 	host, port := splitHostPort(*server)
 	p := config.Profile{
-		ID:        deviceIDOr(""),
+		ID:        deviceIDOr(*deviceID),
 		Name:      "CLI",
 		Carrier:   *carrierFl,
 		Provider:  *providerFl,
