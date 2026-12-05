@@ -9,6 +9,7 @@ import dev.unitt.app.data.AppSettings
 import dev.unitt.app.data.LinkParser
 import dev.unitt.app.data.ManagedHost
 import dev.unitt.app.data.Profile
+import dev.unitt.app.data.ProfileCompat
 import dev.unitt.app.data.Server
 import dev.unitt.app.data.UnittStore
 import dev.unitt.app.deploy.AccessEntry
