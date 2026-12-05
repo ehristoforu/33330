@@ -286,7 +286,7 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 	if err != nil {
 		return nil, err
 	}
-	first, err := openTURNWorker(ctx, p, creds, peer, inv, 3)
+	first, err := openTURNWorker(ctx, p, creds, peer, inv, 5)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +329,9 @@ func PlannedWorkers(p config.Profile) int {
 		if hashes < 1 {
 			hashes = 1
 		}
-		if max := 8 * hashes; n > max {
+		// VK нестабильно даёт 8 аллокаций на креды звонка; 4 оставляют запас,
+		// иначе первый же запуск после смены режима ловит 486.
+		if max := 4 * hashes; n > max {
 			n = max
 		}
 	}
