@@ -86,6 +86,7 @@ func TestPipelineHandshakeAndBidirectionalPackets(t *testing.T) {
 
 	// Uplink: client TUN -> server TUN.
 	up := ipPacket("1.1.1.1")
+	copy(up[12:16], net.ParseIP("10.77.0.2").To4()) // raw-сервер проверяет source IP
 	clientTun.In <- up
 	select {
 	case got := <-serverTun.Out:

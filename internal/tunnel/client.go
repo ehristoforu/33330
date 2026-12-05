@@ -54,11 +54,11 @@ type Client struct {
 	Conf     Conf
 	raw      bool // сторонний (qWDTT) сервер: сырые IP-пакеты без wire-фреймов
 
-	seq      atomic.Uint32
-	asm      *wire.Assembler
-	writeMu  sync.Mutex
-	recvErr  atomic.Value
-	logf     func(format string, args ...any)
+	seq     atomic.Uint32
+	asm     *wire.Assembler
+	writeMu sync.Mutex
+	recvErr atomic.Value
+	logf    func(format string, args ...any)
 }
 
 func (c *Client) SetLogger(f func(string, ...any)) {
@@ -78,15 +78,18 @@ func NewClient(p config.Profile, deviceID string) *Client {
 
 // Connect performs AUTH and waits for CONF.
 //
-// Двусторонняя совместимость: шлём и наш wire-AUTH, и qWDTT-сырой
-// GETCONF_RAW. Наш сервер отвечает CONF:, сторонний (qWDTT) — RAWCONF:.
+// Как в qWDTT: первый пакет — plaintext "GETCONF_RAW:device|password"
+// (сторонний raw-сервер разбирает именно текст и иначе молча закрывает
+// соединение). Если сервер наш wire-протокол, он тоже отвечает на этот
+// запрос (RAWCONF) — режим остаётся сырым. Wire-AUTH досылаем только на
+// повторных попытках, как запасной путь.
 func (c *Client) Connect(ctx context.Context) error {
 	if c.Channel == nil {
 		return errors.New("tunnel: no channel")
 	}
 	auth := fmt.Sprintf("AUTH:%s|%s|unitt/1", c.DeviceID, c.Profile.Server.Password)
 	rawHello := fmt.Sprintf("GETCONF_RAW:%s|%s", c.DeviceID, c.Profile.Server.Password)
-	if err := c.sendControl(ctx, auth, 1); err != nil {
+	if err := c.sendRaw(ctx, []byte(rawHello)); err != nil {
 		return err
 	}
 	// Сырой хендшейк — только если wire молчит (сторонний сервер):

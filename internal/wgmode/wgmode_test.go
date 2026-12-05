@@ -134,3 +134,16 @@ type helloErr string
 func (e helloErr) Error() string { return "bad hello: " + string(e) }
 
 func errBadHello(s string) error { return helloErr(s) }
+
+func TestKeyToHex(t *testing.T) {
+	hexKey, err := keyToHex("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hexKey) != 64 {
+		t.Fatalf("hex length %d", len(hexKey))
+	}
+	if _, err := keyToHex("not-base64!!"); err == nil {
+		t.Fatal("garbage key accepted")
+	}
+}

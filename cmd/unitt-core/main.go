@@ -20,8 +20,8 @@ import (
 	"github.com/unitt/unitt/internal/dnsfix"
 	"github.com/unitt/unitt/internal/link"
 	"github.com/unitt/unitt/internal/provider"
-	"github.com/unitt/unitt/internal/wgmode"
 	"github.com/unitt/unitt/internal/tunnel"
+	"github.com/unitt/unitt/internal/wgmode"
 	"github.com/unitt/unitt/internal/wire"
 )
 
@@ -140,10 +140,10 @@ func main() {
 // Печатает WGCONF|<base64 ini>, затем либо поднимает in-core WG-устройство на
 // TUN-fd из -tun-sock (android), либо проксирует локальный UDP (desktop).
 func runWGMode(ctx context.Context, p config.Profile, ch carrier.Channel) {
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
 	fmt.Println("STAGE|auth|sending GETCONF")
-	ini, dtlsConn, err := wgmode.FetchConfig(ctx, ch, deviceIDOr(p.ID), p.Server.Password)
+	fetchCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	ini, dtlsConn, err := wgmode.FetchConfig(fetchCtx, ch, deviceIDOr(p.ID), p.Server.Password)
+	cancel()
 	if err != nil {
 		_ = ch.Close()
 		fmt.Printf("ERR|connect: %v\n", err)
@@ -217,13 +217,13 @@ func profileFromFlags() config.Profile {
 	}
 	host, port := splitHostPort(*server)
 	p := config.Profile{
-		ID:       deviceIDOr(""),
-		Name:     "CLI",
-		Carrier:  *carrierFl,
-		Provider: *providerFl,
-		AuthMode: *authMode,
-		Invite:   first(*invite, *maxGroup),
-		Mode:     *mode,
+		ID:        deviceIDOr(""),
+		Name:      "CLI",
+		Carrier:   *carrierFl,
+		Provider:  *providerFl,
+		AuthMode:  *authMode,
+		Invite:    first(*invite, *maxGroup),
+		Mode:      *mode,
 		Obfs:      *obfsMode,
 		WrapSalt:  *wrapSalt,
 		Transport: *transport,

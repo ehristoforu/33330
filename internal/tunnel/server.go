@@ -26,14 +26,14 @@ type Store interface {
 }
 
 type Server struct {
-	Tun     PacketIO
-	MTU     int
-	DNS     []string
-	Store   Store
-	Debug   bool
-	Subnet  *net.IPNet
+	Tun    PacketIO
+	MTU    int
+	DNS    []string
+	Store  Store
+	Debug  bool
+	Subnet *net.IPNet
 
-	mu      sync.RWMutex
+	mu       sync.RWMutex
 	sessions map[string]*Session
 	byIP     map[string]*Session
 	started  atomic.Bool
@@ -327,6 +327,14 @@ func (s *Session) Close() {
 // сырые IPv4-пакеты. Возвращает true, если канал надо закрыть (DISCONNECT).
 func (s *Server) serveRaw(ctx context.Context, ch carrier.Channel, key string, pkt []byte, sessp **Session) bool {
 	sess := *sessp
+	if sess == nil {
+		// Сессию могли зарегистрировать на предыдущем пакете — Serve держит
+		// свою локальную переменную, поэтому ищем по ключу канала.
+		s.mu.RLock()
+		sess = s.sessions[key]
+		s.mu.RUnlock()
+		*sessp = sess
+	}
 	msg := string(pkt)
 	switch {
 	case strings.HasPrefix(msg, "GETCONF_RAW:"), strings.HasPrefix(msg, "AUTH:") && isBareAuth(msg):

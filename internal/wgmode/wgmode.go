@@ -1,6 +1,7 @@
 // Package wgmode implements the qWDTT classic client path: DTLS handshake over
-// the TURN carrier, GETCONF request, then either a local UDP proxy (desktop)
-// or an in-core WireGuard device bound to a TUN fd passed from the app.
+// the TURN carrier, GETCONF request, then a local UDP relay (127.0.0.1:9000)
+// that the WireGuard device talks to — the same layout as qWDTT: the WG stack
+// is a real UDP peer, and the relay pumps its packets through DTLS.
 package wgmode
 
 import (
@@ -347,6 +348,9 @@ func ProxyLocal(ctx context.Context, dtlsConn net.Conn, listenAddr string) error
 			_ = dtlsConn.SetReadDeadline(time.Now().Add(35 * time.Second))
 			n, err := dtlsConn.Read(buf)
 			if err != nil {
+				if ne, ok := err.(net.Error); ok && ne.Timeout() {
+					continue // idle, не смерть туннеля
+				}
 				errCh <- err
 				return
 			}
