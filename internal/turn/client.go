@@ -15,6 +15,7 @@ import (
 
 	"github.com/pion/logging"
 	pturn "github.com/pion/turn/v5"
+	"github.com/pion/transport/v4/stdnet"
 )
 
 type Credentials struct {
@@ -135,6 +136,10 @@ func dialOne(ctx context.Context, creds Credentials, raw string, opt Options) (*
 		Realm:                  creds.Realm,
 		RequestedAddressFamily: family,
 		LoggerFactory:          &nullLoggerFactory{},
+		// Как в qWDTT: дефолтный Net перечисляет интерфейсы через
+		// NETLINK_ROUTE — на части прошивок это denied для приложений.
+		// Нулевой stdnet.Net умеет всё нужное UDP-клиенту без перечисления.
+		Net: new(stdnet.Net),
 	})
 	if err != nil {
 		closer.Close()

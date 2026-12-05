@@ -252,32 +252,43 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 	if len(creds.URLs) == 0 {
 		return nil, errors.New("turn: no urls")
 	}
+	// Как в qWDTT: если UDP до TURN-relay душится оператором, пробуем TCP.
+	// Примеры прямо отмечают Ростелеком, где UDP не идёт, а TCP проходит.
+	transports := []string{p.Transport}
+	if t := strings.ToLower(strings.TrimSpace(p.Transport)); t == "" || t == "udp" {
+		transports = append(transports, "tcp")
+	}
 	var tc *turn.Client
 	var lastErr error
-	for _, rawURL := range creds.URLs {
-		single := creds
-		single.URLs = []string{rawURL}
-		c, err := turn.Dial(ctx, single, turn.Options{Transport: p.Transport})
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		if err := c.Allocate(ctx); err != nil {
-			c.Close()
-			lastErr = err
-			// Протухшие креды из кэша — сбросить, чтобы повтор взял свежие.
-			if isAuthFailure(err) {
-				provider.VKInvalidate(inv)
+	for _, tr := range transports {
+		for _, rawURL := range creds.URLs {
+			single := creds
+			single.URLs = []string{rawURL}
+			c, err := turn.Dial(ctx, single, turn.Options{Transport: tr})
+			if err != nil {
+				lastErr = err
+				continue
 			}
-			continue
+			if err := c.Allocate(ctx); err != nil {
+				c.Close()
+				lastErr = err
+				// Протухшие креды из кэша — сбросить, чтобы повтор взял свежие.
+				if isAuthFailure(err) {
+					provider.VKInvalidate(inv)
+				}
+				continue
+			}
+			if err := c.Bind(ctx, peer); err != nil {
+				c.Close()
+				lastErr = err
+				continue
+			}
+			tc = c
+			break
 		}
-		if err := c.Bind(ctx, peer); err != nil {
-			c.Close()
-			lastErr = err
-			continue
+		if tc != nil {
+			break
 		}
-		tc = c
-		break
 	}
 	if tc == nil {
 		if lastErr == nil {

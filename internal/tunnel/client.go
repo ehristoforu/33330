@@ -83,7 +83,7 @@ func (c *Client) Connect(ctx context.Context) error {
 	if err := c.sendControl(ctx, auth, 1); err != nil {
 		return err
 	}
-	authCtx, authCancel := context.WithTimeout(ctx, 15*time.Second)
+	authCtx, authCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer authCancel()
 
 	type recvMsg struct {
@@ -108,23 +108,31 @@ func (c *Client) Connect(ctx context.Context) error {
 	retryTick := time.NewTicker(2 * time.Second)
 	defer retryTick.Stop()
 	var attempt uint32 = 1
+	var got int // любых ответов от сервера за время AUTH
 	for {
 		select {
 		case <-authCtx.Done():
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return errors.New("tunnel: auth timeout")
+			if got == 0 {
+				return errors.New("tunnel: auth timeout (server silent — is unitt-server running, port open, password match?)")
+			}
+			return fmt.Errorf("tunnel: auth timeout (%d stray replies, no CONF/DENIED)", got)
 		case <-retryTick.C:
 			attempt++
 			_ = c.sendControl(authCtx, auth, attempt)
 		case msg := <-recvCh:
 			if msg.err != nil {
 				if errors.Is(msg.err, context.DeadlineExceeded) && ctx.Err() == nil {
-					return errors.New("tunnel: auth timeout")
+					if got == 0 {
+						return errors.New("tunnel: auth timeout (server silent — is unitt-server running, port open, password match?)")
+					}
+					return fmt.Errorf("tunnel: auth timeout (%d stray replies, no CONF/DENIED)", got)
 				}
 				return msg.err
 			}
+			got++
 			f, err := wire.Parse(msg.pkt)
 			if err != nil || f.Type != wire.TypeControl {
 				continue
