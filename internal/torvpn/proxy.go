@@ -253,7 +253,9 @@ func udpAssociate(control net.Conn, torSocks, torDNS string) {
 			continue
 		}
 		udpFirstOnce.Do(func() { stage("udp|dns-query len=%d", len(payload)) })
-		ans, err := dnsQuery(torDNS, torSocks, payload)
+		// Как в Orbot: UDP-DNS отвечаем усечённым ответом (TC), клиент
+		// повторяет по TCP — а TCP идёт через Tor без SOCKS UDP.
+		ans, err := truncatedDNS(payload)
 		if err != nil {
 			statDNS(false)
 			dnsFailOnce.Do(func() { stage("dns-fail|%v", err) })
@@ -345,6 +347,22 @@ func dnsOverTCP(c net.Conn, torSocks, torDNS string) {
 			return
 		}
 	}
+}
+
+// truncatedDNS превращает DNS-запрос в усечённый ответ (QR+TC, rcode=0,
+// ANCOUNT=QDCOUNT), чтобы клиент повторил запрос по TCP. Так делает Orbot:
+// UDP через Tor не ходит, а TCP-DNS уходит в Tor SOCKS.
+func truncatedDNS(q []byte) ([]byte, error) {
+	const header = 12
+	if len(q) < header {
+		return nil, errors.New("dns: short query")
+	}
+	out := append([]byte(nil), q...)
+	out[2] |= 0x82 // QR = response, TC = truncated
+	out[3] &= 0xF0 // RCODE = 0 (NOERROR)
+	qd := binary.BigEndian.Uint16(out[4:6])
+	binary.BigEndian.PutUint16(out[6:8], qd)
+	return out, nil
 }
 
 // dnsQuery: сначала DNS-over-TCP к 9.9.9.9 через Tor SOCKS, затем DNSPort.
