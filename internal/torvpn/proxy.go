@@ -1,16 +1,12 @@
 package torvpn
 
 import (
-	"bufio"
-	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"net"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -177,18 +173,29 @@ func readAddr(c net.Conn, atyp byte) ([]byte, error) {
 
 func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	// DNS-over-TCP к фейковому DNS в туннеле нельзя отдавать в Tor
-	// (10.99.0.1 — не интернет-адрес): 53 обслуживаем через DNSPort,
-	// 853 (DoT) отклоняем, чтобы Android откатился на 53.
+	// (10.0.0.1 — не интернет-адрес): отвечаем сами, 853 (DoT) отклоняем,
+	// чтобы Android откатился на 53.
 	if len(request) >= 2 {
 		switch binary.BigEndian.Uint16(request[len(request)-2:]) {
 		case 53:
-			dnsOverTCP(c, torSocks, torDNS)
+			dnsOverTCP(c)
 			return
 		case 853:
 			// Отказ «в соединении» — Android быстро откатывается на обычный DNS.
 			_, _ = c.Write([]byte{5, 5, 0, 1, 0, 0, 0, 0, 0, 0})
 			return
 		}
+	}
+	// Фейковый адрес из пула mapdns -> отдаём Tor имя, а не адрес: резолвит
+	// выходной узел. Неизвестный адрес из пула — отказ по адресу.
+	if name, inFake, known := fakeDest(request); inFake {
+		if !known {
+			statTCP(false)
+			stageTCP("fake-unknown", request, nil)
+			_, _ = c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
+			return
+		}
+		request = rewriteToName(request, name)
 	}
 	up, err := net.Dial("tcp", torSocks)
 	if err != nil {
@@ -311,18 +318,12 @@ func udpAssociate(control net.Conn, torSocks, torDNS string) {
 			continue
 		}
 		udpFirstOnce.Do(func() { stage("udp|dns-query len=%d", len(payload)) })
-		// UDP-DNS отвечаем полным ответом, запрос уходит DNS-over-TCP
-		// через Tor SOCKS: Tor не несёт UDP.
-		ans, err := dnsQuery(torSocks, torDNS, payload)
-		if err != nil {
-			statDNS(false)
-			stageDNS("fail", payload, 0, 0, err)
-			// Не оставляем клиента без ответа: SERVFAIL быстрее, чем таймаут.
-			ans = servfail(payload)
-		} else {
-			statDNS(true)
-			stageDNS("ok", payload, answerRCode(ans), len(ans), nil)
-		}
+		// Схема Orbot/hev-socks5-tunnel (mapdns): отвечаем фейковым адресом из
+		// 240.0.0.0/4, а имя резолвит выходной узел Tor при CONNECT. Никаких
+		// запросов к DNS через Tor — они и были источником отказов.
+		ans := fakeAnswer(payload)
+		statDNS(true)
+		stageDNS("ok", payload, answerRCode(ans), len(ans), nil)
 		out := make([]byte, 0, 3+1+len(addrTail)+len(ans))
 		out = append(out, 0, 0, 0) // RSV, FRAG
 		out = append(out, atyp)
@@ -370,8 +371,8 @@ func parseUDPHeader(b []byte) (payload []byte, atyp byte, addrTail []byte, ok bo
 }
 
 // dnsOverTCP обслуживает DNS-over-TCP: Android уходит в TCP, если увидел TC
-// в UDP-ответе, и ещё пробует DoT (853) — его мы отклоняем, чтобы он откатился.
-func dnsOverTCP(c net.Conn, torSocks, torDNS string) {
+// в UDP-ответе. Отвечаем так же, как по UDP — фейковым адресом.
+func dnsOverTCP(c net.Conn) {
 	stage("dns-tcp|client")
 	if _, err := c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
 		return
@@ -390,15 +391,9 @@ func dnsOverTCP(c net.Conn, torSocks, torDNS string) {
 		if _, err := io.ReadFull(c, q); err != nil {
 			return
 		}
-		ans, err := dnsQuery(torSocks, torDNS, q)
-		if err != nil || len(ans) > 65535 {
-			statDNS(false)
-			stageDNS("fail-tcp", q, 0, 0, err)
-			ans = servfail(q)
-		} else {
-			statDNS(true)
-			stageDNS("ok-tcp", q, answerRCode(ans), len(ans), nil)
-		}
+		ans := fakeAnswer(q)
+		statDNS(true)
+		stageDNS("ok-tcp", q, answerRCode(ans), len(ans), nil)
 		out := make([]byte, 2+len(ans))
 		binary.BigEndian.PutUint16(out, uint16(len(ans)))
 		copy(out[2:], ans)
@@ -408,209 +403,99 @@ func dnsOverTCP(c net.Conn, torSocks, torDNS string) {
 	}
 }
 
-// truncatedDNS превращает DNS-запрос в усечённый ответ (QR+TC, rcode=0,
-// ANCOUNT=QDCOUNT), чтобы клиент повторил запрос по TCP. Так делает Orbot:
-// UDP через Tor не ходит, а TCP-DNS уходит в Tor SOCKS.
-func truncatedDNS(q []byte) ([]byte, error) {
-	const header = 12
-	if len(q) < header {
-		return nil, errors.New("dns: short query")
-	}
-	out := append([]byte(nil), q...)
-	out[2] |= 0x82 // QR = response, TC = truncated
-	out[3] &= 0xF0 // RCODE = 0 (NOERROR)
-	qd := binary.BigEndian.Uint16(out[4:6])
-	binary.BigEndian.PutUint16(out[6:8], qd)
-	return out, nil
+// fakeDNS — пул адресов 240.0.0.0/4 под имена, как mapdns в hev-socks5-tunnel
+// (его использует Orbot). Имя резолвит выходной узел Tor при CONNECT, поэтому
+// DNS не зависит от того, готов ли Tor прямо сейчас, и не умирает от
+// SERVFAIL/NOTIMP.
+const fakeDNSBase = 0xF0000000 // 240.0.0.0/4 — зарезервировано, в интернет не уходит
+
+type fakeDNS struct {
+	mu     sync.Mutex
+	byName map[string]net.IP
+	byIP   map[string]string
+	next   uint32
 }
 
-// dnsQuery спрашивает у Tor по цепочке: DNS-over-TCP к 9.9.9.9:53 через SOCKS,
-// затем DoH к Cloudflare (443 у выходов Tor разрешён почти всегда), затем
-// DNSPort. Ответ с RCODE NOTIMP (так DNSPort отвечает на EDNS от Android) не
-// считается успехом — приложению он бесполезен.
-func dnsQuery(torSocks, torDNS string, q []byte) ([]byte, error) {
-	// DDR (RFC 9462): Android спрашивает _dns.resolver.arpa, какие шифрованные
-	// резолверы есть у сети. Мы DoT не умеем — отвечаем NXDOMAIN, иначе
-	// Android идёт на 10.0.0.1:853, получает отказ и считает DNS сети сломанным.
-	if strings.EqualFold(dnsQName(q), "_dns.resolver.arpa") {
-		return nxdomain(q), nil
-	}
-	deadline := time.Now().Add(8 * time.Second)
-	var errs []string
+var dnsMap = &fakeDNS{byName: map[string]net.IP{}, byIP: map[string]string{}, next: 1}
 
-	if ans, err := dnsTCP(torSocks, "9.9.9.9", 53, q, deadline); err == nil && answerUsable(q, ans) {
-		return ans, nil
-	} else if err != nil {
-		errs = append(errs, "tcp53: "+err.Error())
-	} else {
-		errs = append(errs, fmt.Sprintf("tcp53: rcode=%d", answerRCode(ans)))
+func (f *fakeDNS) alloc(name string) net.IP {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if ip, ok := f.byName[name]; ok {
+		return ip
 	}
-
-	if ans, err := dnsDoH(torSocks, q, deadline); err == nil && answerUsable(q, ans) {
-		return ans, nil
-	} else if err != nil {
-		errs = append(errs, "doh: "+err.Error())
-	} else {
-		errs = append(errs, fmt.Sprintf("doh: rcode=%d", answerRCode(ans)))
+	if len(f.byName) >= 1<<16 { // переполнение — начинаем пул заново
+		f.byName = map[string]net.IP{}
+		f.byIP = map[string]string{}
+		f.next = 1
 	}
-
-	if ans, err := queryDNS(torDNS, q, deadline); err == nil && answerUsable(q, ans) {
-		return ans, nil
-	} else if err != nil {
-		errs = append(errs, "dnsport: "+err.Error())
-	} else {
-		errs = append(errs, fmt.Sprintf("dnsport: rcode=%d", answerRCode(ans)))
-	}
-	return nil, errors.New(strings.Join(errs, "; "))
+	raw := fakeDNSBase + f.next
+	f.next++
+	ip := net.IPv4(byte(raw>>24), byte(raw>>16), byte(raw>>8), byte(raw)).To4()
+	f.byName[name] = ip
+	f.byIP[ip.String()] = name
+	return ip
 }
 
-// dnsTCP — один DNS-запрос по TCP (RFC 1035, 2-байтовая длина) через Tor SOCKS.
-func dnsTCP(torSocks, host string, port int, q []byte, deadline time.Time) ([]byte, error) {
-	up, err := dialSocks(torSocks, host, port, deadline)
-	if err != nil {
-		return nil, err
-	}
-	defer up.Close()
-	_ = up.SetDeadline(deadline)
-	msg := make([]byte, 2+len(q))
-	binary.BigEndian.PutUint16(msg, uint16(len(q)))
-	copy(msg[2:], q)
-	if _, err := up.Write(msg); err != nil {
-		return nil, err
-	}
-	l := make([]byte, 2)
-	if _, err := io.ReadFull(up, l); err != nil {
-		return nil, err
-	}
-	n := int(binary.BigEndian.Uint16(l))
-	if n == 0 {
-		return nil, errors.New("dns: bad size")
-	}
-	ans := make([]byte, n)
-	if _, err := io.ReadFull(up, ans); err != nil {
-		return nil, err
-	}
-	return ans, nil
+func (f *fakeDNS) name(ip net.IP) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n, ok := f.byIP[ip.String()]
+	return n, ok
 }
 
-// dnsDoH — DNS-over-HTTPS (RFC 8484) через Tor SOCKS. Порт 443 выходы Tor
-// пускают всегда, поэтому это надёжный запасной путь после TCP:53.
-func dnsDoH(torSocks string, q []byte, deadline time.Time) ([]byte, error) {
-	const server = "cloudflare-dns.com"
-	raw, err := dialSocks(torSocks, server, 443, deadline)
-	if err != nil {
-		return nil, err
+// fakeAnswer отвечает на DNS-запрос: A получает фейковый адрес, остальные
+// типы (AAAA, HTTPS/SVCB, TXT) — пустой ответ, чтобы приложение не ждало.
+func fakeAnswer(q []byte) []byte {
+	qend := questionEnd(q)
+	if qend <= 12 {
+		return servfail(q)
 	}
-	defer raw.Close()
-	tc := tls.Client(raw, &tls.Config{ServerName: server, MinVersion: tls.VersionTLS12})
-	_ = tc.SetDeadline(deadline)
-	if err := tc.Handshake(); err != nil {
-		return nil, err
+	out := make([]byte, 12, 12+(qend-12)+16)
+	out[0], out[1] = q[0], q[1]
+	out[2] = 0x81                           // QR + RD
+	out[3] = 0x80                           // RA, RCODE=NOERROR
+	binary.BigEndian.PutUint16(out[4:6], 1) // QDCOUNT
+	out = append(out, q[12:qend]...)
+
+	qtype := binary.BigEndian.Uint16(q[qend-4 : qend-2])
+	if qtype != 1 { // не A: NODATA
+		return out
 	}
-	head := "POST /dns-query HTTP/1.1\r\n" +
-		"Host: " + server + "\r\n" +
-		"User-Agent: unitt\r\n" +
-		"Accept: application/dns-message\r\n" +
-		"Content-Type: application/dns-message\r\n" +
-		"Content-Length: " + strconv.Itoa(len(q)) + "\r\n" +
-		"Connection: close\r\n\r\n"
-	if _, err := tc.Write([]byte(head)); err != nil {
-		return nil, err
-	}
-	if _, err := tc.Write(q); err != nil {
-		return nil, err
-	}
-	br := bufio.NewReader(tc)
-	status, err := br.ReadString('\n')
-	if err != nil {
-		return nil, err
-	}
-	if !strings.Contains(status, " 200 ") {
-		return nil, fmt.Errorf("HTTP %s", strings.TrimSpace(status))
-	}
-	length := -1
-	for {
-		line, err := br.ReadString('\n')
-		if err != nil {
-			return nil, err
-		}
-		line = strings.TrimRight(line, "\r\n")
-		if line == "" {
-			break
-		}
-		if v, ok := strings.CutPrefix(strings.ToLower(line), "content-length:"); ok {
-			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
-				length = n
-			}
-		}
-	}
-	if length < 0 || length > 65535 {
-		return nil, errors.New("doh: нет Content-Length")
-	}
-	ans := make([]byte, length)
-	if _, err := io.ReadFull(br, ans); err != nil {
-		return nil, err
-	}
-	return ans, nil
+	name := strings.ToLower(strings.TrimSuffix(dnsQName(q), "."))
+	ip := dnsMap.alloc(name)
+	binary.BigEndian.PutUint16(out[6:8], 1) // ANCOUNT
+	out = append(out, 0xc0, 0x0c)           // имя = указатель на вопрос
+	out = append(out, 0, 1, 0, 1)           // TYPE=A, CLASS=IN
+	out = append(out, 0, 0, 0, 60)          // TTL 60
+	out = append(out, 0, 4)                 // RDLENGTH
+	out = append(out, ip...)
+	return out
 }
 
-// dialSocks открывает TCP-соединение через Tor SOCKS. Имя хоста (а не IP)
-// отправляем как ATYP=DOMAIN, чтобы резолвил выходной узел.
-func dialSocks(torSocks, host string, port int, deadline time.Time) (net.Conn, error) {
-	tcpAddr, err := net.ResolveTCPAddr("tcp", torSocks)
-	if err != nil {
-		return nil, err
+// fakeDest показывает, что CONNECT идёт на адрес нашего пула: inFake — адрес из
+// 240.0.0.0/4, known — для него ещё есть имя.
+func fakeDest(request []byte) (name string, inFake, known bool) {
+	if len(request) < 10 || request[3] != 1 {
+		return "", false, false
 	}
-	c, err := net.DialTimeout("tcp", tcpAddr.String(), time.Until(deadline))
-	if err != nil {
-		return nil, err
+	ip := net.IP(request[4:8])
+	if ip[0]&0xf0 != 0xf0 {
+		return "", false, false
 	}
-	_ = c.SetDeadline(deadline)
-	if _, err := c.Write([]byte{5, 1, 0}); err != nil {
-		c.Close()
-		return nil, err
+	n, ok := dnsMap.name(ip)
+	return n, true, ok
+}
+
+// rewriteToName меняет в запросе адрес на имя (ATYP=DOMAIN), чтобы резолвил
+// выходной узел Tor.
+func rewriteToName(request []byte, name string) []byte {
+	if len(request) < 10 || len(name) > 255 {
+		return request
 	}
-	g := make([]byte, 2)
-	if _, err := io.ReadFull(c, g); err != nil || g[0] != 5 || g[1] != 0 {
-		c.Close()
-		if err == nil {
-			err = errors.New("socks: greeting")
-		}
-		return nil, err
-	}
-	var req []byte
-	if ip := net.ParseIP(host); ip != nil {
-		if v4 := ip.To4(); v4 != nil {
-			req = append([]byte{5, 1, 0, 1}, v4...)
-		} else {
-			req = append([]byte{5, 1, 0, 4}, ip.To16()...)
-		}
-	} else {
-		if len(host) > 255 {
-			c.Close()
-			return nil, errors.New("socks: слишком длинное имя")
-		}
-		req = append([]byte{5, 1, 0, 3, byte(len(host))}, host...)
-	}
-	req = append(req, byte(port>>8), byte(port))
-	if _, err := c.Write(req); err != nil {
-		c.Close()
-		return nil, err
-	}
-	rep, err := readN(c, 4)
-	if err != nil {
-		c.Close()
-		return nil, err
-	}
-	if _, err := readAddr(c, rep[3]); err != nil {
-		c.Close()
-		return nil, err
-	}
-	if rep[1] != 0 {
-		c.Close()
-		return nil, fmt.Errorf("socks: connect rep=%d", rep[1])
-	}
-	return c, nil
+	out := []byte{5, request[1], 0, 3, byte(len(name))}
+	out = append(out, name...)
+	return append(out, request[len(request)-2:]...)
 }
 
 // answerRCode — RCODE из DNS-ответа (-1, если это не ответ).
@@ -619,22 +504,6 @@ func answerRCode(ans []byte) int {
 		return -1
 	}
 	return int(ans[3] & 0x0f)
-}
-
-// answerUsable: ответ на этот же запрос (ID/QR) и с осмысленным RCODE.
-// NOTIMP (4) от DNSPort приложению не годится — считаем отказом.
-func answerUsable(q, ans []byte) bool {
-	if len(q) < 12 || len(ans) < 12 {
-		return false
-	}
-	if !bytes.Equal(q[:2], ans[:2]) || ans[2]&0x80 == 0 {
-		return false
-	}
-	switch ans[3] & 0x0f {
-	case 0, 3: // NOERROR, NXDOMAIN
-		return true
-	}
-	return false
 }
 
 // servfail отвечает на запрос SERVFAIL, сохраняя ID и секцию вопроса: клиент
@@ -654,13 +523,6 @@ func servfail(q []byte) []byte {
 		}
 	}
 	binary.BigEndian.PutUint16(out[4:6], 0)
-	return out
-}
-
-// nxdomain отвечает NXDOMAIN, сохраняя ID и секцию вопроса.
-func nxdomain(q []byte) []byte {
-	out := servfail(q)
-	out[3] = out[3]&0xf0 | 3
 	return out
 }
 
@@ -796,22 +658,4 @@ func statDNS(ok bool) {
 // stage печатает машинную строку в лог приложения (редко: только факты отказов).
 func stage(format string, args ...any) {
 	fmt.Printf("STAGE|tor|"+format+"\n", args...)
-}
-
-func queryDNS(torDNS string, q []byte, deadline time.Time) ([]byte, error) {
-	c, err := net.DialTimeout("udp", torDNS, time.Until(deadline))
-	if err != nil {
-		return nil, err
-	}
-	defer c.Close()
-	_ = c.SetDeadline(deadline)
-	if _, err := c.Write(q); err != nil {
-		return nil, err
-	}
-	b := make([]byte, 4096)
-	n, err := c.Read(b)
-	if err != nil {
-		return nil, err
-	}
-	return b[:n], nil
 }

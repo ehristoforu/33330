@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"io"
 	"net"
-	"strings"
 	"testing"
 	"time"
 )
@@ -246,19 +245,5 @@ func TestDNSUtils(t *testing.T) {
 	}
 	if binary.BigEndian.Uint16(sf[4:6]) != 1 || len(sf) != len(q) {
 		t.Fatalf("SERVFAIL без вопроса: % x", sf)
-	}
-	if answerUsable(q, sf) {
-		t.Fatal("SERVFAIL признан годным ответом")
-	}
-	nx := nxdomain(q)
-	if rc := answerRCode(nx); rc != 3 {
-		t.Fatalf("nxdomain rcode = %d", rc)
-	}
-	if binary.BigEndian.Uint16(nx[:2]) != binary.BigEndian.Uint16(q[:2]) {
-		t.Fatal("NXDOMAIN потерял ID")
-	}
-	ddr := buildDNSQuery("_dns.resolver.arpa")
-	if !strings.EqualFold(dnsQName(ddr), "_dns.resolver.arpa") {
-		t.Fatalf("qname DDR = %q", dnsQName(ddr))
 	}
 }

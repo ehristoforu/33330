@@ -22,43 +22,75 @@ func dnsQueryExample() []byte {
 	return q
 }
 
-func TestTruncatedDNS(t *testing.T) {
+func TestFakeAnswerA(t *testing.T) {
 	q := dnsQueryExample()
-	got, err := truncatedDNS(q)
-	if err != nil {
-		t.Fatalf("truncatedDNS: %v", err)
-	}
+	got := fakeAnswer(q)
 	if got[0] != 0x12 || got[1] != 0x34 {
 		t.Fatalf("ID изменён: %x", got[:2])
 	}
 	if got[2]&0x80 == 0 {
-		t.Fatal("QR не выставлен: это должен быть ответ")
+		t.Fatal("QR не выставлен")
 	}
-	if got[2]&0x02 == 0 {
-		t.Fatal("TC не выставлен: клиент не перейдёт на TCP")
+	if rc := answerRCode(got); rc != 0 {
+		t.Fatalf("RCODE=%d", rc)
 	}
-	if rc := got[3] & 0x0F; rc != 0 {
-		t.Fatalf("RCODE=%d, ожидался 0", rc)
+	if binary.BigEndian.Uint16(got[4:6]) != 1 || binary.BigEndian.Uint16(got[6:8]) != 1 {
+		t.Fatalf("QDCOUNT/ANCOUNT = %d/%d", binary.BigEndian.Uint16(got[4:6]), binary.BigEndian.Uint16(got[6:8]))
 	}
-	if got[3]&0x01 != q[3]&0x01 {
-		t.Fatal("RD-бит запроса потерян")
+	ip := net.IP(got[len(got)-4:])
+	if ip[0]&0xf0 != 0xf0 {
+		t.Fatalf("адрес вне 240.0.0.0/4: %v", ip)
 	}
-	qd := binary.BigEndian.Uint16(got[4:6])
-	an := binary.BigEndian.Uint16(got[6:8])
-	if an != qd || qd != 1 {
-		t.Fatalf("ANCOUNT=%d QDCOUNT=%d, ожидалось 1/1", an, qd)
+	// То же имя — тот же адрес, и адрес ведёт обратно к имени.
+	if again := net.IP(fakeAnswer(q)[len(got)-4:]); !again.Equal(ip) {
+		t.Fatalf("адрес нестабилен: %v / %v", ip, again)
 	}
-	if string(got[12:]) != string(q[12:]) {
-		t.Fatal("секция вопроса изменилась")
-	}
-	if string(got) == string(q) {
-		t.Fatal("ответ не должен совпадать с запросом")
+	name, ok := dnsMap.name(ip)
+	if !ok || name != "example.com" {
+		t.Fatalf("name(%v) = %q, %v", ip, name, ok)
 	}
 }
 
-func TestTruncatedDNSShort(t *testing.T) {
-	if _, err := truncatedDNS([]byte{1, 2, 3}); err == nil {
-		t.Fatal("короткий пакет должен давать ошибку")
+func TestFakeAnswerAAAA(t *testing.T) {
+	q := dnsQueryExample()
+	q[len(q)-4] = 0 // QTYPE = AAAA? нет — правим старший байт типа
+	q[len(q)-3] = 28
+	got := fakeAnswer(q)
+	if rc := answerRCode(got); rc != 0 {
+		t.Fatalf("RCODE=%d", rc)
+	}
+	if binary.BigEndian.Uint16(got[6:8]) != 0 {
+		t.Fatal("AAAA не должен получать адрес")
+	}
+}
+
+func TestFakeDestRewrite(t *testing.T) {
+	q := dnsQueryExample()
+	ans := fakeAnswer(q)
+	ip := net.IP(ans[len(ans)-4:])
+
+	req := []byte{5, 1, 0, 1}
+	req = append(req, ip...)
+	req = append(req, 0x01, 0xBB) // 443
+
+	name, inFake, known := fakeDest(req)
+	if !inFake || !known || name != "example.com" {
+		t.Fatalf("fakeDest = %q, %v, %v", name, inFake, known)
+	}
+	rw := rewriteToName(req, name)
+	if rw[3] != 3 || rw[4] != byte(len(name)) || string(rw[5:5+len(name)]) != name {
+		t.Fatalf("rewrite = % x", rw)
+	}
+	if binary.BigEndian.Uint16(rw[len(rw)-2:]) != 443 {
+		t.Fatal("порт потерян")
+	}
+	// Обычный адрес не должен считаться фейковым.
+	if _, inFake, _ := fakeDest([]byte{5, 1, 0, 1, 1, 1, 1, 1, 0, 80}); inFake {
+		t.Fatal("1.1.1.1 принят за фейковый адрес")
+	}
+	// Адрес из пула без имени — отказ.
+	if _, inFake, known := fakeDest([]byte{5, 1, 0, 1, 240, 255, 255, 254, 0, 80}); !inFake || known {
+		t.Fatal("неизвестный адрес пула должен быть inFake и !known")
 	}
 }
 

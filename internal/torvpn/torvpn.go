@@ -44,23 +44,17 @@ func Run(ctx context.Context, tunFile *os.File, torSocks, torDNS string, mtu int
 	engine.Start()
 	relayAddr := relay.ln.Addr().String()
 	go selfTest(relayAddr)
-	go warmUp(relayAddr, torSocks, torDNS)
+	go warmUp(relayAddr)
 	<-ctx.Done()
 	engine.Stop()
 	return nil
 }
 
-// warmUp прогревает цепочку Tor до первых запросов приложения: первый DNS и
-// первое TCP-соединение строят схему и могут занимать 10+ секунд, а
-// резолвер Android ждёт ~5.
-func warmUp(relayAddr, torSocks, torDNS string) {
+// warmUp прогревает цепочку Tor до первых запросов приложения: первое
+// TCP-соединение строит схему и может занимать 10+ секунд, а резолвер Android
+// ждёт ~5.
+func warmUp(relayAddr string) {
 	time.Sleep(200 * time.Millisecond)
-	q := buildDNSQuery("example.com")
-	if ans, err := dnsQuery(torSocks, torDNS, q); err == nil {
-		stage("warm|dns|rcode=%d|len=%d", answerRCode(ans), len(ans))
-	} else {
-		stage("warm|dns|%v", err)
-	}
 	if c, err := net.DialTimeout("tcp", relayAddr, 8*time.Second); err == nil {
 		_ = c.SetDeadline(time.Now().Add(20 * time.Second))
 		_, err = c.Write([]byte{5, 1, 0})
