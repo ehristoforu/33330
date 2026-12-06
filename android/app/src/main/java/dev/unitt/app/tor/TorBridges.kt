@@ -18,14 +18,6 @@ object TorBridges {
     const val AMP_CACHE = "https://cdn.ampproject.org/"
     val AMP_FRONTS = listOf("www.google.com")
 
-    /** Пустой выбор = Авто: свои мосты при наличии, иначе Snowflake. */
-    fun effectiveTransport(stored: String, bridges: String): String = when {
-        stored == "webtunnel" -> "auto"
-        stored.isNotBlank() -> stored
-        bridges.isNotBlank() -> "custom"
-        else -> "auto"
-    }
-
     data class Bridge(
         val raw: String,
         val transport: String,
@@ -128,41 +120,50 @@ object TorBridges {
         parsePage(html).filter { it.startsWith("webtunnel ") }
     }
 
+    data class AutoFetch(val bridges: List<String>, val source: String)
+
     /**
-     * Авто: сначала Moat (то же, что делает Orbot), затем страница BridgeDB,
-     * затем уже сохранённые мосты. Все кандидаты проверяются TCP-пингом,
-     * в приложение попадают только отвечающие, по возрастанию задержки.
+     * Авто: сначала Moat (как Orbot), затем страница BridgeDB. Все кандидаты
+     * проверяются TCP-пингом, в кэш попадают только отвечающие, по возрастанию
+     * задержки. Одна выдача — сразу несколько мостов.
      */
-    fun fetchAuto(ctx: Context): Result<String> = runCatching {
+    fun fetchAuto(ctx: Context, count: Int = 4, testBeforeUse: Boolean = true): Result<AutoFetch> = runCatching {
         val candidates = LinkedHashSet<String>()
-        Moat.fetch(ctx).onSuccess { candidates += it }
-        if (candidates.isEmpty()) fetchPage().onSuccess { candidates += it }
+        var source = ""
+        Moat.fetch(ctx).onSuccess { if (it.isNotEmpty()) { candidates += it; source = "moat" } }
         if (candidates.isEmpty()) {
-            throw IllegalStateException("ни Moat, ни сайт мостов не ответили")
+            fetchPage().onSuccess { if (it.isNotEmpty()) { candidates += it; source = "page" } }
         }
-        val tested = test(candidates.toList(), 2500)
-        val alive = tested.filter { it.ms != null }.take(4)
+        if (candidates.isEmpty()) throw IllegalStateException("ни Moat, ни сайт мостов не ответили")
+
+        val lines = candidates.toList()
+        if (!testBeforeUse) return@runCatching AutoFetch(lines.take(count), source)
+
+        val alive = test(lines, 2500).filter { it.ms != null }.take(count)
         if (alive.isEmpty()) {
             throw IllegalStateException(
-                "получено ${candidates.size} мостов, но ни один не отвечает на ${targetOf(candidates.first())}",
+                "получено ${lines.size} мостов, но ни один не отвечает на ${targetOf(lines.first())}",
             )
         }
-        alive.joinToString("\n") { it.bridge.raw }
+        AutoFetch(alive.map { it.bridge.raw }, source)
     }
 
-    /** Переписывает snowflake-мост под AMP-кэш: адрес и fronts — как в Orbot. */
-    fun ampBridge(line: String, index: Int): String {
-        val parts = line.trim().split(Regex("\\s+")).toMutableList()
-        if (parts.size < 2) return line
-        parts[1] = "192.0.2.${5 + index}:80"
-        for (i in 2 until parts.size) {
-            when {
-                parts[i].startsWith("url=") -> parts[i] = "url=$AMP_BROKER"
-                parts[i].startsWith("fronts=") -> parts[i] = "fronts=${AMP_FRONTS.joinToString(",")}"
-                parts[i].startsWith("front=") -> parts[i] = "front=${AMP_FRONTS.first()}"
-            }
-        }
-        return parts.joinToString(" ")
+    /**
+     * Пересобирает snowflake-мост под AMP-кэш, как Orbot: транспорт snowflake,
+     * адрес-заглушка 192.0.2.(5+i):80, url=AMP_BROKER, fronts=www.google.com.
+     * Остальные параметры (fingerprint, cert, iat-mode, ice, utls) сохраняются.
+     */
+    fun ampRebuild(line: String, index: Int): String {
+        val tokens = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            .filterNot { it.startsWith("url=") || it.startsWith("fronts=") || it.startsWith("front=") }
+        val tail = if (tokens.firstOrNull() == "snowflake") tokens.drop(2) else tokens.drop(1)
+        return buildList {
+            add("snowflake")
+            add("192.0.2.${5 + index}:80")
+            addAll(tail)
+            add("url=$AMP_BROKER")
+            add("fronts=${AMP_FRONTS.joinToString(",")}")
+        }.joinToString(" ")
     }
 
     private fun targetOf(line: String): String =

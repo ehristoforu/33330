@@ -1,0 +1,128 @@
+package dev.unitt.app.tor
+
+import IPtProxy.IPtProxy
+import android.content.Context
+import dev.unitt.app.data.AppConfig
+import dev.unitt.app.data.Profile
+
+enum class TorTransport(val id: String) {
+    AUTO("auto"),
+    CUSTOM("custom"),
+    SNOWFLAKE("snowflake"),
+    SNOWFLAKE_AMP("snowflake-amp"),
+    OBFS4("obfs4"),
+    MEEK("meek"),
+    DIRECT("direct");
+
+    val hasBuiltinBridges: Boolean
+        get() = this == SNOWFLAKE || this == SNOWFLAKE_AMP || this == OBFS4 || this == MEEK
+
+    companion object {
+        fun normalize(stored: String, hasOwnBridges: Boolean): TorTransport = when (stored.lowercase().trim()) {
+            "custom" -> CUSTOM
+            "snowflake" -> SNOWFLAKE
+            "snowflake-amp", "snowflake_amp" -> SNOWFLAKE_AMP
+            "obfs4" -> OBFS4
+            "meek", "meek_lite" -> MEEK
+            "direct" -> DIRECT
+            "auto", "webtunnel" -> AUTO
+            "" -> if (hasOwnBridges) CUSTOM else AUTO
+            else -> AUTO
+        }
+
+        fun label(t: TorTransport): String = when (t) {
+            AUTO -> "Авто"
+            CUSTOM -> "Свои мосты"
+            SNOWFLAKE -> "Snowflake"
+            SNOWFLAKE_AMP -> "Snowflake AMP"
+            OBFS4 -> "obfs4"
+            MEEK -> "Meek"
+            DIRECT -> "Direct"
+        }
+    }
+}
+
+/** Одна конкретная попытка подключения: транспорт, плагин и строки мостов. */
+data class TorSpec(
+    val mode: TorTransport,
+    val plugin: String?,
+    val pluginKey: String,
+    val bridges: List<String>,
+    val amp: Boolean,
+    val source: String,
+) {
+    val label: String get() = TorTransport.label(mode)
+}
+
+object TorPlanner {
+    fun build(ctx: Context, cfg: AppConfig, p: Profile): TorSpec {
+        val mode = TorTransport.normalize(
+            p.torTransport.ifBlank { cfg.settings.torTransport },
+            p.torBridges.isNotBlank() || p.torBridgeSetId.isNotBlank(),
+        )
+        return when (mode) {
+            TorTransport.AUTO -> autoSpec(ctx, cfg)
+            TorTransport.CUSTOM -> customSpec(cfg, p)
+            TorTransport.SNOWFLAKE -> snowflakeSpec(ctx)
+            TorTransport.SNOWFLAKE_AMP -> snowflakeAmpSpec(ctx)
+            TorTransport.OBFS4 -> builtinSpec(ctx, TorTransport.OBFS4, BuiltinBridges.obfs4(ctx), IPtProxy.Obfs4, "obfs4")
+            TorTransport.MEEK -> builtinSpec(ctx, TorTransport.MEEK, BuiltinBridges.meek(ctx), IPtProxy.MeekLite, "meek_lite")
+            TorTransport.DIRECT -> TorSpec(TorTransport.DIRECT, null, "", emptyList(), false, "direct")
+        }
+    }
+
+    private fun autoSpec(ctx: Context, cfg: AppConfig): TorSpec {
+        val bridges = cfg.autoBridges.bridges.filter { isSupported(it) }
+        if (bridges.isEmpty()) return snowflakeSpec(ctx)
+        val plugin = pluginFor(bridges)
+        return TorSpec(TorTransport.AUTO, plugin, pluginKeyFor(plugin), bridges, false, "auto")
+    }
+
+    private fun customSpec(cfg: AppConfig, p: Profile): TorSpec {
+        val set = cfg.bridgeSets.firstOrNull { it.id == cfg.settings.torCustomBridgeSetId }
+            ?: cfg.bridgeSets.firstOrNull { it.id == p.torBridgeSetId }
+            ?: cfg.bridgeSets.firstOrNull { it.profileId == p.id }
+        val bridges = set?.bridges.orEmpty().ifEmpty {
+            p.torBridges.lines().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }
+        }
+        if (bridges.isEmpty()) throw IllegalStateException("нет мостов — добавьте набор во вкладке «Профили»")
+        val plugin = pluginFor(bridges)
+        return TorSpec(TorTransport.CUSTOM, plugin, pluginKeyFor(plugin), bridges, false, set?.name ?: "custom")
+    }
+
+    private fun snowflakeSpec(ctx: Context): TorSpec =
+        builtinSpec(ctx, TorTransport.SNOWFLAKE, BuiltinBridges.snowflake(ctx), IPtProxy.Snowflake, "snowflake")
+
+    private fun snowflakeAmpSpec(ctx: Context): TorSpec {
+        val base = BuiltinBridges.snowflake(ctx)
+        if (base.isEmpty()) throw IllegalStateException("нет встроенных snowflake-мостов")
+        val bridges = base.mapIndexed { i, line -> TorBridges.ampRebuild(line, i) }
+        return TorSpec(TorTransport.SNOWFLAKE_AMP, IPtProxy.Snowflake, "snowflake", bridges, true, "snowflake-amp")
+    }
+
+    private fun builtinSpec(
+        ctx: Context,
+        mode: TorTransport,
+        bridges: List<String>,
+        plugin: String,
+        key: String,
+    ): TorSpec = TorSpec(mode, plugin, key, bridges, false, mode.id)
+
+    fun pluginFor(lines: List<String>): String = when {
+        lines.any { it.startsWith("webtunnel ") } -> IPtProxy.Webtunnel
+        lines.any { it.startsWith("obfs4 ") } -> IPtProxy.Obfs4
+        lines.any { it.startsWith("meek") } -> IPtProxy.MeekLite
+        else -> IPtProxy.Snowflake
+    }
+
+    fun pluginKeyFor(plugin: String): String = when (plugin) {
+        IPtProxy.Webtunnel -> "webtunnel"
+        IPtProxy.Obfs4 -> "obfs4"
+        IPtProxy.MeekLite -> "meek_lite"
+        else -> "snowflake"
+    }
+
+    private fun isSupported(line: String): Boolean =
+        line.startsWith("webtunnel ") || line.startsWith("obfs4 ") ||
+            line.startsWith("meek") || line.startsWith("snowflake ")
+}

@@ -85,9 +85,9 @@ class UnittVpnService : VpnService() {
         thread(name = "unitt-tor", isDaemon = true) {
             try {
                 CoreController.markConnecting("Tor", "tor")
-                val t = dev.unitt.app.tor.TorBridges.effectiveTransport(p.torTransport, p.torBridges)
+                val t = dev.unitt.app.tor.TorTransport.normalize(p.torTransport, p.torBridges.isNotBlank()).id
                 CoreController.log("[tor] старт: $t")
-                dev.unitt.app.tor.TorEngine.start(this, p).getOrThrow()
+                dev.unitt.app.tor.TorEngine.start(this, p, cfg).getOrThrow()
                 if (stopping) return@thread
                 openTorTun(p, cfg)
             } catch (e: Exception) {

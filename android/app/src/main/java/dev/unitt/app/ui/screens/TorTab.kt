@@ -49,7 +49,7 @@ fun TorTab(
     val core by vm.core.collectAsStateWithLifecycle()
     val progress by vm.torProgress.collectAsStateWithLifecycle()
     val s = cfg.settings
-    val transport = TorBridges.effectiveTransport(s.torTransport, s.torBridges)
+    val transport = dev.unitt.app.tor.TorTransport.normalize(s.torTransport, s.torBridges.isNotBlank()).id
 
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -179,11 +179,20 @@ fun TorTab(
                         busy = true
                         status = "Ищу мосты: Moat, затем сайт…"
                         scope.launch {
-                            val res = withContext(Dispatchers.IO) { TorBridges.fetchAuto(ctx) }
-                            res.onSuccess {
-                                vm.setTorBridges(it)
+                            val res = withContext(Dispatchers.IO) {
+                                TorBridges.fetchAuto(ctx, s.torAutoCount, s.torAutoTestBeforeUse)
+                            }
+                            res.onSuccess { it ->
+                                vm.saveAutoBridges(
+                                    dev.unitt.app.data.AutoBridgeCache(
+                                        bridges = it.bridges,
+                                        fetchedAtMs = System.currentTimeMillis(),
+                                        source = it.source,
+                                        lastAliveCount = it.bridges.size,
+                                    ),
+                                )
                                 vm.setTorTransport("auto")
-                                status = "Авто: получено и проверено ${it.lines().size} мостов"
+                                status = "Авто: получено и проверено ${it.bridges.size} мостов"
                             }.onFailure { status = "Авто не вышло: ${it.message}" }
                             busy = false
                         }
@@ -220,11 +229,20 @@ fun TorTab(
                     onClick = {
                         scope.launch {
                             busy = true
-                            val res = withContext(Dispatchers.IO) { TorBridges.fetchAuto(ctx) }
-                            res.onSuccess {
-                                vm.setTorBridges(it)
+                            val res = withContext(Dispatchers.IO) {
+                                TorBridges.fetchAuto(ctx, s.torAutoCount, s.torAutoTestBeforeUse)
+                            }
+                            res.onSuccess { it ->
+                                vm.saveAutoBridges(
+                                    dev.unitt.app.data.AutoBridgeCache(
+                                        bridges = it.bridges,
+                                        fetchedAtMs = System.currentTimeMillis(),
+                                        source = it.source,
+                                        lastAliveCount = it.bridges.size,
+                                    ),
+                                )
                                 vm.setTorTransport("auto")
-                                status = "Авто: ${it.lines().size} рабочих мостов"
+                                status = "Авто: ${it.bridges.size} рабочих мостов"
                             }.onFailure { status = "Авто не вышло: ${it.message}" }
                             busy = false
                         }
@@ -300,7 +318,7 @@ fun TorTab(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    saveBridges(input, if (TorBridges.firstWebtunnel(input).isNotBlank()) "auto" else "custom")
+                    saveBridges(input, "custom")
                     showInput = false
                 }) { Text("Сохранить") }
             },
