@@ -272,20 +272,14 @@ fun TunnelTab(
                         }
                     }
                 }
-                // Ключ определяет доступные каналы: у TURN-кредов (VK Teams,
-                // свой TURN) нет смысла показывать WebRTC/S3/room.
-                val turnOnly = active.provider == "vk-teams" || active.provider == "manual"
+                // Ключ даёт TURN-креды VK или VK Teams — канал всегда TURN.
+                // Direct/WebRTC/S3/room из UI убраны: с этими кредами они не работают.
                 val quickCarriers = buildList {
                     add(SwitchOption("turn", "TURN"))
-                    if (!turnOnly) {
-                        add(SwitchOption("direct", "Direct"))
-                        add(SwitchOption("webrtc", "WebRTC"))
-                        val s3Ready = active.s3.endpoint.isNotBlank() && active.s3.bucket.isNotBlank()
-                        if (active.carrier != "turn" && active.carrier != "direct" && active.carrier != "webrtc") {
-                            add(SwitchOption(active.carrier, carrierLabel(active.carrier)))
-                        } else if (s3Ready) {
-                            add(SwitchOption("s3", "S3"))
-                        }
+                    // Старый профиль с другим каналом показываем, чтобы он не
+                    // выглядел «сломанным», но выбрать его заново нельзя.
+                    if (active.carrier != "turn") {
+                        add(SwitchOption(active.carrier, carrierLabel(active.carrier)))
                     }
                 }
                 SegmentedModeSwitch(

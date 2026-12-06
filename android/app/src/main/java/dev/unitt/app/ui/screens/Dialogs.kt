@@ -586,15 +586,12 @@ fun ProfileEditorDialog(
                             Text(carrierLabel(p.carrier))
                         }
                         DropdownMenu(carrierMenu, { carrierMenu = false }) {
-                            listOf("turn", "direct", "webrtc", "s3", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito").forEach { c ->
-                                // telemost не реализован (carrier.Dial возвращает ошибку) — не предлагаем.
-                                DropdownMenuItem(text = { Text(carrierLabel(c)) }, onClick = {
-                                    // WG есть только поверх TURN/direct (DTLS+obfs).
-                                    val rawOnly = c != "turn" && c != "direct"
-                                    p = p.copy(carrier = c, mode = if (rawOnly) "raw" else p.mode)
-                                    carrierMenu = false
-                                })
-                            }
+                            // Канал один: TURN. Остальные (direct/webrtc/s3/room)
+                            // с кредами VK/VK Teams не работают — не предлагаем.
+                            DropdownMenuItem(text = { Text(carrierLabel("turn")) }, onClick = {
+                                p = p.copy(carrier = "turn")
+                                carrierMenu = false
+                            })
                         }
                     }
                     if (p.carrier == "tor") {
@@ -664,8 +661,10 @@ fun ProfileEditorDialog(
                                 Text(providerLabel(p.provider))
                             }
                             DropdownMenu(providerMenu, { providerMenu = false }) {
-                                // vk-anon отключён VK 02.12.2026 — не предлагаем.
-                                listOf("vk", "vk-teams", "ok", "max", "jitsi", "manual").forEach { prov ->
+                                // Способ получения TURN-кредов: аккаунт VK или
+                                // гость VK Teams. Остальное оставлено для старых
+                                // импортированных ссылок, но не предлагается.
+                                listOf("vk", "vk-teams").forEach { prov ->
                                     DropdownMenuItem(text = { Text(providerLabel(prov)) }, onClick = {
                                         p = p.copy(provider = prov, authMode = modeForProvider(prov))
                                         providerMenu = false

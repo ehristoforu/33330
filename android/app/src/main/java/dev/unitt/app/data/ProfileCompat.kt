@@ -13,6 +13,13 @@ object ProfileCompat {
 
     fun sanitize(p: Profile): Profile {
         var q = p
+        // Ключ VK/VK Teams — это только TURN-креды. Профиль, импортированный
+        // из qwdtt://, больше не должен оставаться на чужом канале.
+        if ((q.provider == "vk" || q.provider == "vk-teams" || q.provider == "ok" ||
+                q.provider == "max" || q.provider == "manual") && q.carrier != "tor"
+        ) {
+            q = q.copy(carrier = "turn")
+        }
         if (!supportsWg(q.carrier) && q.mode != "raw") q = q.copy(mode = "raw")
         // direct+tls без obfs и пароля ядро отвергает.
         if (q.carrier == "direct" && q.transport == "tls" &&
