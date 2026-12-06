@@ -99,8 +99,8 @@ func warmUp(torSocks string) {
 	c.Close()
 	stage("warm|tcp|example.com|ok")
 
-	ans, real := resolveDNS(torSocks, buildDNSQuery("example.com"))
-	stage("warm|dns|real=%v|rcode=%d|len=%d", real, answerRCode(ans), len(ans))
+	ans := resolveDNS(buildDNSQuery("example.com"))
+	stage("warm|dns|rcode=%d|len=%d", answerRCode(ans), len(ans))
 }
 
 // probes показывает, что именно Tor пускает: адрес против имени, порт 80

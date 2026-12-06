@@ -210,26 +210,26 @@ func TestLazyConnDialsOnFirstWrite(t *testing.T) {
 	}
 }
 
-func TestResolveDNSViaTor(t *testing.T) {
-	tor, _ := fakeTor(t)
+// DNS отвечает сразу фейковым адресом (mapdns): ожидание DoH/TCP53 оставляло
+// резолвер Android без ответа на десятки секунд.
+func TestResolveDNSMapdns(t *testing.T) {
 	q := dnsQueryExample()
-	ans, real := resolveDNS(tor, q)
-	if !real {
-		t.Fatal("ответ должен быть настоящим (через Tor)")
+	t0 := time.Now()
+	ans := resolveDNS(q)
+	if el := time.Since(t0); el > 50*time.Millisecond {
+		t.Fatalf("ответ занял %v, должен быть мгновенным", el)
 	}
 	if ans[0] != q[0] || ans[1] != q[1] || answerRCode(ans) != 0 {
 		t.Fatalf("ответ = % x", ans)
 	}
-	// Второй раз — из кэша, без нового соединения.
-	if ans2, real2 := resolveDNS(tor, q); !real2 || string(ans2) != string(ans) {
-		t.Fatal("кэш не сработал")
+	ip := ipFromTail(ans)
+	name, inFake, known := fakeAddr(ip)
+	if !inFake || !known || name != "example.com" {
+		t.Fatalf("fakeAddr = %q %v %v", name, inFake, known)
 	}
-	// Без Tor — фейковый адрес (другое имя, чтобы мимо кэша).
-	other := dnsQueryExample()
-	other[13] = 'z'
-	other[0], other[1] = 0x66, 0x66
-	if _, real3 := resolveDNS("127.0.0.1:1", other); real3 {
-		t.Fatal("без Tor ответ должен быть фейковым")
+	// То же имя — тот же адрес.
+	if again := ipFromTail(resolveDNS(q)); again != ip {
+		t.Fatalf("адрес сменился: %v != %v", again, ip)
 	}
 }
 
@@ -268,10 +268,7 @@ func TestResolveDDRNodata(t *testing.T) {
 	binary.BigEndian.PutUint16(q[4:6], 1)
 	q = append(q, 4, '_', 'd', 'n', 's', 8, 'r', 'e', 's', 'o', 'l', 'v', 'e', 'r', 4, 'a', 'r', 'p', 'a', 0)
 	q = append(q, 0, 64, 0, 1)
-	ans, real := resolveDNS("127.0.0.1:1", q)
-	if !real {
-		t.Fatal("DDR должен отвечать без Tor")
-	}
+	ans := resolveDNS(q)
 	if answerRCode(ans) != 0 || binary.BigEndian.Uint16(ans[6:8]) != 0 {
 		t.Fatalf("DDR: rcode=%d an=%d", answerRCode(ans), binary.BigEndian.Uint16(ans[6:8]))
 	}
