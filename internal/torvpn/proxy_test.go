@@ -39,12 +39,16 @@ func fakeTor(t *testing.T) (addr string, gotName chan string) {
 				if _, err := io.ReadFull(c, req); err != nil {
 					return
 				}
-				name, ok := readDestName(c, req[3])
+				name, port, ok := readDestName(c, req[3])
 				if !ok {
 					return
 				}
 				gotName <- name
 				_, _ = c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
+				if port == 53 {
+					serveFakeDNSTCP(c)
+					return
+				}
 				_, _ = io.Copy(c, c)
 			}(c)
 		}
@@ -52,30 +56,55 @@ func fakeTor(t *testing.T) (addr string, gotName chan string) {
 	return ln.Addr().String(), gotName
 }
 
-func readDestName(c net.Conn, atyp byte) (string, bool) {
+func readDestName(c net.Conn, atyp byte) (string, int, bool) {
 	switch atyp {
 	case 1:
 		b := make([]byte, 6)
 		if _, err := io.ReadFull(c, b); err != nil {
-			return "", false
+			return "", 0, false
 		}
-		return net.IP(b[:4]).String(), true
+		return net.IP(b[:4]).String(), int(binary.BigEndian.Uint16(b[4:])), true
 	case 3:
 		l := make([]byte, 1)
 		if _, err := io.ReadFull(c, l); err != nil {
-			return "", false
+			return "", 0, false
 		}
 		b := make([]byte, int(l[0])+2)
 		if _, err := io.ReadFull(c, b); err != nil {
-			return "", false
+			return "", 0, false
 		}
-		return string(b[:int(l[0])]), true
+		return string(b[:int(l[0])]), int(binary.BigEndian.Uint16(b[int(l[0]):])), true
 	case 4:
 		b := make([]byte, 18)
-		_, err := io.ReadFull(c, b)
-		return "v6", err == nil
+		if _, err := io.ReadFull(c, b); err != nil {
+			return "", 0, false
+		}
+		return "v6", int(binary.BigEndian.Uint16(b[16:])), true
 	}
-	return "", false
+	return "", 0, false
+}
+
+// serveFakeDNSTCP отвечает DNS-over-TCP: то же облако, но с одним A-адресом.
+func serveFakeDNSTCP(c net.Conn) {
+	for {
+		l := make([]byte, 2)
+		if _, err := io.ReadFull(c, l); err != nil {
+			return
+		}
+		q := make([]byte, binary.BigEndian.Uint16(l))
+		if _, err := io.ReadFull(c, q); err != nil {
+			return
+		}
+		ans := append([]byte(nil), q...)
+		ans[2] |= 0x80
+		ans[3] &= 0xf0
+		out := make([]byte, 2+len(ans))
+		binary.BigEndian.PutUint16(out, uint16(len(ans)))
+		copy(out[2:], ans)
+		if _, err := c.Write(out); err != nil {
+			return
+		}
+	}
 }
 
 func ipFromTail(b []byte) netip.Addr {
@@ -178,6 +207,29 @@ func TestLazyConnDialsOnFirstWrite(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("CONNECT до Tor не дошёл")
+	}
+}
+
+func TestResolveDNSViaTor(t *testing.T) {
+	tor, _ := fakeTor(t)
+	q := dnsQueryExample()
+	ans, real := resolveDNS(tor, q)
+	if !real {
+		t.Fatal("ответ должен быть настоящим (через Tor)")
+	}
+	if ans[0] != q[0] || ans[1] != q[1] || answerRCode(ans) != 0 {
+		t.Fatalf("ответ = % x", ans)
+	}
+	// Второй раз — из кэша, без нового соединения.
+	if ans2, real2 := resolveDNS(tor, q); !real2 || string(ans2) != string(ans) {
+		t.Fatal("кэш не сработал")
+	}
+	// Без Tor — фейковый адрес (другое имя, чтобы мимо кэша).
+	other := dnsQueryExample()
+	other[13] = 'z'
+	other[0], other[1] = 0x66, 0x66
+	if _, real3 := resolveDNS("127.0.0.1:1", other); real3 {
+		t.Fatal("без Tor ответ должен быть фейковым")
 	}
 }
 

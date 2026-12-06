@@ -72,7 +72,7 @@ func (p *torProxy) DialUDP(m *M.Metadata) (net.PacketConn, error) {
 		statMu.Unlock()
 		return nil, errors.New("tor: UDP не поддерживается (только DNS)")
 	}
-	c := &dnsConn{replies: make(chan []byte, 32)}
+	c := &dnsConn{socks: p.socks, replies: make(chan []byte, 32)}
 	if dst := m.UDPAddr(); dst != nil {
 		c.dst = dst
 	}
@@ -208,6 +208,7 @@ func (c *lazyConn) SetWriteDeadline(t time.Time) error { return c.SetDeadline(t)
 // dnsConn — net.PacketConn для одного UDP-потока к DNS: запрос превращаем в
 // фейковый ответ локально, ответ отдаём через ReadFrom.
 type dnsConn struct {
+	socks   string
 	dst     *net.UDPAddr
 	replies chan []byte
 	once    sync.Once
@@ -217,17 +218,126 @@ type dnsConn struct {
 }
 
 func (c *dnsConn) WriteTo(b []byte, _ net.Addr) (int, error) {
-	ans := fakeAnswer(b)
-	statMu.Lock()
-	dnsTries++
-	dnsOks++
-	statMu.Unlock()
-	stageDNS(b, ans)
-	select {
-	case c.replies <- ans:
-	default: // очередь переполнена — запрос потерян, клиент повторит
-	}
+	q := append([]byte(nil), b...)
+	// Резолв идёт в Tor, поэтому отвечаем асинхронно: WriteTo не должен
+	// держать поток gVisor.
+	go func() {
+		ans, real := resolveDNS(c.socks, q)
+		statMu.Lock()
+		dnsTries++
+		dnsOks++
+		statMu.Unlock()
+		stageDNS(q, ans, real)
+		select {
+		case c.replies <- ans:
+		default: // очередь переполнена — запрос потерян, клиент повторит
+		}
+	}()
 	return len(b), nil
+}
+
+// resolveDNS отвечает реальными адресами: тот же запрос уходит DNS-over-TCP
+// к 9.9.9.9 через Tor SOCKS. Приложения отказываются соединяться с адресами из
+// резервных диапазонов (так было с mapdns 198.18/15 — DNS отвечал, а TCP не
+// открывался), поэтому фейковый адрес — только запасной путь.
+func resolveDNS(socks string, q []byte) ([]byte, bool) {
+	if ans := cacheGet(q); ans != nil {
+		return ans, true
+	}
+	if ans, err := dnsOverTor(socks, q, 4*time.Second); err == nil {
+		cachePut(q, ans)
+		return ans, true
+	}
+	return fakeAnswer(q), false
+}
+
+// dnsOverTor: один запрос по TCP (RFC 1035, 2-байтовая длина) через Tor SOCKS.
+func dnsOverTor(socks string, q []byte, timeout time.Duration) ([]byte, error) {
+	c, err := socksDial(socks, "9.9.9.9", 53, timeout)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(timeout))
+	msg := make([]byte, 2+len(q))
+	binary.BigEndian.PutUint16(msg, uint16(len(q)))
+	copy(msg[2:], q)
+	if _, err := c.Write(msg); err != nil {
+		return nil, err
+	}
+	l := make([]byte, 2)
+	if _, err := io.ReadFull(c, l); err != nil {
+		return nil, err
+	}
+	n := int(binary.BigEndian.Uint16(l))
+	if n == 0 || n > 65535 {
+		return nil, errors.New("dns: размер ответа")
+	}
+	ans := make([]byte, n)
+	if _, err := io.ReadFull(c, ans); err != nil {
+		return nil, err
+	}
+	if len(ans) < 12 || ans[2]&0x80 == 0 || ans[0] != q[0] || ans[1] != q[1] {
+		return nil, errors.New("dns: ответ не на наш запрос")
+	}
+	switch answerRCode(ans) {
+	case 0, 3: // NOERROR, NXDOMAIN
+		return ans, nil
+	}
+	return nil, fmt.Errorf("dns: rcode=%d", answerRCode(ans))
+}
+
+// Кэш ответов: имя -> пакет, чтобы не строить соединение Tor на каждый запрос.
+type dnsCacheEntry struct {
+	q  []byte
+	at time.Time
+}
+
+var (
+	dnsCacheMu sync.Mutex
+	dnsCache   = map[string]dnsCacheEntry{}
+)
+
+func cacheKey(q []byte) string {
+	if len(q) < 12 {
+		return ""
+	}
+	end := questionEnd(q)
+	if end <= 12 || end > len(q) {
+		return ""
+	}
+	return strings.ToLower(string(q[12:end]))
+}
+
+func cacheGet(q []byte) []byte {
+	key := cacheKey(q)
+	if key == "" {
+		return nil
+	}
+	dnsCacheMu.Lock()
+	defer dnsCacheMu.Unlock()
+	e, ok := dnsCache[key]
+	if !ok || time.Since(e.at) > time.Minute {
+		return nil
+	}
+	ans := append([]byte(nil), e.q...)
+	if len(ans) >= 2 && len(q) >= 2 {
+		ans[0], ans[1] = q[0], q[1] // ID у каждого запроса свой
+	}
+	return ans
+}
+
+func cachePut(q, ans []byte) {
+	key := cacheKey(q)
+	if key == "" {
+		return
+	}
+	dnsCacheMu.Lock()
+	if len(dnsCache) > 4096 {
+		dnsCache = map[string]dnsCacheEntry{}
+	}
+	dnsCache[key] = dnsCacheEntry{q: append([]byte(nil), ans...), at: time.Now()}
+	dnsCacheMu.Unlock()
 }
 
 func (c *dnsConn) ReadFrom(b []byte) (int, net.Addr, error) {
@@ -571,7 +681,7 @@ func statTCP(ok bool) {
 
 // stageDNS печатает строку на каждый DNS-запрос (первые 20 и потом каждый
 // десятый): видно, что именно спрашивает приложение.
-func stageDNS(q []byte, ans []byte) {
+func stageDNS(q, ans []byte, real bool) {
 	dnsLogMu.Lock()
 	dnsLogCount++
 	n := dnsLogCount
@@ -579,7 +689,11 @@ func stageDNS(q []byte, ans []byte) {
 	if n > 20 && n%10 != 0 {
 		return
 	}
-	stage("dns|ok|q=%s|rcode=%d|len=%d", dnsQName(q), answerRCode(ans), len(ans))
+	kind := "dns|fake"
+	if real {
+		kind = "dns|ok"
+	}
+	stage("%s|q=%s|rcode=%d|len=%d", kind, dnsQName(q), answerRCode(ans), len(ans))
 }
 
 // stageStats — раз в полминуты сводка: видно, идут ли вообще соединения.
