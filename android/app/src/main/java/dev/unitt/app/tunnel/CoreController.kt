@@ -72,6 +72,29 @@ object CoreController {
     /** Вызывается, когда ядро в wg-режиме получило конфиг: WGCONF|<base64 ini>. */
     var onWgConf: ((String) -> Unit)? = null
 
+    private val tunAckLock = Object()
+    @Volatile private var tunAcked = false
+
+    /** Ядро подтвердило, что приняло TUN-fd и запустило gVisor. */
+    fun awaitTunAck(timeoutMs: Long): Boolean {
+        val end = System.currentTimeMillis() + timeoutMs
+        synchronized(tunAckLock) {
+            while (!tunAcked) {
+                val left = end - System.currentTimeMillis()
+                if (left <= 0) return false
+                runCatching { tunAckLock.wait(left) }
+            }
+        }
+        return true
+    }
+
+    private fun markTunAck() {
+        synchronized(tunAckLock) {
+            tunAcked = true
+            tunAckLock.notifyAll()
+        }
+    }
+
     private val _state = MutableStateFlow(CoreState())
     val state: StateFlow<CoreState> = _state
 
@@ -239,6 +262,7 @@ object CoreController {
     ) {
         stop(preserveError = false)
         stopped.set(false)
+        synchronized(tunAckLock) { tunAcked = false }
         if (resetLogs) clearLogs()
         _lastFatalError.value = null
 
@@ -322,6 +346,9 @@ object CoreController {
                                 carrier = PipelineStepState.OK,
                                 auth = PipelineStepState.RUNNING,
                             )
+                        }
+                        line.startsWith("STAGE|tor|tun|") -> {
+                            markTunAck()
                         }
                         line.startsWith("CONF|") -> {
                             val parts = line.split("|")
@@ -494,31 +521,33 @@ object CoreController {
 
     /**
      * Отдаёт TUN-fd ядру через LocalSocket (SCM_RIGHTS). Ядро слушает сокет
-     * (как в qWDTT), Android подключается. Повторы закрывают гонку с Listen.
+     * (как в qWDTT), Android подключается. Возвращает false, если fd не ушёл:
+     * тогда показывать «подключено» нельзя — трафик пойдёт в никуда.
      */
-    fun serveTunFd(sockPath: String, fd: android.os.ParcelFileDescriptor) {
-        kotlin.concurrent.thread(name = "unitt-tunfd", isDaemon = true) {
-            val name = sockPath.removePrefix("@")
-            repeat(25) {
-                var client: android.net.LocalSocket? = null
-                try {
-                    client = android.net.LocalSocket()
-                    client.connect(
-                        android.net.LocalSocketAddress(
-                            name,
-                            android.net.LocalSocketAddress.Namespace.ABSTRACT,
-                        ),
-                    )
-                    client.setFileDescriptorsForSend(arrayOf(fd.fileDescriptor))
-                    client.outputStream.write(1)
-                    client.outputStream.flush()
-                    return@thread
-                } catch (_: Exception) {
-                    Thread.sleep(200)
-                } finally {
-                    runCatching { client?.close() }
-                }
+    fun serveTunFd(sockPath: String, fd: android.os.ParcelFileDescriptor): Boolean {
+        val name = sockPath.removePrefix("@")
+        repeat(50) {
+            var client: android.net.LocalSocket? = null
+            try {
+                client = android.net.LocalSocket()
+                client.connect(
+                    android.net.LocalSocketAddress(
+                        name,
+                        android.net.LocalSocketAddress.Namespace.ABSTRACT,
+                    ),
+                )
+                client.setFileDescriptorsForSend(arrayOf(fd.fileDescriptor))
+                client.outputStream.write(1)
+                client.outputStream.flush()
+                log("[OK] TUN-fd отдан ядру")
+                return true
+            } catch (_: Exception) {
+                Thread.sleep(200)
+            } finally {
+                runCatching { client?.close() }
             }
         }
+        log("[ERR] TUN-fd не доставлен ядру за 10 с")
+        return false
     }
 }

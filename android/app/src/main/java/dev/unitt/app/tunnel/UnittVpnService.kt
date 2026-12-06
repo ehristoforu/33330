@@ -125,7 +125,14 @@ class UnittVpnService : VpnService() {
         // Как в Orbot: даём маршрутам устояться, потом отдаём fd ядру.
         Thread.sleep(5000)
         if (stopping) return
-        CoreController.serveTunFd(CoreController.tunSockPath(this), fd)
+        if (!CoreController.serveTunFd(CoreController.tunSockPath(this), fd)) {
+            fatal("TUN-fd не дошёл до ядра")
+            return
+        }
+        if (!CoreController.awaitTunAck(15_000)) {
+            fatal("ядро не подтвердило TUN (gVisor не запустился)")
+            return
+        }
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = TOR_MTU)
         updateNotification("Tor подключён")
     }
@@ -233,7 +240,10 @@ class UnittVpnService : VpnService() {
         }
         tun = fd
         // Ядро уже ждёт fd на сокете (печатает WGCONF прямо перед dial).
-        CoreController.serveTunFd(CoreController.tunSockPath(this), fd)
+        if (!CoreController.serveTunFd(CoreController.tunSockPath(this), fd)) {
+            fatal("TUN-fd не дошёл до ядра")
+            return
+        }
         CoreController.setTunReady(wg.address)
         CoreController.log("[OK] WireGuard поднят · ${wg.address}")
         updateNotification("Подключено · ${wg.address}")

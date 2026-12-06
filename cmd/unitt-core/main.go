@@ -103,7 +103,7 @@ func main() {
 			fmt.Println("ERR|tor: -tun-sock is required")
 			os.Exit(1)
 		}
-		f, err := wgmode.ReceiveFD(*tunSock, 60*time.Second)
+		f, err := wgmode.ReceiveFD(ctx, *tunSock, 60*time.Second)
 		if err != nil {
 			fmt.Printf("ERR|tunfd: %v\n", err)
 			os.Exit(1)
@@ -192,7 +192,7 @@ func runWGMode(ctx context.Context, p config.Profile, ch carrier.Channel) {
 	go addWGWorkers(ctx, p, deviceID, relay, n)
 
 	if *tunSock != "" {
-		f, err := wgmode.ReceiveFD(*tunSock, 60*time.Second)
+		f, err := wgmode.ReceiveFD(ctx, *tunSock, 60*time.Second)
 		if err != nil {
 			fmt.Printf("ERR|tunfd: %v\n", err)
 			os.Exit(1)

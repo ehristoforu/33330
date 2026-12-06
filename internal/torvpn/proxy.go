@@ -807,12 +807,13 @@ func stageDNS(q, ans []byte, real bool) {
 	stage("%s|q=%s|rcode=%d|len=%d", kind, dnsQName(q), answerRCode(ans), len(ans))
 }
 
-// stageStats — раз в полминуты сводка: видно, идут ли вообще соединения.
-func stageStats() {
+// stageStats — раз в 10 секунд сводка: видно, доходят ли пакеты приложений до
+// TUN и что с ними делает ядро.
+func stageStats(tunName string) {
 	statMu.Lock()
 	defer statMu.Unlock()
-	stage("stats|conn=%d|tcp=%d ok/%d fail|dns=%d ok/%d fail|udp-drop=%d",
-		connCount, tcpOks, tcpErrs, dnsOks, dnsErrs, udpDropped)
+	stage("stats|conn=%d|tcp=%d ok/%d fail|dns=%d ok/%d fail|udp-drop=%d|tun=%.10s|tun-rx=%d",
+		connCount, tcpOks, tcpErrs, dnsOks, dnsErrs, udpDropped, tunName, tunRx(tunName))
 }
 
 // stage печатает машинную строку в лог приложения.

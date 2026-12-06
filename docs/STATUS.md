@@ -36,7 +36,7 @@
 | Telemost | требует SFU-мост: в v1 адаптер не реализован, возвращает ошибку |
 | DTLS | серверный листенер есть в плане, клиент v1 использует raw/obfs; DTLS не включён в приложение |
 | VK Teams (гость) | цепочка guest→startSession→getAuthToken→anonymLogin→startConversation перенесена; live-проверка нужна |
-| Tor | beta: Snowflake/obfs4/meek/свои мосты; tun2socks подключается к Tor через собственный Dialer (без локального релея): TCP идёт по имени, UDP — только DNS; DNS через DoH/Tor с кэшем, фейковые адреса 100.64.0.0/10 (mapdns как в 8vpn); TUN 198.18.0.1/32, DNS 198.18.0.2, MTU 8500, IPv6 fc00::1/128; TUN поднимается после реального SOCKS CONNECT |
+| Tor | beta: Snowflake/obfs4/meek/свои мосты; tun2socks подключается к Tor через собственный Dialer (без локального релея): TCP идёт по имени, UDP — только DNS; DNS через DoH/Tor с кэшем, фейковые адреса 100.64.0.0/10 (mapdns как в 8vpn); TUN 198.18.0.1/32, DNS 198.18.0.2, MTU 8500, IPv6 fc00::1/128; «подключено» показывается только после подтверждения от ядра, что TUN-fd принят и gVisor запущен. Плоскость данных проверена на настоящем Linux TUN (`UNITT_E2E=1 unshare -Urn go test ./internal/torvpn`), включая передачу fd в отдельный процесс через SCM_RIGHTS |
 
 ## Не реализовано намеренно
 
@@ -50,6 +50,7 @@
 ## Что уже проверено в CI
 
 - `go test ./...` и `go vet ./...` — зелёные.
+- Плоскость Tor end-to-end на настоящем TUN: TCP через TUN → gVisor → Dialer → «Tor» и DNS через TUN отвечают; то же для реального бинарника ядра с передачей fd через SCM_RIGHTS.
 - Сборка `linux/amd64`, `linux/arm64`.
 - Сборка Android `arm64-v8a` (чистый Go PIE) и `assembleDebug`.
 - Release `v0.1.0` с APK и серверными бинарниками.

@@ -26,6 +26,10 @@ func Run(ctx context.Context, tunFile *os.File, torSocks, torDNS string, mtu int
 	// TUN в Kotlin создаётся с MTU 8500 (как hev в Orbot/8vpn); стек должен
 	// видеть тот же размер, иначе gVisor режет пакеты больше своего буфера.
 	mtu = 8500
+	name := tunIfaceName(tunFile)
+	if name == "" {
+		return fmt.Errorf("fd %d не является TUN (VpnService передал не тот дескриптор)", tunFile.Fd())
+	}
 	p := &torProxy{socks: torSocks}
 	engine.Insert(&engine.Key{
 		Device:   fmt.Sprintf("fd://%d", tunFile.Fd()),
@@ -36,25 +40,26 @@ func Run(ctx context.Context, tunFile *os.File, torSocks, torDNS string, mtu int
 	engine.Start()
 	// Свой Dialer: TCP напрямую в Tor по имени, UDP — только DNS.
 	tunnel.T().SetDialer(p)
+	stage("tun|ready|name=%s|fd=%d|mtu=%d", name, tunFile.Fd(), mtu)
 
 	go selfTest(torSocks)
 	go warmUp(torSocks)
-	go statsLoop(ctx)
+	go statsLoop(ctx, name)
 
 	<-ctx.Done()
 	engine.Stop()
 	return nil
 }
 
-func statsLoop(ctx context.Context) {
-	t := time.NewTicker(30 * time.Second)
+func statsLoop(ctx context.Context, tunName string) {
+	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			stageStats()
+			stageStats(tunName)
 		}
 	}
 }
