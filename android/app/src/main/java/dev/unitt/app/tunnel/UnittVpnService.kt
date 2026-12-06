@@ -6,7 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import android.net.IpPrefix
+import android.net.Network
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -21,10 +23,16 @@ class UnittVpnService : VpnService() {
     private var bridge: TunBridge? = null
     @Volatile private var hevOn = false
     @Volatile private var stopping = false
+    @Volatile private var networkDown = false
+    @Volatile private var reconnecting = false
+    private var torProfile: Profile? = null
+    private var watchdog: Thread? = null
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        registerNetworkCallback()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -45,15 +53,7 @@ class UnittVpnService : VpnService() {
 
         val cfg = UnittStore(this).load()
         if (cfg.settings.netMode == "tor") {
-            val p = Profile(
-                name = "Tor",
-                carrier = "tor",
-                mode = "raw",
-                torTransport = cfg.settings.torTransport,
-                torBridges = cfg.settings.torBridges,
-                torExit = cfg.settings.torExit,
-            )
-            startTor(p, cfg)
+            startTor(torProfileFor(cfg)!!, cfg)
             return START_STICKY
         }
         val p = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
@@ -81,7 +81,22 @@ class UnittVpnService : VpnService() {
         return START_STICKY
     }
 
+    private fun torProfileFor(cfg: dev.unitt.app.data.AppConfig): Profile? =
+        if (cfg.settings.netMode == "tor") {
+            Profile(
+                name = "Tor",
+                carrier = "tor",
+                mode = "raw",
+                torTransport = cfg.settings.torTransport,
+                torBridges = cfg.settings.torBridges,
+                torExit = cfg.settings.torExit,
+            )
+        } else {
+            cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
+        }
+
     private fun startTor(p: Profile, cfg: dev.unitt.app.data.AppConfig) {
+        torProfile = p
         thread(name = "unitt-tor", isDaemon = true) {
             CoreController.markConnecting("Tor", "tor")
             if (stopping) return@thread
@@ -148,6 +163,84 @@ class UnittVpnService : VpnService() {
         hevOn = true
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = TOR_MTU)
         updateNotification("Tor подключён")
+        startTorWatchdog()
+    }
+
+    private fun startTorWatchdog() {
+        watchdog?.interrupt()
+        watchdog = thread(name = "unitt-tor-watch", isDaemon = true) {
+            var lastProbe = 0L
+            while (!stopping && hevOn) {
+                Thread.sleep(10_000)
+                if (stopping || !hevOn) break
+                if (!dev.unitt.app.tor.HevTunnel.available) break
+                if (!dev.unitt.app.tor.HevTunnel.nativeIsRunning()) {
+                    reconnectTor("туннель остановлен")
+                    break
+                }
+                val now = System.currentTimeMillis()
+                if (now - lastProbe > 30_000) {
+                    lastProbe = now
+                    if (networkDown && dev.unitt.app.tor.TorEngine.probe() != null) {
+                        reconnectTor("SOCKS не отвечает")
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun reconnectTor(reason: String) {
+        if (stopping || reconnecting) return
+        reconnecting = true
+        CoreController.log("[tor] переподключение: $reason")
+        hevOn = false
+        runCatching { dev.unitt.app.tor.HevTunnel.nativeStop() }
+        runCatching { dev.unitt.app.tor.TorRouter.stop() }
+        runCatching { dev.unitt.app.tor.TorEngine.hardStop(this) }
+        runCatching { tun?.close() }
+        tun = null
+        thread(name = "unitt-tor-reconnect", isDaemon = true) {
+            try {
+                val cfg = UnittStore(this).load()
+                val p = torProfileFor(cfg) ?: torProfile ?: return@thread
+                torProfile = p
+                CoreController.markConnecting("Tor", "tor")
+                val res = dev.unitt.app.tor.TorRouter.connect(this, cfg, p) {
+                    if (stopping) throw dev.unitt.app.tor.TorRouter.Cancelled()
+                    openTorTun(p, cfg)
+                }
+                res.onFailure { e ->
+                    if (e !is dev.unitt.app.tor.TorRouter.Cancelled && !stopping) fatal("Tor: ${e.message}")
+                }
+            } finally {
+                reconnecting = false
+            }
+        }
+    }
+
+    private fun registerNetworkCallback() {
+        if (netCallback != null) return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                if (!hevOn) return
+                if (!networkDown) CoreController.log("[tor] сеть пропала — жду восстановления")
+                networkDown = true
+            }
+
+            override fun onAvailable(network: Network) {
+                if (!networkDown || !hevOn || stopping) return
+                networkDown = false
+                thread(name = "unitt-net-restore", isDaemon = true) {
+                    Thread.sleep(4000)
+                    if (stopping || !hevOn) return@thread
+                    if (dev.unitt.app.tor.TorEngine.probe() != null) reconnectTor("сеть вернулась")
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }
+        netCallback = cb
     }
 
     private fun openTun(p: Profile, ip: String, dns: String, mtu: Int, blockIPv6: Boolean) {
@@ -264,6 +357,8 @@ class UnittVpnService : VpnService() {
 
     private fun stopTunnel(preserveError: Boolean) {
         stopping = true
+        watchdog?.interrupt()
+        watchdog = null
         if (hevOn) {
             hevOn = false
             runCatching { dev.unitt.app.tor.HevTunnel.nativeStop() }
@@ -284,6 +379,10 @@ class UnittVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        netCallback?.let { cb ->
+            runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
+        }
+        netCallback = null
         stopTunnel(preserveError = CoreController.state.value.error.isNotBlank())
         super.onDestroy()
     }

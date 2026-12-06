@@ -258,6 +258,9 @@ object TorEngine {
     }
 
     /** null = Tor реально проксирует, иначе текст ошибки. */
+    /** null = Tor проксирует, иначе текст ошибки. Используется watchdog-ом. */
+    fun probe(): String? = probeTor()
+
     private fun probeTor(): String? {
         var s: java.net.Socket? = null
         return try {
