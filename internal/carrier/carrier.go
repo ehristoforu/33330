@@ -32,6 +32,15 @@ type Options struct {
 }
 
 func Dial(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
+	ch, err := dial(ctx, p, opt)
+	if err == nil && p.Provider == config.ProviderVKTeams {
+		// Канал на этих кредах поднялся — снимаем пометку «на проверке».
+		provider.ConfirmTeams()
+	}
+	return ch, err
+}
+
+func dial(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
 	p.Defaults()
 	switch p.Carrier {
 	case "", config.CarrierTurn:
@@ -216,14 +225,19 @@ func newObfsPair(p config.Profile) (*obfs.Session, *obfs.Session, error) {
 	if p.Obfs == obfs.ModeSRTP {
 		srtp = obfs.DeriveSRTP(p.Server.Password, obfs.SaltUnitt)
 	}
-	w, err := obfs.New(obfs.Config{Key: key, SRTPKey: srtp, Mode: firstMode(p.Obfs)})
+	unified := strings.EqualFold(p.Obfs, obfs.ModeUnified)
+	w, err := obfs.New(obfs.Config{Key: key, SRTPKey: srtp, Mode: firstMode(p.Obfs), Unified: unified})
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := obfs.New(obfs.Config{Key: key, SRTPKey: srtp, Mode: firstMode(p.Obfs)})
+	r, err := obfs.New(obfs.Config{Key: key, SRTPKey: srtp, Mode: firstMode(p.Obfs), Unified: unified})
 	if err != nil {
 		return nil, nil, err
 	}
+	// Клиент сообщает о расширениях marker-битом; собеседник отвечает, и
+	// запись переключается сама (Link).
+	w.OfferExtension()
+	r.Link(w)
 	return w, r, nil
 }
 

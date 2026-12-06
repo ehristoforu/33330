@@ -1,8 +1,10 @@
 // Package obfs implements the RTP-shaped obfuscation layer.
 //
-// Two profiles are supported:
+// Two modes:
 //
-//	rtp-chacha  ChaCha20-Poly1305 with a 12-byte RTP header (WDTT-compatible key)
+//	rtp-chacha  ChaCha20-Poly1305, 12-byte RTP header; with the extension
+//	            negotiation it grows to 24 bytes with RFC 8285 extensions
+//	            and can split traffic into an audio + video pair
 //	rtp-srtp    AES-128-CTR + HMAC-SHA1-80 with a 24-byte RTP/extension header
 //
 // The key is derived from the connection password. The server may accept both
@@ -28,8 +30,9 @@ import (
 )
 
 const (
-	ModeChacha = "rtp-chacha"
-	ModeSRTP   = "rtp-srtp"
+	ModeChacha  = "rtp-chacha"
+	ModeSRTP    = "rtp-srtp"
+	ModeUnified = "rtp-unified"
 
 	HeaderLen    = 12
 	ExtHeaderLen = 24
@@ -70,6 +73,7 @@ func SaltFor(name string) string {
 		return SaltWDTT
 	}
 }
+
 // DeriveKey returns a 32-byte key. salt is one of SaltUnitt/SaltWDTT/SaltMRTT/SaltCSQTT.
 func DeriveKey(password, salt string) []byte {
 	if salt == "" {
@@ -93,14 +97,17 @@ func DeriveSRTP(password, salt string) []byte {
 }
 
 type Config struct {
-	Key       []byte
-	SRTPKey   []byte
-	Mode      string
-	SSRC      uint32
-	PT        uint8
-	Video     bool
-	Padding   bool
-	Compat    bool // accept WDTT salt/header on the server
+	Key        []byte
+	SRTPKey    []byte
+	Mode       string
+	SSRC       uint32
+	PT         uint8
+	Video      bool
+	Padding    bool
+	PaddingMax int
+	Compat     bool // accept WDTT salt/header on the server
+	Unified    bool // voice + video streams when the peer supports them
+	Announce   bool // server side: announce the dual mode
 }
 
 // Session is one direction of an obfuscated flow.
@@ -109,11 +116,18 @@ type Session struct {
 	aead  cipher.AEAD
 	block cipher.Block
 	mac   []byte
-	mu    sync.Mutex
-	count uint64
-	init  uint16
-	ts0   uint32
-	replay *replayWindow
+
+	state  *State
+	replay *Replay
+
+	mu        sync.Mutex
+	count     uint64
+	init      uint16
+	ts0       uint32
+	peerExt   bool
+	peerDual  bool
+	peerMutex sync.Mutex
+	writer    *Session
 }
 
 // Config returns a copy of the session configuration (including the resolved
@@ -121,7 +135,7 @@ type Session struct {
 func (s *Session) Config() Config { return s.cfg }
 
 func New(cfg Config) (*Session, error) {
-	if cfg.Mode == "" {
+	if cfg.Mode == "" || cfg.Mode == ModeUnified {
 		cfg.Mode = ModeChacha
 	}
 	if cfg.PT == 0 {
@@ -129,6 +143,12 @@ func New(cfg Config) (*Session, error) {
 			cfg.PT = PTVideo
 		} else {
 			cfg.PT = PTAudio
+		}
+	}
+	if cfg.PaddingMax <= 0 {
+		cfg.PaddingMax = 24
+		if cfg.Video {
+			cfg.PaddingMax = 60
 		}
 	}
 	if cfg.SSRC == 0 {
@@ -166,193 +186,242 @@ func New(cfg Config) (*Session, error) {
 	_, _ = rand.Read(b[:])
 	s.init = binary.BigEndian.Uint16(b[:])
 	s.ts0 = cfg.SSRC
-	s.replay = newReplayWindow()
+	s.replay = &Replay{}
+	if cfg.Mode == ModeChacha {
+		if s.state, err = NewState(); err != nil {
+			return nil, err
+		}
+	}
 	return s, nil
 }
 
-// replayWindow drops duplicated/obsolete datagrams (see qWDTT obfs.go:
-// span 4096*961 timestamp units, 8192 entries, SSRC binding).
-const (
-	replaySpan = uint64(4096 * 961)
-	replayMax  = 8192
-)
-
-type replayWindow struct {
-	mu      sync.Mutex
-	seen    map[[12]byte]uint64
-	ssrc    uint32
-	highest uint64
-	init    bool
+// OfferExtension — клиент сообщает битом marker, что умеет расширения.
+func (s *Session) OfferExtension() {
+	if s.state != nil {
+		s.state.OfferExtension()
+	}
 }
 
-func newReplayWindow() *replayWindow {
-	return &replayWindow{seen: make(map[[12]byte]uint64, 4096)}
+// AnnounceDual — сервер разрешает пару «голос + видео», когда клиент
+// перейдёт на расширения.
+func (s *Session) AnnounceDual() {
+	if s.state != nil {
+		s.state.AnnounceDual()
+	}
 }
 
-func replayKey(ssrc uint32, seq uint16, ts uint32) [12]byte {
-	var k [12]byte
-	binary.BigEndian.PutUint32(k[0:4], ssrc)
-	binary.BigEndian.PutUint16(k[4:6], seq)
-	binary.BigEndian.PutUint32(k[8:12], ts)
-	return k
+// EnableExtension — переключить запись на 24-байтный заголовок.
+func (s *Session) EnableExtension() {
+	if s.state != nil {
+		s.state.EnableExtension()
+	}
 }
 
-func (w *replayWindow) accept(ssrc uint32, seq uint16, ts uint32) bool {
-	k := replayKey(ssrc, seq, ts)
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if !w.init {
-		w.ssrc = ssrc
-		w.highest = uint64(ts)
-		w.init = true
-	} else if w.ssrc != ssrc {
+// EnableDual — включить второй (видео) поток с SSRC, выведенным из ключа.
+func (s *Session) EnableDual() bool {
+	if s.state == nil {
 		return false
 	}
-	if _, ok := w.seen[k]; ok {
+	// Клиент разделяет потоки только в режиме «голос + видео»; сервер
+	// объявляет поддержку всегда, иначе старые клиенты не заметят разницы.
+	if !s.cfg.Unified && !s.cfg.Announce {
 		return false
 	}
-	base := w.highest &^ uint64(0xffffffff)
-	ext := base | uint64(ts)
-	if ext+(1<<31) < w.highest {
-		ext += 1 << 32
-	} else if ext > w.highest+(1<<31) && ext >= 1<<32 {
-		ext -= 1 << 32
-	}
-	if ext+replaySpan < w.highest {
-		return false
-	}
-	if ext > w.highest {
-		w.highest = ext
-	}
-	if len(w.seen) >= replayMax {
-		cutoff := w.highest - min(w.highest, replaySpan)
-		for v, t := range w.seen {
-			if t < cutoff {
-				delete(w.seen, v)
-			}
-		}
-		if len(w.seen) >= replayMax {
-			return false
-		}
-	}
-	w.seen[k] = ext
-	return true
+	return s.state.EnableDual(s.cfg.Key, s.cfg.SSRC)
 }
 
-func min(a, b uint64) uint64 {
-	if a < b {
-		return a
+// Link связывает приёмную сессию с записывающей: как только собеседник
+// подтвердил расширения или пару потоков, запись переключается сама.
+func (s *Session) Link(writer *Session) { s.writer = writer }
+
+func (s *Session) follow() {
+	w := s.writer
+	if w == nil {
+		return
 	}
-	return b
+	if s.PeerExtension() {
+		w.EnableExtension()
+	}
+	if s.PeerDual() {
+		w.EnableDual()
+	}
+}
+
+func (s *Session) DualEnabled() bool {
+	return s.state != nil && s.state.DualEnabled()
+}
+
+// PeerExtension — собеседник прислал кадр с расширениями.
+func (s *Session) PeerExtension() bool {
+	s.peerMutex.Lock()
+	defer s.peerMutex.Unlock()
+	return s.peerExt
+}
+
+// PeerDual — собеседник подтвердил пару потоков.
+func (s *Session) PeerDual() bool {
+	s.peerMutex.Lock()
+	defer s.peerMutex.Unlock()
+	return s.peerDual
 }
 
 // Wrap encrypts one payload and returns an RTP-shaped datagram.
-// Padding is always present (like qWDTT): fixed-size packets are a DPI signal.
 func (s *Session) Wrap(payload []byte) ([]byte, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	c := s.count
-	s.count++
-	// Как в examples: ts растёт на 960 за пакет плюс дробная часть счётчика.
-	seq := s.init + uint16(c)
-	ts := s.ts0 + uint32(c)*960 + uint32(c>>16)
-	return s.wrapLocked(seq, ts, payload)
+	if s.cfg.Mode == ModeSRTP {
+		return s.wrapSRTP(payload)
+	}
+	f, err := s.state.Next(&s.cfg, len(payload))
+	if err != nil {
+		return nil, err
+	}
+	pad, err := Shape(&s.cfg, &f, len(payload))
+	if err != nil {
+		return nil, err
+	}
+	hdr := HeaderLenLegacy
+	if f.Ext {
+		hdr = HeaderLenFull
+	}
+	out := make([]byte, hdr+len(payload)+TagLen+pad)
+	PutHeader(out, f, pad > 0)
+	nonce := buildNonce(f.SSRC, f.Seq, f.TS)
+	s.aead.Seal(out[hdr:hdr], nonce[:], payload, out[:hdr])
+	if pad > 1 {
+		if _, err := rand.Read(out[hdr+len(payload)+TagLen : len(out)-1]); err != nil {
+			return nil, err
+		}
+	}
+	if pad > 0 {
+		out[len(out)-1] = byte(pad)
+	}
+	return out, nil
 }
 
 // Unwrap decrypts a datagram and returns the payload.
 func (s *Session) Unwrap(pkt []byte) ([]byte, error) {
-	hdr, ssrc, seq, ts, err := parseHeader(pkt, s.cfg.Mode)
-	if err != nil {
-		return nil, err
-	}
-	if !s.replay.accept(ssrc, seq, ts) {
-		return nil, ErrAuth
-	}
 	if s.cfg.Mode == ModeSRTP {
-		return s.unwrapSRTP(pkt, hdr, ssrc, seq, ts)
+		return s.unwrapSRTP(pkt)
 	}
-	if len(pkt) < hdr+TagLen {
+	if len(pkt) < HeaderLen+1 || pkt[0]>>6 != 2 {
 		return nil, ErrShort
 	}
-	nonce := makeNonce(ssrc, seq, ts)
-	// Формат хвоста qWDTT: последний байт = сколько байт хвоста срезать
-	// (включая сам байт длины). Старый Unitt писал на 1 байт больше — принимаем
-	// и его, иначе кадры от старых клиентов перестали бы проходить.
-	for _, tail := range []int{padLen(pkt), padLen(pkt) + 1} {
+	hdr, err := HeaderLength(pkt)
+	if err != nil || len(pkt) < hdr+TagLen {
+		return nil, ErrShort
+	}
+	seq := binary.BigEndian.Uint16(pkt[2:4])
+	ts := binary.BigEndian.Uint32(pkt[4:8])
+	ssrc := binary.BigEndian.Uint32(pkt[8:12])
+	nonce := buildNonce(ssrc, seq, ts)
+
+	// Хвост: новый формат — длина в последнем байте (включая его самого);
+	// старые кадры Unitt писали на 1 меньше, их тоже принимаем.
+	tails := []int{0}
+	if pkt[0]&0x20 != 0 {
+		tails = []int{padLen(pkt), padLen(pkt) + 1}
+	}
+	var out []byte
+	for _, tail := range tails {
 		end := len(pkt) - tail
 		if end < hdr+TagLen {
 			continue
 		}
-		out, err := s.aead.Open(nil, nonce, pkt[hdr:end], pkt[:hdr])
+		plain, err := s.aead.Open(nil, nonce[:], pkt[hdr:end], pkt[:hdr])
 		if err == nil {
-			return out, nil
+			out = plain
+			break
 		}
 	}
-	return nil, ErrAuth
+	if out == nil {
+		return nil, ErrAuth
+	}
+	if !s.replay.Accept(s.cfg.Key, pkt) {
+		return nil, ErrAuth
+	}
+	s.notePeer(pkt)
+	s.follow()
+	return out, nil
 }
 
-func (s *Session) wrapLocked(seq uint16, ts uint32, payload []byte) ([]byte, error) {
-	var hdr int
-	if s.cfg.Mode == ModeSRTP {
-		hdr = ExtHeaderLen
-	} else {
-		hdr = HeaderLen
+func (s *Session) notePeer(pkt []byte) {
+	ext := PeerWantsExtension(pkt)
+	dual := PeerAcceptsDual(pkt) || s.replay.Paired()
+	s.peerMutex.Lock()
+	if ext {
+		s.peerExt = true
 	}
-	// Паддинг всегда, как в qWDTT: padTotal = 1..padMax — столько байт идёт
-	// после AEAD-тега, включая последний байт-длину. Значение последнего байта
-	// равно длине хвоста (у examples именно так, иначе сервер срежет тег).
+	if dual {
+		s.peerDual = true
+	}
+	s.peerMutex.Unlock()
+}
+
+// ApplyPeer включает на записывающей стороне то, что подтвердил собеседник.
+func (s *Session) ApplyPeer() (ext, dual bool) {
+	peerExt, peerDual := s.PeerExtension(), s.PeerDual()
+	if s.state == nil {
+		return false, false
+	}
+	if peerExt {
+		s.state.EnableExtension()
+		ext = true
+	}
+	if peerDual && s.state.EnableDual(s.cfg.Key, s.cfg.SSRC) {
+		dual = true
+	}
+	return ext, dual
+}
+
+func (s *Session) wrapSRTP(payload []byte) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.count
+	s.count++
+	seq := s.init + uint16(c)
+	ts := s.ts0 + uint32(c)*960 + uint32(c>>16)
 	padMax := 24
 	if s.cfg.Video {
 		padMax = 60
 	}
 	padTotal := randomInt(padMax-1) + 1
-	overhead := TagLen
-	if s.cfg.Mode == ModeSRTP {
-		overhead = MACLen
-	}
-	out := make([]byte, hdr+len(payload)+overhead+padTotal)
-	out[0] = 0x80 | 0x20 // V=2, P=1 (padding всегда)
+	hdr := ExtHeaderLen
+	out := make([]byte, hdr+len(payload)+MACLen+padTotal)
+	out[0] = 0x80 | 0x20 | 0x10
 	out[1] = s.cfg.PT & 0x7f
 	binary.BigEndian.PutUint16(out[2:4], seq)
 	binary.BigEndian.PutUint32(out[4:8], ts)
 	binary.BigEndian.PutUint32(out[8:12], s.cfg.SSRC)
-	if hdr == ExtHeaderLen {
-		out[0] |= 0x10 // RTP extension bit
-		binary.BigEndian.PutUint16(out[12:14], 0xBEDE)
-		binary.BigEndian.PutUint16(out[14:16], 2)
-		out[16] = 0x32
-		out[17], out[18], out[19] = 0, 0, 0
-		out[20] = 0x51
-		binary.BigEndian.PutUint16(out[21:23], seq)
-		out[23] = 0
-	}
-	body := out[hdr : hdr+len(payload)+overhead]
-	if s.cfg.Mode == ModeSRTP {
-		iv := srtpIV(s.cfg.SSRC, seq, ts)
-		cipher.NewCTR(s.block, iv).XORKeyStream(body[:len(payload)], payload)
-		m := hmac.New(sha1.New, s.mac)
-		m.Write(out[:hdr+len(payload)])
-		copy(body[len(payload):], m.Sum(nil)[:MACLen])
-	} else {
-		nonce := makeNonce(s.cfg.SSRC, seq, ts)
-		s.aead.Seal(body[:0], nonce, payload, out[:hdr])
-	}
-	// Случайные байты паддинга: padTotal-1 (последний байт — длина хвоста).
-	if _, err := rand.Read(out[hdr+len(payload)+overhead : len(out)-1]); err != nil {
+	binary.BigEndian.PutUint16(out[12:14], 0xBEDE)
+	binary.BigEndian.PutUint16(out[14:16], 2)
+	out[16] = 0x32
+	out[20] = 0x51
+	binary.BigEndian.PutUint16(out[21:23], seq)
+	body := out[hdr : hdr+len(payload)+MACLen]
+	iv := srtpIV(s.cfg.SSRC, seq, ts)
+	cipher.NewCTR(s.block, iv).XORKeyStream(body[:len(payload)], payload)
+	m := hmac.New(sha1.New, s.mac)
+	m.Write(out[:hdr+len(payload)])
+	copy(body[len(payload):], m.Sum(nil)[:MACLen])
+	if _, err := rand.Read(out[hdr+len(payload)+MACLen : len(out)-1]); err != nil {
 		return nil, err
 	}
 	out[len(out)-1] = byte(padTotal)
 	return out, nil
 }
 
-func (s *Session) unwrapSRTP(pkt []byte, hdr int, ssrc uint32, seq uint16, ts uint32) ([]byte, error) {
-	if len(pkt) < hdr+MACLen {
+func (s *Session) unwrapSRTP(pkt []byte) ([]byte, error) {
+	if len(pkt) < ExtHeaderLen+MACLen {
 		return nil, ErrShort
 	}
-	// Хвост: пробуем оба формата (новый qWDTT и legacy Unitt).
+	if pkt[0]>>6 != 2 {
+		return nil, ErrAuth
+	}
+	ssrc := binary.BigEndian.Uint32(pkt[8:12])
+	seq := binary.BigEndian.Uint16(pkt[2:4])
+	ts := binary.BigEndian.Uint32(pkt[4:8])
 	for _, tail := range []int{padLen(pkt), padLen(pkt) + 1} {
 		end := len(pkt) - tail
-		if end < hdr+MACLen {
+		if end < ExtHeaderLen+MACLen {
 			continue
 		}
 		bodyEnd := end - MACLen
@@ -361,50 +430,24 @@ func (s *Session) unwrapSRTP(pkt []byte, hdr int, ssrc uint32, seq uint16, ts ui
 		if !hmac.Equal(pkt[bodyEnd:end], m.Sum(nil)[:MACLen]) {
 			continue
 		}
-		out := make([]byte, bodyEnd-hdr)
+		if !s.replay.Accept(s.cfg.Key, pkt) {
+			return nil, ErrAuth
+		}
+		out := make([]byte, bodyEnd-ExtHeaderLen)
 		iv := srtpIV(ssrc, seq, ts)
-		cipher.NewCTR(s.block, iv).XORKeyStream(out, pkt[hdr:bodyEnd])
+		cipher.NewCTR(s.block, iv).XORKeyStream(out, pkt[ExtHeaderLen:bodyEnd])
 		return out, nil
 	}
 	return nil, ErrAuth
 }
 
-func parseHeader(pkt []byte, mode string) (hdr int, ssrc uint32, seq uint16, ts uint32, err error) {
-	if len(pkt) < HeaderLen {
-		return 0, 0, 0, 0, ErrShort
-	}
-	if pkt[0]>>6 != 2 {
-		return 0, 0, 0, 0, ErrAuth
-	}
-	hdr = HeaderLen
-	if mode == ModeSRTP && pkt[0]&0x10 != 0 {
-		hdr = ExtHeaderLen
-	}
-	if len(pkt) < hdr {
-		return 0, 0, 0, 0, ErrShort
-	}
-	seq = binary.BigEndian.Uint16(pkt[2:4])
-	ts = binary.BigEndian.Uint32(pkt[4:8])
-	ssrc = binary.BigEndian.Uint32(pkt[8:12])
-	return hdr, ssrc, seq, ts, nil
-}
-
 // padLen возвращает значение последнего байта кадра — длину хвоста в
-// байтах (включая сам байт-длину), как в qWDTT. Legacy-кадры Unitt писали
-// на 1 меньше, поэтому приём пробует оба варианта (см. Unwrap).
+// байтах (включая сам байт-длину), как в qWDTT.
 func padLen(pkt []byte) int {
 	if len(pkt) == 0 || pkt[0]&0x20 == 0 {
 		return 0
 	}
 	return int(pkt[len(pkt)-1])
-}
-
-func makeNonce(ssrc uint32, seq uint16, ts uint32) []byte {
-	n := make([]byte, 12)
-	binary.BigEndian.PutUint32(n[0:4], ssrc)
-	binary.BigEndian.PutUint16(n[4:6], seq)
-	binary.BigEndian.PutUint32(n[8:12], ts)
-	return n
 }
 
 func srtpIV(ssrc uint32, seq uint16, ts uint32) []byte {
@@ -435,8 +478,9 @@ func LooksLikeRTP(pkt []byte, compat bool) bool {
 	if pt != PTAudio && pt != PTVideo {
 		return false
 	}
-	if compat && pkt[0]&0x10 != 0 {
-		if len(pkt) < ExtHeaderLen+TagLen {
+	if comp := pkt[0]&0x10 != 0; comp {
+		hdr, err := HeaderLength(pkt)
+		if err != nil || len(pkt) < hdr+TagLen {
 			return false
 		}
 	}

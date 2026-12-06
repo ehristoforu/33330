@@ -34,9 +34,10 @@ const (
 	teamsExpiryMargin = 10 * time.Minute
 	teamsMinInterval  = time.Second
 	teamsAttempts     = 3
-	// Дольше этого сохранённые креды не переиспользуем, даже если не истекли.
-	teamsReuseMaxAge = 2 * time.Hour
-	teamsLifetime    = 10 * time.Minute
+	// Сохранённые креды берём, пока до конца их срока больше этого: иначе они
+	// истекут вскоре после подключения и потоки сразу пойдут за новыми.
+	teamsReuseMinLeft = 30 * time.Minute
+	teamsLifetime     = 10 * time.Minute
 )
 
 // Teams провайдер "vk-teams". Ссылка и токены не нужны.
@@ -57,9 +58,14 @@ func (Teams) Credentials(ctx context.Context, _ Invite) (turn.Credentials, error
 	defer teamsMu.Unlock()
 
 	now := time.Now()
-	if teamsCached.Username != "" && now.Before(teamsExpires) &&
-		now.Sub(teamsCachedAt) < teamsReuseMaxAge {
+	if teamsCached.Username != "" && now.Add(teamsReuseMinLeft).Before(teamsExpires) {
 		return teamsCached, nil
+	}
+	if creds, expires, ok := teamsFromStore(now); ok {
+		teamsCached = creds
+		teamsExpires = expires
+		teamsCachedAt = now
+		return creds, nil
 	}
 
 	if wait := teamsMinInterval - now.Sub(teamsLastMint); wait > 0 {
@@ -78,6 +84,7 @@ func (Teams) Credentials(ctx context.Context, _ Invite) (turn.Credentials, error
 			teamsCached = creds.Credentials
 			teamsCachedAt = time.Now()
 			teamsExpires = creds.expireAt
+			saveTeamsToStore(creds.Credentials, creds.expireAt)
 			return creds.Credentials, nil
 		}
 		lastErr = err

@@ -651,7 +651,7 @@ fun TunnelTab(
 
                         Text("Обфускация", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf("rtp-chacha" to "RTP / ChaCha20", "rtp-srtp" to "SRTP (AES-CTR)").forEach { (k, label) ->
+                            listOf("rtp-chacha" to "ChaCha20", "rtp-unified" to "Голос + видео", "rtp-srtp" to "SRTP").forEach { (k, label) ->
                                 ProtocolChip(
                                     label = label,
                                     selected = active.obfs == k,

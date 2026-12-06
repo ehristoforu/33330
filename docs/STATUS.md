@@ -10,7 +10,7 @@
 | `unitt://` encode/decode, парольные ссылки | готово |
 | Импорт qwdtt/wdtt/freeturn/mrtt/csqtt/olcrtc/openflux | готово |
 | wire.Frame + фрагментация + сборка | готово |
-| RTP-obfs ChaCha20-Poly1305 + RTP-заголовок | готово |
+| RTP-obfs ChaCha20-Poly1305 + RTP-заголовок, расширения RFC 8285, режим «голос + видео» | готово |
 | RTP-obfs SRTP-режим (AES-CTR + HMAC-SHA1-80) | готово |
 | TURN client (Allocate/Refresh/Permission/ChannelBind) | готово |
 | VK account (OAuth token → call → TURN) | готово |
@@ -35,7 +35,7 @@
 | room-boards/yadocs/mailru/cups/avito | нужен готовый WebSocket relay URL и токен провайдера; полный bootstrap провайдера не перенесён |
 | Telemost | требует SFU-мост: в v1 адаптер не реализован, возвращает ошибку |
 | DTLS | серверный листенер есть в плане, клиент v1 использует raw/obfs; DTLS не включён в приложение |
-| VK Teams (гость) | цепочка guest→startSession→getAuthToken→anonymLogin→startConversation перенесена; live-проверка нужна |
+| VK Teams (гость) | цепочка перенесена; креды переиспользуются почти весь срок (~8 ч), кэш на диске 0600 с пометкой «на проверке»; live-проверка нужна |
 | Tor | beta: Snowflake/obfs4/meek/свои мосты; tun2socks подключается к Tor через собственный Dialer (без локального релея): TCP идёт по имени, UDP — только DNS; DNS — mapdns как в Orbot: фейковый адрес 100.64.0.0/10 отдаётся сразу, имя резолвит выходной узел Tor при CONNECT, поэтому резолвер Android не ждёт DoH; TUN 198.18.0.1/32, DNS 198.18.0.2, MTU 8500, IPv6 fc00::1/128; «подключено» показывается только после подтверждения от ядра, что TUN-fd принят и gVisor запущен. Плоскость данных проверена на настоящем Linux TUN (`UNITT_E2E=1 unshare -Urn go test ./internal/torvpn`), включая передачу fd в отдельный процесс через SCM_RIGHTS |
 
 ## Не реализовано намеренно

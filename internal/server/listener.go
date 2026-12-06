@@ -101,9 +101,16 @@ func (l *UDPListener) Run(ctx context.Context) error {
 				// Reuse the same key material with a fresh SSRC and sequence space.
 				cfg := read.Config()
 				cfg.SSRC = 0
+				// Сервер объявляет пару «голос + видео»: клиент переключится
+				// только если умеет, старые клиенты остаются на 12 байтах.
+				cfg.Announce = true
 				w, _ = obfs.New(cfg)
 			}
 			p.write = w
+			if w != nil && read != nil {
+				w.AnnounceDual()
+				read.Link(w)
+			}
 		}
 		l.mu.Lock()
 		l.peers[key] = p
