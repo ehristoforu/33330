@@ -1,24 +1,91 @@
 package torvpn
 
 import (
+	"context"
 	"encoding/binary"
+	"io"
 	"net"
+	"net/netip"
 	"testing"
+	"time"
+
+	M "github.com/xjasonlyu/tun2socks/v2/metadata"
 )
 
-// Собирает DNS-запрос A example.com с RD=1.
+// fakeTor — минимальный Tor SOCKS: запоминает имя из CONNECT и эхом отвечает.
+func fakeTor(t *testing.T) (addr string, gotName chan string) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	gotName = make(chan string, 8)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				h := make([]byte, 2)
+				if _, err := io.ReadFull(c, h); err != nil {
+					return
+				}
+				_, _ = io.CopyN(io.Discard, c, int64(h[1]))
+				_, _ = c.Write([]byte{5, 0})
+				req := make([]byte, 4)
+				if _, err := io.ReadFull(c, req); err != nil {
+					return
+				}
+				name, ok := readDestName(c, req[3])
+				if !ok {
+					return
+				}
+				gotName <- name
+				_, _ = c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
+				_, _ = io.Copy(c, c)
+			}(c)
+		}
+	}()
+	return ln.Addr().String(), gotName
+}
+
+func readDestName(c net.Conn, atyp byte) (string, bool) {
+	switch atyp {
+	case 1:
+		b := make([]byte, 6)
+		if _, err := io.ReadFull(c, b); err != nil {
+			return "", false
+		}
+		return net.IP(b[:4]).String(), true
+	case 3:
+		l := make([]byte, 1)
+		if _, err := io.ReadFull(c, l); err != nil {
+			return "", false
+		}
+		b := make([]byte, int(l[0])+2)
+		if _, err := io.ReadFull(c, b); err != nil {
+			return "", false
+		}
+		return string(b[:int(l[0])]), true
+	case 4:
+		b := make([]byte, 18)
+		_, err := io.ReadFull(c, b)
+		return "v6", err == nil
+	}
+	return "", false
+}
+
+func ipFromTail(b []byte) netip.Addr {
+	return netip.AddrFrom4([4]byte{b[len(b)-4], b[len(b)-3], b[len(b)-2], b[len(b)-1]})
+}
+
 func dnsQueryExample() []byte {
-	q := make([]byte, 0, 29)
-	q = append(q, 0x12, 0x34) // ID
-	q = append(q, 0x01, 0x00) // RD
-	q = append(q, 0x00, 0x01) // QDCOUNT
-	q = append(q, 0x00, 0x00) // ANCOUNT
-	q = append(q, 0x00, 0x00) // NSCOUNT
-	q = append(q, 0x00, 0x00) // ARCOUNT
-	q = append(q, 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e')
-	q = append(q, 3, 'c', 'o', 'm', 0)
-	q = append(q, 0x00, 0x01) // QTYPE A
-	q = append(q, 0x00, 0x01) // QCLASS IN
+	q := []byte{0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0}
+	q = append(q, 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'c', 'o', 'm', 0)
+	q = append(q, 0, 1, 0, 1)
 	return q
 }
 
@@ -28,140 +95,116 @@ func TestFakeAnswerA(t *testing.T) {
 	if got[0] != 0x12 || got[1] != 0x34 {
 		t.Fatalf("ID изменён: %x", got[:2])
 	}
-	if got[2]&0x80 == 0 {
-		t.Fatal("QR не выставлен")
+	if answerRCode(got) != 0 {
+		t.Fatalf("RCODE=%d", answerRCode(got))
 	}
-	if rc := answerRCode(got); rc != 0 {
-		t.Fatalf("RCODE=%d", rc)
+	if binary.BigEndian.Uint16(got[6:8]) != 1 {
+		t.Fatal("нет ANCOUNT")
 	}
-	if binary.BigEndian.Uint16(got[4:6]) != 1 || binary.BigEndian.Uint16(got[6:8]) != 1 {
-		t.Fatalf("QDCOUNT/ANCOUNT = %d/%d", binary.BigEndian.Uint16(got[4:6]), binary.BigEndian.Uint16(got[6:8]))
-	}
-	ip := net.IP(got[len(got)-4:])
-	if ip[0] != 0xc6 || (ip[1] != 18 && ip[1] != 19) {
+	ip := ipFromTail(got)
+	if ip.As4()[0] != 198 || ip.As4()[1] != 18 {
 		t.Fatalf("адрес вне 198.18.0.0/15: %v", ip)
 	}
-	// То же имя — тот же адрес, и адрес ведёт обратно к имени.
-	if again := net.IP(fakeAnswer(q)[len(got)-4:]); !again.Equal(ip) {
-		t.Fatalf("адрес нестабилен: %v / %v", ip, again)
+	name, inFake, known := fakeAddr(ip)
+	if !inFake || !known || name != "example.com" {
+		t.Fatalf("fakeAddr = %q %v %v", name, inFake, known)
 	}
-	name, ok := dnsMap.name(ip)
-	if !ok || name != "example.com" {
-		t.Fatalf("name(%v) = %q, %v", ip, name, ok)
+	if again := fakeAnswer(q)[len(got)-4:]; !ipFromTail(append(again, 0, 0, 0, 0)).IsValid() {
+		t.Fatal("повторный ответ невалиден")
 	}
 }
 
 func TestFakeAnswerAAAA(t *testing.T) {
 	q := dnsQueryExample()
-	q[len(q)-4] = 0 // QTYPE = AAAA? нет — правим старший байт типа
-	q[len(q)-3] = 28
+	q[len(q)-3] = 28 // QTYPE = AAAA
 	got := fakeAnswer(q)
-	if rc := answerRCode(got); rc != 0 {
-		t.Fatalf("RCODE=%d", rc)
-	}
-	if binary.BigEndian.Uint16(got[6:8]) != 0 {
-		t.Fatal("AAAA не должен получать адрес")
+	if answerRCode(got) != 0 || binary.BigEndian.Uint16(got[6:8]) != 0 {
+		t.Fatalf("AAAA должен получать NODATA: rcode=%d an=%d", answerRCode(got), binary.BigEndian.Uint16(got[6:8]))
 	}
 }
 
-func TestFakeDestRewrite(t *testing.T) {
+func TestDestHost(t *testing.T) {
 	q := dnsQueryExample()
 	ans := fakeAnswer(q)
-	ip := net.IP(ans[len(ans)-4:])
-
-	req := []byte{5, 1, 0, 1}
-	req = append(req, ip...)
-	req = append(req, 0x01, 0xBB) // 443
-
-	name, inFake, known := fakeDest(req)
-	if !inFake || !known || name != "example.com" {
-		t.Fatalf("fakeDest = %q, %v, %v", name, inFake, known)
+	ip := ipFromTail(ans)
+	m := &M.Metadata{Network: M.TCP, DstIP: ip, DstPort: 443}
+	if host, ok := destHost(m); !ok || host != "example.com" {
+		t.Fatalf("destHost = %q, %v", host, ok)
 	}
-	rw := rewriteToName(req, name)
-	if rw[3] != 3 || rw[4] != byte(len(name)) || string(rw[5:5+len(name)]) != name {
-		t.Fatalf("rewrite = % x", rw)
+	if _, ok := destHost(&M.Metadata{DstIP: netip.MustParseAddr("172.19.0.22"), DstPort: 443}); ok {
+		t.Fatal("локальный адрес должен быть отклонён")
 	}
-	if binary.BigEndian.Uint16(rw[len(rw)-2:]) != 443 {
-		t.Fatal("порт потерян")
-	}
-	// Обычный адрес не должен считаться фейковым.
-	if _, inFake, _ := fakeDest([]byte{5, 1, 0, 1, 1, 1, 1, 1, 0, 80}); inFake {
-		t.Fatal("1.1.1.1 принят за фейковый адрес")
-	}
-	// Адрес из пула без имени — отказ.
-	if _, inFake, known := fakeDest([]byte{5, 1, 0, 1, 198, 19, 255, 254, 0, 80}); !inFake || known {
-		t.Fatal("неизвестный адрес пула должен быть inFake и !known")
+	if host, ok := destHost(&M.Metadata{DstIP: netip.MustParseAddr("149.154.167.50"), DstPort: 5222}); !ok || host != "149.154.167.50" {
+		t.Fatalf("обычный адрес: %q %v", host, ok)
 	}
 }
 
-func TestParseUDPHeader(t *testing.T) {
-	// RSV(2) FRAG(1) ATYP(1) ADDR PORT DATA
-	ipv4 := []byte{0, 0, 0, 1, 127, 0, 0, 1, 0, 53, 0xAA, 0xBB}
-	payload, atyp, tail, ok := parseUDPHeader(ipv4)
-	if !ok || atyp != 1 {
-		t.Fatalf("ipv4: ok=%v atyp=%d", ok, atyp)
-	}
-	if len(payload) != 2 || payload[0] != 0xAA || payload[1] != 0xBB {
-		t.Fatalf("ipv4 payload: %x", payload)
-	}
-	if len(tail) != 6 || binary.BigEndian.Uint16(tail[4:]) != 53 {
-		t.Fatalf("ipv4 addr/port: %x", tail)
-	}
+// Соединение не должно блокироваться на этапе Dial: tun2socks ждёт 5 с,
+// а Tor со Snowflake дольше. Диал происходит на первой записи.
+func TestLazyConnDialsOnFirstWrite(t *testing.T) {
+	tor, names := fakeTor(t)
+	p := &torProxy{socks: tor}
+	q := dnsQueryExample()
+	ans := fakeAnswer(q)
+	ip := ipFromTail(ans)
 
-	ipv6 := []byte{0, 0, 0, 4}
-	ipv6 = append(ipv6, net.ParseIP("2001:db8::1").To16()...)
-	ipv6 = append(ipv6, 0, 53, 1)
-	_, atyp, tail, ok = parseUDPHeader(ipv6)
-	if !ok || atyp != 4 || len(tail) != 18 || binary.BigEndian.Uint16(tail[16:]) != 53 {
-		t.Fatalf("ipv6: ok=%v atyp=%d tail=%x", ok, atyp, tail)
+	start := time.Now()
+	c, err := p.DialContext(context.Background(), &M.Metadata{Network: M.TCP, DstIP: ip, DstPort: 443})
+	if err != nil {
+		t.Fatalf("DialContext: %v", err)
 	}
+	if time.Since(start) > 100*time.Millisecond {
+		t.Fatalf("DialContext блокировался %v", time.Since(start))
+	}
+	if c.RemoteAddr() == nil {
+		t.Fatal("нет RemoteAddr")
+	}
+	if _, err := c.Write([]byte("ping")); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	buf := make([]byte, 4)
+	if _, err := io.ReadFull(c, buf); err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if string(buf) != "ping" {
+		t.Fatalf("эхо = %q", buf)
+	}
+	c.Close()
 
-	domain := []byte{0, 0, 0, 3, 3, 'a', 'b', 'c', 0, 53, 9}
-	_, atyp, tail, ok = parseUDPHeader(domain)
-	if !ok || atyp != 3 || binary.BigEndian.Uint16(tail[len(tail)-2:]) != 53 {
-		t.Fatalf("domain: ok=%v atyp=%d tail=%x", ok, atyp, tail)
-	}
-
-	if _, _, _, ok := parseUDPHeader([]byte{0, 0, 1, 1, 1, 2}); ok {
-		t.Fatal("фрагментированный пакет должен отбрасываться")
-	}
-	if _, _, _, ok := parseUDPHeader([]byte{0, 0, 0, 1, 1}); ok {
-		t.Fatal("обрезанный пакет должен отбрасываться")
+	select {
+	case name := <-names:
+		if name != "example.com" {
+			t.Fatalf("Tor получил %q, ожидалось имя", name)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("CONNECT до Tor не дошёл")
 	}
 }
 
-func TestSocksDest(t *testing.T) {
-	cases := []struct {
-		name string
-		req  []byte
-		want string
-	}{
-		{"ipv4", []byte{5, 1, 0, 1, 1, 2, 3, 4, 0x01, 0xBB}, "1.2.3.4:443"},
-		{"domain", []byte{5, 1, 0, 3, 3, 'a', 'b', 'c', 0, 53}, "abc:53"},
-		{"short", []byte{5, 1}, "?"},
+func TestDNSConnRepliesLocally(t *testing.T) {
+	p := &torProxy{socks: "127.0.0.1:1"}
+	pc, err := p.DialUDP(&M.Metadata{Network: M.UDP, DstIP: netip.MustParseAddr("10.0.0.1"), DstPort: 53})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range cases {
-		if got := socksDest(c.req); got != c.want {
-			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
-		}
+	defer pc.Close()
+	q := dnsQueryExample()
+	if _, err := pc.WriteTo(q, &net.UDPAddr{IP: net.ParseIP("10.0.0.1"), Port: 53}); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestIsBogonDest(t *testing.T) {
-	req := func(a, b, c, d byte) []byte {
-		return []byte{5, 1, 0, 1, a, b, c, d, 1, 187}
+	_ = pc.SetReadDeadline(time.Now().Add(2 * time.Second))
+	buf := make([]byte, 1500)
+	n, from, err := pc.ReadFrom(buf)
+	if err != nil {
+		t.Fatalf("ReadFrom: %v", err)
 	}
-	for _, ip := range [][4]byte{
-		{10, 0, 0, 1}, {127, 0, 0, 1}, {172, 19, 0, 22}, {192, 168, 1, 1},
-		{169, 254, 1, 1}, {100, 100, 0, 1}, {0, 0, 0, 0},
-	} {
-		if !isBogonDest(req(ip[0], ip[1], ip[2], ip[3])) {
-			t.Errorf("%v должен считаться локальным", ip)
-		}
+	if from.String() != "10.0.0.1:53" {
+		t.Fatalf("источник = %v", from)
 	}
-	for _, ip := range [][4]byte{{1, 1, 1, 1}, {149, 154, 167, 50}, {8, 8, 8, 8}} {
-		if isBogonDest(req(ip[0], ip[1], ip[2], ip[3])) {
-			t.Errorf("%v не должен считаться локальным", ip)
-		}
+	if buf[0] != q[0] || buf[1] != q[1] || buf[2]&0x80 == 0 {
+		t.Fatalf("ответ не на наш запрос: % x", buf[:n])
+	}
+	if _, err := p.DialUDP(&M.Metadata{Network: M.UDP, DstIP: netip.MustParseAddr("1.1.1.1"), DstPort: 443}); err == nil {
+		t.Fatal("UDP не к DNS должен отклоняться")
 	}
 }

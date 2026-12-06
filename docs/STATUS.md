@@ -36,7 +36,7 @@
 | Telemost | требует SFU-мост: в v1 адаптер не реализован, возвращает ошибку |
 | DTLS | серверный листенер есть в плане, клиент v1 использует raw/obfs; DTLS не включён в приложение |
 | VK Teams (гость) | цепочка guest→startSession→getAuthToken→anonymLogin→startConversation перенесена; live-проверка нужна |
-| Tor | beta: Snowflake/obfs4/meek/свои мосты, tun2socks; DNS как в Orbot (mapdns): фейковый адрес из 240.0.0.0/4, имя резолвит выходной узел Tor; TUN поднимается после реального SOCKS CONNECT; нужен живой прогон на LTE |
+| Tor | beta: Snowflake/obfs4/meek/свои мосты; tun2socks подключается к Tor через собственный Dialer (без локального релея): TCP идёт по имени, UDP — только DNS; фейковые адреса 198.18.0.0/15 (mapdns как в Orbot); TUN поднимается после реального SOCKS CONNECT |
 
 ## Не реализовано намеренно
 

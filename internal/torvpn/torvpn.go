@@ -1,4 +1,4 @@
-// Package torvpn bridges an Android TUN fd to a local Tor SOCKS port using
+// Package torvpn bridges an Android TUN fd to Tor's SOCKS port using
 // tun2socks (gVisor netstack). Tor itself runs in the app process; the core
 // only moves packets.
 package torvpn
@@ -6,160 +6,89 @@ package torvpn
 import (
 	"bufio"
 	"context"
-	"encoding/binary"
 	"fmt"
-	"io"
-	"net"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/xjasonlyu/tun2socks/v2/engine"
+	"github.com/xjasonlyu/tun2socks/v2/tunnel"
 )
 
-// Run serves tunFile until ctx is done. torSocks is Tor's SOCKS (9050),
-// torDNS is Tor's DNSPort (5353). tun2socks talks to our local relay, which
-// forwards TCP to Tor and DNS to DNSPort.
+// Run serves tunFile until ctx is done. torSocks is Tor's SOCKS address.
+// DNS не ходит в сеть: приложения получают фейковые адреса, а имена резолвит
+// выходной узел Tor (см. torProxy).
 func Run(ctx context.Context, tunFile *os.File, torSocks, torDNS string, mtu int) error {
 	if torSocks == "" {
 		torSocks = "127.0.0.1:9050"
 	}
-	if torDNS == "" {
-		torDNS = "127.0.0.1:5353"
-	}
 	if mtu < 1280 {
 		mtu = 1280
 	}
-	relay, err := startRelay(ctx, "127.0.0.1:0", torSocks, torDNS)
-	if err != nil {
-		return err
-	}
-	defer relay.Close()
+	p := &torProxy{socks: torSocks}
 	engine.Insert(&engine.Key{
 		Device:   fmt.Sprintf("fd://%d", tunFile.Fd()),
-		Proxy:    "socks5://" + relay.ln.Addr().String(),
+		Proxy:    "socks5://" + torSocks, // сразу перекрывается своим Dialer
 		MTU:      mtu,
 		LogLevel: "info",
 	})
 	engine.Start()
-	relayAddr := relay.ln.Addr().String()
-	go selfTest(relayAddr)
-	go warmUp(relayAddr)
-	go func() {
-		t := time.NewTicker(30 * time.Second)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				stageStats()
-			}
-		}
-	}()
+	// Свой Dialer: TCP напрямую в Tor по имени, UDP — только DNS.
+	tunnel.T().SetDialer(p)
+
+	go selfTest(torSocks)
+	go warmUp(torSocks)
+	go statsLoop(ctx)
+
 	<-ctx.Done()
 	engine.Stop()
 	return nil
 }
 
-// warmUp прогревает цепочку Tor до первых запросов приложения: первое
-// TCP-соединение строит схему и может занимать 10+ секунд, а резолвер Android
-// ждёт ~5. Идём по имени — заодно проверяем, что Tor резолвит на выходе.
-func warmUp(relayAddr string) {
-	time.Sleep(200 * time.Millisecond)
-	const host = "example.com"
-	port := 80
-	req := []byte{5, 1, 0, 3, byte(len(host))}
-	req = append(req, host...)
-	req = append(req, byte(port>>8), byte(port))
-	if c, err := net.DialTimeout("tcp", relayAddr, 8*time.Second); err == nil {
-		_ = c.SetDeadline(time.Now().Add(30 * time.Second))
-		_, err = c.Write([]byte{5, 1, 0})
-		if err == nil {
-			g := make([]byte, 2)
-			if _, err = io.ReadFull(c, g); err == nil {
-				if _, err = c.Write(req); err == nil {
-					rep := make([]byte, 10)
-					if _, err = io.ReadFull(c, rep); err == nil && rep[1] != 0 {
-						err = fmt.Errorf("rep=%d", rep[1])
-					}
-				}
-			}
+func statsLoop(ctx context.Context) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			stageStats()
 		}
-		if err != nil {
-			stage("warm|tcp|%s|%v", host, err)
-		} else {
-			stage("warm|tcp|%s|ok", host)
-		}
-		c.Close()
-	} else {
-		stage("warm|tcp|%s|%v", host, err)
 	}
 }
 
-// buildDNSQuery собирает простой A-запрос: без EDNS, чтобы Tor DNSPort не
-// ответил NOTIMP.
-func buildDNSQuery(name string) []byte {
-	id := uint16(time.Now().UnixNano())
-	q := make([]byte, 12)
-	binary.BigEndian.PutUint16(q[0:2], id)
-	q[2] = 0x01                           // RD
-	binary.BigEndian.PutUint16(q[4:6], 1) // QDCOUNT
-	for _, label := range strings.Split(name, ".") {
-		if len(label) == 0 || len(label) > 63 {
-			continue
-		}
-		q = append(q, byte(len(label)))
-		q = append(q, label...)
-	}
-	q = append(q, 0, 0, 1, 0, 1) // QTYPE=A, QCLASS=IN
-	return q
-}
-
-// selfTest проверяет цепочку «релей -> Tor SOCKS -> интернет» без Android:
-// HEAD-запрос к 1.1.1.1:80 через тот же локальный релей, что использует
-// tun2socks. Результат — строкой в лог приложения.
-func selfTest(relayAddr string) {
-	stage := func(format string, args ...any) {
-		fmt.Printf("STAGE|tor|selftest|"+format+"\n", args...)
-	}
-	c, err := net.DialTimeout("tcp", relayAddr, 10*time.Second)
+// selfTest проверяет «Tor SOCKS -> интернет» без Android: HEAD к 1.1.1.1:80.
+// Результат — строкой в лог приложения.
+func selfTest(torSocks string) {
+	c, err := socksDial(torSocks, "1.1.1.1", 80, 30*time.Second)
 	if err != nil {
-		stage("dial relay: %v", err)
+		stage("selftest|%v", err)
 		return
 	}
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(25 * time.Second))
-	if _, err := c.Write([]byte{5, 1, 0}); err != nil {
-		stage("greet: %v", err)
-		return
-	}
-	g := make([]byte, 2)
-	if _, err := c.Read(g); err != nil || g[0] != 5 || g[1] != 0 {
-		stage("greet reply: %v %v", g, err)
-		return
-	}
-	if _, err := c.Write([]byte{5, 1, 0, 1, 1, 1, 1, 1, 0, 80}); err != nil {
-		stage("connect: %v", err)
-		return
-	}
-	rep := make([]byte, 10)
-	if _, err := c.Read(rep); err != nil {
-		stage("connect reply: %v", err)
-		return
-	}
-	if rep[1] != 0 {
-		stage("connect refused: rep=%d", rep[1])
-		return
-	}
 	if _, err := c.Write([]byte("HEAD / HTTP/1.0\r\nHost: one.one.one.one\r\n\r\n")); err != nil {
-		stage("write: %v", err)
+		stage("selftest|write: %v", err)
 		return
 	}
 	line, err := bufio.NewReader(c).ReadString('\n')
 	if err != nil {
-		stage("read: %v", err)
+		stage("selftest|read: %v", err)
 		return
 	}
-	stage("ok %q", strings.TrimSpace(line))
+	stage("selftest|ok %q", strings.TrimSpace(line))
+}
+
+// warmUp прогревает схему Tor до первых запросов приложения — и заодно
+// проверяет, что Tor резолвит имя на выходе.
+func warmUp(torSocks string) {
+	time.Sleep(200 * time.Millisecond)
+	c, err := socksDial(torSocks, "example.com", 80, 60*time.Second)
+	if err != nil {
+		stage("warm|tcp|example.com|%v", err)
+		return
+	}
+	c.Close()
+	stage("warm|tcp|example.com|ok")
 }
