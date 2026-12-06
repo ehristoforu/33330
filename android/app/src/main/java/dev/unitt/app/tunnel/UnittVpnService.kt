@@ -161,7 +161,14 @@ class UnittVpnService : VpnService() {
                     return@thread
                 }
                 val dnsText = if (Build.VERSION.SDK_INT >= 30) {
-                    runCatching { vpn.getByName("example.com")?.hostAddress }.getOrNull() ?: "нет"
+                    val ip = runCatching { vpn.getByName("example.com")?.hostAddress }.getOrNull()
+                    when {
+                        ip == null -> "нет"
+                        // 198.18.0.0/15 — пул фейковых адресов ядра (mapdns):
+                        // значит приложение реально идёт в наш DNS.
+                        ip.startsWith("198.18.") || ip.startsWith("198.19.") -> "$ip (fake, ok)"
+                        else -> "$ip (не наш DNS)"
+                    }
                 } else {
                     "api<30"
                 }

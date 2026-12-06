@@ -38,8 +38,8 @@ func TestFakeAnswerA(t *testing.T) {
 		t.Fatalf("QDCOUNT/ANCOUNT = %d/%d", binary.BigEndian.Uint16(got[4:6]), binary.BigEndian.Uint16(got[6:8]))
 	}
 	ip := net.IP(got[len(got)-4:])
-	if ip[0]&0xf0 != 0xf0 {
-		t.Fatalf("адрес вне 240.0.0.0/4: %v", ip)
+	if ip[0] != 0xc6 || (ip[1] != 18 && ip[1] != 19) {
+		t.Fatalf("адрес вне 198.18.0.0/15: %v", ip)
 	}
 	// То же имя — тот же адрес, и адрес ведёт обратно к имени.
 	if again := net.IP(fakeAnswer(q)[len(got)-4:]); !again.Equal(ip) {
@@ -89,7 +89,7 @@ func TestFakeDestRewrite(t *testing.T) {
 		t.Fatal("1.1.1.1 принят за фейковый адрес")
 	}
 	// Адрес из пула без имени — отказ.
-	if _, inFake, known := fakeDest([]byte{5, 1, 0, 1, 240, 255, 255, 254, 0, 80}); !inFake || known {
+	if _, inFake, known := fakeDest([]byte{5, 1, 0, 1, 198, 19, 255, 254, 0, 80}); !inFake || known {
 		t.Fatal("неизвестный адрес пула должен быть inFake и !known")
 	}
 }

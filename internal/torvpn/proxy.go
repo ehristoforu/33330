@@ -319,7 +319,7 @@ func udpAssociate(control net.Conn, torSocks, torDNS string) {
 		}
 		udpFirstOnce.Do(func() { stage("udp|dns-query len=%d", len(payload)) })
 		// Схема Orbot/hev-socks5-tunnel (mapdns): отвечаем фейковым адресом из
-		// 240.0.0.0/4, а имя резолвит выходной узел Tor при CONNECT. Никаких
+		// 198.18.0.0/15, а имя резолвит выходной узел Tor при CONNECT. Никаких
 		// запросов к DNS через Tor — они и были источником отказов.
 		ans := fakeAnswer(payload)
 		statDNS(true)
@@ -403,11 +403,15 @@ func dnsOverTCP(c net.Conn) {
 	}
 }
 
-// fakeDNS — пул адресов 240.0.0.0/4 под имена, как mapdns в hev-socks5-tunnel
+// fakeDNS — пул адресов 198.18.0.0/15 под имена, как mapdns в hev-socks5-tunnel
 // (его использует Orbot). Имя резолвит выходной узел Tor при CONNECT, поэтому
 // DNS не зависит от того, готов ли Tor прямо сейчас, и не умирает от
 // SERVFAIL/NOTIMP.
-const fakeDNSBase = 0xF0000000 // 240.0.0.0/4 — зарезервировано, в интернет не уходит
+//
+// Диапазон 198.18.0.0/15 (RFC 2544) выбран вместо 240.0.0.0/4: его используют
+// clash/sing-box для fake-IP, и браузеры принимают такие адреса. 240/4 часть
+// приложений считает «зарезервированным» и отбрасывает ответ.
+const fakeDNSBase = 0xC6120000 // 198.18.0.0
 
 type fakeDNS struct {
 	mu     sync.Mutex
@@ -474,13 +478,13 @@ func fakeAnswer(q []byte) []byte {
 }
 
 // fakeDest показывает, что CONNECT идёт на адрес нашего пула: inFake — адрес из
-// 240.0.0.0/4, known — для него ещё есть имя.
+// 198.18.0.0/15, known — для него ещё есть имя.
 func fakeDest(request []byte) (name string, inFake, known bool) {
 	if len(request) < 10 || request[3] != 1 {
 		return "", false, false
 	}
 	ip := net.IP(request[4:8])
-	if ip[0]&0xf0 != 0xf0 {
+	if ip[0] != 0xc6 || (ip[1] != 18 && ip[1] != 19) {
 		return "", false, false
 	}
 	n, ok := dnsMap.name(ip)
