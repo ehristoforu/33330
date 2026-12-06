@@ -44,6 +44,7 @@ func Run(ctx context.Context, tunFile *os.File, torSocks, torDNS string, mtu int
 
 	go selfTest(torSocks)
 	go warmUp(torSocks)
+	go probes(torSocks)
 	go statsLoop(ctx, name)
 
 	<-ctx.Done()
@@ -100,6 +101,30 @@ func warmUp(torSocks string) {
 
 	ans, real := resolveDNS(torSocks, buildDNSQuery("example.com"))
 	stage("warm|dns|real=%v|rcode=%d|len=%d", real, answerRCode(ans), len(ans))
+}
+
+// probes показывает, что именно Tor пускает: адрес против имени, порт 80
+// против 443. Одна строка на цель в логе приложения.
+func probes(torSocks string) {
+	// После прогрева: не добавляем конкуренцию к первым запросам приложения.
+	time.Sleep(3 * time.Second)
+	for _, d := range []struct {
+		host string
+		port int
+	}{
+		{"1.1.1.1", 443},
+		{"www.google.com", 443},
+		{"1.1.1.1", 80},
+	} {
+		t0 := time.Now()
+		c, err := socksDial(torSocks, d.host, d.port, 20*time.Second)
+		if err != nil {
+			stage("probe|%s:%d|fail|%v", d.host, d.port, err)
+			continue
+		}
+		c.Close()
+		stage("probe|%s:%d|ok|%dms", d.host, d.port, time.Since(t0).Milliseconds())
+	}
 }
 
 // buildDNSQuery — простой A-запрос для прогрева резолва.

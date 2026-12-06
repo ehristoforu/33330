@@ -119,6 +119,10 @@ object TorEngine {
             // auto: Tor сам выберет свободный порт, реальный спросим у TorService.
             appendLine("SocksPort auto")
             appendLine("DNSPort $DNS_PORT")
+            // Явно: клиент ходит по адресам из DNS, и любой фильтр SOCKS,
+            // отвергающий голые IP, оставит приложения без сети.
+            appendLine("SafeSocks 0")
+            appendLine("TestSocks 0")
             appendLine("DataDirectory ${File(ctx.filesDir, "tor").absolutePath}")
             if (plugin != null) {
                 appendLine("UseBridges 1")

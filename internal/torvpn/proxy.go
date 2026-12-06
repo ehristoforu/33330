@@ -53,7 +53,15 @@ func (p *torProxy) DialContext(_ context.Context, m *M.Metadata) (net.Conn, erro
 		remote: &net.TCPAddr{IP: net.IP(m.DstIP.AsSlice()), Port: port},
 		ready:  make(chan struct{}),
 		dial: func() (net.Conn, error) {
-			conn, err := socksDial(p.socks, host, port, 60*time.Second)
+			conn, err := socksDial(p.socks, host, port, 30*time.Second)
+			if err != nil && net.ParseIP(host) != nil {
+				// Голый адрес мог не понравиться Tor (политика SOCKS). Повтор
+				// по имени из последнего DNS-ответа — выходной узел резолвит сам.
+				if name := nameForIP(host); name != "" && name != host {
+					stageTCP("retry-name", name, port, err)
+					conn, err = socksDial(p.socks, name, port, 30*time.Second)
+				}
+			}
 			if err != nil {
 				statTCP(false)
 				stageTCP("dial-tor", host, port, err)
@@ -420,9 +428,59 @@ func cachePut(q, ans []byte) {
 	dnsCacheMu.Lock()
 	if len(dnsCache) > 4096 {
 		dnsCache = map[string]dnsCacheEntry{}
+		ipNames = map[string]string{}
 	}
 	dnsCache[key] = dnsCacheEntry{q: append([]byte(nil), ans...), at: time.Now()}
+	name := strings.ToLower(strings.TrimSuffix(dnsQName(q), "."))
+	for _, ip := range answerA(ans) {
+		ipNames[ip] = name
+	}
 	dnsCacheMu.Unlock()
+}
+
+// ipNames — обратная карта: адрес → имя из последних ответов. Нужна, чтобы
+// повторить CONNECT по имени, если Tor отказал на голый IP.
+var ipNames = map[string]string{}
+
+func nameForIP(ip string) string {
+	dnsCacheMu.Lock()
+	defer dnsCacheMu.Unlock()
+	return ipNames[ip]
+}
+
+// answerA достаёт IPv4-адреса из секции ответов.
+func answerA(ans []byte) []string {
+	qend := questionEnd(ans)
+	if qend <= 12 || qend > len(ans) {
+		return nil
+	}
+	an := int(binary.BigEndian.Uint16(ans[6:8]))
+	i := qend
+	var out []string
+	for n := 0; n < an && i+10 <= len(ans); n++ {
+		if ans[i]&0xc0 == 0xc0 {
+			i += 2
+		} else {
+			for i < len(ans) && ans[i] != 0 {
+				i += 1 + int(ans[i])
+			}
+			i++
+		}
+		if i+10 > len(ans) {
+			return out
+		}
+		typ := binary.BigEndian.Uint16(ans[i : i+2])
+		rdlen := int(binary.BigEndian.Uint16(ans[i+8 : i+10]))
+		i += 10
+		if i+rdlen > len(ans) {
+			return out
+		}
+		if typ == 1 && rdlen == 4 {
+			out = append(out, net.IP(ans[i:i+4]).String())
+		}
+		i += rdlen
+	}
+	return out
 }
 
 func (c *dnsConn) ReadFrom(b []byte) (int, net.Addr, error) {
@@ -655,10 +713,32 @@ func truncateText(s string, n int) string {
 
 // socksDial открывает TCP через Tor SOCKS. Имя (а не адрес) отправляем как
 // ATYP=DOMAIN, чтобы резолвил выходной узел.
+//
+// Повторы не лишние: Tor иногда закрывает только что принятое SOCKS-соединение
+// без ответа (мгновенный EOF), а следующее обслуживает нормально. Без повтора
+// приложение получает RST на первую же попытку и считает, что сети нет.
 func socksDial(torSocks, host string, port int, timeout time.Duration) (net.Conn, error) {
+	var last error
+	for attempt := 1; attempt <= 3; attempt++ {
+		c, err := socksDialOnce(torSocks, host, port, timeout)
+		if err == nil {
+			if attempt > 1 {
+				stage("socks|ok|dst=%s:%d|attempt=%d", host, port, attempt)
+			}
+			return c, nil
+		}
+		last = err
+		if attempt < 3 {
+			time.Sleep(time.Duration(attempt) * 300 * time.Millisecond)
+		}
+	}
+	return nil, fmt.Errorf("%w (3 попытки)", last)
+}
+
+func socksDialOnce(torSocks, host string, port int, timeout time.Duration) (net.Conn, error) {
 	c, err := net.DialTimeout("tcp", torSocks, timeout)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("socks: нет связи с Tor (%s): %w", torSocks, err)
 	}
 	_ = c.SetDeadline(time.Now().Add(timeout))
 	if _, err := c.Write([]byte{5, 1, 0}); err != nil {
@@ -669,7 +749,7 @@ func socksDial(torSocks, host string, port int, timeout time.Duration) (net.Conn
 	if _, err := io.ReadFull(c, g); err != nil || g[0] != 5 || g[1] != 0 {
 		c.Close()
 		if err == nil {
-			err = errors.New("socks: нет приветствия")
+			err = fmt.Errorf("socks: приветствие % x", g)
 		}
 		return nil, err
 	}
@@ -693,9 +773,12 @@ func socksDial(torSocks, host string, port int, timeout time.Duration) (net.Conn
 		return nil, err
 	}
 	rep := make([]byte, 4)
-	if _, err := io.ReadFull(c, rep); err != nil {
+	if n, err := io.ReadFull(c, rep); err != nil {
 		c.Close()
-		return nil, err
+		if n == 0 {
+			return nil, fmt.Errorf("socks: Tor закрыл соединение без ответа (EOF) на %s:%d", host, port)
+		}
+		return nil, fmt.Errorf("socks: ответ % x: %w", rep[:n], err)
 	}
 	if err := discardAddr(c, rep[3]); err != nil {
 		c.Close()
