@@ -92,8 +92,6 @@ object TorBridges {
     fun webtunnelLines(text: String): List<String> =
         text.lineSequence().map { it.trim() }.filter { it.startsWith("webtunnel ") }.toList()
 
-    fun firstWebtunnel(text: String): String = webtunnelLines(text).firstOrNull() ?: ""
-
     fun parsePage(html: String): List<String> {
         val at = html.indexOf("id=\"bridgelines\"")
         if (at < 0) return emptyList()
