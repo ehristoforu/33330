@@ -168,7 +168,7 @@ object TorEngine {
         throw IllegalStateException("Tor не открыл SocksPort${goLogTail()}")
     }
 
-    /** Первый адрес из `net/listeners/*`: `"127.0.0.1:9050"` или `"[::1]:9050"`. */
+    /** Первый адрес из net/listeners: `"127.0.0.1:9050"` или `"[::1]:9050"`. */
     private fun listenerAddr(raw: String): String? {
         val first = raw.trim().removeSurrounding("\"").split(" ").firstOrNull()?.trim('\"') ?: return null
         if (first.isBlank() || !first.contains(':')) return null
