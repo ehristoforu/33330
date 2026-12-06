@@ -168,6 +168,18 @@ object TorRouter {
                 .onSuccess { if (it.bridges.isNotEmpty() || it.plugin == null) out += it }
         }
 
+        if (mode == TorTransport.CUSTOM && cfg.settings.torCustomFailoverSets &&
+            p.torBridgeGroup.isNotBlank()
+        ) {
+            val group = cfg.profiles
+                .filter { it.torBridgeGroup == p.torBridgeGroup && it.torBridges.isNotBlank() }
+                .sortedBy { if (it.id == p.id) 0 else 1 }
+            for (bp in group) {
+                if (out.any { it.bridges == listOf(bp.torBridges.trim()) }) continue
+                runCatching { TorPlanner.specFor(ctx, cfg, bp, TorTransport.CUSTOM) }
+                    .onSuccess { out += it }
+            }
+        }
         if (mode == TorTransport.CUSTOM && cfg.settings.torCustomFailoverSets) {
             for (set in cfg.bridgeSets) {
                 if (set.id == cfg.settings.torCustomBridgeSetId || set.bridges.isEmpty()) continue

@@ -27,7 +27,13 @@ class UnittStore(private val ctx: Context) {
             val cfg = if (!file.exists()) {
                 AppConfig()
             } else runCatching {
-                decrypt(AppConfig.fromJson(JSONObject(file.readText())))
+                val text = file.readText()
+                val obj = JSONObject(text)
+                if (obj.optInt("version", 1) < 4) {
+                    val backup = File(ctx.filesDir, "unitt.json.v3.bak")
+                    if (!backup.exists()) backup.writeText(text)
+                }
+                decrypt(AppConfig.fromJson(obj))
             }.getOrDefault(AppConfig())
             cache = cfg
             return cfg
@@ -112,6 +118,36 @@ class UnittStore(private val ctx: Context) {
     }
 
     fun setCustomBridgeSet(id: String): AppConfig = updateSettings { it.copy(torCustomBridgeSetId = id) }
+
+    fun removeBridgeGroup(group: String): AppConfig {
+        val cfg = load()
+        val groups = cfg.profiles.filter { it.torBridgeGroup == group }
+        val ids = groups.map { it.id }.toSet()
+        val next = cfg.copy(
+            profiles = cfg.profiles.filterNot { it.id in ids },
+            activeId = if (cfg.activeId in ids) cfg.profiles.firstOrNull { it.id !in ids }?.id.orEmpty() else cfg.activeId,
+            bridgeSets = cfg.bridgeSets.filterNot { it.source != "profile" && it.name.trim().ifBlank { "Мои мосты" } == group },
+        )
+        save(next)
+        return next
+    }
+
+    fun renameBridgeGroup(old: String, newName: String): AppConfig {
+        val name = newName.trim()
+        if (name.isBlank() || name == old) return load()
+        val cfg = load()
+        val next = cfg.copy(
+            profiles = cfg.profiles.map { p ->
+                if (p.torBridgeGroup != old) p
+                else p.copy(torBridgeGroup = name, name = p.name.replaceFirst("$old · ", "$name · "))
+            },
+            bridgeSets = cfg.bridgeSets.map { s ->
+                if (s.source != "profile" && s.name.trim().ifBlank { "Мои мосты" } == old) s.copy(name = name) else s
+            },
+        )
+        save(next)
+        return next
+    }
 
     fun saveAutoCache(cache: AutoBridgeCache): AppConfig {
         val cfg = load()

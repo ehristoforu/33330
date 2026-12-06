@@ -14,6 +14,22 @@ import java.util.concurrent.TimeUnit
 object TorBridges {
     const val PAGE = "https://bridges.torproject.org/bridges/ru?transport=webtunnel"
 
+    // Источники авто-мостов. Moat — официальный, два остальных — публичные
+    // webtunnel-списки, которые обновляют их авторы.
+    const val SRC_MOAT = "moat"
+    const val SRC_IGARECK = "igareck"
+    const val SRC_SCRIPTZTEAM = "scriptzteam"
+    const val IGARECK_URL =
+        "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/TOR-BRIDGES/TOR_BRIDGES_WEBTUNNEL.txt"
+    const val SCRIPTZTEAM_URL =
+        "https://raw.githubusercontent.com/scriptzteam/Tor-Bridges-Collector-v2/refs/heads/main/bridges/webtunnel_72h.txt"
+
+    val AUTO_SOURCES = listOf(
+        SRC_MOAT to "Moat",
+        SRC_IGARECK to "VPN-configs",
+        SRC_SCRIPTZTEAM to "Collector",
+    )
+
     const val AMP_BROKER = "https://snowflake-broker.torproject.net/"
     const val AMP_CACHE = "https://cdn.ampproject.org/"
     val AMP_FRONTS = listOf("www.google.com")
@@ -125,17 +141,32 @@ object TorBridges {
      * проверяются TCP-пингом, в кэш попадают только отвечающие, по возрастанию
      * задержки. Одна выдача — сразу несколько мостов.
      */
-    fun fetchAuto(ctx: Context, count: Int = 4, testBeforeUse: Boolean = true): Result<AutoFetch> = runCatching {
+    fun fetchAuto(
+        ctx: Context,
+        count: Int = 4,
+        testBeforeUse: Boolean = true,
+        source: String = SRC_MOAT,
+    ): Result<AutoFetch> = runCatching {
         val candidates = LinkedHashSet<String>()
-        var source = ""
-        Moat.fetch(ctx).onSuccess { if (it.isNotEmpty()) { candidates += it; source = "moat" } }
-        if (candidates.isEmpty()) {
-            fetchPage().onSuccess { if (it.isNotEmpty()) { candidates += it; source = "page" } }
+        var origin = source
+        when (source) {
+            SRC_IGARECK -> fetchWebtunnel(IGARECK_URL).onSuccess {
+                if (it.isNotEmpty()) { candidates += it; origin = SRC_IGARECK }
+            }
+            SRC_SCRIPTZTEAM -> fetchWebtunnel(SCRIPTZTEAM_URL).onSuccess {
+                if (it.isNotEmpty()) { candidates += it; origin = SRC_SCRIPTZTEAM }
+            }
         }
-        if (candidates.isEmpty()) throw IllegalStateException("ни Moat, ни сайт мостов не ответили")
+        if (candidates.isEmpty()) {
+            Moat.fetch(ctx).onSuccess { if (it.isNotEmpty()) { candidates += it; origin = "moat" } }
+        }
+        if (candidates.isEmpty()) {
+            fetchPage().onSuccess { if (it.isNotEmpty()) { candidates += it; origin = "page" } }
+        }
+        if (candidates.isEmpty()) throw IllegalStateException("источник мостов не ответил")
 
         val lines = candidates.toList()
-        if (!testBeforeUse) return@runCatching AutoFetch(lines.take(count), source)
+        if (!testBeforeUse) return@runCatching AutoFetch(lines.take(count), origin)
 
         val alive = test(lines, 2500).filter { it.ms != null }.take(count)
         if (alive.isEmpty()) {
@@ -143,7 +174,26 @@ object TorBridges {
                 "получено ${lines.size} мостов, но ни один не отвечает на ${targetOf(lines.first())}",
             )
         }
-        AutoFetch(alive.map { it.bridge.raw }, source)
+        AutoFetch(alive.map { it.bridge.raw }, origin)
+    }
+
+    /** Скачивает webtunnel-список из raw-файла и оставляет только мосты. */
+    fun fetchWebtunnel(url: String, timeoutMs: Int = 15_000): Result<List<String>> = runCatching {
+        val text = fetchText(url, timeoutMs)
+        webtunnelLines(text)
+    }
+
+    private fun fetchText(url: String, timeoutMs: Int): String {
+        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        conn.setRequestProperty("User-Agent", UA)
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
+        return try {
+            if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
+            conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+        } finally {
+            conn.disconnect()
+        }
     }
 
     /**

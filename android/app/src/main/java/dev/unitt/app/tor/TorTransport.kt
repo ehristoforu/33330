@@ -58,7 +58,7 @@ object TorPlanner {
     fun build(ctx: Context, cfg: AppConfig, p: Profile): TorSpec {
         val mode = TorTransport.normalize(
             p.torTransport.ifBlank { cfg.settings.torTransport },
-            p.torBridges.isNotBlank() || p.torBridgeSetId.isNotBlank(),
+            p.torBridges.isNotBlank() || p.torBridgeSetId.isNotBlank() || p.torBridgeGroup.isNotBlank(),
         )
         return specFor(ctx, cfg, p, mode)
     }
@@ -81,13 +81,25 @@ object TorPlanner {
     }
 
     private fun customSpec(cfg: AppConfig, p: Profile): TorSpec {
+        // Свой мост профиля — главный источник. Группа нужна для фейловера
+        // и для Tor-режима без выбранного профиля.
+        val own = p.torBridges.lines().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }
+        if (own.isNotEmpty()) {
+            val plugin = pluginFor(own)
+            return TorSpec(TorTransport.CUSTOM, plugin, pluginKeyFor(plugin), own, false,
+                p.torBridgeGroup.ifBlank { p.name.ifBlank { "custom" } })
+        }
+        if (p.torBridgeGroup.isNotBlank()) {
+            val sibling = cfg.profiles.firstOrNull {
+                it.torBridgeGroup == p.torBridgeGroup && it.torBridges.isNotBlank()
+            }
+            if (sibling != null) return customSpec(cfg, sibling)
+        }
         val set = cfg.bridgeSets.firstOrNull { it.id == cfg.settings.torCustomBridgeSetId }
             ?: cfg.bridgeSets.firstOrNull { it.id == p.torBridgeSetId }
             ?: cfg.bridgeSets.firstOrNull { it.profileId == p.id }
-        val bridges = set?.bridges.orEmpty().ifEmpty {
-            p.torBridges.lines().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }
-        }
-        if (bridges.isEmpty()) throw IllegalStateException("нет мостов — добавьте набор во вкладке «Профили»")
+        val bridges = set?.bridges.orEmpty()
+        if (bridges.isEmpty()) throw IllegalStateException("нет мостов — добавьте группу во вкладке «Профили»")
         val plugin = pluginFor(bridges)
         return TorSpec(TorTransport.CUSTOM, plugin, pluginKeyFor(plugin), bridges, false, set?.name ?: "custom")
     }

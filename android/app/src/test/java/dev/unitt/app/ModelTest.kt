@@ -86,6 +86,68 @@ class ModelTest {
     }
 
     @Test
+    fun v4SplitsOwnBridgeSetsIntoGroupedProfiles() {
+        val o = JSONObject()
+            .put("version", 3)
+            .put("bridgeSets", org.json.JSONArray()
+                .put(JSONObject()
+                    .put("id", "s1")
+                    .put("name", "Мои мосты")
+                    .put("source", "manual")
+                    .put("bridges", org.json.JSONArray()
+                        .put("obfs4 1.2.3.4:443 FP cert=abc")
+                        .put("snowflake 5.6.7.8:80 ice=stun:x:3478")))
+                .put(JSONObject()
+                    .put("id", "s2")
+                    .put("name", "Из профиля")
+                    .put("source", "profile")
+                    .put("profileId", "p1")
+                    .put("bridges", org.json.JSONArray().put("meek 1.1.1.1:443 url=https://x"))))
+        val cfg = AppConfig.fromJson(o)
+        assertEquals(4, cfg.version)
+        val bridges = cfg.profiles.filter { it.carrier == "tor" }
+        assertEquals(2, bridges.size)
+        assertTrue(bridges.all { it.torBridgeGroup == "Мои мосты" })
+        assertEquals("obfs4 1.2.3.4:443 FP cert=abc", bridges[0].torBridges)
+        assertEquals("custom", bridges[0].torTransport)
+        assertTrue(bridges[0].name.contains("obfs4"))
+        assertTrue(bridges[0].name.contains("1.2.3.4:443"))
+    }
+
+    @Test
+    fun v4MigrationIsIdempotentAndSkipsProfileSets() {
+        val sets = org.json.JSONArray().put(
+            JSONObject()
+                .put("id", "s1")
+                .put("name", "Мои мосты")
+                .put("source", "imported")
+                .put("bridges", org.json.JSONArray().put("obfs4 1.2.3.4:443 cert=x")),
+        )
+        val first = AppConfig.fromJson(JSONObject().put("version", 3).put("bridgeSets", sets))
+        assertEquals(1, first.profiles.size)
+        val second = AppConfig.fromJson(JSONObject(first.toJson().toString()))
+        assertEquals(1, second.profiles.size)
+        assertEquals("Мои мосты", second.profiles[0].torBridgeGroup)
+    }
+
+    @Test
+    fun bridgeGroupRoundTrip() {
+        val p = Profile(name = "g · obfs4 · 1.2.3.4:443", carrier = "tor", torBridges = "obfs4 1.2.3.4:443", torBridgeGroup = "g")
+        val back = Profile.fromJson(JSONObject(p.toJson().toString()))
+        assertEquals("g", back.torBridgeGroup)
+        assertEquals("obfs4 1.2.3.4:443", back.torBridges)
+    }
+
+    @Test
+    fun lifecycleSettingsDefaultOn() {
+        val cfg = AppConfig.fromJson(JSONObject().put("version", 3))
+        assertTrue(cfg.settings.keepConnected)
+        assertTrue(cfg.settings.wakeLockEnabled)
+        assertTrue(cfg.settings.autoProbeAfterConnect)
+        assertEquals(60, cfg.settings.reconnectMaxBackoffSeconds)
+    }
+
+    @Test
     fun appConfigRoundTrip() {
         val cfg = AppConfig(profiles = listOf(Profile(id = "a", name = "A", authMode = "account")))
         val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))

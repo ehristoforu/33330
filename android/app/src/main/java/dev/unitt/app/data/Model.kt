@@ -153,6 +153,7 @@ data class Profile(
     val torBridges: String = "",
     val torExit: String = "",
     val torBridgeSetId: String = "",
+    val torBridgeGroup: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name)
@@ -170,7 +171,7 @@ data class Profile(
         put("turnUser", turnUser); put("turnPass", turnPass)
         put("split", split.toJson())
         put("torTransport", torTransport); put("torBridges", torBridges); put("torExit", torExit)
-        put("torBridgeSetId", torBridgeSetId)
+        put("torBridgeSetId", torBridgeSetId); put("torBridgeGroup", torBridgeGroup)
     }
 
     companion object {
@@ -203,6 +204,7 @@ data class Profile(
             torBridges = o.optString("torBridges"),
             torExit = o.optString("torExit"),
             torBridgeSetId = o.optString("torBridgeSetId"),
+            torBridgeGroup = o.optString("torBridgeGroup"),
         )
     }
 }
@@ -256,6 +258,14 @@ data class AppSettings(
     val torAutoFailoverOrder: String = "auto,snowflake,obfs4,meek,direct",
     val torExplicitFailover: Boolean = false,
     val torCustomFailoverSets: Boolean = false,
+    val torAutoSource: String = "moat", // moat|igareck|scriptzteam
+    val keepConnected: Boolean = true,
+    val wakeLockEnabled: Boolean = true,
+    val wifiLockEnabled: Boolean = true,
+    val reconnectMaxBackoffSeconds: Int = 60,
+    val probeEnabled: Boolean = true,
+    val autoProbeAfterConnect: Boolean = true,
+    val autoPickBestProfile: Boolean = false,
 )
 
 data class ManagedHost(
@@ -298,7 +308,7 @@ data class ManagedHost(
 }
 
 data class AppConfig(
-    val version: Int = 3,
+    val version: Int = 4,
     val activeId: String = "",
     val settings: AppSettings = AppSettings(),
     val profiles: List<Profile> = emptyList(),
@@ -335,6 +345,14 @@ data class AppConfig(
             put("torAutoFailoverOrder", settings.torAutoFailoverOrder)
             put("torExplicitFailover", settings.torExplicitFailover)
             put("torCustomFailoverSets", settings.torCustomFailoverSets)
+            put("torAutoSource", settings.torAutoSource)
+            put("keepConnected", settings.keepConnected)
+            put("wakeLockEnabled", settings.wakeLockEnabled)
+            put("wifiLockEnabled", settings.wifiLockEnabled)
+            put("reconnectMaxBackoffSeconds", settings.reconnectMaxBackoffSeconds)
+            put("probeEnabled", settings.probeEnabled)
+            put("autoProbeAfterConnect", settings.autoProbeAfterConnect)
+            put("autoPickBestProfile", settings.autoPickBestProfile)
         })
         put("profiles", JSONArray().apply { profiles.forEach { put(it.toJson()) } })
         put("managedHosts", JSONArray().apply { managedHosts.forEach { put(it.toJson()) } })
@@ -383,8 +401,13 @@ data class AppConfig(
 
             val auto = o.optJSONObject("autoBridges")?.let { AutoBridgeCache.fromJson(it) } ?: AutoBridgeCache()
 
+            // v4: собственные наборы мостов разворачиваем в отдельные профили
+            // по одному мосту. Наборы не удаляем — старые версии должны
+            // продолжать читать файл.
+            val migratedProfiles = if (oldVersion < 4) migrateBridgeProfiles(profiles, sets) else profiles
+
             return AppConfig(
-                version = 3,
+                version = 4,
                 activeId = o.optString("activeId"),
                 settings = AppSettings(
                     theme = s.optString("theme", "system"),
@@ -413,8 +436,16 @@ data class AppConfig(
                     torAutoFailoverOrder = s.optString("torAutoFailoverOrder", "auto,snowflake,obfs4,meek,direct"),
                     torExplicitFailover = s.optBoolean("torExplicitFailover", false),
                     torCustomFailoverSets = s.optBoolean("torCustomFailoverSets", false),
+                    torAutoSource = s.optString("torAutoSource", "moat"),
+                    keepConnected = s.optBoolean("keepConnected", true),
+                    wakeLockEnabled = s.optBoolean("wakeLockEnabled", true),
+                    wifiLockEnabled = s.optBoolean("wifiLockEnabled", true),
+                    reconnectMaxBackoffSeconds = s.optInt("reconnectMaxBackoffSeconds", 60).coerceIn(5, 300),
+                    probeEnabled = s.optBoolean("probeEnabled", true),
+                    autoProbeAfterConnect = s.optBoolean("autoProbeAfterConnect", true),
+                    autoPickBestProfile = s.optBoolean("autoPickBestProfile", false),
                 ),
-                profiles = profiles,
+                profiles = migratedProfiles,
                 managedHosts = o.optJSONArray("managedHosts")?.let { a ->
                     (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { ManagedHost.fromJson(it) } }
                 } ?: emptyList(),
@@ -425,5 +456,38 @@ data class AppConfig(
 
         private fun splitBridges(text: String): List<String> =
             text.lines().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }
+
+        private fun migrateBridgeProfiles(profiles: List<Profile>, sets: List<BridgeSet>): List<Profile> {
+            if (sets.isEmpty()) return profiles
+            val out = profiles.toMutableList()
+            val seen = profiles.map { it.torBridgeGroup.trim() to it.torBridges.trim() }.toMutableSet()
+            for (set in sets) {
+                if (set.source == "profile" || set.bridges.isEmpty()) continue
+                val group = set.name.trim().ifBlank { "Мои мосты" }
+                for (raw in set.bridges) {
+                    val line = raw.trim()
+                    if (line.isBlank() || !seen.add(group to line)) continue
+                    out += Profile(
+                        name = "$group · ${bridgeLabel(line)}",
+                        carrier = "tor",
+                        provider = "",
+                        authMode = "",
+                        mode = "raw",
+                        torTransport = "custom",
+                        torBridges = line,
+                        torBridgeGroup = group,
+                    )
+                }
+            }
+            return out
+        }
     }
+}
+
+/** Короткая подпись моста: тип и адрес, без секретов и ключей. */
+fun bridgeLabel(line: String): String {
+    val parts = line.trim().split(Regex("\\s+"))
+    if (parts.isEmpty() || parts[0].isBlank()) return ""
+    val addr = parts.getOrNull(1).orEmpty()
+    return if (addr.isBlank()) parts[0] else "${parts[0]} · $addr"
 }

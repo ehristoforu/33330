@@ -1,0 +1,34 @@
+package dev.unitt.app
+
+import dev.unitt.app.data.AppConfig
+import dev.unitt.app.tor.TorBridges
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TorSourceTest {
+    @Test
+    fun webtunnelListFiltering() {
+        val text = """
+            # comment
+            obfs4 1.2.3.4:443 cert=x
+            webtunnel [2001:db8::1]:443 FP url=https://a.example/
+            webtunnel 5.6.7.8:443 FP url=https://b.example/
+        """.trimIndent()
+        val lines = TorBridges.webtunnelLines(text)
+        assertEquals(2, lines.size)
+        assertEquals(true, lines.all { it.startsWith("webtunnel ") })
+    }
+
+    @Test
+    fun sourceSettingRoundTrip() {
+        val cfg = AppConfig(settings = dev.unitt.app.data.AppSettings(torAutoSource = TorBridges.SRC_SCRIPTZTEAM))
+        val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
+        assertEquals(TorBridges.SRC_SCRIPTZTEAM, back.settings.torAutoSource)
+    }
+
+    @Test
+    fun autoSourceIdsAreStable() {
+        assertEquals(listOf("moat", "igareck", "scriptzteam"), TorBridges.AUTO_SOURCES.map { it.first })
+    }
+}
