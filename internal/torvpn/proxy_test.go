@@ -146,3 +146,22 @@ func TestSocksDest(t *testing.T) {
 		}
 	}
 }
+
+func TestIsBogonDest(t *testing.T) {
+	req := func(a, b, c, d byte) []byte {
+		return []byte{5, 1, 0, 1, a, b, c, d, 1, 187}
+	}
+	for _, ip := range [][4]byte{
+		{10, 0, 0, 1}, {127, 0, 0, 1}, {172, 19, 0, 22}, {192, 168, 1, 1},
+		{169, 254, 1, 1}, {100, 100, 0, 1}, {0, 0, 0, 0},
+	} {
+		if !isBogonDest(req(ip[0], ip[1], ip[2], ip[3])) {
+			t.Errorf("%v должен считаться локальным", ip)
+		}
+	}
+	for _, ip := range [][4]byte{{1, 1, 1, 1}, {149, 154, 167, 50}, {8, 8, 8, 8}} {
+		if isBogonDest(req(ip[0], ip[1], ip[2], ip[3])) {
+			t.Errorf("%v не должен считаться локальным", ip)
+		}
+	}
+}

@@ -52,31 +52,36 @@ func Run(ctx context.Context, tunFile *os.File, torSocks, torDNS string, mtu int
 
 // warmUp прогревает цепочку Tor до первых запросов приложения: первое
 // TCP-соединение строит схему и может занимать 10+ секунд, а резолвер Android
-// ждёт ~5.
+// ждёт ~5. Идём по имени — заодно проверяем, что Tor резолвит на выходе.
 func warmUp(relayAddr string) {
 	time.Sleep(200 * time.Millisecond)
+	const host = "example.com"
+	port := 80
+	req := []byte{5, 1, 0, 3, byte(len(host))}
+	req = append(req, host...)
+	req = append(req, byte(port>>8), byte(port))
 	if c, err := net.DialTimeout("tcp", relayAddr, 8*time.Second); err == nil {
-		_ = c.SetDeadline(time.Now().Add(20 * time.Second))
+		_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 		_, err = c.Write([]byte{5, 1, 0})
 		if err == nil {
 			g := make([]byte, 2)
 			if _, err = io.ReadFull(c, g); err == nil {
-				port := 443
-				_, err = c.Write([]byte{5, 1, 0, 1, 1, 1, 1, 1, byte(port >> 8), byte(port)})
-				if err == nil {
+				if _, err = c.Write(req); err == nil {
 					rep := make([]byte, 10)
-					_, err = c.Read(rep)
+					if _, err = io.ReadFull(c, rep); err == nil && rep[1] != 0 {
+						err = fmt.Errorf("rep=%d", rep[1])
+					}
 				}
 			}
 		}
 		if err != nil {
-			stage("warm|tcp|%v", err)
+			stage("warm|tcp|%s|%v", host, err)
 		} else {
-			stage("warm|tcp|ok")
+			stage("warm|tcp|%s|ok", host)
 		}
 		c.Close()
 	} else {
-		stage("warm|tcp|%v", err)
+		stage("warm|tcp|%s|%v", host, err)
 	}
 }
 

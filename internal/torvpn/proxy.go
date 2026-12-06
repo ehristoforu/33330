@@ -197,6 +197,15 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 		}
 		request = rewriteToName(request, name)
 	}
+	// Локальные и служебные адреса в интернет не ведут: если приложение
+	// пришло на такой адрес, значит имя ему подменил оператор/кэш или оно
+	// захардкожено. Tor тут бессилен — отвечаем сразу и пишем в лог.
+	if isBogonDest(request) {
+		statTCP(false)
+		stageTCP("bogon", request, nil)
+		_, _ = c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
 	up, err := net.Dial("tcp", torSocks)
 	if err != nil {
 		statTCP(false)
@@ -489,6 +498,27 @@ func fakeDest(request []byte) (name string, inFake, known bool) {
 	}
 	n, ok := dnsMap.name(ip)
 	return n, true, ok
+}
+
+// isBogonDest: CONNECT на частный/служебный IPv4-адрес — заведомо не в интернет.
+func isBogonDest(request []byte) bool {
+	if len(request) < 10 || request[3] != 1 {
+		return false
+	}
+	ip := net.IP(request[4:8])
+	switch {
+	case ip[0] == 0, ip[0] == 10, ip[0] == 127:
+		return true
+	case ip[0] == 169 && ip[1] == 254:
+		return true
+	case ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31:
+		return true
+	case ip[0] == 192 && ip[1] == 168:
+		return true
+	case ip[0] == 100 && ip[1] >= 64 && ip[1] <= 127:
+		return true
+	}
+	return false
 }
 
 // rewriteToName меняет в запросе адрес на имя (ATYP=DOMAIN), чтобы резолвил

@@ -6,10 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.ConnectivityManager
 import android.net.IpPrefix
-import android.net.Network
-import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -135,60 +132,6 @@ class UnittVpnService : VpnService() {
         CoreController.serveTunFd(CoreController.tunSockPath(this), fd)
         CoreController.setTunReady("192.168.50.1")
         updateNotification("Tor подключён")
-        selfCheckThroughTun()
-    }
-
-    /**
-     * Проверка ровно того пути, которым ходят приложения: DNS к VPN-серверу и
-     * TCP через TUN. Свой процесс исключён из VPN, поэтому сокет привязываем к
-     * VPN-сети вручную. Результат — строкой в лог, чтобы не гадать.
-     */
-    private fun selfCheckThroughTun() {
-        thread(name = "unitt-tun-check", isDaemon = true) {
-            try {
-                val cm = getSystemService(ConnectivityManager::class.java)
-                var vpn: Network? = null
-                for (i in 0 until 40) {
-                    vpn = cm.allNetworks.firstOrNull {
-                        cm.getNetworkCapabilities(it)
-                            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-                    }
-                    if (vpn != null) break
-                    Thread.sleep(500)
-                }
-                if (vpn == null) {
-                    CoreController.log("[tun-check] VPN-сеть не найдена")
-                    return@thread
-                }
-                val dnsText = if (Build.VERSION.SDK_INT >= 30) {
-                    val ip = runCatching { vpn.getByName("example.com")?.hostAddress }.getOrNull()
-                    when {
-                        ip == null -> "нет"
-                        // 198.18.0.0/15 — пул фейковых адресов ядра (mapdns):
-                        // значит приложение реально идёт в наш DNS.
-                        ip.startsWith("198.18.") || ip.startsWith("198.19.") -> "$ip (fake, ok)"
-                        else -> "$ip (не наш DNS)"
-                    }
-                } else {
-                    "api<30"
-                }
-                val answer = runCatching {
-                    // bindSocket из «исключённого из VPN» процесса даёт EPERM —
-                    // штатный путь это сокет-фабрика самой VPN-сети.
-                    val s = vpn.socketFactory.createSocket("1.1.1.1", 80)
-                    s.soTimeout = 15000
-                    s.getOutputStream().write(
-                        "HEAD / HTTP/1.0\r\nHost: one.one.one.one\r\n\r\n".toByteArray(),
-                    )
-                    val line = s.getInputStream().bufferedReader().readLine() ?: "пусто"
-                    s.close()
-                    line
-                }.getOrElse { "сбой: ${it.message}" }
-                CoreController.log("[tun-check] DNS=$dnsText TCP=$answer")
-            } catch (e: Exception) {
-                CoreController.log("[tun-check] сбой: ${e.message}")
-            }
-        }
     }
 
     private fun openTun(p: Profile, ip: String, dns: String, mtu: Int, blockIPv6: Boolean) {
