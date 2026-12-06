@@ -241,6 +241,31 @@ fun TunnelTab(
                 }
             }
 
+            // ═══ Всё для подключения — на главной, без редактора профиля ═══
+            if (active != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = active.server.host,
+                        onValueChange = { vm.saveProfile(active.copy(server = active.server.copy(host = it.trim()))) },
+                        label = { Text("Сервер") },
+                        singleLine = true,
+                        enabled = !core.running,
+                        modifier = Modifier.weight(1.4f),
+                    )
+                    OutlinedTextField(
+                        value = active.server.password,
+                        onValueChange = { vm.saveProfile(active.copy(server = active.server.copy(password = it))) },
+                        label = { Text("Пароль") },
+                        singleLine = true,
+                        enabled = !core.running,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
             if (active != null) {
                 // ═══ Ключ: аккаунт VK или VK Teams (гость) — как на главной qWDTT ═══
                 if (active.provider == "vk" || active.provider == "vk-teams") {

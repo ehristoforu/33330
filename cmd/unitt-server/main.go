@@ -67,7 +67,7 @@ func main() {
 			Server: config.Server{
 				Host:     cfg.PublicHost,
 				Port:     config.ParsePort(cfg.Listen, 56000),
-				RawPort:  config.ParsePort(cfg.RawListen, 56001),
+				RawPort:  config.ParsePort(cfg.RawListen, 56003),
 				Password: cfg.Access[0].Password,
 			},
 		}
@@ -183,19 +183,19 @@ func writeDefaultConfig(path string) error {
 		return err
 	}
 	cfg := config.ServerConfig{
-		Version:     1,
-		Name:        "Unitt VPS",
-		Listen:      "0.0.0.0:56000",
-		RawListen:   "0.0.0.0:56001",
-		AdminListen: "127.0.0.1:56002",
+		Version:        1,
+		Name:           "Unitt VPS",
+		Listen:         "0.0.0.0:56000",
+		RawListen:      "0.0.0.0:56003",
+		AdminListen:    "127.0.0.1:56002",
 		AdminTokenFile: tokenPath,
-		DNS:         []string{"1.1.1.1", "1.0.0.1"},
-		Subnet:      "10.77.0.0/16",
-		TunName:     "unitt0",
-		MTU:         1280,
-		PublicHost:  "",
-		DiagKey:     diag,
-		ObfsCompat:  true,
+		DNS:            []string{"1.1.1.1", "1.0.0.1"},
+		Subnet:         "10.77.0.0/16",
+		TunName:        "unitt0",
+		MTU:            1280,
+		PublicHost:     "",
+		DiagKey:        diag,
+		ObfsCompat:     true,
 		Access: []config.Access{{
 			ID: "owner", Label: "Owner", Password: pw, MaxDevices: 0,
 		}},

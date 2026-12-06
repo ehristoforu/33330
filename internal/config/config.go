@@ -223,7 +223,7 @@ func (p *Profile) Defaults() {
 		p.Server.Port = 56000
 	}
 	if p.Server.RawPort == 0 {
-		p.Server.RawPort = 56001
+		p.Server.RawPort = 56003
 	}
 	if len(p.DNS) == 0 {
 		p.DNS = []string{"1.1.1.1", "1.0.0.1"}
@@ -238,7 +238,7 @@ func (c *ServerConfig) Defaults() {
 		c.Listen = "0.0.0.0:56000"
 	}
 	if c.RawListen == "" {
-		c.RawListen = "0.0.0.0:56001"
+		c.RawListen = "0.0.0.0:56003"
 	}
 	if len(c.DNS) == 0 {
 		c.DNS = []string{"1.1.1.1", "1.0.0.1"}

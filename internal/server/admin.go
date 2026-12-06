@@ -52,18 +52,18 @@ func (a *Admin) info(w http.ResponseWriter, r *http.Request) {
 		devices += len(x.Devices)
 	}
 	writeJSON(w, map[string]any{
-		"engine":         "unitt-server",
-		"version":        Version,
-		"uptimeSec":      int(time.Since(a.Start).Seconds()),
-		"listen":         a.Cfg.Listen,
-		"rawListen":      a.Cfg.RawListen,
-		"subnet":         a.Cfg.Subnet,
-		"accessCount":    len(acc),
-		"deviceCount":    devices,
-		"diagKey":        a.Cfg.DiagKey,
-		"publicHost":     a.Cfg.PublicHost,
-		"tun":            a.Cfg.TunName,
-		"obfsCompat":     a.Cfg.ObfsCompat,
+		"engine":      "unitt-server",
+		"version":     Version,
+		"uptimeSec":   int(time.Since(a.Start).Seconds()),
+		"listen":      a.Cfg.Listen,
+		"rawListen":   a.Cfg.RawListen,
+		"subnet":      a.Cfg.Subnet,
+		"accessCount": len(acc),
+		"deviceCount": devices,
+		"diagKey":     a.Cfg.DiagKey,
+		"publicHost":  a.Cfg.PublicHost,
+		"tun":         a.Cfg.TunName,
+		"obfsCompat":  a.Cfg.ObfsCompat,
 	})
 }
 
@@ -174,7 +174,7 @@ func (a *Admin) link(w http.ResponseWriter, r *http.Request) {
 		Server: config.Server{
 			Host:     host,
 			Port:     config.ParsePort(q.Get("port"), 56000),
-			RawPort:  config.ParsePort(q.Get("raw"), 56001),
+			RawPort:  config.ParsePort(q.Get("raw"), 56003),
 			Password: q.Get("password"),
 		},
 	}
@@ -203,4 +203,4 @@ func LoadToken(path string) ([]byte, error) {
 	return []byte(strings.TrimSpace(string(b))), nil
 }
 
-const Version = "0.2.0"
+const Version = "0.3.0"

@@ -4,7 +4,7 @@
 
 - Linux (Debian/Ubuntu, RHEL/Rocky/Alma/Fedora, Arch), root.
 - `/dev/net/tun`, `iptables` или `nftables`.
-- Открытые порты: `56000/udp` (TURN/direct), `56001/udp` (raw), `56002/tcp`
+- Открытые порты: `56000/udp` (TURN/direct), `56003/udp` (raw), `56002/tcp`
   (admin, только если не loopback).
 
 ## Из приложения
@@ -27,7 +27,7 @@ sudo ./install.sh install
 
 ```bash
 UNITT_LISTEN=0.0.0.0:56000
-UNITT_RAW_PORT=56001
+UNITT_RAW_PORT=56003
 UNITT_DNS=1.1.1.1,1.0.0.1
 UNITT_SUBNET=10.77.0.0/16
 UNITT_TUN=unitt0
