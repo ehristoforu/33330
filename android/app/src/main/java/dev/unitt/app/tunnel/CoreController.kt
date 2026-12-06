@@ -422,7 +422,7 @@ object CoreController {
                             }
                             "done" -> {
                                 allOk = status == "OK"
-                                summary = if (allOk) "Туннель полностью работоспособен (${ms} мс)" else detail
+                                summary = if (allOk) "Соединение полностью работоспособно (${ms} мс)" else detail
                             }
                         }
                     } else if (line.startsWith("ERR|")) {

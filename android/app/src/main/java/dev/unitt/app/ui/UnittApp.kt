@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.Profile
 import dev.unitt.app.ui.components.AppBackdrop
+import dev.unitt.app.ui.components.AppTopBar
 import dev.unitt.app.ui.components.NavItem
 import dev.unitt.app.ui.components.ProxyNavigationBar
 import dev.unitt.app.ui.screens.AddImportDialog
@@ -55,7 +56,7 @@ import dev.unitt.app.ui.screens.TunnelTab
 import kotlin.math.abs
 
 private val allNavItems = listOf(
-    NavItem(0, "Туннель", Icons.Outlined.VpnKey),
+    NavItem(0, "Turn", Icons.Outlined.VpnKey),
     NavItem(1, "Серверы", Icons.Outlined.Cloud),
     NavItem(2, "Профили", Icons.Outlined.Folder),
     NavItem(3, "Обход", Icons.Outlined.FilterList),
@@ -72,6 +73,8 @@ fun UnittApp(
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
+    val torRouter by vm.torRouter.collectAsStateWithLifecycle()
+    val torProgress by vm.torProgress.collectAsStateWithLifecycle()
     val unreadErrors by vm.unreadErrors.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
@@ -124,8 +127,27 @@ fun UnittApp(
         AppBackdrop(modifier = Modifier.matchParentSize())
 
         Scaffold(
-            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
             containerColor = Color.Transparent,
+            topBar = {
+                AppTopBar(
+                    netMode = cfg.settings.netMode,
+                    running = core.running || core.connected,
+                    core = core,
+                    tor = torRouter,
+                    torProgress = torProgress,
+                    speedBps = 0f,
+                    onModeChange = { mode ->
+                        if (mode != cfg.settings.netMode) {
+                            haptics.tick()
+                            vm.setNetMode(mode)
+                        }
+                    },
+                    onOpenSettings = { showSettings = true },
+                    onOpenDiagnostics = { showDiagnostics = true },
+                    onOpenLogs = { selectedTab = 4 },
+                )
+            },
             snackbarHost = {
                 SnackbarHost(
                     hostState = snack,
@@ -203,7 +225,6 @@ fun UnittApp(
                                 onEditProfile = { editProfile = it },
                                 onOpenProfiles = { selectedTab = 2 },
                                 onOpenDiagnostics = { showDiagnostics = true },
-                                onOpenSettings = { showSettings = true },
                                 onVkLogin = onVkLogin,
                                 onMaxLogin = onMaxLogin,
                             )

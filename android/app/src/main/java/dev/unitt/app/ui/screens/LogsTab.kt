@@ -243,7 +243,7 @@ fun LogsTab(vm: AppViewModel) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Событий пока нет.\nНажмите «Подключить» на вкладке «Туннель».",
+                            text = "Событий пока нет.\nНажмите «Подключить» на вкладке «Turn».",
                             color = colors.onSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 12.5.sp,

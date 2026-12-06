@@ -67,7 +67,6 @@ import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.Profile
 import dev.unitt.app.tunnel.CoreController
 import dev.unitt.app.ui.components.AppSectionCard
-import dev.unitt.app.ui.components.NetModeSwitch
 import dev.unitt.app.ui.components.ProtocolChip
 import dev.unitt.app.ui.components.SegmentedModeSwitch
 import dev.unitt.app.ui.components.SwitchOption
@@ -84,7 +83,6 @@ fun TunnelTab(
     onEditProfile: (Profile) -> Unit,
     onOpenProfiles: () -> Unit,
     onOpenDiagnostics: () -> Unit,
-    onOpenSettings: () -> Unit,
     onVkLogin: () -> Unit,
     onMaxLogin: () -> Unit,
 ) {
@@ -122,13 +120,6 @@ fun TunnelTab(
         label = "connect_btn_color",
     )
 
-    val diagTint = when {
-        diag.running -> MaterialTheme.colorScheme.primary
-        diag.ok == false -> MaterialTheme.colorScheme.error
-        diag.ok == true -> UnittColors.connected
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -136,38 +127,6 @@ fun TunnelTab(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        NetModeSwitch(cfg.settings.netMode, enabled = !core.running) { vm.setNetMode(it) }
-        // ═══ Top Header (qWDTT-style) ═══
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "UnifiedTT",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                if (core.connected) {
-                    UptimeBadge(core.connectedSinceMs)
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onOpenDiagnostics) {
-                    Icon(Icons.Rounded.NetworkCheck, contentDescription = "Диагностика", tint = diagTint)
-                }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Настройки", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
         // ═══ Card 1: Profile + Quick Mode + Connect ═══
         AppSectionCard(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
@@ -399,36 +358,6 @@ fun TunnelTab(
                     )
                 }
             }
-
-            if (core.connected) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = UnittColors.connected.copy(alpha = 0.14f),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "Подключено · IP ${core.ip} · DNS ${core.dns} · MTU ${core.mtu}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = UnittColors.connected,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
-            } else if (core.error.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = core.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
-            }
-        }
 
         // ═══ Card 2: Provider / Auth Quick Controls ═══
         if (active != null && effective != null) {

@@ -33,7 +33,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.AuthActivity
 import dev.unitt.app.tor.TorBridges
-import dev.unitt.app.ui.components.NetModeSwitch
 import dev.unitt.app.ui.components.ProtocolChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,7 +46,6 @@ fun TorTab(
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
-    val progress by vm.torProgress.collectAsStateWithLifecycle()
     val s = cfg.settings
     val transport = dev.unitt.app.tor.TorTransport.normalize(s.torTransport, s.torBridges.isNotBlank()).id
 
@@ -108,47 +106,6 @@ fun TorTab(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            "Tor",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        NetModeSwitch(s.netMode, enabled = !core.running) { vm.setNetMode(it) }
-
-        Surface(shape = MaterialTheme.shapes.large) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    when {
-                        core.connected -> "Подключено"
-                        core.running -> "Подключение…"
-                        core.error.isNotBlank() -> "Ошибка: ${core.error}"
-                        else -> "Не подключено"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    "Транспорт: ${torTransportLabel(transport)} · выход: ${s.torExit.ifBlank { "мир (авто)" }}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (core.running && !core.connected && progress >= 0) {
-                    androidx.compose.material3.LinearProgressIndicator(
-                        progress = { progress / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                    )
-                    Text(
-                        "Bootstrap Tor: $progress%",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
         Text(
             "Транспорт",
             style = MaterialTheme.typography.titleSmall,

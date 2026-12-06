@@ -18,7 +18,7 @@ fun NetModeSwitch(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ProtocolChip("Туннель", mode != "tor", modifier = Modifier.weight(1f)) {
+        ProtocolChip("Turn", mode != "tor", modifier = Modifier.weight(1f)) {
             if (enabled) onChange("tunnel")
         }
         ProtocolChip("Tor", mode == "tor", modifier = Modifier.weight(1f)) {
