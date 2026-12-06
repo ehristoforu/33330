@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -139,6 +140,9 @@ fun LogsTab(vm: AppViewModel) {
                 )
             }
             Row {
+                IconButton(onClick = { vm.runDiagnostics(context) }) {
+                    Icon(Icons.Rounded.NetworkCheck, contentDescription = "Диагностика", tint = MaterialTheme.colorScheme.primary)
+                }
                 IconButton(onClick = { vm.clearLogs() }) {
                     Icon(Icons.Filled.Delete, contentDescription = "Очистить", tint = MaterialTheme.colorScheme.primary)
                 }

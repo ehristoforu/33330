@@ -89,6 +89,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVpn() {
+        val c = vm.cfg.value
+        if (c.settings.autoPickBestProfile && c.settings.netMode != "tor" && c.profiles.size > 1) {
+            vm.autoPickBestThenStart { startVpnNow() }
+            return
+        }
+        startVpnNow()
+    }
+
+    private fun startVpnNow() {
         if (vm.cfg.value.settings.netMode == "tor") {
             val prep = VpnService.prepare(this)
             if (prep != null) {
@@ -104,6 +113,18 @@ class MainActivity : ComponentActivity() {
         val p = vm.active()
         if (p == null) {
             vm.notify("Нет профиля. Добавьте ссылку или создайте профиль.")
+            return
+        }
+        if (p.carrier == "tor") {
+            val prep = VpnService.prepare(this)
+            if (prep != null) {
+                vpnPermission.launch(prep)
+            } else {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, UnittVpnService::class.java).setAction(UnittVpnService.ACTION_START),
+                )
+            }
             return
         }
         if (p.server.host.isBlank()) {

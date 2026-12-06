@@ -41,6 +41,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val torProgress: StateFlow<Int> = CoreController.torProgress
     val torRouter: StateFlow<dev.unitt.app.tor.TorRouter.State> = dev.unitt.app.tor.TorRouter.state
     val telemetry: StateFlow<dev.unitt.app.tunnel.TelemetryState> = dev.unitt.app.tunnel.Telemetry.state
+    val probes: StateFlow<dev.unitt.app.tunnel.ProbeState> = dev.unitt.app.tunnel.ProbeRunner.state
     val pipeline: StateFlow<PipelineStatus> = CoreController.pipeline
     val diag: StateFlow<DiagResult> = CoreController.diag
 
@@ -173,12 +174,112 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _cfg.value = if (loaded.activeId.isBlank()) store.setActive(p.id) else loaded
     }
 
+    fun addBridgeGroup(name: String, lines: List<String>) {
+        val cfg = _cfg.value
+        val group = name.trim().ifBlank { "Мои мосты" }
+        val seen = cfg.profiles.map { it.torBridgeGroup to it.torBridges }.toMutableSet()
+        val added = lines.map { it.trim() }
+            .filter { it.isNotBlank() && !it.startsWith("#") && seen.add(group to it) }
+            .map { line ->
+                Profile(
+                    name = "$group · ${dev.unitt.app.data.bridgeLabel(line)}",
+                    carrier = "tor",
+                    provider = "",
+                    authMode = "",
+                    mode = "raw",
+                    torTransport = "custom",
+                    torBridges = line,
+                    torBridgeGroup = group,
+                )
+            }
+        if (added.isEmpty()) {
+            notify("Нет новых мостов")
+            return
+        }
+        val next = cfg.copy(profiles = cfg.profiles + added)
+        store.save(next)
+        _cfg.value = next
+        notify("Добавлено мостов: ${added.size}")
+    }
+
+    fun removeBridgeGroup(group: String) {
+        _cfg.value = store.removeBridgeGroup(group)
+    }
+
+    fun renameBridgeGroup(old: String, newName: String) {
+        _cfg.value = store.renameBridgeGroup(old, newName)
+    }
+
     fun deleteProfile(id: String) {
         _cfg.value = store.removeProfile(id)
     }
 
     fun setActive(id: String) {
         _cfg.value = store.setActive(id)
+    }
+
+    fun rerunProbes() {
+        val c = _cfg.value
+        if (!c.settings.probeEnabled) {
+            notify("Проверка отключена в настройках")
+            return
+        }
+        val tor = c.settings.netMode == "tor" || core.value.activeCarrier == "tor"
+        if (tor) dev.unitt.app.tunnel.ProbeRunner.runTor(dev.unitt.app.tor.TorEngine.socksPort)
+        else {
+            dev.unitt.app.tunnel.ProbeRunner.markRunning()
+            dev.unitt.app.tunnel.CoreController.feedLine("PROBE")
+        }
+    }
+
+    fun autoPickBestProfile() {
+        val list = _cfg.value.profiles.filter { it.carrier != "tor" && it.server.host.isNotBlank() }
+        if (list.isEmpty()) {
+            notify("Нет профилей с сервером для пинга")
+            return
+        }
+        viewModelScope.launch {
+            val results = withContext(Dispatchers.IO) {
+                list.map { p -> p to UnittNetworkHelper.pingProfile(p) }
+            }
+            _pings.value = _pings.value + results.associate { (p, r) ->
+                p.id to r.fold(
+                    onSuccess = { "$it мс" },
+                    onFailure = { "Ошибка: ${it.message?.take(32) ?: "нет ответа"}" },
+                )
+            }
+            val best = results.filter { it.second.isSuccess }
+                .minByOrNull { it.second.getOrDefault(Long.MAX_VALUE) }
+            if (best == null) {
+                notify("Пинг не удался ни для одного профиля")
+                return@launch
+            }
+            setActive(best.first.id)
+            notify("Лучший профиль: ${best.first.name.ifBlank { best.first.server.host }} · ${best.second.getOrDefault(0L)} мс")
+        }
+    }
+
+    fun autoPickBestThenStart(onReady: () -> Unit) {
+        val list = _cfg.value.profiles.filter { it.carrier != "tor" && it.server.host.isNotBlank() }
+        if (list.isEmpty()) {
+            onReady()
+            return
+        }
+        viewModelScope.launch {
+            val results = withContext(Dispatchers.IO) {
+                list.map { p -> p to UnittNetworkHelper.pingProfile(p) }
+            }
+            _pings.value = _pings.value + results.associate { (p, r) ->
+                p.id to r.fold(
+                    onSuccess = { "$it мс" },
+                    onFailure = { "Ошибка: ${it.message?.take(32) ?: "нет ответа"}" },
+                )
+            }
+            val best = results.filter { it.second.isSuccess }
+                .minByOrNull { it.second.getOrDefault(Long.MAX_VALUE) }
+            if (best != null) setActive(best.first.id)
+            onReady()
+        }
     }
 
     fun pingProfile(p: Profile) {
@@ -264,6 +365,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         failoverOrder: String? = null,
         explicitFailover: Boolean? = null,
         customFailoverSets: Boolean? = null,
+        source: String? = null,
     ) = updateSettings { s ->
         s.copy(
             torAutoCount = count?.coerceIn(1, 8) ?: s.torAutoCount,
@@ -273,6 +375,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             torAutoFailoverOrder = failoverOrder ?: s.torAutoFailoverOrder,
             torExplicitFailover = explicitFailover ?: s.torExplicitFailover,
             torCustomFailoverSets = customFailoverSets ?: s.torCustomFailoverSets,
+            torAutoSource = source ?: s.torAutoSource,
         )
     }
 

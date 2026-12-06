@@ -56,7 +56,7 @@ import dev.unitt.app.ui.screens.TunnelTab
 import kotlin.math.abs
 
 private val allNavItems = listOf(
-    NavItem(0, "Turn", Icons.Outlined.VpnKey),
+    NavItem(0, "Соединение", Icons.Outlined.VpnKey),
     NavItem(1, "Серверы", Icons.Outlined.Cloud),
     NavItem(2, "Профили", Icons.Outlined.Folder),
     NavItem(3, "Обход", Icons.Outlined.FilterList),
@@ -76,6 +76,7 @@ fun UnittApp(
     val torRouter by vm.torRouter.collectAsStateWithLifecycle()
     val torProgress by vm.torProgress.collectAsStateWithLifecycle()
     val telemetry by vm.telemetry.collectAsStateWithLifecycle()
+    val probe by vm.probes.collectAsStateWithLifecycle()
     val unreadErrors by vm.unreadErrors.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
@@ -96,7 +97,6 @@ fun UnittApp(
     var showDiagnostics by remember { mutableStateOf(false) }
     var editProfile by remember { mutableStateOf<Profile?>(null) }
     var exportProfile by remember { mutableStateOf<Profile?>(null) }
-    var profilesSection by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(message) {
         message?.let {
@@ -139,6 +139,7 @@ fun UnittApp(
                     tor = torRouter,
                     torProgress = torProgress,
                     speedBps = telemetry.downBps.toFloat(),
+                    probe = probe,
                     onModeChange = { mode ->
                         if (mode != cfg.settings.netMode) {
                             haptics.tick()
@@ -221,10 +222,7 @@ fun UnittApp(
                                 vm = vm,
                                 onConnect = ::handleConnect,
                                 onDisconnect = onDisconnect,
-                                onOpenBridgeSets = {
-                                    profilesSection = 1
-                                    selectedTab = 2
-                                },
+                                onOpenGroups = { selectedTab = 2 },
                             )
                         } else {
                             TunnelTab(
@@ -247,7 +245,6 @@ fun UnittApp(
                             onEdit = { editProfile = it },
                             onExport = { exportProfile = it },
                             onApplied = { selectedTab = 0 },
-                            initialSection = profilesSection,
                         )
                         3 -> ExceptionsTab(vm = vm)
                         else -> LogsTab(vm = vm)

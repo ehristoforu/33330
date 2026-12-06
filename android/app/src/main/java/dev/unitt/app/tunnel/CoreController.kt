@@ -185,7 +185,16 @@ object CoreController {
         else -> LogSeverity.INFO
     }
 
-    fun buildCoreArgs(ctx: Context, p: Profile, listenPort: Int, logLevel: String, diag: Boolean = false): List<String> {
+    fun buildCoreArgs(
+        ctx: Context,
+        p: Profile,
+        listenPort: Int,
+        logLevel: String,
+        diag: Boolean = false,
+        keepAliveSeconds: Int = 0,
+        probeEnabled: Boolean = true,
+        probeAuto: Boolean = true,
+    ): List<String> {
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libunitt.so")
         val deviceId = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "android"
         // WG возможен только поверх TURN/direct; для S3/WebRTC/room принудительно raw.
@@ -209,6 +218,9 @@ object CoreController {
             "-dns-servers", dev.unitt.app.network.UnittNetworkHelper.dnsServers(ctx).joinToString(","),
         )
         if (p.server.rawPort > 0) args += listOf("-raw-port", p.server.rawPort.toString())
+        if (keepAliveSeconds > 0) args += listOf("-keepalive", keepAliveSeconds.toString())
+        if (!probeEnabled) args += listOf("-probe=false")
+        if (!probeAuto) args += listOf("-probe-auto=false")
         if (diag) args += "-diag"
         if (useWg) {
             args += listOf("-tun-sock", tunSockPath(ctx))
@@ -245,6 +257,7 @@ object CoreController {
         stop(preserveError = false)
         stopped.set(false)
         Telemetry.reset()
+        ProbeRunner.reset()
         if (resetLogs) clearLogs()
         _lastFatalError.value = null
 
@@ -275,7 +288,12 @@ object CoreController {
             return
         }
 
-        val args = buildCoreArgs(ctx, p, listenPort, cfg.settings.logLevel)
+        val args = buildCoreArgs(
+            ctx, p, listenPort, cfg.settings.logLevel,
+            keepAliveSeconds = cfg.settings.keepAliveSeconds,
+            probeEnabled = cfg.settings.probeEnabled,
+            probeAuto = cfg.settings.autoProbeAfterConnect,
+        )
         val pb = ProcessBuilder(args)
         pb.redirectErrorStream(true)
         pb.environment()["HOME"] = ctx.filesDir.absolutePath
@@ -310,6 +328,7 @@ object CoreController {
                     val line = reader.readLine() ?: break
                     if (handleTelemetry(line)) continue
                     log(line)
+                    ProbeRunner.onCoreLine(line)
                     when {
                         line.startsWith("VK_AUTH_REQUIRED|") -> {
                             onVkAuthRequired?.invoke(line.substringAfter("VK_AUTH_REQUIRED|").trim())
@@ -510,6 +529,7 @@ object CoreController {
         val prevErr = if (preserveError) _state.value.error else ""
         _state.value = CoreState(error = prevErr)
         _torProgress.value = -1
+        ProbeRunner.reset()
         if (!preserveError) {
             _pipeline.value = PipelineStatus()
         }

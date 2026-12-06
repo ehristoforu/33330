@@ -51,6 +51,7 @@ fun AppTopBar(
     tor: TorRouter.State,
     torProgress: Int,
     speedBps: Float,
+    probe: dev.unitt.app.tunnel.ProbeState,
     onModeChange: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -99,7 +100,7 @@ fun AppTopBar(
 
             NetModeSwitch(netMode, enabled = !running, onChange = onModeChange)
 
-            StatusStrip(core, netMode, tor, torProgress, speedBps, onOpenLogs)
+            StatusStrip(core, netMode, tor, torProgress, speedBps, probe, onOpenLogs)
         }
     }
 }
@@ -111,6 +112,7 @@ fun StatusStrip(
     tor: TorRouter.State,
     torProgress: Int,
     speedBps: Float,
+    probe: dev.unitt.app.tunnel.ProbeState,
     onOpenLogs: () -> Unit,
 ) {
     val isTor = netMode == "tor"
@@ -203,6 +205,21 @@ fun StatusStrip(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
+            if (probe.hasResult || probe.running) {
+                val flag = countryFlag(probe.exitCountry)
+                val parts = listOfNotNull(
+                    probe.exitIp.takeIf { it.isNotBlank() },
+                    probe.exitCountry.takeIf { it.isNotBlank() }?.let { c -> "$flag $c".trim() },
+                    probe.pingMs?.let { "$it мс" },
+                    probe.downMbps?.let { "↓ %.1f Мбит/с".format(it) },
+                )
+                Text(
+                    if (parts.isEmpty()) "Проверка соединения…" else parts.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
             if (connecting && animatedProgress > 0f) {
                 LinearProgressIndicator(
                     progress = { animatedProgress },

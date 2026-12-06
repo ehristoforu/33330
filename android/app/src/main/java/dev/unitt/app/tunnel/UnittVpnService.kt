@@ -4,15 +4,22 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.IpPrefix
 import android.net.Network
 import android.net.VpnService
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import dev.unitt.app.MainActivity
+import dev.unitt.app.data.AppSettings
 import dev.unitt.app.data.Profile
 import dev.unitt.app.data.UnittStore
 import java.net.InetAddress
@@ -28,19 +35,31 @@ class UnittVpnService : VpnService() {
     private var torProfile: Profile? = null
     private var watchdog: Thread? = null
     private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var defaultNetwork: Network? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var lockRenew: Thread? = null
+    private var reconnectThread: Thread? = null
+    private var idleReceiver: BroadcastReceiver? = null
+    private var appSettings: AppSettings? = null
+    @Volatile private var userStopped = false
+    private var reconnectAttempt = 0
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         registerNetworkCallback()
+        registerIdleReceiver()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            userStopped = true
             stopTunnel(preserveError = false)
             stopSelf()
             return START_NOT_STICKY
         }
+        userStopped = false
         stopTunnel(preserveError = false)
         stopping = false
         val notif = notification("Подключение…")
@@ -52,6 +71,8 @@ class UnittVpnService : VpnService() {
         }
 
         val cfg = UnittStore(this).load()
+        appSettings = cfg.settings
+        acquireLocks(cfg.settings)
         if (cfg.settings.netMode == "tor") {
             startTor(torProfileFor(cfg)!!, cfg)
             return START_STICKY
@@ -81,8 +102,10 @@ class UnittVpnService : VpnService() {
         return START_STICKY
     }
 
-    private fun torProfileFor(cfg: dev.unitt.app.data.AppConfig): Profile? =
-        if (cfg.settings.netMode == "tor") {
+    private fun torProfileFor(cfg: dev.unitt.app.data.AppConfig): Profile? {
+        val activeBridge = cfg.profiles.firstOrNull { it.id == cfg.activeId && it.carrier == "tor" }
+        if (activeBridge != null) return activeBridge
+        return if (cfg.settings.netMode == "tor") {
             Profile(
                 name = "Tor",
                 carrier = "tor",
@@ -94,6 +117,7 @@ class UnittVpnService : VpnService() {
         } else {
             cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
         }
+    }
 
     private fun startTor(p: Profile, cfg: dev.unitt.app.data.AppConfig) {
         torProfile = p
@@ -140,6 +164,7 @@ class UnittVpnService : VpnService() {
             return
         }
         tun = fd
+        onTunUp()
         hevOn = false
         if (!dev.unitt.app.tor.HevTunnel.available) {
             fatal("libhev-tunnel-jni.so не собрана")
@@ -166,6 +191,9 @@ class UnittVpnService : VpnService() {
         updateNotification("Tor подключён")
         startTorWatchdog()
         startTorStats()
+        if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
+            ProbeRunner.runTor(dev.unitt.app.tor.TorEngine.socksPort)
+        }
     }
 
     private fun startTorStats() {
@@ -237,18 +265,28 @@ class UnittVpnService : VpnService() {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onLost(network: Network) {
-                if (!hevOn) return
-                if (!networkDown) CoreController.log("[tor] сеть пропала — жду восстановления")
+                if (stopping) return
+                if (!networkDown) CoreController.log("[net] сеть пропала — жду восстановления")
                 networkDown = true
+                defaultNetwork = null
+                runCatching { setUnderlyingNetworks(null) }
             }
 
             override fun onAvailable(network: Network) {
-                if (!networkDown || !hevOn || stopping) return
+                if (stopping) return
+                defaultNetwork = network
+                runCatching { setUnderlyingNetworks(arrayOf(network)) }
+                val wasDown = networkDown
                 networkDown = false
+                if (!wasDown) return
                 thread(name = "unitt-net-restore", isDaemon = true) {
                     Thread.sleep(4000)
-                    if (stopping || !hevOn) return@thread
-                    if (dev.unitt.app.tor.TorEngine.probe() != null) reconnectTor("сеть вернулась")
+                    if (stopping) return@thread
+                    if (hevOn) {
+                        if (dev.unitt.app.tor.TorEngine.probe() != null) reconnectTor("сеть вернулась")
+                    } else if (CoreController.isRunning()) {
+                        scheduleReconnect("сеть вернулась")
+                    }
                 }
             }
         }
@@ -318,6 +356,7 @@ class UnittVpnService : VpnService() {
             return
         }
         tun = fd
+        onTunUp()
         bridge = TunBridge(fd, 9000).also { it.start() }
         CoreController.setTunReady(ip)
         updateNotification("Подключено · $ip")
@@ -358,6 +397,7 @@ class UnittVpnService : VpnService() {
             return
         }
         tun = fd
+        onTunUp()
         // Ядро уже ждёт fd на сокете (печатает WGCONF прямо перед dial).
         if (!CoreController.serveTunFd(CoreController.tunSockPath(this), fd)) {
             fatal("TUN-fd не дошёл до ядра")
@@ -370,6 +410,7 @@ class UnittVpnService : VpnService() {
 
     private fun stopTunnel(preserveError: Boolean) {
         stopping = true
+        releaseLocks()
         watchdog?.interrupt()
         watchdog = null
         if (hevOn) {
@@ -383,6 +424,7 @@ class UnittVpnService : VpnService() {
         runCatching { dev.unitt.app.tor.TorEngine.stop(this) }
         runCatching { tun?.close() }
         tun = null
+        ProbeRunner.reset()
         CoreController.stop(preserveError = preserveError)
     }
 
@@ -396,6 +438,8 @@ class UnittVpnService : VpnService() {
             runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
         }
         netCallback = null
+        idleReceiver?.let { r -> runCatching { unregisterReceiver(r) } }
+        idleReceiver = null
         stopTunnel(preserveError = CoreController.state.value.error.isNotBlank())
         super.onDestroy()
     }
@@ -403,8 +447,110 @@ class UnittVpnService : VpnService() {
     private fun fatal(msg: String) {
         CoreController.log("FATAL: $msg")
         updateNotification("Ошибка: $msg")
+        if (userStopped || appSettings?.keepConnected != true) {
+            stopTunnel(preserveError = true)
+            stopSelf()
+            return
+        }
         stopTunnel(preserveError = true)
-        stopSelf()
+        scheduleReconnect(msg)
+    }
+
+    private fun scheduleReconnect(reason: String) {
+        if (userStopped || reconnectThread?.isAlive == true) return
+        val maxMs = (appSettings?.reconnectMaxBackoffSeconds ?: 60) * 1000L
+        val shift = reconnectAttempt.coerceAtMost(6)
+        var delay = (1000L shl shift).coerceAtMost(maxMs)
+        delay = (delay * (0.8 + Math.random() * 0.4)).toLong().coerceIn(500L, maxMs)
+        reconnectAttempt++
+        reconnectThread = thread(name = "unitt-reconnect", isDaemon = true) {
+            updateNotification("Переподключение через ${delay / 1000} с")
+            Thread.sleep(delay)
+            if (userStopped) return@thread
+            CoreController.log("[lifecycle] переподключение: $reason")
+            stopping = false
+            runCatching {
+                ContextCompat.startForegroundService(
+                    this@UnittVpnService,
+                    Intent(this@UnittVpnService, UnittVpnService::class.java).setAction(ACTION_START),
+                )
+            }
+        }
+    }
+
+    private fun acquireLocks(s: AppSettings) {
+        releaseLocks()
+        if (s.wakeLockEnabled) {
+            runCatching {
+                val pm = getSystemService(PowerManager::class.java)
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "unitt:tunnel").apply {
+                    setReferenceCounted(false)
+                    acquire(10 * 60 * 1000L)
+                }
+            }
+        }
+        if (s.wifiLockEnabled) {
+            runCatching {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "unitt:wifi").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
+        }
+        lockRenew = thread(name = "unitt-lock-renew", isDaemon = true) {
+            while (!stopping && !userStopped) {
+                Thread.sleep(9 * 60 * 1000L)
+                if (wakeLock?.isHeld == true) runCatching { wakeLock?.acquire(10 * 60 * 1000L) }
+            }
+        }
+    }
+
+    private fun onTunUp() {
+        reconnectAttempt = 0
+        defaultNetwork?.let { n ->
+            runCatching { setUnderlyingNetworks(arrayOf(n)) }
+        }
+    }
+
+    private fun releaseLocks() {
+        lockRenew?.interrupt()
+        lockRenew = null
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
+        runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+        wifiLock = null
+    }
+
+    private fun registerIdleReceiver() {
+        if (idleReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (stopping || userStopped) return
+                if (!CoreController.isRunning() && !hevOn) return
+                val pm = getSystemService(PowerManager::class.java)
+                if (pm?.isDeviceIdleMode == false) {
+                    if (!CoreController.isRunning()) scheduleReconnect("выход из Doze")
+                    else CoreController.feedLine("PROBE")
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
+        idleReceiver = receiver
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (userStopped || appSettings?.keepConnected != true) {
+            stopTunnel(preserveError = false)
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun createChannel() {

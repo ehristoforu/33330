@@ -25,6 +25,9 @@
 | Android: VpnService + TUN bridge + core process | готово |
 | Android: профили, серверы, деплой SSH, VK/MAX WebView | готово |
 | Настройки одним файлом `unitt.json` + Keystore | готово |
+| Свои мосты — отдельные профили в группах (v4 миграция) | готово |
+| Проверка после подключения: ping, exit IP/страна, скорость (probe) | готово для своего сервера; для Tor — через SOCKS |
+| Фон: wakelock/Wi-Fi lock, battery exemption, backoff, Doze, boot | готово, требует проверки на живых OEM |
 
 ## Experimental / требует проверки
 

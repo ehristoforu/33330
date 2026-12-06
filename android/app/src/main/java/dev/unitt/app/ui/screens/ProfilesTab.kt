@@ -23,9 +23,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,14 +37,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,8 +53,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.Profile
+import dev.unitt.app.data.bridgeLabel
 import dev.unitt.app.ui.components.AppSectionCard
-import dev.unitt.app.ui.components.ProtocolChip
+import dev.unitt.app.ui.components.Pill
 import dev.unitt.app.ui.theme.UnittColors
 
 @Composable
@@ -63,44 +66,31 @@ fun ProfilesTab(
     onEdit: (Profile) -> Unit,
     onExport: (Profile) -> Unit,
     onApplied: () -> Unit,
-    initialSection: Int = 0,
+    @Suppress("UNUSED_PARAMETER") initialSection: Int = 0,
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val pings by vm.pings.collectAsStateWithLifecycle()
     val pinging by vm.pinging.collectAsStateWithLifecycle()
-    var showMenu by remember { mutableStateOf(false) }
-    var section by rememberSaveable { mutableIntStateOf(0) }
-    androidx.compose.runtime.LaunchedEffect(initialSection) {
-        if (initialSection == 1) section = 1
-    }
 
-    if (section == 1) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                ProtocolChip("Профили", false, modifier = Modifier.weight(1f)) { section = 0 }
-                ProtocolChip("Мосты", true, modifier = Modifier.weight(1f)) { section = 1 }
-            }
-            BridgeSetsTab(vm)
-        }
-        return
-    }
+    var showMenu by remember { mutableStateOf(false) }
+    var showGroupDialog by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<Profile?>(null) }
+    var pendingGroupDelete by remember { mutableStateOf<String?>(null) }
+    var renameGroup by remember { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf(setOf<String>()) }
+
+    val vpn = cfg.profiles.filter { it.torBridgeGroup.isBlank() }
+    val groups = cfg.profiles.filter { it.torBridgeGroup.isNotBlank() }
+        .groupBy { it.torBridgeGroup }
+        .toSortedMap()
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                ProtocolChip("Профили", true, modifier = Modifier.weight(1f)) { section = 0 }
-                ProtocolChip("Мосты", false, modifier = Modifier.weight(1f)) { section = 1 }
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -111,38 +101,37 @@ fun ProfilesTab(
                         text = "Профили",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = "${cfg.profiles.size} конфиг(ов)",
+                        text = "${vpn.size} VPN · ${groups.size} групп мостов",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Row {
-                    if (cfg.profiles.isNotEmpty()) {
-                        IconButton(onClick = { cfg.profiles.forEach { vm.pingProfile(it) } }) {
-                            Icon(
-                                Icons.Rounded.NetworkCheck,
-                                contentDescription = "Проверить все",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                IconButton(onClick = { vm.autoPickBestProfile() }) {
+                    Icon(
+                        Icons.Rounded.NetworkCheck,
+                        contentDescription = "Выбрать лучший по пингу",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Box {
+                    IconButton(onClick = { showMenu = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Действия", tint = MaterialTheme.colorScheme.primary)
                     }
-                    Box {
-                        IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "Действия", tint = MaterialTheme.colorScheme.primary)
-                        }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Импорт ссылки / подписки") },
-                                onClick = { showMenu = false; onAddLink() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Создать профиль вручную") },
-                                onClick = { showMenu = false; onCreateNew() },
-                            )
-                        }
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Импорт ссылки / подписки") },
+                            onClick = { showMenu = false; onAddLink() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Создать профиль вручную") },
+                            onClick = { showMenu = false; onCreateNew() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Создать группу мостов") },
+                            onClick = { showMenu = false; showGroupDialog = true },
+                        )
                     }
                 }
             }
@@ -167,31 +156,57 @@ fun ProfilesTab(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 84.dp),
                 ) {
-                    items(cfg.profiles, key = { it.id }) { p ->
-                        val isActive = cfg.activeId == p.id || (cfg.activeId.isBlank() && cfg.profiles.firstOrNull()?.id == p.id)
-                        val pingText = pings[p.id]
-                        val isPinging = pinging.contains(p.id)
-                        ProfileCard(
-                            profile = p,
-                            isActive = isActive,
-                            pingText = pingText,
-                            isPinging = isPinging,
-                            onSelect = {
-                                vm.setActive(p.id)
-                                vm.notify("Выбран профиль «${p.name.ifBlank { p.server.host }}»")
-                                onApplied()
-                            },
-                            onPing = { vm.pingProfile(p) },
-                            onEdit = { onEdit(p) },
-                            onExport = { onExport(p) },
-                            onDuplicate = {
-                                vm.saveProfile(p.copy(id = java.util.UUID.randomUUID().toString(), name = "${p.name.ifBlank { p.server.host }} (копия)"))
-                            },
-                            onDelete = { vm.deleteProfile(p.id) },
-                        )
+                    if (vpn.isNotEmpty()) {
+                        item(key = "vpn-header") { SectionHeader("VPN-профили", vpn.size) }
+                        items(vpn, key = { it.id }) { p ->
+                            ProfileCard(
+                                profile = p,
+                                isActive = isActive(cfg.activeId, cfg.profiles, p),
+                                pingText = pings[p.id],
+                                isPinging = pinging.contains(p.id),
+                                onSelect = { select(vm, p, onApplied) },
+                                onPing = { vm.pingProfile(p) },
+                                onEdit = { onEdit(p) },
+                                onExport = { onExport(p) },
+                                onDuplicate = {
+                                    vm.saveProfile(p.copy(id = java.util.UUID.randomUUID().toString(), name = "${p.name.ifBlank { p.server.host }} (копия)"))
+                                },
+                                onDelete = { pendingDelete = p },
+                            )
+                        }
+                    }
+                    groups.forEach { (group, list) ->
+                        item(key = "group-$group") {
+                            GroupHeader(
+                                name = group,
+                                count = list.size,
+                                expanded = group in expanded,
+                                onToggle = {
+                                    expanded = if (group in expanded) expanded - group else expanded + group
+                                },
+                                onRename = { renameGroup = group },
+                                onDelete = { pendingGroupDelete = group },
+                            )
+                        }
+                        if (group in expanded) {
+                            items(list, key = { it.id }) { p ->
+                                ProfileCard(
+                                    profile = p,
+                                    isActive = isActive(cfg.activeId, cfg.profiles, p),
+                                    pingText = pings[p.id],
+                                    isPinging = pinging.contains(p.id),
+                                    onSelect = { select(vm, p, onApplied) },
+                                    onPing = null,
+                                    onEdit = { onEdit(p) },
+                                    onExport = { onExport(p) },
+                                    onDuplicate = null,
+                                    onDelete = { pendingDelete = p },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -209,137 +224,99 @@ fun ProfilesTab(
             Icon(Icons.Filled.Add, contentDescription = "Добавить профиль")
         }
     }
-}
 
-@Composable
-private fun ProfileCard(
-    profile: Profile,
-    isActive: Boolean,
-    pingText: String?,
-    isPinging: Boolean,
-    onSelect: () -> Unit,
-    onPing: () -> Unit,
-    onEdit: () -> Unit,
-    onExport: () -> Unit,
-    onDuplicate: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    AppSectionCard(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        border = if (isActive) BorderStroke(1.5.dp, colors.primary) else null,
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.clickable(onClick = onSelect),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f),
-            ) {
-                if (isActive) {
-                    Icon(
-                        Icons.Filled.CheckCircle,
-                        contentDescription = "Активен",
-                        tint = colors.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = profile.name.ifBlank { profile.server.host.ifBlank { "Без имени" } },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = if (profile.server.host.isBlank()) "сервер не задан"
-                        else "${profile.server.host}:${profile.server.port}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (pingText != null || isPinging) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = when {
-                        isPinging -> colors.surfaceVariant
-                        pingText?.startsWith("Ошибка") == true -> colors.errorContainer
-                        else -> UnittColors.connected.copy(alpha = 0.16f)
-                    },
-                ) {
-                    Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        if (isPinging) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text(
-                                text = pingText.orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (pingText?.startsWith("Ошибка") == true) colors.onErrorContainer else UnittColors.connected,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BadgePill("${providerLabel(profile.provider)}")
-            BadgePill("${carrierLabel(profile.carrier)}")
-            if (profile.carrier == "turn" || profile.carrier == "direct") {
-                BadgePill("${profile.transport.uppercase()} · ${profile.obfs}")
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onPing, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.NetworkCheck, contentDescription = "Пинг", modifier = Modifier.size(19.dp))
-            }
-            IconButton(onClick = onExport, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.Share, contentDescription = "Экспорт / QR", modifier = Modifier.size(19.dp))
-            }
-            IconButton(onClick = onDuplicate, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = "Дублировать", modifier = Modifier.size(18.dp))
-            }
-            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.Edit, contentDescription = "Изменить", modifier = Modifier.size(19.dp))
-            }
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = colors.error, modifier = Modifier.size(19.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun BadgePill(text: String) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+    pendingDelete?.let { p ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Удалить профиль?") },
+            text = { Text(p.name.ifBlank { p.server.host.ifBlank { "Мост" } }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteProfile(p.id)
+                    pendingDelete = null
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Отмена") } },
         )
     }
+
+    pendingGroupDelete?.let { group ->
+        AlertDialog(
+            onDismissRequest = { pendingGroupDelete = null },
+            title = { Text("Удалить группу «$group»?") },
+            text = { Text("Будут удалены все профили-мосты этой группы.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.removeBridgeGroup(group)
+                    pendingGroupDelete = null
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { pendingGroupDelete = null }) { Text("Отмена") } },
+        )
+    }
+
+    renameGroup?.let { group ->
+        var name by remember(group) { mutableStateOf(group) }
+        AlertDialog(
+            onDismissRequest = { renameGroup = null },
+            title = { Text("Переименовать группу") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("Название") },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.renameBridgeGroup(group, name)
+                    renameGroup = null
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { renameGroup = null }) { Text("Отмена") } },
+        )
+    }
+
+    if (showGroupDialog) {
+        var name by remember { mutableStateOf("") }
+        var bridges by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showGroupDialog = false },
+            title = { Text("Новая группа мостов") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        singleLine = true,
+                        label = { Text("Название группы") },
+                    )
+                    OutlinedTextField(
+                        value = bridges,
+                        onValueChange = { bridges = it },
+                        minLines = 5,
+                        label = { Text("Мосты, по одному в строке") },
+                        modifier = Modifier.height(170.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.addBridgeGroup(name, bridges.lines())
+                    showGroupDialog = false
+                }) { Text("Добавить") }
+            },
+            dismissButton = { TextButton(onClick = { showGroupDialog = false }) { Text("Отмена") } },
+        )
+    }
+}
+
+private fun isActive(activeId: String, all: List<Profile>, p: Profile): Boolean =
+    activeId == p.id || (activeId.isBlank() && all.firstOrNull()?.id == p.id)
+
+private fun select(vm: AppViewModel, p: Profile, onApplied: () -> Unit) {
+    vm.setActive(p.id)
+    vm.notify("Выбран профиль «${p.name.ifBlank { p.server.host }}»")
+    onApplied()
 }

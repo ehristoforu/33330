@@ -48,12 +48,12 @@ fun TorTab(
     vm: AppViewModel,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
-    onOpenBridgeSets: () -> Unit,
+    onOpenGroups: () -> Unit,
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
     val s = cfg.settings
-    val transport = TorTransport.normalize(s.torTransport, cfg.bridgeSets.isNotEmpty())
+    val transport = TorTransport.normalize(s.torTransport, cfg.profiles.any { it.torBridgeGroup.isNotBlank() })
     val haptics = rememberHaptics(s.hapticsEnabled)
 
     val ctx = LocalContext.current
@@ -77,11 +77,12 @@ fun TorTab(
 
     fun fetchAuto() {
         busy = true
-        status = "Ищу мосты: Moat, затем сайт…"
+        val srcLabel = TorBridges.AUTO_SOURCES.firstOrNull { it.first == s.torAutoSource }?.second ?: "Moat"
+        status = "Ищу мосты: $srcLabel…"
         haptics.tick()
         scope.launch {
             val res = withContext(Dispatchers.IO) {
-                TorBridges.fetchAuto(ctx, s.torAutoCount, s.torAutoTestBeforeUse)
+                TorBridges.fetchAuto(ctx, s.torAutoCount, s.torAutoTestBeforeUse, s.torAutoSource)
             }
             res.onSuccess {
                 saveAuto(it)
@@ -127,7 +128,9 @@ fun TorTab(
     } else {
         "ещё не получали"
     }
-    val selectedSet = cfg.bridgeSets.firstOrNull { it.id == s.torCustomBridgeSetId }
+    val bridgeProfiles = cfg.profiles.filter { it.torBridgeGroup.isNotBlank() }
+    val bridgeGroups = bridgeProfiles.groupBy { it.torBridgeGroup }.toSortedMap()
+    val activeGroup = cfg.profiles.firstOrNull { it.id == cfg.activeId && it.torBridgeGroup.isNotBlank() }?.torBridgeGroup.orEmpty()
 
     Column(
         modifier = Modifier
@@ -170,9 +173,16 @@ fun TorTab(
                 Text("Авто", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (auto.bridges.isEmpty()) {
-                        "Мосты ещё не получены"
+                        "Мосты ещё не получены · источник: ${TorBridges.AUTO_SOURCES.firstOrNull { it.first == s.torAutoSource }?.second ?: "Moat"}"
                     } else {
-                        "${auto.bridges.size} мостов · ${if (auto.source == "moat") "Moat" else if (auto.source == "webview") "браузер" else "сайт"} · $autoAge"
+                        val src = when (auto.source) {
+                            TorBridges.SRC_IGARECK -> "VPN-configs"
+                            TorBridges.SRC_SCRIPTZTEAM -> "Collector"
+                            "webview" -> "браузер"
+                            "page" -> "сайт"
+                            else -> "Moat"
+                        }
+                        "${auto.bridges.size} мостов · $src · $autoAge"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -204,35 +214,32 @@ fun TorTab(
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Свои мосты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    selectedSet?.let { "${it.name} · ${it.bridges.size} строк" } ?: "Набор не выбран",
+                    if (activeGroup.isNotBlank()) "Группа: $activeGroup" else "Группа не выбрана",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (cfg.bridgeSets.isEmpty()) {
+                if (bridgeGroups.isEmpty()) {
                     Text(
-                        "Наборов нет. Добавьте их во вкладке «Профили» → «Мосты».",
+                        "Своих мостов нет. Добавьте группу во вкладке «Профили».",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    cfg.bridgeSets.forEach { set ->
+                    bridgeGroups.forEach { (group, list) ->
                         OutlinedButton(
                             onClick = {
                                 haptics.tick()
-                                vm.setTorCustomBridgeSet(set.id)
+                                list.firstOrNull()?.let { p -> vm.setActive(p.id) }
                                 vm.setTorTransport("custom")
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                (if (set.id == s.torCustomBridgeSetId) "✓ " else "") +
-                                    "${set.name} · ${set.bridges.size}",
-                            )
+                            Text((if (group == activeGroup) "✓ " else "") + "$group · ${list.size}")
                         }
                     }
                 }
-                OutlinedButton(onClick = onOpenBridgeSets, modifier = Modifier.fillMaxWidth()) {
-                    Text("Управлять наборами")
+                OutlinedButton(onClick = onOpenGroups, modifier = Modifier.fillMaxWidth()) {
+                    Text("Управлять группами")
                 }
             }
         }
@@ -303,6 +310,15 @@ private fun AutoSettings(vm: AppViewModel) {
     val haptics = rememberHaptics(s.hapticsEnabled)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Источник мостов", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            TorBridges.AUTO_SOURCES.forEach { (id, label) ->
+                ProtocolChip(label, s.torAutoSource == id, modifier = Modifier.weight(1f)) {
+                    haptics.tick()
+                    vm.setAutoSettings(source = id)
+                }
+            }
+        }
         Text("Сколько брать", style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             listOf(2, 4, 6, 8).forEach { n ->

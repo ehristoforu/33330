@@ -3,7 +3,10 @@ package dev.unitt.app.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -197,6 +200,81 @@ fun SettingsDialog(
                                 vm.setLogLevel(k)
                             }
                         }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Text("Фон и соединение", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    SettingSwitchRow(
+                        title = "Держать соединение",
+                        subtitle = "Переподключаться при обрыве и смене сети",
+                        checked = s.keepConnected,
+                        onCheckedChange = { v -> vm.updateSettings { it.copy(keepConnected = v) } },
+                    )
+                    SettingSwitchRow(
+                        title = "Не давать процессору спать",
+                        subtitle = "Wakelock, чтобы keepalive не останавливался в фоне",
+                        checked = s.wakeLockEnabled,
+                        onCheckedChange = { v -> vm.updateSettings { it.copy(wakeLockEnabled = v) } },
+                    )
+                    SettingSwitchRow(
+                        title = "Wi-Fi lock",
+                        subtitle = "Не экономить Wi-Fi при выключенном экране",
+                        checked = s.wifiLockEnabled,
+                        onCheckedChange = { v -> vm.updateSettings { it.copy(wifiLockEnabled = v) } },
+                    )
+                    SettingSwitchRow(
+                        title = "Автозапуск при загрузке",
+                        subtitle = "Подключаться после перезагрузки устройства",
+                        checked = s.autoConnect,
+                        onCheckedChange = { v -> vm.updateSettings { it.copy(autoConnect = v) } },
+                    )
+                    SettingSwitchRow(
+                        title = "Проверка после подключения",
+                        subtitle = "Интернет, IP, страна, пинг и скорость",
+                        checked = s.probeEnabled,
+                        onCheckedChange = { v -> vm.updateSettings { it.copy(probeEnabled = v) } },
+                    )
+                    SettingSwitchRow(
+                        title = "Авто-тест скорости",
+                        subtitle = "Запускать проверку сразу после подключения",
+                        checked = s.autoProbeAfterConnect,
+                        onCheckedChange = { v -> vm.updateSettings { it.copy(autoProbeAfterConnect = v) } },
+                    )
+                    SettingSwitchRow(
+                        title = "Авто-выбор лучшего профиля",
+                        subtitle = "По минимальному пингу перед подключением",
+                        checked = s.autoPickBestProfile,
+                        onCheckedChange = { v -> vm.updateSettings { it.copy(autoPickBestProfile = v) } },
+                    )
+                    Text("Максимальная пауза переподключения", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(10, 30, 60, 120).forEach { sec ->
+                            ProtocolChip("${sec}с", s.reconnectMaxBackoffSeconds == sec, modifier = Modifier.weight(1f)) {
+                                vm.updateSettings { it.copy(reconnectMaxBackoffSeconds = sec) }
+                            }
+                        }
+                    }
+                    val pm = ctx.getSystemService(PowerManager::class.java)
+                    val exempt = pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                ctx.startActivity(
+                                    Intent(
+                                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                        Uri.parse("package:${ctx.packageName}"),
+                                    ),
+                                )
+                            }.onFailure {
+                                runCatching {
+                                    ctx.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (exempt) "Батарея: ограничений нет" else "Разрешить работу в фоне")
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -505,6 +583,45 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
 }
 
 @Composable
+private fun TorProfileEditor(vm: AppViewModel, initial: Profile, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(initial.name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Профиль-мост", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Группа: ${initial.torBridgeGroup}", style = MaterialTheme.typography.bodySmall)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                ) {
+                    Text(
+                        initial.torBridges,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(10.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                vm.saveProfile(initial.copy(name = name.trim().ifBlank { initial.name }))
+                onDismiss()
+            }) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
 fun ProfileEditorDialog(
     vm: AppViewModel,
     initial: Profile,
@@ -512,6 +629,10 @@ fun ProfileEditorDialog(
     onVkLogin: () -> Unit,
     onMaxLogin: () -> Unit,
 ) {
+    if (initial.carrier == "tor") {
+        TorProfileEditor(vm, initial, onDismiss)
+        return
+    }
     var p by remember { mutableStateOf(initial) }
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val globalVk = cfg.settings.vkAccountToken.isNotBlank()
@@ -604,7 +725,7 @@ fun ProfileEditorDialog(
                     // у WebRTC свой ICE, у S3/room — свой канал.
                     if (p.carrier == "turn" || p.carrier == "direct") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf("Udp" to "UDP", "tcp" to "TCP", "tls" to "TLS").forEach { (k, label) ->
+                            listOf("udp" to "UDP", "tcp" to "TCP", "tls" to "TLS").forEach { (k, label) ->
                                 ProtocolChip(label, p.transport == k, modifier = Modifier.weight(1f)) { p = p.copy(transport = k) }
                             }
                         }
