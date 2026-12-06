@@ -12,12 +12,12 @@ import java.util.concurrent.TimeUnit
 object TorBoot {
     fun waitSocks(
         svc: TorService,
-        isCancelled: () -> Boolean,
+        checkCancel: () -> Unit,
         onSocks: (String, Int) -> Unit,
     ) {
         val end = System.currentTimeMillis() + 60_000
         while (System.currentTimeMillis() < end) {
-            if (isCancelled()) throw TorEngine.TorCancelled()
+            checkCancel()
             val raw = runCatching { svc.getInfo("net/listeners/socks") }.getOrNull().orEmpty()
             val addr = listenerAddr(raw)
             val port = runCatching { svc.socksPort }.getOrDefault(0)
@@ -61,11 +61,11 @@ object TorBoot {
      * Bootstrap 100% ещё не значит, что SOCKS принимает соединения: ждём
      * реального CONNECT, иначе Android получит SERVFAIL и браузер не откроется.
      */
-    fun waitReady(port: Int, isCancelled: () -> Boolean) {
+    fun waitReady(port: Int, checkCancel: () -> Unit) {
         val end = System.currentTimeMillis() + 180_000
         var attempt = 0
         while (System.currentTimeMillis() < end) {
-            if (isCancelled()) throw TorEngine.TorCancelled()
+            checkCancel()
             attempt++
             val err = probe(port)
             if (err == null) {
@@ -113,7 +113,7 @@ object TorBoot {
     fun waitBootstrap(
         svc: TorService,
         stallTimeoutSec: Int,
-        isCancelled: () -> Boolean,
+        checkCancel: () -> Unit,
         onProgress: (Int) -> Unit,
     ) {
         // Orbot не сдаётся: мосты могут оживать после серии отказов.
@@ -121,7 +121,7 @@ object TorBoot {
         var lastPct = -1
         var lastChange = System.currentTimeMillis()
         while (System.currentTimeMillis() < end) {
-            if (isCancelled()) throw TorEngine.TorCancelled()
+            checkCancel()
             val phase = runCatching { svc.getInfo("status/bootstrap-phase") }.getOrNull().orEmpty()
             val pct = Regex("PROGRESS=(\\d+)").find(phase)?.groupValues?.get(1)?.toIntOrNull() ?: -1
             if (pct != lastPct && pct >= 0) {

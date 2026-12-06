@@ -358,6 +358,7 @@ fun TunnelTab(
                     )
                 }
             }
+        }
 
         // ═══ Card 2: Provider / Auth Quick Controls ═══
         if (active != null && effective != null) {
