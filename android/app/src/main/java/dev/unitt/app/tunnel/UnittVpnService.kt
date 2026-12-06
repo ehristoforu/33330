@@ -97,29 +97,37 @@ class UnittVpnService : VpnService() {
 
     private fun openTorTun(p: Profile, cfg: dev.unitt.app.data.AppConfig) {
         if (tun != null || stopping) return
+        // Схема как в Orbot: /24, отдельный маршрут для fake-DNS, IPv6 всегда,
+        // метрика Wi-Fi не важна, TUN в блокирующем режиме.
         val builder = Builder()
             .setSession("Unitt Tor")
-            .setMtu(1280)
-            .addAddress("10.99.0.2", 32)
+            .addAddress("192.168.50.1", 24)
             .addRoute("0.0.0.0", 0)
-            .addRoute("10.99.0.1", 32)
-            .addDnsServer("10.99.0.1")
-            // gVisor fdbased ждёт блокирующий fd, как в Orbot.
-            .setBlocking(true)
-        if (cfg.settings.blockIPv6) {
+            .addRoute("10.0.0.1", 32)
+            .addDnsServer("10.0.0.1")
+        runCatching {
+            builder.addAddress("fdfe:dcba:9876::1", 126)
+            builder.addRoute("::", 0)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
-                builder.addAddress("fd00:99::2", 128)
-                builder.addRoute("::", 0)
+                builder.setMetered(false)
+                builder.allowFamily(android.system.OsConstants.AF_INET)
+                builder.allowFamily(android.system.OsConstants.AF_INET6)
             }
         }
+        builder.setBlocking(true)
         runCatching { builder.addDisallowedApplication(packageName) }
         val fd = builder.establish() ?: run {
             fatal("VpnService.establish() вернул null")
             return
         }
         tun = fd
+        // Как в Orbot: даём маршрутам устояться, потом отдаём fd ядру.
+        Thread.sleep(5000)
+        if (stopping) return
         CoreController.serveTunFd(CoreController.tunSockPath(this), fd)
-        CoreController.setTunReady("10.99.0.2")
+        CoreController.setTunReady("192.168.50.1")
         updateNotification("Tor подключён")
     }
 
