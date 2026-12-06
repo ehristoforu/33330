@@ -35,6 +35,7 @@ const (
 
 	ProviderVK      = "vk"
 	ProviderVKAnon  = "vk-anon"
+	ProviderVKTeams = "vk-teams"
 	ProviderOK      = "ok"
 	ProviderMAX     = "max"
 	ProviderJitsi   = "jitsi"
@@ -44,27 +45,27 @@ const (
 // Profile is one user-visible connection profile. It is the unit that is
 // serialized into unitt:// links and into the Android settings file.
 type Profile struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Server   Server `json:"server"`
-	Carrier  string `json:"carrier"`
-	Provider string `json:"provider"`
-	AuthMode string `json:"authMode,omitempty"` // account|hashes|guest|room
-	Invite   string `json:"invite,omitempty"`
-	Mode     string `json:"mode"`
-	Obfs     string `json:"obfs,omitempty"`
-	WrapSalt string `json:"wrapSalt,omitempty"` // wdtt|mrtt|csqtt|unitt, default wdtt
-	Workers  int    `json:"workers,omitempty"`
-	Transport string `json:"transport,omitempty"` // udp|tcp|tls
-	DNS      []string `json:"dns,omitempty"`
-	MTU      int    `json:"mtu,omitempty"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Server    Server   `json:"server"`
+	Carrier   string   `json:"carrier"`
+	Provider  string   `json:"provider"`
+	AuthMode  string   `json:"authMode,omitempty"` // account|hashes|guest|room
+	Invite    string   `json:"invite,omitempty"`
+	Mode      string   `json:"mode"`
+	Obfs      string   `json:"obfs,omitempty"`
+	WrapSalt  string   `json:"wrapSalt,omitempty"` // wdtt|mrtt|csqtt|unitt, default wdtt
+	Workers   int      `json:"workers,omitempty"`
+	Transport string   `json:"transport,omitempty"` // udp|tcp|tls
+	DNS       []string `json:"dns,omitempty"`
+	MTU       int      `json:"mtu,omitempty"`
 	// Secrets used by room/telemost carriers and S3.
-	Room     RoomConfig `json:"room,omitempty"`
-	S3       S3Config   `json:"s3,omitempty"`
+	Room RoomConfig `json:"room,omitempty"`
+	S3   S3Config   `json:"s3,omitempty"`
 	// Account tokens are never placed in shareable links by default.
-	VKAccessToken string `json:"vkAccessToken,omitempty"`
-	MAXToken      string `json:"maxToken,omitempty"`
-	JitsiRoom     string `json:"jitsiRoom,omitempty"`
+	VKAccessToken string      `json:"vkAccessToken,omitempty"`
+	MAXToken      string      `json:"maxToken,omitempty"`
+	JitsiRoom     string      `json:"jitsiRoom,omitempty"`
 	TurnURLs      []string    `json:"turnUrls,omitempty"`
 	TurnUser      string      `json:"turnUser,omitempty"`
 	TurnPass      string      `json:"turnPass,omitempty"`
@@ -116,66 +117,66 @@ type AppSettings struct {
 
 // AppConfig is the file written by the Android app.
 type AppConfig struct {
-	Version      int         `json:"version"`
-	ActiveID     string      `json:"activeId,omitempty"`
-	Settings     AppSettings `json:"settings,omitempty"`
-	Profiles     []Profile   `json:"profiles"`
+	Version      int           `json:"version"`
+	ActiveID     string        `json:"activeId,omitempty"`
+	Settings     AppSettings   `json:"settings,omitempty"`
+	Profiles     []Profile     `json:"profiles"`
 	ManagedHosts []ManagedHost `json:"managedHosts,omitempty"`
 }
 
 // ManagedHost is a VPS that the app deployed and can update.
 type ManagedHost struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Host       string `json:"host"`
-	SSHPort    int    `json:"sshPort"`
-	SSHUser    string `json:"sshUser"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Host        string `json:"host"`
+	SSHPort     int    `json:"sshPort"`
+	SSHUser     string `json:"sshUser"`
 	SSHPassword string `json:"sshPassword,omitempty"` // encrypted by the app
-	SSHKey     string `json:"sshKey,omitempty"`
-	HostPin    string `json:"hostPin,omitempty"`
-	AdminPort  int    `json:"adminPort,omitempty"`
-	AdminToken string `json:"adminToken,omitempty"`
-	AdminPin   string `json:"adminPin,omitempty"`
-	DtlsPort   int    `json:"dtlsPort,omitempty"`
-	RawPort    int    `json:"rawPort,omitempty"`
-	Password   string `json:"password,omitempty"`
-	Version    string `json:"version,omitempty"`
+	SSHKey      string `json:"sshKey,omitempty"`
+	HostPin     string `json:"hostPin,omitempty"`
+	AdminPort   int    `json:"adminPort,omitempty"`
+	AdminToken  string `json:"adminToken,omitempty"`
+	AdminPin    string `json:"adminPin,omitempty"`
+	DtlsPort    int    `json:"dtlsPort,omitempty"`
+	RawPort     int    `json:"rawPort,omitempty"`
+	Password    string `json:"password,omitempty"`
+	Version     string `json:"version,omitempty"`
 }
 
 // ServerConfig is /etc/unitt/unitt.json.
 type ServerConfig struct {
-	Version    int      `json:"version"`
-	Name       string   `json:"name,omitempty"`
-	Listen     string   `json:"listen"`
-	RawListen  string   `json:"rawListen"`
-	DTLSListen string   `json:"dtlsListen,omitempty"`
-	AdminListen string  `json:"adminListen,omitempty"`
-	AdminTokenFile string `json:"adminTokenFile,omitempty"`
-	AdminCert  string   `json:"adminCert,omitempty"`
-	AdminKey   string   `json:"adminKey,omitempty"`
-	DNS        []string `json:"dns"`
-	Subnet     string   `json:"subnet"`
-	TunName    string   `json:"tunName"`
-	MTU        int      `json:"mtu"`
-	PublicHost string   `json:"publicHost,omitempty"`
-	DiagKey    string   `json:"diagKey,omitempty"`
-	ObfsCompat bool     `json:"obfsCompat"`
-	Access     []Access `json:"access"`
-	S3         S3Config `json:"s3,omitempty"`
-	AccessFile string   `json:"accessFile,omitempty"`
-	LogLevel   string   `json:"logLevel,omitempty"`
+	Version        int      `json:"version"`
+	Name           string   `json:"name,omitempty"`
+	Listen         string   `json:"listen"`
+	RawListen      string   `json:"rawListen"`
+	DTLSListen     string   `json:"dtlsListen,omitempty"`
+	AdminListen    string   `json:"adminListen,omitempty"`
+	AdminTokenFile string   `json:"adminTokenFile,omitempty"`
+	AdminCert      string   `json:"adminCert,omitempty"`
+	AdminKey       string   `json:"adminKey,omitempty"`
+	DNS            []string `json:"dns"`
+	Subnet         string   `json:"subnet"`
+	TunName        string   `json:"tunName"`
+	MTU            int      `json:"mtu"`
+	PublicHost     string   `json:"publicHost,omitempty"`
+	DiagKey        string   `json:"diagKey,omitempty"`
+	ObfsCompat     bool     `json:"obfsCompat"`
+	Access         []Access `json:"access"`
+	S3             S3Config `json:"s3,omitempty"`
+	AccessFile     string   `json:"accessFile,omitempty"`
+	LogLevel       string   `json:"logLevel,omitempty"`
 }
 
 type Access struct {
-	ID         string `json:"id"`
-	Label      string `json:"label,omitempty"`
-	Password   string `json:"password"`
-	ExpiresAt  int64  `json:"expiresAt,omitempty"`
-	MaxDevices int    `json:"maxDevices,omitempty"`
-	Disabled   bool   `json:"disabled,omitempty"`
+	ID         string            `json:"id"`
+	Label      string            `json:"label,omitempty"`
+	Password   string            `json:"password"`
+	ExpiresAt  int64             `json:"expiresAt,omitempty"`
+	MaxDevices int               `json:"maxDevices,omitempty"`
+	Disabled   bool              `json:"disabled,omitempty"`
 	Devices    map[string]Device `json:"devices,omitempty"`
-	UpBytes    int64  `json:"upBytes,omitempty"`
-	DownBytes  int64  `json:"downBytes,omitempty"`
+	UpBytes    int64             `json:"upBytes,omitempty"`
+	DownBytes  int64             `json:"downBytes,omitempty"`
 }
 
 type Device struct {
@@ -203,6 +204,8 @@ func (p *Profile) Defaults() {
 			p.AuthMode = "guest"
 		case ProviderJitsi:
 			p.AuthMode = "room"
+		case ProviderVKTeams:
+			p.AuthMode = "guest"
 		default:
 			p.AuthMode = "account"
 		}

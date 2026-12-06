@@ -46,6 +46,7 @@ fun UptimeBadge(connectedSinceMs: Long, modifier: Modifier = Modifier) {
 fun providerLabel(p: String): String = when (p) {
     "vk" -> "VK (аккаунт)"
     "vk-anon" -> "VK (хэши, legacy)"
+    "vk-teams" -> "VK Teams (гость)"
     "ok" -> "OK (гость)"
     "max" -> "MAX (аккаунт)"
     "jitsi" -> "Jitsi (комната)"
@@ -73,6 +74,7 @@ fun carrierLabel(c: String): String = when (c) {
 fun modeForProvider(provider: String): String = when (provider) {
     "vk-anon" -> "hashes"
     "ok" -> "guest"
+    "vk-teams" -> "guest"
     "jitsi" -> "room"
     else -> "account"
 }

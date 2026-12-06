@@ -24,6 +24,10 @@ object ProfileCompat {
         if (q.provider == "vk-anon" && q.vkAccessToken.isNotBlank()) {
             q = q.copy(provider = "vk", authMode = "account")
         }
+        // VK Teams работает только гостем: ни ссылки, ни токена.
+        if (q.provider == "vk-teams" && q.authMode != "guest") {
+            q = q.copy(authMode = "guest", invite = "", vkAccessToken = "")
+        }
         return q
     }
 

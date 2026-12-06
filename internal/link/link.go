@@ -114,6 +114,10 @@ func parseUnitt(raw string) (config.Profile, error) {
 		if p.Provider == "" {
 			p.Provider = config.ProviderVK
 		}
+		// qWDTT называет VK Teams просто "teams".
+		if strings.EqualFold(p.Provider, "teams") {
+			p.Provider = config.ProviderVKTeams
+		}
 		p.Invite = first(q.Get("invite"), q.Get("hash"))
 		if p.Invite == "" && q.Get("vk") != "" {
 			p.Invite = q.Get("vk")
@@ -203,6 +207,12 @@ func fromQWDTT(raw string) (config.Profile, error) {
 	p.Provider = config.ProviderVK
 	p.AuthMode = "account"
 	p.Invite = first(q.Get("hashes"), q.Get("vkHashes"))
+	// qWDTT умеет VK Teams гостем: ссылки на звонок там нет.
+	if strings.EqualFold(q.Get("provider"), "teams") {
+		p.Provider = config.ProviderVKTeams
+		p.AuthMode = "guest"
+		p.Invite = ""
+	}
 	p.Mode = config.ModeRaw
 	p.Workers = atoi(q.Get("workers"), 9)
 	p.Defaults()

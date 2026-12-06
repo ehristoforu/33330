@@ -49,6 +49,7 @@ func NewRegistry() *Registry {
 	r := &Registry{m: make(map[string]Provider)}
 	r.Register(VK{})
 	r.Register(VKAnon{})
+	r.Register(Teams{})
 	r.Register(OK{})
 	r.Register(MAX{})
 	r.Register(Jitsi{})

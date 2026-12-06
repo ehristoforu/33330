@@ -91,3 +91,20 @@ func TestOpenFluxVyandex(t *testing.T) {
 		t.Fatalf("secret not mapped: %+v", p)
 	}
 }
+
+// qWDTT пишет provider=teams; у нас это vk-teams и без ссылки на звонок.
+func TestQwDTTTeamsProvider(t *testing.T) {
+	p, err := Decode("qwdtt://config?name=Teams&peer=1.2.3.4:56000&pass=x&provider=teams")
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if p.Provider != config.ProviderVKTeams {
+		t.Fatalf("provider = %q, want %q", p.Provider, config.ProviderVKTeams)
+	}
+	if p.AuthMode != "guest" {
+		t.Fatalf("authMode = %q, want guest", p.AuthMode)
+	}
+	if p.Invite != "" {
+		t.Fatalf("invite = %q, want пусто", p.Invite)
+	}
+}

@@ -242,15 +242,20 @@ fun TunnelTab(
             }
 
             if (active != null) {
+                // Ключ определяет доступные каналы: у TURN-кредов (VK Teams,
+                // свой TURN) нет смысла показывать WebRTC/S3/room.
+                val turnOnly = active.provider == "vk-teams" || active.provider == "manual"
                 val quickCarriers = buildList {
                     add(SwitchOption("turn", "TURN"))
-                    add(SwitchOption("direct", "Direct"))
-                    add(SwitchOption("webrtc", "WebRTC"))
-                    val s3Ready = active.s3.endpoint.isNotBlank() && active.s3.bucket.isNotBlank()
-                    if (active.carrier != "turn" && active.carrier != "direct" && active.carrier != "webrtc") {
-                        add(SwitchOption(active.carrier, carrierLabel(active.carrier)))
-                    } else if (s3Ready) {
-                        add(SwitchOption("s3", "S3"))
+                    if (!turnOnly) {
+                        add(SwitchOption("direct", "Direct"))
+                        add(SwitchOption("webrtc", "WebRTC"))
+                        val s3Ready = active.s3.endpoint.isNotBlank() && active.s3.bucket.isNotBlank()
+                        if (active.carrier != "turn" && active.carrier != "direct" && active.carrier != "webrtc") {
+                            add(SwitchOption(active.carrier, carrierLabel(active.carrier)))
+                        } else if (s3Ready) {
+                            add(SwitchOption("s3", "S3"))
+                        }
                     }
                 }
                 SegmentedModeSwitch(
@@ -272,6 +277,37 @@ fun TunnelTab(
                         onSelect = { m -> vm.saveProfile(active.copy(mode = m)) },
                     )
                 }
+                // ═══ Крутилка мощности, как на главной qWDTT ═══
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Мощность",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        "${active.workers.coerceIn(1, 32)}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Slider(
+                    value = active.workers.coerceIn(1, 32).toFloat(),
+                    onValueChange = { raw ->
+                        val w = raw.roundToInt().coerceIn(1, 32)
+                        if (w != active.workers) vm.saveProfile(active.copy(workers = w))
+                    },
+                    valueRange = 1f..32f,
+                    steps = 30,
+                    enabled = !core.running,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             val secretsMissing = active == null || active.server.host.isBlank() || active.server.password.isBlank()

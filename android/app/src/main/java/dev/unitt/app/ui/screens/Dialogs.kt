@@ -665,7 +665,7 @@ fun ProfileEditorDialog(
                             }
                             DropdownMenu(providerMenu, { providerMenu = false }) {
                                 // vk-anon отключён VK 02.12.2026 — не предлагаем.
-                                listOf("vk", "ok", "max", "jitsi", "manual").forEach { prov ->
+                                listOf("vk", "vk-teams", "ok", "max", "jitsi", "manual").forEach { prov ->
                                     DropdownMenuItem(text = { Text(providerLabel(prov)) }, onClick = {
                                         p = p.copy(provider = prov, authMode = modeForProvider(prov))
                                         providerMenu = false
@@ -702,6 +702,12 @@ fun ProfileEditorDialog(
                             }
                         } else if (p.provider == "jitsi") {
                             OutlinedTextField(p.jitsiRoom, { p = p.copy(jitsiRoom = it, invite = it) }, label = { Text("Jitsi host/room") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        } else if (p.provider == "vk-teams") {
+                            Text(
+                                "Гость регистрируется сам, ссылка и аккаунт не нужны.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         } else {
                             val invLabel = when (p.provider) {
                                 "ok" -> "Ссылка OK / joincall"
