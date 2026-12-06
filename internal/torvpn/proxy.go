@@ -9,13 +9,16 @@ package torvpn
 // (сбросы хендшейка, EMFILE, замолчавший листенер).
 
 import (
+	"bufio"
 	"context"
+	"crypto/tls"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -223,10 +226,6 @@ func (c *dnsConn) WriteTo(b []byte, _ net.Addr) (int, error) {
 	// держать поток gVisor.
 	go func() {
 		ans, real := resolveDNS(c.socks, q)
-		statMu.Lock()
-		dnsTries++
-		dnsOks++
-		statMu.Unlock()
 		stageDNS(q, ans, real)
 		select {
 		case c.replies <- ans:
@@ -242,13 +241,93 @@ func (c *dnsConn) WriteTo(b []byte, _ net.Addr) (int, error) {
 // открывался), поэтому фейковый адрес — только запасной путь.
 func resolveDNS(socks string, q []byte) ([]byte, bool) {
 	if ans := cacheGet(q); ans != nil {
+		statDNS(true)
 		return ans, true
 	}
-	if ans, err := dnsOverTor(socks, q, 4*time.Second); err == nil {
-		cachePut(q, ans)
-		return ans, true
+	var lastErr string
+	for _, attempt := range []struct {
+		name    string
+		timeout time.Duration
+		fn      func(string, []byte, time.Duration) ([]byte, error)
+	}{
+		{"doh", 12 * time.Second, dnsDoH},
+		{"tcp53", 8 * time.Second, dnsOverTor},
+	} {
+		ans, err := attempt.fn(socks, q, attempt.timeout)
+		if err == nil {
+			cachePut(q, ans)
+			statDNS(true)
+			return ans, true
+		}
+		lastErr = attempt.name + ": " + err.Error()
 	}
+	statDNS(false)
+	dnsFailOnce.Do(func() { stage("dns|fail|q=%s|%s", dnsQName(q), lastErr) })
 	return fakeAnswer(q), false
+}
+
+// dnsDoH — DNS-over-HTTPS (RFC 8484) через Tor SOCKS: порт 443 выходы Tor
+// пускают всегда, а 53 часто закрыт политикой выхода.
+func dnsDoH(socks string, q []byte, timeout time.Duration) ([]byte, error) {
+	const server = "cloudflare-dns.com"
+	c, err := socksDial(socks, server, 443, timeout)
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(timeout))
+	tc := tls.Client(c, &tls.Config{ServerName: server, MinVersion: tls.VersionTLS12})
+	if err := tc.Handshake(); err != nil {
+		return nil, err
+	}
+	head := "POST /dns-query HTTP/1.1\r\nHost: " + server + "\r\n" +
+		"Accept: application/dns-message\r\nContent-Type: application/dns-message\r\n" +
+		"Content-Length: " + strconv.Itoa(len(q)) + "\r\nConnection: close\r\n\r\n"
+	if _, err := tc.Write([]byte(head)); err != nil {
+		return nil, err
+	}
+	if _, err := tc.Write(q); err != nil {
+		return nil, err
+	}
+	br := bufio.NewReader(tc)
+	status, err := br.ReadString('\n')
+	if err != nil {
+		return nil, err
+	}
+	if !strings.Contains(status, " 200 ") {
+		return nil, fmt.Errorf("HTTP %s", strings.TrimSpace(status))
+	}
+	length := -1
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			return nil, err
+		}
+		line = strings.TrimRight(line, "\r\n")
+		if line == "" {
+			break
+		}
+		if v, ok := strings.CutPrefix(strings.ToLower(line), "content-length:"); ok {
+			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+				length = n
+			}
+		}
+	}
+	if length < 12 || length > 65535 {
+		return nil, errors.New("doh: нет Content-Length")
+	}
+	ans := make([]byte, length)
+	if _, err := io.ReadFull(br, ans); err != nil {
+		return nil, err
+	}
+	if ans[0] != q[0] || ans[1] != q[1] || ans[2]&0x80 == 0 {
+		return nil, errors.New("doh: ответ не на наш запрос")
+	}
+	switch answerRCode(ans) {
+	case 0, 3:
+		return ans, nil
+	}
+	return nil, fmt.Errorf("doh: rcode=%d", answerRCode(ans))
 }
 
 // dnsOverTor: один запрос по TCP (RFC 1035, 2-байтовая длина) через Tor SOCKS.
@@ -655,6 +734,7 @@ func isBogonAddr(ip netip.Addr) bool {
 
 var (
 	tcpBlockedOnce            sync.Once
+	dnsFailOnce               sync.Once
 	statMu                    sync.Mutex
 	tcpTries, tcpOks, tcpErrs int
 	dnsTries, dnsOks, dnsErrs int
@@ -676,6 +756,17 @@ func statTCP(ok bool) {
 	}
 	if tcpTries%10 == 0 || tcpTries == 1 {
 		stage("tcp|tries=%d ok=%d fail=%d", tcpTries, tcpOks, tcpErrs)
+	}
+}
+
+func statDNS(ok bool) {
+	statMu.Lock()
+	defer statMu.Unlock()
+	dnsTries++
+	if ok {
+		dnsOks++
+	} else {
+		dnsErrs++
 	}
 }
 

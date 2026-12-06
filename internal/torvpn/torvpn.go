@@ -6,6 +6,7 @@ package torvpn
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"os"
 	"strings"
@@ -91,4 +92,23 @@ func warmUp(torSocks string) {
 	}
 	c.Close()
 	stage("warm|tcp|example.com|ok")
+
+	ans, real := resolveDNS(torSocks, buildDNSQuery("example.com"))
+	stage("warm|dns|real=%v|rcode=%d|len=%d", real, answerRCode(ans), len(ans))
+}
+
+// buildDNSQuery — простой A-запрос для прогрева резолва.
+func buildDNSQuery(name string) []byte {
+	q := make([]byte, 12)
+	binary.BigEndian.PutUint16(q[0:2], uint16(time.Now().UnixNano()))
+	q[2] = 0x01
+	binary.BigEndian.PutUint16(q[4:6], 1)
+	for _, label := range strings.Split(name, ".") {
+		if len(label) == 0 || len(label) > 63 {
+			continue
+		}
+		q = append(q, byte(len(label)))
+		q = append(q, label...)
+	}
+	return append(q, 0, 0, 1, 0, 1)
 }
