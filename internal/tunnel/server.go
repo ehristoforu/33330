@@ -53,6 +53,10 @@ type Session struct {
 	closed   chan struct{}
 	once     sync.Once
 	srv      *Server
+
+	probeMu   sync.Mutex
+	probeUp   *probeUpload
+	probeBusy atomic.Bool
 }
 
 func NewServer(tun PacketIO, st Store, dns []string, mtu int, subnet *net.IPNet) *Server {
@@ -181,6 +185,13 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 			}
 			continue
 		}
+		if f.Type == wire.TypeProbe {
+			if sess != nil {
+				sess.last.Store(time.Now().Unix())
+				s.handleProbeBulk(sess, f)
+			}
+			continue
+		}
 		if f.Type == wire.TypePing {
 			if sess != nil {
 				sess.last.Store(time.Now().Unix())
@@ -247,6 +258,9 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 				s.byIP[dev.IP] = sess
 				s.mu.Unlock()
 				go sess.writer()
+			case sess != nil && strings.HasPrefix(msg, "PROBE|"):
+				sess.last.Store(time.Now().Unix())
+				s.handleProbeControl(sess, f.Seq, msg)
 			case sess != nil && strings.HasPrefix(msg, "PING"):
 				sess.last.Store(time.Now().Unix())
 				if b, merr := (wire.Frame{Type: wire.TypeControl, Seq: f.Seq, FragTotal: 1, Payload: []byte("PONG")}).Marshal(); merr == nil {

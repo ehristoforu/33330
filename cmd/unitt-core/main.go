@@ -64,7 +64,14 @@ var (
 	tunSock    = flag.String("tun-sock", "", "unix socket path to receive TUN fd from (wg mode, android)")
 	diagMode   = flag.Bool("diag", false, "run step-by-step diagnostics and exit")
 	dnsServers = flag.String("dns-servers", "", "comma-separated DNS servers from the app/network")
+	keepAlive  = flag.Int("keepalive", 0, "keepalive interval seconds (0 = qWDTT 8-16s)")
+	probeFlag  = flag.Bool("probe", true, "probe the tunnel after connect (ping, geo, speed)")
+	probeAuto  = flag.Bool("probe-auto", true, "run the first probe automatically after connect")
 )
+
+// probeReq приходит из stdin-команды PROBE, когда пользователь просит
+// повторить проверку из UI.
+var probeReq = make(chan struct{}, 1)
 
 func main() {
 	flag.Parse()
@@ -121,6 +128,9 @@ func main() {
 	fmt.Println("STAGE|auth|sending AUTH")
 	client := tunnel.NewClient(p, deviceIDOr(p.ID))
 	client.Channel = ch
+	if *keepAlive > 0 {
+		client.SetKeepAlive(time.Duration(*keepAlive) * time.Second)
+	}
 	if *logLevel == "debug" {
 		client.SetLogger(func(f string, a ...any) { log.Printf(f, a...) })
 	}
@@ -137,6 +147,15 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Printf("CONF|%s|%s|%d\n", client.Conf.IP, strings.Join(client.Conf.DNS, ","), client.Conf.MTU)
+	if *probeFlag {
+		go probeLoop(ctx, client)
+		if *probeAuto {
+			select {
+			case probeReq <- struct{}{}:
+			default:
+			}
+		}
+	}
 	if err := client.Run(ctx, bridge); err != nil && ctx.Err() == nil {
 		fmt.Printf("ERR|run: %v\n", err)
 		os.Exit(1)
@@ -319,7 +338,7 @@ func readPassword() string {
 	// как в qWDTT (TURN_CREDS|... в stdin Go-ядра).
 	go func() {
 		for sc.Scan() {
-			provider.HandleStdinLine(sc.Text())
+			handleStdinLine(sc.Text())
 		}
 	}()
 	return first
@@ -329,9 +348,59 @@ func feedStdinLines() {
 	go func() {
 		sc := bufio.NewScanner(os.Stdin)
 		for sc.Scan() {
-			provider.HandleStdinLine(sc.Text())
+			handleStdinLine(sc.Text())
 		}
 	}()
+}
+
+// handleStdinLine делит stdin между TURN_CREDS (qWDTT) и PROBE (повтор
+// проверки из UI).
+func handleStdinLine(line string) {
+	if strings.EqualFold(strings.TrimSpace(line), "PROBE") {
+		select {
+		case probeReq <- struct{}{}:
+		default:
+		}
+		return
+	}
+	provider.HandleStdinLine(line)
+}
+
+func probeLoop(ctx context.Context, c *tunnel.Client) {
+	time.Sleep(500 * time.Millisecond)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-probeReq:
+			emitProbe(ctx, c)
+		}
+	}
+}
+
+func emitProbe(ctx context.Context, c *tunnel.Client) {
+	res := c.Probe(ctx, 2<<20, 512<<10)
+	if !res.Supported {
+		fmt.Printf("PROBE|error|%s\n", nonEmpty(res.Err, "unsupported"))
+		return
+	}
+	fmt.Printf("PROBE|result|inet=%s|ping=%d|ip=%s|country=%s\n",
+		boolText(res.Inet, "ok", "fail"), res.PingMS, res.IP, res.Country)
+	fmt.Printf("PROBE|speed|down=%.1f|up=%.1f\n", res.DownMbps, res.UpMbps)
+}
+
+func nonEmpty(v, fallback string) string {
+	if strings.TrimSpace(v) == "" {
+		return fallback
+	}
+	return v
+}
+
+func boolText(v bool, yes, no string) string {
+	if v {
+		return yes
+	}
+	return no
 }
 
 func deviceIDOr(id string) string {

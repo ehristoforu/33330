@@ -59,6 +59,10 @@ type Client struct {
 	writeMu sync.Mutex
 	recvErr atomic.Value
 	logf    func(format string, args ...any)
+
+	keepAlive time.Duration
+	probeCh   chan string
+	probeDown atomic.Int64
 }
 
 func (c *Client) SetLogger(f func(string, ...any)) {
@@ -73,7 +77,19 @@ func NewClient(p config.Profile, deviceID string) *Client {
 		DeviceID: deviceID,
 		asm:      wire.NewAssemblerSize(wire.MaxPayload),
 		logf:     log.Printf,
+		probeCh:  make(chan string, 32),
 	}
+}
+
+// SetKeepAlive задаёт интервал keepalive; 0 — прежний qWDTT-рандом 8–16 с.
+func (c *Client) SetKeepAlive(d time.Duration) {
+	if d > 0 && d < 5*time.Second {
+		d = 5 * time.Second
+	}
+	if d > 60*time.Second {
+		d = 60 * time.Second
+	}
+	c.keepAlive = d
 }
 
 // Connect performs AUTH and waits for CONF.
@@ -264,8 +280,14 @@ func (c *Client) downlink(ctx context.Context, io PacketIO) error {
 			return err
 		}
 		if c.raw {
-			// Сырой режим: 0xFF — keepalive-pong сервера, остальное —
-			// IP-пакеты напрямую в TUN.
+			// Сырой режим: 0xFF — keepalive-pong, "UN" — probe-кадр,
+			// остальное — IP-пакеты напрямую в TUN.
+			if len(pkt) >= 2 && pkt[0] == wire.Magic0 && pkt[1] == wire.Magic1 {
+				if f, err := wire.Parse(pkt); err == nil {
+					c.deliverProbe(f)
+				}
+				continue
+			}
 			if len(pkt) == 0 || pkt[0] == 0xFF {
 				continue
 			}
@@ -293,13 +315,18 @@ func (c *Client) downlink(ctx context.Context, io PacketIO) error {
 			if b, err := (wire.Frame{Type: wire.TypePong, Seq: f.Seq, FragTotal: 1}).Marshal(); err == nil {
 				_ = c.sendRaw(ctx, b)
 			}
+		case wire.TypeProbe, wire.TypeControl:
+			c.deliverProbe(f)
 		}
 	}
 }
 
 func (c *Client) keepalive(ctx context.Context) {
 	for {
-		d := time.Duration(8+randIntn(8)) * time.Second
+		d := c.keepAlive
+		if d <= 0 {
+			d = time.Duration(8+randIntn(8)) * time.Second
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -312,7 +339,9 @@ func (c *Client) keepalive(ctx context.Context) {
 			for i := range pkt {
 				pkt[i] = 0xFF
 			}
-			_ = c.sendRaw(ctx, pkt)
+			if err := c.sendRaw(ctx, pkt); err != nil {
+				c.logf("keepalive: %v", err)
+			}
 			continue
 		}
 		seq := c.seq.Add(1)
@@ -322,7 +351,9 @@ func (c *Client) keepalive(ctx context.Context) {
 			randRead(payload)
 		}
 		if b, err := (wire.Frame{Type: wire.TypePing, Seq: seq, FragTotal: 1, Payload: payload}).Marshal(); err == nil {
-			_ = c.sendRaw(ctx, b)
+			if err := c.sendRaw(ctx, b); err != nil {
+				c.logf("keepalive: %v", err)
+			}
 		}
 	}
 }

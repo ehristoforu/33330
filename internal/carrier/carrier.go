@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"strconv"
 	"strings"
@@ -447,7 +448,9 @@ func finishTURNWorker(p config.Profile, tc *turn.Client, peer *net.UDPAddr) (*tu
 				return
 			case <-t.C:
 				rCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				_ = tc.Refresh(rCtx)
+				if err := tc.Refresh(rCtx); err != nil {
+					log.Printf("turn: refresh: %v", err)
+				}
 				cancel()
 			}
 		}

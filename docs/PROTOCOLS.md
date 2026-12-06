@@ -123,6 +123,24 @@ QWDTT-DIAG/1\n{"n":"<nonce>","t":<unix>,"p":"<passID>","d":"<device>"}
 Ответ `QWDTT-DIAG-OK/1\n{...}`. Ключ: `HKDF(diagKey, "QWDTT-DIAG-v1", ...)`.
 Совместимо с qWDTT/turnplus для проверки сервера.
 
+## 7a. Probe (проверка после подключения)
+
+Клиент сам просит проверку; сервер отвечает только ему. Новый тип кадра
+`5` (`TypeProbe`) несёт bulk-данные для замера скорости. Старые клиенты probe
+не запрашивают и таких кадров не получают.
+
+```
+PROBE|1|ping|<nonce>      → PROBEOK|1|ping|<nonce>
+PROBE|1|geo               → PROBEOK|1|geo|{"ip":"...","country":"DE"}
+PROBE|1|down|<bytes>      → поток TypeProbe + PROBEOK|1|down|<bytes>|<ms>
+PROBE|1|up|<bytes>        → клиент шлёт TypeProbe, затем PROBE|1|updone
+PROBE|1|updone            → PROBEOK|1|up|<bytes>|<ms>
+```
+
+Лимит — 8 MiB на замер, таймаут 20 с. Geo — фиксированный запрос с сервера к
+`cloudflare.com/cdn-cgi/trace`, кэш 10 минут. Для сторонних qWDTT-серверов
+probe не поддерживается: клиент показывает «недоступно».
+
 ## 8. S3 канал
 
 ```

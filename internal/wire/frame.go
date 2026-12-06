@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	Magic0 = 0x55
-	Magic1 = 0x4E
+	Magic0  = 0x55
+	Magic1  = 0x4E
 	Version = 1
 
 	HeaderLen = 12
@@ -32,6 +32,9 @@ const (
 	TypeControl = 2
 	TypePing    = 3
 	TypePong    = 4
+	// TypeProbe carries bulk payload for speed probes. It is sent only in
+	// response to an explicit PROBE request; старые клиенты его не получают.
+	TypeProbe = 5
 
 	MaxPayload   = 1200
 	MaxPacket    = 2048
@@ -40,13 +43,13 @@ const (
 )
 
 var (
-	ErrShort      = errors.New("wire: short frame")
-	ErrMagic      = errors.New("wire: bad magic")
-	ErrVersion    = errors.New("wire: bad version")
-	ErrType       = errors.New("wire: bad type")
-	ErrLength     = errors.New("wire: bad length")
-	ErrTooLarge   = errors.New("wire: frame too large")
-	ErrFragment   = errors.New("wire: bad fragment")
+	ErrShort    = errors.New("wire: short frame")
+	ErrMagic    = errors.New("wire: bad magic")
+	ErrVersion  = errors.New("wire: bad version")
+	ErrType     = errors.New("wire: bad type")
+	ErrLength   = errors.New("wire: bad length")
+	ErrTooLarge = errors.New("wire: frame too large")
+	ErrFragment = errors.New("wire: bad fragment")
 )
 
 type Frame struct {
@@ -90,7 +93,7 @@ func Parse(b []byte) (Frame, error) {
 	if b[2] != Version {
 		return f, ErrVersion
 	}
-	if b[3] < TypeData || b[3] > TypePong {
+	if b[3] < TypeData || b[3] > TypeProbe {
 		return f, ErrType
 	}
 	f.Type = b[3]

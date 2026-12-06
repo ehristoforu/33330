@@ -31,6 +31,25 @@ func TestFragmentRoundTrip(t *testing.T) {
 	}
 }
 
+func TestProbeFrameRoundTrip(t *testing.T) {
+	f := Frame{Type: TypeProbe, Seq: 9, FragTotal: 1, Payload: []byte{0, 0, 0, 1, 9, 8, 7}}
+	b, err := f.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Type != TypeProbe || got.Seq != 9 || !bytes.Equal(got.Payload, f.Payload) {
+		t.Fatalf("bad probe frame: %+v", got)
+	}
+	b[3] = 6
+	if _, err := Parse(b); err == nil {
+		t.Fatal("type 6 must be rejected")
+	}
+}
+
 func TestDuplicateFragmentDropped(t *testing.T) {
 	payload := bytes.Repeat([]byte{1}, 2000)
 	frags, _ := Split(1, TypeData, payload, MaxPayload)
