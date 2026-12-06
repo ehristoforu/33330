@@ -204,17 +204,20 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	if err != nil {
 		return
 	}
-	rest, err := readAddr(up, rep[3])
-	if err != nil {
+	if _, err := readAddr(up, rep[3]); err != nil {
 		return
 	}
 	if rep[1] != 0 {
 		statTCP(false)
 		tcpFailOnce.Do(func() { stage("tcp-fail|rep=%d", rep[1]) })
-	} else {
-		statTCP(true)
+		// Канонический отказ: не пересылаем адрес из ответа Tor, чтобы клиент
+		// не спотыкался о необычный ATYP.
+		_, _ = c.Write([]byte{5, rep[1], 0, 1, 0, 0, 0, 0, 0, 0})
+		return
 	}
-	if _, err := c.Write(append(rep, rest...)); err != nil || rep[1] != 0 {
+	statTCP(true)
+	// BND.ADDR для CONNECT не используется — отдаём 0.0.0.0:0.
+	if _, err := c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
 		return
 	}
 	tcpOKOnce.Do(func() { stage("tcp-ok") })
