@@ -6,7 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import android.net.IpPrefix
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -101,7 +104,6 @@ class UnittVpnService : VpnService() {
         // метрика Wi-Fi не важна, TUN в блокирующем режиме.
         val builder = Builder()
             .setSession("Unitt Tor")
-            .setMtu(TOR_MTU)
             .addAddress("192.168.50.1", 24)
             .addRoute("0.0.0.0", 0)
             .addRoute("10.0.0.1", 32)
@@ -133,6 +135,53 @@ class UnittVpnService : VpnService() {
         CoreController.serveTunFd(CoreController.tunSockPath(this), fd)
         CoreController.setTunReady("192.168.50.1")
         updateNotification("Tor подключён")
+        selfCheckThroughTun()
+    }
+
+    /**
+     * Проверка ровно того пути, которым ходят приложения: DNS к VPN-серверу и
+     * TCP через TUN. Свой процесс исключён из VPN, поэтому сокет привязываем к
+     * VPN-сети вручную. Результат — строкой в лог, чтобы не гадать.
+     */
+    private fun selfCheckThroughTun() {
+        thread(name = "unitt-tun-check", isDaemon = true) {
+            try {
+                val cm = getSystemService(ConnectivityManager::class.java)
+                var vpn: Network? = null
+                for (i in 0 until 40) {
+                    vpn = cm.allNetworks.firstOrNull {
+                        cm.getNetworkCapabilities(it)
+                            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                    }
+                    if (vpn != null) break
+                    Thread.sleep(500)
+                }
+                if (vpn == null) {
+                    CoreController.log("[tun-check] VPN-сеть не найдена")
+                    return@thread
+                }
+                val dnsText = if (Build.VERSION.SDK_INT >= 30) {
+                    runCatching { vpn.getByName("example.com")?.hostAddress }.getOrNull() ?: "нет"
+                } else {
+                    "api<30"
+                }
+                val answer = runCatching {
+                    val s = java.net.Socket()
+                    vpn.bindSocket(s)
+                    s.connect(java.net.InetSocketAddress("1.1.1.1", 80), 15000)
+                    s.soTimeout = 15000
+                    s.getOutputStream().write(
+                        "HEAD / HTTP/1.0\r\nHost: one.one.one.one\r\n\r\n".toByteArray(),
+                    )
+                    val line = s.getInputStream().bufferedReader().readLine() ?: "пусто"
+                    s.close()
+                    line
+                }.getOrElse { "сбой: ${it.message}" }
+                CoreController.log("[tun-check] DNS=$dnsText TCP=$answer")
+            } catch (e: Exception) {
+                CoreController.log("[tun-check] сбой: ${e.message}")
+            }
+        }
     }
 
     private fun openTun(p: Profile, ip: String, dns: String, mtu: Int, blockIPv6: Boolean) {
@@ -306,8 +355,6 @@ class UnittVpnService : VpnService() {
     companion object {
         const val ACTION_START = "dev.unitt.app.START"
         const val ACTION_STOP = "dev.unitt.app.STOP"
-        // MTU TUN и MTU стека (CoreController.start) должны совпадать.
-        private const val TOR_MTU = 1280
         private const val CHANNEL = "unitt_vpn"
         private const val NOTIF_ID = 42
     }
