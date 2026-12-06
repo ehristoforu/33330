@@ -242,6 +242,20 @@ fun TunnelTab(
             }
 
             if (active != null) {
+                // ═══ Ключ: аккаунт VK или VK Teams (гость) — как на главной qWDTT ═══
+                if (active.provider == "vk" || active.provider == "vk-teams") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ProtocolChip("VK аккаунт", active.provider == "vk", modifier = Modifier.weight(1f)) {
+                            if (!core.running) vm.saveProfile(active.copy(provider = "vk", authMode = "account"))
+                        }
+                        ProtocolChip("VK Teams", active.provider == "vk-teams", modifier = Modifier.weight(1f)) {
+                            if (!core.running) vm.saveProfile(active.copy(provider = "vk-teams", authMode = "guest", invite = ""))
+                        }
+                    }
+                }
                 // Ключ определяет доступные каналы: у TURN-кредов (VK Teams,
                 // свой TURN) нет смысла показывать WebRTC/S3/room.
                 val turnOnly = active.provider == "vk-teams" || active.provider == "manual"
