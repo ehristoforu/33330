@@ -125,13 +125,15 @@ object CoreController {
         )
     }
 
-    fun setTunReady(ip: String) {
+    fun setTunReady(ip: String, dns: String = "", mtu: Int = 0) {
         _pipeline.value = _pipeline.value.copy(tun = PipelineStepState.OK)
         // Tor-режим не печатает CONF|, поэтому «подключено» ставим здесь.
         _state.value = _state.value.copy(
             running = true,
             connected = true,
             ip = ip,
+            dns = dns.ifBlank { _state.value.dns },
+            mtu = if (mtu > 0) mtu else _state.value.mtu,
             error = "",
             connectedSinceMs = _state.value.connectedSinceMs.takeIf { it > 0 } ?: System.currentTimeMillis(),
         )

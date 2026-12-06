@@ -126,7 +126,7 @@ class UnittVpnService : VpnService() {
         Thread.sleep(5000)
         if (stopping) return
         CoreController.serveTunFd(CoreController.tunSockPath(this), fd)
-        CoreController.setTunReady("198.18.0.1")
+        CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = TOR_MTU)
         updateNotification("Tor подключён")
     }
 
