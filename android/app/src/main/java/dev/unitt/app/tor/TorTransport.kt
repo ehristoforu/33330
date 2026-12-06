@@ -60,15 +60,17 @@ object TorPlanner {
             p.torTransport.ifBlank { cfg.settings.torTransport },
             p.torBridges.isNotBlank() || p.torBridgeSetId.isNotBlank(),
         )
-        return when (mode) {
-            TorTransport.AUTO -> autoSpec(ctx, cfg)
-            TorTransport.CUSTOM -> customSpec(cfg, p)
-            TorTransport.SNOWFLAKE -> snowflakeSpec(ctx)
-            TorTransport.SNOWFLAKE_AMP -> snowflakeAmpSpec(ctx)
-            TorTransport.OBFS4 -> builtinSpec(ctx, TorTransport.OBFS4, BuiltinBridges.obfs4(ctx), IPtProxy.Obfs4, "obfs4")
-            TorTransport.MEEK -> builtinSpec(ctx, TorTransport.MEEK, BuiltinBridges.meek(ctx), IPtProxy.MeekLite, "meek_lite")
-            TorTransport.DIRECT -> TorSpec(TorTransport.DIRECT, null, "", emptyList(), false, "direct")
-        }
+        return specFor(ctx, cfg, p, mode)
+    }
+
+    fun specFor(ctx: Context, cfg: AppConfig, p: Profile, mode: TorTransport): TorSpec = when (mode) {
+        TorTransport.AUTO -> autoSpec(ctx, cfg)
+        TorTransport.CUSTOM -> customSpec(cfg, p)
+        TorTransport.SNOWFLAKE -> snowflakeSpec(ctx)
+        TorTransport.SNOWFLAKE_AMP -> snowflakeAmpSpec(ctx)
+        TorTransport.OBFS4 -> builtinSpec(ctx, TorTransport.OBFS4, BuiltinBridges.obfs4(ctx), IPtProxy.Obfs4, "obfs4")
+        TorTransport.MEEK -> builtinSpec(ctx, TorTransport.MEEK, BuiltinBridges.meek(ctx), IPtProxy.MeekLite, "meek_lite")
+        TorTransport.DIRECT -> TorSpec(TorTransport.DIRECT, null, "", emptyList(), false, "direct")
     }
 
     private fun autoSpec(ctx: Context, cfg: AppConfig): TorSpec {

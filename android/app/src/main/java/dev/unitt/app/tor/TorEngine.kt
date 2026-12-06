@@ -59,12 +59,13 @@ object TorEngine {
         p: Profile,
         cfg: AppConfig,
         stallTimeoutSec: Int = 0,
+        spec: TorSpec? = null,
     ): Result<Unit> = runCatching {
         cancelled = false
         resetAddrs()
-        val spec = TorPlanner.build(ctx, cfg, p)
-        CoreController.log("[tor] попытка: ${spec.label} · мостов ${spec.bridges.size} · ${spec.source}")
-        startAttempt(ctx, spec, p, stallTimeoutSec)
+        val s = spec ?: TorPlanner.build(ctx, cfg, p)
+        CoreController.log("[tor] попытка: ${s.label} · мостов ${s.bridges.size} · ${s.source}")
+        startAttempt(ctx, s, p, stallTimeoutSec)
     }
 
     private fun resetAddrs() {
@@ -298,6 +299,7 @@ object TorEngine {
                 lastPct = pct
                 lastChange = System.currentTimeMillis()
                 CoreController.setTorProgress(pct)
+                dev.unitt.app.tor.TorRouter.onProgress(pct)
                 // Только десятые проценты и 100, чтобы не спамить лог.
                 if (pct == 100 || (pct >= 10 && pct % 10 == 0)) CoreController.log("[tor] bootstrap $pct%")
             }

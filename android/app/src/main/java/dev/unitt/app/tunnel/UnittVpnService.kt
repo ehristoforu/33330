@@ -83,15 +83,16 @@ class UnittVpnService : VpnService() {
 
     private fun startTor(p: Profile, cfg: dev.unitt.app.data.AppConfig) {
         thread(name = "unitt-tor", isDaemon = true) {
-            try {
-                CoreController.markConnecting("Tor", "tor")
-                val t = dev.unitt.app.tor.TorTransport.normalize(p.torTransport, p.torBridges.isNotBlank()).id
-                CoreController.log("[tor] старт: $t")
-                dev.unitt.app.tor.TorEngine.start(this, p, cfg).getOrThrow()
-                if (stopping) return@thread
+            CoreController.markConnecting("Tor", "tor")
+            if (stopping) return@thread
+            val res = dev.unitt.app.tor.TorRouter.connect(this, cfg, p) {
+                if (stopping) throw dev.unitt.app.tor.TorRouter.Cancelled()
                 openTorTun(p, cfg)
-            } catch (e: Exception) {
-                fatal("Tor: ${e.message}")
+            }
+            res.onFailure { e ->
+                if (e !is dev.unitt.app.tor.TorRouter.Cancelled && !stopping) {
+                    fatal("Tor: ${e.message}")
+                }
             }
         }
     }
@@ -270,6 +271,7 @@ class UnittVpnService : VpnService() {
         bridge?.stop()
         bridge = null
         CoreController.onWgConf = null
+        runCatching { dev.unitt.app.tor.TorRouter.stop() }
         runCatching { dev.unitt.app.tor.TorEngine.stop(this) }
         runCatching { tun?.close() }
         tun = null

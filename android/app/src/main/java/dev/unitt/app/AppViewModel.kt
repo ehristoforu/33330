@@ -39,6 +39,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val lastFatalError: StateFlow<String?> = CoreController.lastFatalError
     val unreadErrors: StateFlow<Int> = CoreController.unreadErrors
     val torProgress: StateFlow<Int> = CoreController.torProgress
+    val torRouter: StateFlow<dev.unitt.app.tor.TorRouter.State> = dev.unitt.app.tor.TorRouter.state
     val pipeline: StateFlow<PipelineStatus> = CoreController.pipeline
     val diag: StateFlow<DiagResult> = CoreController.diag
 
