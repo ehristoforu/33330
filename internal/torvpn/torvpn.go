@@ -45,6 +45,18 @@ func Run(ctx context.Context, tunFile *os.File, torSocks, torDNS string, mtu int
 	relayAddr := relay.ln.Addr().String()
 	go selfTest(relayAddr)
 	go warmUp(relayAddr)
+	go func() {
+		t := time.NewTicker(30 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				stageStats()
+			}
+		}
+	}()
 	<-ctx.Done()
 	engine.Stop()
 	return nil

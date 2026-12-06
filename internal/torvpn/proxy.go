@@ -206,17 +206,24 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 		_, _ = c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
+	// tun2socks ждёт ответа на CONNECT не дольше 5 с (tcpConnectTimeout), а Tor
+	// со Snowflake собирает схему 5–15 с. Поэтому отвечаем «успех» сразу, а Tor
+	// дожидаемся уже после: клиент начнёт слать данные, они подождут в буфере
+	// сокета. Если Tor затем откажет — просто закрываем соединение.
+	if _, err := c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
+		return
+	}
+	_ = c.SetDeadline(time.Time{})
+
 	up, err := net.Dial("tcp", torSocks)
 	if err != nil {
 		statTCP(false)
 		tcpFailOnce.Do(func() { stage("tcp-fail|dial tor: %v", err) })
 		stageTCP("dial-tor", request, err)
-		_, _ = c.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	defer up.Close()
-	_ = up.SetDeadline(time.Now().Add(30 * time.Second))
-	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
+	_ = up.SetDeadline(time.Now().Add(45 * time.Second))
 	// SOCKS5 greeting to Tor
 	if _, err := up.Write([]byte{5, 1, 0}); err != nil {
 		stageTCP("tor-greeting-write", request, err)
@@ -225,7 +232,6 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	greet, err := readN(up, 2)
 	if err != nil || greet[0] != 5 || greet[1] != 0 {
 		stageTCP("tor-greeting", request, fmt.Errorf("%v %v", greet, err))
-		_, _ = c.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	if _, err := up.Write(request); err != nil {
@@ -236,30 +242,20 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	rep, err := readN(up, 4)
 	if err != nil {
 		stageTCP("tor-reply", request, err)
-		_, _ = c.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	if _, err := readAddr(up, rep[3]); err != nil {
 		stageTCP("tor-reply-addr", request, err)
-		_, _ = c.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	if rep[1] != 0 {
 		statTCP(false)
 		tcpFailOnce.Do(func() { stage("tcp-fail|rep=%d", rep[1]) })
 		stageTCP(fmt.Sprintf("tor-rep=%d", rep[1]), request, nil)
-		// Канонический отказ: не пересылаем адрес из ответа Tor, чтобы клиент
-		// не спотыкался о необычный ATYP.
-		_, _ = c.Write([]byte{5, rep[1], 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	statTCP(true)
-	// BND.ADDR для CONNECT не используется — отдаём 0.0.0.0:0.
-	if _, err := c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
-		return
-	}
 	tcpOKOnce.Do(func() { stage("tcp-ok") })
-	_ = c.SetDeadline(time.Time{})
 	_ = up.SetDeadline(time.Time{})
 	done := make(chan string, 2)
 	var upBytes, downBytes int64
@@ -687,6 +683,13 @@ func statDNS(ok bool) {
 	if dnsTries%10 == 0 || dnsTries == 1 {
 		stage("dns|tries=%d ok=%d fail=%d", dnsTries, dnsOks, dnsErrs)
 	}
+}
+
+// stageStats — раз в полминуты сводка: видно, идут ли вообще соединения.
+func stageStats() {
+	statMu.Lock()
+	defer statMu.Unlock()
+	stage("stats|conn=%d|tcp=%d ok/%d fail|dns=%d ok/%d fail", socksConn, tcpOks, tcpErrs, dnsOks, dnsErrs)
 }
 
 // stage печатает машинную строку в лог приложения (редко: только факты отказов).
