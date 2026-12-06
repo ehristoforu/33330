@@ -154,6 +154,12 @@ fun SettingsDialog(
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Text("Интерфейс", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    SettingSwitchRow(
+                        title = "Виброотклик",
+                        subtitle = "Короткая вибрация на переключения и кнопки",
+                        checked = s.hapticsEnabled,
+                        onCheckedChange = { vm.setHaptics(it) },
+                    )
                     Text("В режиме пользователя вкладка «Серверы» скрыта.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProtocolChip("Пользователь", s.interfaceRole == "user", modifier = Modifier.weight(1f)) {

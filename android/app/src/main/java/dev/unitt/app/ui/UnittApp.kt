@@ -1,6 +1,5 @@
 package dev.unitt.app.ui
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -34,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
@@ -48,6 +46,7 @@ import dev.unitt.app.ui.screens.ExceptionsTab
 import dev.unitt.app.ui.screens.ExportProfileDialog
 import dev.unitt.app.ui.screens.LogsTab
 import dev.unitt.app.ui.screens.ProfileEditorDialog
+import dev.unitt.app.ui.rememberHaptics
 import dev.unitt.app.ui.screens.ProfilesTab
 import dev.unitt.app.ui.screens.ServersTab
 import dev.unitt.app.ui.screens.SettingsDialog
@@ -76,8 +75,8 @@ fun UnittApp(
     val unreadErrors by vm.unreadErrors.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
-    val view = LocalView.current
     val density = LocalDensity.current
+    val haptics = rememberHaptics(cfg.settings.hapticsEnabled)
 
     val isAdmin = cfg.settings.interfaceRole != "user"
     val activeNavItems = remember(isAdmin) {
@@ -234,7 +233,7 @@ fun UnittApp(
                     onTabSelected = { visualIdx ->
                         val tabId = activeNavItems.getOrNull(visualIdx)?.id ?: return@ProxyNavigationBar
                         if (selectedTab != tabId) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            haptics.tick()
                             selectedTab = tabId
                         }
                         dragTargetIndex = -1
