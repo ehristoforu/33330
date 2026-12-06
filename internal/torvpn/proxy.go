@@ -469,9 +469,9 @@ func (timeoutErr) Temporary() bool { return true }
 // (его использует Orbot). Имя резолвит выходной узел Tor при CONNECT, поэтому
 // DNS не зависит от готовности Tor и не умирает от SERVFAIL/NOTIMP.
 //
-// 198.18.0.0/15 (RFC 2544) выбран вместо 240.0.0.0/4: его используют
-// clash/sing-box для fake-IP, и браузеры принимают такие адреса.
-const fakeDNSBase = 0xC6120000 // 198.18.0.0
+// 100.64.0.0/10 — диапазон mapdns из рабочего 8vpn: адреса из него
+// приложения принимают и пытаются соединяться.
+const fakeDNSBase = 0x64400000 // 100.64.0.0
 
 type fakeDNS struct {
 	mu     sync.Mutex
@@ -516,7 +516,7 @@ func fakeAddr(ip netip.Addr) (name string, inFake, known bool) {
 		return "", false, false
 	}
 	b := ip.As4()
-	if b[0] != 198 || (b[1] != 18 && b[1] != 19) {
+	if b[0] != 100 || b[1] < 64 || b[1] > 127 {
 		return "", false, false
 	}
 	n, ok := dnsMap.name(ip)

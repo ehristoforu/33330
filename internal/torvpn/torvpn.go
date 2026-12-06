@@ -23,9 +23,9 @@ func Run(ctx context.Context, tunFile *os.File, torSocks, torDNS string, mtu int
 	if torSocks == "" {
 		torSocks = "127.0.0.1:9050"
 	}
-	if mtu < 1280 {
-		mtu = 1280
-	}
+	// TUN в Kotlin создаётся с MTU 8500 (как hev в Orbot/8vpn); стек должен
+	// видеть тот же размер, иначе gVisor режет пакеты больше своего буфера.
+	mtu = 8500
 	p := &torProxy{socks: torSocks}
 	engine.Insert(&engine.Key{
 		Device:   fmt.Sprintf("fd://%d", tunFile.Fd()),

@@ -101,12 +101,12 @@ class UnittVpnService : VpnService() {
         // метрика Wi-Fi не важна, TUN в блокирующем режиме.
         val builder = Builder()
             .setSession("Unitt Tor")
-            .addAddress("192.168.50.1", 24)
+            .setMtu(TOR_MTU)
+            .addAddress("198.18.0.1", 32)
             .addRoute("0.0.0.0", 0)
-            .addRoute("10.0.0.1", 32)
-            .addDnsServer("10.0.0.1")
+            .addDnsServer("198.18.0.2")
         runCatching {
-            builder.addAddress("fdfe:dcba:9876::1", 126)
+            builder.addAddress("fc00::1", 128)
             builder.addRoute("::", 0)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -115,10 +115,6 @@ class UnittVpnService : VpnService() {
                 builder.allowFamily(android.system.OsConstants.AF_INET)
                 builder.allowFamily(android.system.OsConstants.AF_INET6)
             }
-        }
-        // setBlocking появился в API 30 — на 28/29 вызов бросит NoSuchMethod.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching { builder.setBlocking(true) }
         }
         runCatching { builder.addDisallowedApplication(packageName) }
         val fd = builder.establish() ?: run {
@@ -130,7 +126,7 @@ class UnittVpnService : VpnService() {
         Thread.sleep(5000)
         if (stopping) return
         CoreController.serveTunFd(CoreController.tunSockPath(this), fd)
-        CoreController.setTunReady("192.168.50.1")
+        CoreController.setTunReady("198.18.0.1")
         updateNotification("Tor подключён")
     }
 
@@ -305,6 +301,8 @@ class UnittVpnService : VpnService() {
     companion object {
         const val ACTION_START = "dev.unitt.app.START"
         const val ACTION_STOP = "dev.unitt.app.STOP"
+        // Как в Orbot/8vpn: hev-стек и tun2socks работают с большим MTU.
+        private const val TOR_MTU = 8500
         private const val CHANNEL = "unitt_vpn"
         private const val NOTIF_ID = 42
     }

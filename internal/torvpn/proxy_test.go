@@ -131,8 +131,8 @@ func TestFakeAnswerA(t *testing.T) {
 		t.Fatal("нет ANCOUNT")
 	}
 	ip := ipFromTail(got)
-	if ip.As4()[0] != 198 || ip.As4()[1] != 18 {
-		t.Fatalf("адрес вне 198.18.0.0/15: %v", ip)
+	if ip.As4()[0] != 100 || ip.As4()[1] < 64 || ip.As4()[1] > 127 {
+		t.Fatalf("адрес вне 100.64.0.0/10: %v", ip)
 	}
 	name, inFake, known := fakeAddr(ip)
 	if !inFake || !known || name != "example.com" {
