@@ -87,6 +87,41 @@ class UnittStore(private val ctx: Context) {
         return next
     }
 
+    fun upsertBridgeSet(set: BridgeSet): AppConfig {
+        val cfg = load()
+        val list = cfg.bridgeSets.toMutableList()
+        val i = list.indexOfFirst { it.id == set.id }
+        if (i >= 0) list[i] = set else list.add(set)
+        val next = cfg.copy(bridgeSets = list)
+        save(next)
+        return next
+    }
+
+    fun removeBridgeSet(id: String): AppConfig {
+        val cfg = load()
+        val sets = cfg.bridgeSets.filterNot { it.id == id }
+        val next = cfg.copy(
+            bridgeSets = sets,
+            settings = cfg.settings.copy(
+                torCustomBridgeSetId = cfg.settings.torCustomBridgeSetId.takeIf { it != id }.orEmpty(),
+            ),
+            profiles = cfg.profiles.map { p -> if (p.torBridgeSetId == id) p.copy(torBridgeSetId = "") else p },
+        )
+        save(next)
+        return next
+    }
+
+    fun setCustomBridgeSet(id: String): AppConfig = updateSettings { it.copy(torCustomBridgeSetId = id) }
+
+    fun saveAutoCache(cache: AutoBridgeCache): AppConfig {
+        val cfg = load()
+        val next = cfg.copy(autoBridges = cache)
+        save(next)
+        return next
+    }
+
+    fun clearAutoCache(): AppConfig = saveAutoCache(AutoBridgeCache())
+
     fun updateSettings(transform: (AppSettings) -> AppSettings): AppConfig {
         val cfg = load()
         val next = cfg.copy(settings = transform(cfg.settings))
@@ -104,9 +139,13 @@ class UnittStore(private val ctx: Context) {
         } else {
             p
         }
+        val bridgeSetId = base.torBridgeSetId.ifBlank {
+            cfg.bridgeSets.firstOrNull { it.profileId == base.id }?.id.orEmpty()
+        }
         return base.copy(
             vkAccessToken = vkToken,
             maxToken = p.maxToken.ifBlank { cfg.settings.maxAccountToken },
+            torBridgeSetId = bridgeSetId,
         )
     }
 

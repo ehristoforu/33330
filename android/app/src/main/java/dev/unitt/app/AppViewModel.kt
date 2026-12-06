@@ -249,6 +249,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setTorTransport(v: String) = updateSettings { it.copy(torTransport = v) }
     fun setTorBridges(v: String) = updateSettings { it.copy(torBridges = v) }
     fun setTorExit(v: String) = updateSettings { it.copy(torExit = v.trim().lowercase()) }
+    fun setHaptics(enabled: Boolean) = updateSettings { it.copy(hapticsEnabled = enabled) }
+    fun setTorCustomBridgeSet(id: String) {
+        _cfg.value = store.setCustomBridgeSet(id)
+    }
+
+    fun setAutoSettings(
+        count: Int? = null,
+        ttlHours: Int? = null,
+        stallSeconds: Int? = null,
+        testBeforeUse: Boolean? = null,
+        failoverOrder: String? = null,
+        explicitFailover: Boolean? = null,
+        customFailoverSets: Boolean? = null,
+    ) = updateSettings { s ->
+        s.copy(
+            torAutoCount = count?.coerceIn(1, 8) ?: s.torAutoCount,
+            torAutoTtlHours = ttlHours?.coerceIn(1, 720) ?: s.torAutoTtlHours,
+            torAutoStallSeconds = stallSeconds?.coerceIn(10, 300) ?: s.torAutoStallSeconds,
+            torAutoTestBeforeUse = testBeforeUse ?: s.torAutoTestBeforeUse,
+            torAutoFailoverOrder = failoverOrder ?: s.torAutoFailoverOrder,
+            torExplicitFailover = explicitFailover ?: s.torExplicitFailover,
+            torCustomFailoverSets = customFailoverSets ?: s.torCustomFailoverSets,
+        )
+    }
+
+    fun saveBridgeSet(set: dev.unitt.app.data.BridgeSet) {
+        _cfg.value = store.upsertBridgeSet(set)
+    }
+
+    fun deleteBridgeSet(id: String) {
+        _cfg.value = store.removeBridgeSet(id)
+    }
+
+    fun saveAutoBridges(cache: dev.unitt.app.data.AutoBridgeCache) {
+        _cfg.value = store.saveAutoCache(cache)
+    }
+
+    fun clearAutoBridges() {
+        _cfg.value = store.clearAutoCache()
+    }
+
     fun setTheme(theme: String) = updateSettings { it.copy(theme = theme) }
     fun setPalette(palette: String) = updateSettings { it.copy(palette = palette) }
     fun setDynamicColor(enabled: Boolean) = updateSettings { it.copy(dynamicColor = enabled) }

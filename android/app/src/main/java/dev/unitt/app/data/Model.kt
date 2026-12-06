@@ -65,6 +65,66 @@ data class SplitTunnel(
     }
 }
 
+data class BridgeSet(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
+    val bridges: List<String> = emptyList(),
+    val source: String = "manual", // profile|imported|manual|legacy
+    val profileId: String = "",
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis(),
+    val lastTestedAtMs: Long = 0L,
+    val lastAliveCount: Int = 0,
+) {
+    fun toJson() = JSONObject().apply {
+        put("id", id); put("name", name)
+        put("bridges", JSONArray(bridges))
+        put("source", source); put("profileId", profileId)
+        put("createdAtMs", createdAtMs); put("updatedAtMs", updatedAtMs)
+        put("lastTestedAtMs", lastTestedAtMs); put("lastAliveCount", lastAliveCount)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject) = BridgeSet(
+            id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
+            name = o.optString("name"),
+            bridges = o.optJSONArray("bridges")?.let { a -> List(a.length()) { a.optString(it).trim() } }
+                ?.filter { it.isNotBlank() } ?: emptyList(),
+            source = o.optString("source", "manual"),
+            profileId = o.optString("profileId"),
+            createdAtMs = o.optLong("createdAtMs"),
+            updatedAtMs = o.optLong("updatedAtMs"),
+            lastTestedAtMs = o.optLong("lastTestedAtMs"),
+            lastAliveCount = o.optInt("lastAliveCount"),
+        )
+    }
+}
+
+data class AutoBridgeCache(
+    val bridges: List<String> = emptyList(),
+    val fetchedAtMs: Long = 0L,
+    val source: String = "", // moat|page|webview
+    val lastTestedAtMs: Long = 0L,
+    val lastAliveCount: Int = 0,
+) {
+    fun toJson() = JSONObject().apply {
+        put("bridges", JSONArray(bridges)); put("fetchedAtMs", fetchedAtMs)
+        put("source", source); put("lastTestedAtMs", lastTestedAtMs)
+        put("lastAliveCount", lastAliveCount)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject) = AutoBridgeCache(
+            bridges = o.optJSONArray("bridges")?.let { a -> List(a.length()) { a.optString(it).trim() } }
+                ?.filter { it.isNotBlank() } ?: emptyList(),
+            fetchedAtMs = o.optLong("fetchedAtMs"),
+            source = o.optString("source"),
+            lastTestedAtMs = o.optLong("lastTestedAtMs"),
+            lastAliveCount = o.optInt("lastAliveCount"),
+        )
+    }
+}
+
 data class Profile(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "",
@@ -92,6 +152,7 @@ data class Profile(
     val torTransport: String = "",
     val torBridges: String = "",
     val torExit: String = "",
+    val torBridgeSetId: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name)
@@ -109,6 +170,7 @@ data class Profile(
         put("turnUser", turnUser); put("turnPass", turnPass)
         put("split", split.toJson())
         put("torTransport", torTransport); put("torBridges", torBridges); put("torExit", torExit)
+        put("torBridgeSetId", torBridgeSetId)
     }
 
     companion object {
@@ -140,6 +202,7 @@ data class Profile(
             torTransport = o.optString("torTransport"),
             torBridges = o.optString("torBridges"),
             torExit = o.optString("torExit"),
+            torBridgeSetId = o.optString("torBridgeSetId"),
         )
     }
 }
@@ -184,6 +247,15 @@ data class AppSettings(
     val torTransport: String = "",
     val torBridges: String = "",
     val torExit: String = "",
+    val hapticsEnabled: Boolean = true,
+    val torCustomBridgeSetId: String = "",
+    val torAutoCount: Int = 4,
+    val torAutoTtlHours: Int = 48,
+    val torAutoStallSeconds: Int = 30,
+    val torAutoTestBeforeUse: Boolean = true,
+    val torAutoFailoverOrder: String = "auto,snowflake,obfs4,meek,direct",
+    val torExplicitFailover: Boolean = false,
+    val torCustomFailoverSets: Boolean = false,
 )
 
 data class ManagedHost(
@@ -226,11 +298,13 @@ data class ManagedHost(
 }
 
 data class AppConfig(
-    val version: Int = 1,
+    val version: Int = 3,
     val activeId: String = "",
     val settings: AppSettings = AppSettings(),
     val profiles: List<Profile> = emptyList(),
     val managedHosts: List<ManagedHost> = emptyList(),
+    val bridgeSets: List<BridgeSet> = emptyList(),
+    val autoBridges: AutoBridgeCache = AutoBridgeCache(),
 ) {
     fun toJson() = JSONObject().apply {
         put("version", version); put("activeId", activeId)
@@ -252,9 +326,20 @@ data class AppConfig(
             put("torTransport", settings.torTransport)
             put("torBridges", settings.torBridges)
             put("torExit", settings.torExit)
+            put("hapticsEnabled", settings.hapticsEnabled)
+            put("torCustomBridgeSetId", settings.torCustomBridgeSetId)
+            put("torAutoCount", settings.torAutoCount)
+            put("torAutoTtlHours", settings.torAutoTtlHours)
+            put("torAutoStallSeconds", settings.torAutoStallSeconds)
+            put("torAutoTestBeforeUse", settings.torAutoTestBeforeUse)
+            put("torAutoFailoverOrder", settings.torAutoFailoverOrder)
+            put("torExplicitFailover", settings.torExplicitFailover)
+            put("torCustomFailoverSets", settings.torCustomFailoverSets)
         })
         put("profiles", JSONArray().apply { profiles.forEach { put(it.toJson()) } })
         put("managedHosts", JSONArray().apply { managedHosts.forEach { put(it.toJson()) } })
+        put("bridgeSets", JSONArray().apply { bridgeSets.forEach { put(it.toJson()) } })
+        put("autoBridges", autoBridges.toJson())
     }
 
     companion object {
@@ -264,8 +349,42 @@ data class AppConfig(
             val storedPalette = s.optString("palette", "mono")
             // v2: чёрно-белая тема по умолчанию; старый дефолт indigo переносим.
             val palette = if (oldVersion < 2 && storedPalette == "indigo") "mono" else storedPalette
+
+            var profiles = o.optJSONArray("profiles")?.let { a ->
+                (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile.fromJson(it) } }
+            } ?: emptyList()
+            val sets = o.optJSONArray("bridgeSets")?.let { a ->
+                (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { BridgeSet.fromJson(it) } }
+            }?.toMutableList() ?: mutableListOf()
+
+            // v3: старые строки мостов из профилей и настроек превращаем в наборы.
+            profiles = profiles.map { p ->
+                if (p.torBridges.isBlank() || p.torBridgeSetId.isNotBlank()) return@map p
+                val existing = sets.firstOrNull { it.profileId == p.id && it.source == "profile" }
+                val set = existing ?: BridgeSet(
+                    name = "Мосты: " + p.name.ifBlank { p.server.host },
+                    bridges = splitBridges(p.torBridges),
+                    source = "profile",
+                    profileId = p.id,
+                ).also { sets += it }
+                p.copy(torBridgeSetId = set.id)
+            }
+
+            var customSetId = s.optString("torCustomBridgeSetId")
+            val legacyBridges = s.optString("torBridges")
+            if (customSetId.isBlank() && legacyBridges.isNotBlank()) {
+                val set = sets.firstOrNull { it.source == "legacy" } ?: BridgeSet(
+                    name = "Мои мосты",
+                    bridges = splitBridges(legacyBridges),
+                    source = "legacy",
+                ).also { sets += it }
+                customSetId = set.id
+            }
+
+            val auto = o.optJSONObject("autoBridges")?.let { AutoBridgeCache.fromJson(it) } ?: AutoBridgeCache()
+
             return AppConfig(
-                version = 2,
+                version = 3,
                 activeId = o.optString("activeId"),
                 settings = AppSettings(
                     theme = s.optString("theme", "system"),
@@ -283,16 +402,28 @@ data class AppConfig(
                     maxAccountToken = s.optString("maxAccountToken"),
                     netMode = s.optString("netMode", "tunnel"),
                     torTransport = s.optString("torTransport"),
-                    torBridges = s.optString("torBridges"),
+                    torBridges = legacyBridges,
                     torExit = s.optString("torExit"),
+                    hapticsEnabled = s.optBoolean("hapticsEnabled", true),
+                    torCustomBridgeSetId = customSetId,
+                    torAutoCount = s.optInt("torAutoCount", 4).coerceIn(1, 8),
+                    torAutoTtlHours = s.optInt("torAutoTtlHours", 48).coerceIn(1, 720),
+                    torAutoStallSeconds = s.optInt("torAutoStallSeconds", 30).coerceIn(10, 300),
+                    torAutoTestBeforeUse = s.optBoolean("torAutoTestBeforeUse", true),
+                    torAutoFailoverOrder = s.optString("torAutoFailoverOrder", "auto,snowflake,obfs4,meek,direct"),
+                    torExplicitFailover = s.optBoolean("torExplicitFailover", false),
+                    torCustomFailoverSets = s.optBoolean("torCustomFailoverSets", false),
                 ),
-                profiles = o.optJSONArray("profiles")?.let { a ->
-                    (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile.fromJson(it) } }
-                } ?: emptyList(),
+                profiles = profiles,
                 managedHosts = o.optJSONArray("managedHosts")?.let { a ->
                     (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { ManagedHost.fromJson(it) } }
                 } ?: emptyList(),
+                bridgeSets = sets,
+                autoBridges = auto,
             )
         }
+
+        private fun splitBridges(text: String): List<String> =
+            text.lines().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }
     }
 }
