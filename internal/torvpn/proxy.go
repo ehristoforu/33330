@@ -185,7 +185,8 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 			dnsOverTCP(c, torSocks, torDNS)
 			return
 		case 853:
-			_, _ = c.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
+			// Отказ «в соединении» — Android быстро откатывается на обычный DNS.
+			_, _ = c.Write([]byte{5, 5, 0, 1, 0, 0, 0, 0, 0, 0})
 			return
 		}
 	}
@@ -428,6 +429,12 @@ func truncatedDNS(q []byte) ([]byte, error) {
 // DNSPort. Ответ с RCODE NOTIMP (так DNSPort отвечает на EDNS от Android) не
 // считается успехом — приложению он бесполезен.
 func dnsQuery(torSocks, torDNS string, q []byte) ([]byte, error) {
+	// DDR (RFC 9462): Android спрашивает _dns.resolver.arpa, какие шифрованные
+	// резолверы есть у сети. Мы DoT не умеем — отвечаем NXDOMAIN, иначе
+	// Android идёт на 10.0.0.1:853, получает отказ и считает DNS сети сломанным.
+	if strings.EqualFold(dnsQName(q), "_dns.resolver.arpa") {
+		return nxdomain(q), nil
+	}
 	deadline := time.Now().Add(8 * time.Second)
 	var errs []string
 
@@ -647,6 +654,13 @@ func servfail(q []byte) []byte {
 		}
 	}
 	binary.BigEndian.PutUint16(out[4:6], 0)
+	return out
+}
+
+// nxdomain отвечает NXDOMAIN, сохраняя ID и секцию вопроса.
+func nxdomain(q []byte) []byte {
+	out := servfail(q)
+	out[3] = out[3]&0xf0 | 3
 	return out
 }
 

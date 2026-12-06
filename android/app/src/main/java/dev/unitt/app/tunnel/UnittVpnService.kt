@@ -166,9 +166,9 @@ class UnittVpnService : VpnService() {
                     "api<30"
                 }
                 val answer = runCatching {
-                    val s = java.net.Socket()
-                    vpn.bindSocket(s)
-                    s.connect(java.net.InetSocketAddress("1.1.1.1", 80), 15000)
+                    // bindSocket из «исключённого из VPN» процесса даёт EPERM —
+                    // штатный путь это сокет-фабрика самой VPN-сети.
+                    val s = vpn.socketFactory.createSocket("1.1.1.1", 80)
                     s.soTimeout = 15000
                     s.getOutputStream().write(
                         "HEAD / HTTP/1.0\r\nHost: one.one.one.one\r\n\r\n".toByteArray(),

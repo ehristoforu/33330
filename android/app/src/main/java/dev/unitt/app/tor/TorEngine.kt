@@ -141,6 +141,7 @@ object TorEngine {
         val svc = torService ?: throw IllegalStateException("TorService недоступен")
         waitTorSocks(svc)
         waitBootstrap(svc)
+        waitTorReady()
         refreshDnsPort(svc)
         dev.unitt.app.tunnel.CoreController.log("[tor] SOCKS $socksAddr готов")
     }
@@ -185,6 +186,59 @@ object TorEngine {
             dev.unitt.app.tunnel.CoreController.log("[tor] Tor слушает DNS на $addr")
         } else {
             dev.unitt.app.tunnel.CoreController.log("[tor] DNSPort не поднят, DNS через SOCKS")
+        }
+    }
+
+    /**
+     * Bootstrap 100% ещё не значит, что SOCKS принимает соединения: в первом
+     * прогоне запросы к 127.0.0.1:9050 падали по таймауту, Android получал
+     * SERVFAIL и браузер потом не мог разрешить имя. Ждём реального CONNECT.
+     */
+    private fun waitTorReady() {
+        val end = System.currentTimeMillis() + 180_000
+        var attempt = 0
+        while (System.currentTimeMillis() < end) {
+            attempt++
+            val err = probeTor()
+            if (err == null) {
+                dev.unitt.app.tunnel.CoreController.log("[tor] SOCKS готов (попытка $attempt)")
+                return
+            }
+            if (attempt <= 5 || attempt % 10 == 0) {
+                dev.unitt.app.tunnel.CoreController.log("[tor] SOCKS пока не готов (попытка $attempt): $err")
+            }
+            Thread.sleep(2000)
+        }
+        throw IllegalStateException("Tor не принимает SOCKS через 180 с${goLogTail()}")
+    }
+
+    /** null = Tor реально проксирует, иначе текст ошибки. */
+    private fun probeTor(): String? {
+        var s: java.net.Socket? = null
+        return try {
+            s = java.net.Socket()
+            s.connect(java.net.InetSocketAddress("127.0.0.1", socksPort), 5000)
+            s.soTimeout = 20000
+            val out = s.getOutputStream()
+            val inp = s.getInputStream()
+            out.write(byteArrayOf(5, 1, 0))
+            out.flush()
+            val g = ByteArray(2)
+            if (inp.read(g) != 2 || g[0] != 5.toByte() || g[1] != 0.toByte()) return "нет приветствия"
+            out.write(byteArrayOf(5, 1, 0, 1, 1, 1, 1, 1, 0, 80))
+            out.flush()
+            val rep = ByteArray(10)
+            var got = 0
+            while (got < 10) {
+                val n = inp.read(rep, got, 10 - got)
+                if (n <= 0) return "нет ответа"
+                got += n
+            }
+            if (rep[1] != 0.toByte()) "CONNECT rep=${rep[1]}" else null
+        } catch (e: Exception) {
+            e.message ?: "ошибка"
+        } finally {
+            runCatching { s?.close() }
         }
     }
 
