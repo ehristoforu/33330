@@ -260,3 +260,19 @@ func TestDNSConnRepliesLocally(t *testing.T) {
 		t.Fatal("UDP не к DNS должен отклоняться")
 	}
 }
+
+func TestResolveDDRNodata(t *testing.T) {
+	q := make([]byte, 12)
+	binary.BigEndian.PutUint16(q[0:2], 0x7777)
+	q[2] = 0x01
+	binary.BigEndian.PutUint16(q[4:6], 1)
+	q = append(q, 4, '_', 'd', 'n', 's', 8, 'r', 'e', 's', 'o', 'l', 'v', 'e', 'r', 4, 'a', 'r', 'p', 'a', 0)
+	q = append(q, 0, 64, 0, 1)
+	ans, real := resolveDNS("127.0.0.1:1", q)
+	if !real {
+		t.Fatal("DDR должен отвечать без Tor")
+	}
+	if answerRCode(ans) != 0 || binary.BigEndian.Uint16(ans[6:8]) != 0 {
+		t.Fatalf("DDR: rcode=%d an=%d", answerRCode(ans), binary.BigEndian.Uint16(ans[6:8]))
+	}
+}

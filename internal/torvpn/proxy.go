@@ -240,6 +240,12 @@ func (c *dnsConn) WriteTo(b []byte, _ net.Addr) (int, error) {
 // резервных диапазонов (так было с mapdns 198.18/15 — DNS отвечал, а TCP не
 // открывался), поэтому фейковый адрес — только запасной путь.
 func resolveDNS(socks string, q []byte) ([]byte, bool) {
+	// DDR обещает шифрованный DNS, которого у нас нет: Android полезет на
+	// :853, получит отказ и сочтёт сеть битой. Отвечаем NODATA сразу.
+	if strings.EqualFold(dnsQName(q), "_dns.resolver.arpa") {
+		statDNS(true)
+		return nodata(q), true
+	}
 	if ans := cacheGet(q); ans != nil {
 		statDNS(true)
 		return ans, true
@@ -558,6 +564,20 @@ func answerRCode(ans []byte) int {
 		return -1
 	}
 	return int(ans[3] & 0x0f)
+}
+
+// nodata отвечает пустым ответом (rcode 0, ответов 0), сохраняя ID и вопрос.
+func nodata(q []byte) []byte {
+	qend := questionEnd(q)
+	if qend <= 12 {
+		return servfail(q)
+	}
+	out := make([]byte, 12, 12+(qend-12))
+	out[0], out[1] = q[0], q[1]
+	out[2] = 0x81
+	out[3] = 0x80
+	binary.BigEndian.PutUint16(out[4:6], 1)
+	return append(out, q[12:qend]...)
 }
 
 // servfail отвечает на запрос SERVFAIL, сохраняя ID и секцию вопроса.
