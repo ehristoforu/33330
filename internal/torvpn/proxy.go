@@ -41,11 +41,25 @@ func (r *relay) acceptLoop() {
 	for {
 		c, err := r.ln.Accept()
 		if err != nil {
-			return
+			// Выходим только когда листенер закрыли. Раньше любая ошибка
+			// (например, EMFILE при куче висящих соединений) убивала цикл
+			// навсегда: релей замолкал, и tun2socks не мог даже подключиться
+			// к 127.0.0.1 — в логе 'dial ... i/o timeout'.
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			acceptFailOnce.Do(func() { stage("accept-fail|%v", err) })
+			time.Sleep(50 * time.Millisecond)
+			continue
 		}
 		r.wg.Add(1)
 		go func() {
 			defer r.wg.Done()
+			defer func() {
+				if p := recover(); p != nil {
+					stage("panic|%v", p)
+				}
+			}()
 			handleSocks(c, r.torSocks, r.torDNS)
 		}()
 	}
@@ -214,6 +228,17 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 		return
 	}
 	_ = c.SetDeadline(time.Time{})
+
+	// Ограничитель одновременных соединений к Tor: каждое держит по два fd
+	// (клиент + Tor), а браузер открывает пачками. Без него процесс упирается
+	// в лимит дескрипторов и Accept() начинает падать с EMFILE.
+	select {
+	case upstreamSem <- struct{}{}:
+		defer func() { <-upstreamSem }()
+	case <-time.After(20 * time.Second):
+		stageTCP("busy", request, nil)
+		return
+	}
 
 	up, err := net.Dial("tcp", torSocks)
 	if err != nil {
@@ -425,6 +450,9 @@ type fakeDNS struct {
 	next   uint32
 }
 
+// upstreamSem ограничивает число одновременных соединений к Tor.
+var upstreamSem = make(chan struct{}, 64)
+
 var dnsMap = &fakeDNS{byName: map[string]net.IP{}, byIP: map[string]string{}, next: 1}
 
 func (f *fakeDNS) alloc(name string) net.IP {
@@ -621,13 +649,14 @@ func stageTCP(kind string, request []byte, err error) {
 }
 
 var (
-	dnsFailOnce  sync.Once
-	dnsFirstOnce sync.Once
-	udpFirstOnce sync.Once
-	udpDropOnce  sync.Once
-	tcpFailOnce  sync.Once
-	tcpOKOnce    sync.Once
-	socksConn    int
+	dnsFailOnce    sync.Once
+	dnsFirstOnce   sync.Once
+	udpFirstOnce   sync.Once
+	udpDropOnce    sync.Once
+	tcpFailOnce    sync.Once
+	acceptFailOnce sync.Once
+	tcpOKOnce      sync.Once
+	socksConn      int
 
 	dnsLogMu    sync.Mutex
 	dnsLogCount int
