@@ -225,6 +225,10 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	dest := socksDest(request)
 	go func() { upBytes, _ = io.Copy(&firstBytes{w: up, dir: "up", dest: dest}, c); done <- struct{}{} }()
 	go func() { downBytes, _ = io.Copy(&firstBytes{w: c, dir: "down", dest: dest}, up); done <- struct{}{} }()
+	// Ждём оба направления: закрытие по первой половине обрывало докачку.
+	<-done
+	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
+	_ = up.SetDeadline(time.Now().Add(30 * time.Second))
 	<-done
 	statMu.Lock()
 	connN := socksConn
