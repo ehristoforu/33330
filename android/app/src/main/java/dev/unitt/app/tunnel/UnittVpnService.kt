@@ -93,7 +93,7 @@ class UnittVpnService : VpnService() {
             CoreController.onWgConf = { b64 -> openWgTun(p, b64) }
         }
         thread(name = "unitt-core-watch", isDaemon = true) {
-            while (!stopping && CoreController.isRunning()) Thread.sleep(400)
+            while (!stopping && CoreController.isRunning()) { if (!sleepQuietly(400)) return@thread }
             if (!stopping) {
                 val err = CoreController.state.value.error.ifBlank { "ядро остановилось" }
                 fatal(err)
@@ -171,7 +171,7 @@ class UnittVpnService : VpnService() {
             return
         }
         // Как в Orbot: даём маршрутам устояться, потом поднимаем hev на этом fd.
-        Thread.sleep(DELAY_FD_LISTEN_MS)
+        if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return
         if (stopping) return
         val rc = runCatching {
             dev.unitt.app.tor.HevTunnel.nativeStart(
@@ -199,7 +199,7 @@ class UnittVpnService : VpnService() {
     private fun startTorStats() {
         thread(name = "unitt-tor-stats", isDaemon = true) {
             while (!stopping && hevOn) {
-                Thread.sleep(2000)
+                if (!sleepQuietly(2000)) return@thread
                 val stats = runCatching { dev.unitt.app.tor.HevTunnel.nativeGetStats() }.getOrNull()
                     ?: continue
                 if (stats.size >= 4) Telemetry.onTorBytes(stats[1], stats[3])
@@ -212,7 +212,7 @@ class UnittVpnService : VpnService() {
         watchdog = thread(name = "unitt-tor-watch", isDaemon = true) {
             var lastProbe = 0L
             while (!stopping && hevOn) {
-                Thread.sleep(10_000)
+                if (!sleepQuietly(10_000)) return@thread
                 if (stopping || !hevOn) break
                 if (!dev.unitt.app.tor.HevTunnel.available) break
                 if (!dev.unitt.app.tor.HevTunnel.nativeIsRunning()) {
@@ -280,7 +280,7 @@ class UnittVpnService : VpnService() {
                 networkDown = false
                 if (!wasDown) return
                 thread(name = "unitt-net-restore", isDaemon = true) {
-                    Thread.sleep(4000)
+                    if (!sleepQuietly(4000)) return@thread
                     if (stopping) return@thread
                     if (hevOn) {
                         if (dev.unitt.app.tor.TorEngine.probe() != null) reconnectTor("сеть вернулась")
@@ -465,7 +465,7 @@ class UnittVpnService : VpnService() {
         reconnectAttempt++
         reconnectThread = thread(name = "unitt-reconnect", isDaemon = true) {
             updateNotification("Переподключение через ${delay / 1000} с")
-            Thread.sleep(delay)
+            if (!sleepQuietly(delay)) return@thread
             if (userStopped) return@thread
             CoreController.log("[lifecycle] переподключение: $reason")
             stopping = false
@@ -500,7 +500,7 @@ class UnittVpnService : VpnService() {
         }
         lockRenew = thread(name = "unitt-lock-renew", isDaemon = true) {
             while (!stopping && !userStopped) {
-                Thread.sleep(9 * 60 * 1000L)
+                if (!sleepQuietly(9 * 60 * 1000L)) return@thread
                 if (wakeLock?.isHeld == true) runCatching { wakeLock?.acquire(10 * 60 * 1000L) }
             }
         }
@@ -551,6 +551,14 @@ class UnittVpnService : VpnService() {
             stopSelf()
         }
         super.onTaskRemoved(rootIntent)
+    }
+
+    /** Прерывание штатное при остановке: не даём InterruptedException уронить процесс. */
+    private fun sleepQuietly(ms: Long): Boolean = try {
+        Thread.sleep(ms)
+        true
+    } catch (_: InterruptedException) {
+        false
     }
 
     private fun createChannel() {
