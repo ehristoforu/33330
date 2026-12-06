@@ -175,8 +175,8 @@ object CoreController {
                 bin.absolutePath,
                 "-mode", "tor",
                 "-tun-sock", tunSockPath(ctx),
-                "-socks", "127.0.0.1:${dev.unitt.app.tor.TorEngine.socksPort}",
-                "-tor-dns", "127.0.0.1:${dev.unitt.app.tor.TorEngine.dnsPort}",
+                "-socks", dev.unitt.app.tor.TorEngine.socksAddr,
+                "-tor-dns", dev.unitt.app.tor.TorEngine.dnsAddr,
                 "-mtu", p.mtu.toString(),
                 "-log-level", logLevel,
             )

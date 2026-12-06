@@ -33,6 +33,12 @@ object TorEngine {
     @Volatile var dnsPort: Int = DNS_PORT
         private set
 
+    /** Полный адрес слушателя Tor: он может быть и IPv6, не только 127.0.0.1. */
+    @Volatile var socksAddr: String = "127.0.0.1:$SOCKS_PORT"
+        private set
+    @Volatile var dnsAddr: String = "127.0.0.1:$DNS_PORT"
+        private set
+
     @Volatile private var controller: Controller? = null
     @Volatile private var bound = false
     @Volatile private var torService: TorService? = null
@@ -42,6 +48,8 @@ object TorEngine {
     fun start(ctx: Context, p: Profile): Result<Unit> = runCatching {
         socksPort = SOCKS_PORT
         dnsPort = DNS_PORT
+        socksAddr = "127.0.0.1:$SOCKS_PORT"
+        dnsAddr = "127.0.0.1:$DNS_PORT"
         val asset = readBridges(ctx)
         val transport = p.torTransport.ifBlank { "snowflake" }.lowercase()
         val custom = p.torBridges.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -134,17 +142,25 @@ object TorEngine {
         waitTorSocks(svc)
         waitBootstrap(svc)
         refreshDnsPort(svc)
-        dev.unitt.app.tunnel.CoreController.log("[tor] SOCKS 127.0.0.1:$socksPort готов")
+        dev.unitt.app.tunnel.CoreController.log("[tor] SOCKS $socksAddr готов")
     }
 
     /** Реальный SocksPort и статусы Tor приходят из control-соединения TorService. */
     private fun waitTorSocks(svc: TorService) {
         val end = System.currentTimeMillis() + 60_000
         while (System.currentTimeMillis() < end) {
+            val raw = runCatching { svc.getInfo("net/listeners/socks") }.getOrNull().orEmpty()
+            val addr = listenerAddr(raw)
             val port = runCatching { svc.socksPort }.getOrDefault(0)
+            if (addr != null) {
+                socksAddr = addr
+                socksPort = addr.substringAfterLast(':').toIntOrNull() ?: port
+                dev.unitt.app.tunnel.CoreController.log("[tor] Tor слушает SOCKS на $addr")
+                return
+            }
             if (port > 0) {
                 socksPort = port
-                dev.unitt.app.tunnel.CoreController.log("[tor] Tor слушает SOCKS на $port")
+                dev.unitt.app.tunnel.CoreController.log("[tor] Tor слушает SOCKS на порту $port")
                 return
             }
             Thread.sleep(500)
@@ -152,13 +168,21 @@ object TorEngine {
         throw IllegalStateException("Tor не открыл SocksPort${goLogTail()}")
     }
 
+    /** Первый адрес из `net/listeners/*`: `"127.0.0.1:9050"` или `"[::1]:9050"`. */
+    private fun listenerAddr(raw: String): String? {
+        val first = raw.trim().removeSurrounding("\"").split(" ").firstOrNull()?.trim('\"') ?: return null
+        if (first.isBlank() || !first.contains(':')) return null
+        return first
+    }
+
     /** DNSPort мог не подняться: если слушателя нет, ядро уйдёт в DNS через SOCKS. */
     private fun refreshDnsPort(svc: TorService) {
-        val raw = runCatching { svc.getInfo("net/listeners/dns").trim() }.getOrNull().orEmpty()
-        val port = Regex(":(\\d+)").findAll(raw).lastOrNull()?.groupValues?.get(1)?.toIntOrNull()
-        if (port != null && port > 0) {
-            dnsPort = port
-            dev.unitt.app.tunnel.CoreController.log("[tor] Tor слушает DNS на $port")
+        val raw = runCatching { svc.getInfo("net/listeners/dns") }.getOrNull().orEmpty()
+        val addr = listenerAddr(raw)
+        if (addr != null) {
+            dnsAddr = addr
+            dnsPort = addr.substringAfterLast(':').toIntOrNull() ?: DNS_PORT
+            dev.unitt.app.tunnel.CoreController.log("[tor] Tor слушает DNS на $addr")
         } else {
             dev.unitt.app.tunnel.CoreController.log("[tor] DNSPort не поднят, DNS через SOCKS")
         }
