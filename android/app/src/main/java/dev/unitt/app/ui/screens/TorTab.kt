@@ -12,19 +12,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -32,8 +33,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.AuthActivity
+import dev.unitt.app.data.AutoBridgeCache
 import dev.unitt.app.tor.TorBridges
+import dev.unitt.app.tor.TorTransport
+import dev.unitt.app.ui.components.AppSectionCard
 import dev.unitt.app.ui.components.ProtocolChip
+import dev.unitt.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,18 +48,52 @@ fun TorTab(
     vm: AppViewModel,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
+    onOpenBridgeSets: () -> Unit,
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
     val s = cfg.settings
-    val transport = dev.unitt.app.tor.TorTransport.normalize(s.torTransport, s.torBridges.isNotBlank()).id
+    val transport = TorTransport.normalize(s.torTransport, cfg.bridgeSets.isNotEmpty())
+    val haptics = rememberHaptics(s.hapticsEnabled)
 
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var showInput by remember { mutableStateOf(false) }
-    var input by remember { mutableStateOf("") }
+    var showAutoSettings by remember { mutableStateOf(false) }
+
+    fun saveAuto(fetched: TorBridges.AutoFetch) {
+        vm.saveAutoBridges(
+            AutoBridgeCache(
+                bridges = fetched.bridges,
+                fetchedAtMs = System.currentTimeMillis(),
+                source = fetched.source,
+                lastTestedAtMs = System.currentTimeMillis(),
+                lastAliveCount = fetched.bridges.size,
+            ),
+        )
+        vm.setTorTransport("auto")
+    }
+
+    fun fetchAuto() {
+        busy = true
+        status = "Ищу мосты: Moat, затем сайт…"
+        haptics.tick()
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                TorBridges.fetchAuto(ctx, s.torAutoCount, s.torAutoTestBeforeUse)
+            }
+            res.onSuccess {
+                saveAuto(it)
+                status = "Авто: ${it.bridges.size} мостов (${it.source})"
+                haptics.confirm()
+            }.onFailure {
+                status = "Авто не вышло: ${it.message}"
+                haptics.reject()
+            }
+            busy = false
+        }
+    }
 
     val browser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val text = if (res.resultCode == Activity.RESULT_OK) {
@@ -62,42 +101,33 @@ fun TorTab(
         } else {
             ""
         }
-        val lines = TorBridges.webtunnelLines(text).ifEmpty { text.lines().map { it.trim() }.filter { it.isNotBlank() } }
-        input = lines.joinToString("\n")
-        showInput = true
-    }
-
-    fun saveBridges(text: String, nextTransport: String) {
-        val clean = text.lines().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }
-        if (clean.isEmpty()) {
-            status = "Нет строк мостов"
-            return
-        }
-        vm.setTorBridges(clean.joinToString("\n"))
-        vm.setTorTransport(nextTransport)
-        status = "Сохранено мостов: ${clean.size}"
-    }
-
-    fun checkBridges() {
-        val lines = s.torBridges.lines().map { it.trim() }
-            .filter { it.isNotBlank() && !it.startsWith("#") }
+        val lines = TorBridges.webtunnelLines(text)
         if (lines.isEmpty()) {
-            status = "Нет мостов для проверки"
-            return
+            status = "На странице не нашлось webtunnel-мостов"
+            return@rememberLauncherForActivityResult
         }
-        busy = true
-        status = "Проверяю ${lines.size} мостов…"
-        scope.launch {
-            val pings = withContext(Dispatchers.IO) { TorBridges.test(lines) }
-            val alive = pings.filter { it.ms != null }
-            status = if (alive.isEmpty()) {
-                "Ни один мост не отвечает (${pings.size})"
-            } else {
-                alive.joinToString(" · ") { "${it.detail} ${it.ms} мс" }
-            }
-            busy = false
-        }
+        saveAuto(TorBridges.AutoFetch(lines, "webview"))
+        status = "Через браузер: сохранено ${lines.size} мостов"
+        haptics.confirm()
     }
+
+    fun choose(t: TorTransport) {
+        haptics.tick()
+        vm.setTorTransport(t.id)
+    }
+
+    val auto = cfg.autoBridges
+    val autoAge = if (auto.fetchedAtMs > 0) {
+        val sec = (System.currentTimeMillis() - auto.fetchedAtMs) / 1000
+        when {
+            sec < 3600 -> "${sec / 60} мин назад"
+            sec < 86_400 -> "${sec / 3600} ч назад"
+            else -> "${sec / 86_400} дн назад"
+        }
+    } else {
+        "ещё не получали"
+    }
+    val selectedSet = cfg.bridgeSets.firstOrNull { it.id == s.torCustomBridgeSetId }
 
     Column(
         modifier = Modifier
@@ -113,118 +143,120 @@ fun TorTab(
             color = MaterialTheme.colorScheme.onBackground,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf("auto" to "Авто", "custom" to "Свои мосты").forEach { (k, l) ->
-                ProtocolChip(l, transport == k, modifier = Modifier.weight(1f)) { vm.setTorTransport(k) }
+            listOf(TorTransport.AUTO, TorTransport.CUSTOM).forEach { t ->
+                ProtocolChip(
+                    TorTransport.label(t),
+                    transport == t,
+                    modifier = Modifier.weight(1f),
+                ) { choose(t) }
             }
-            ProtocolChip("Direct", transport == "direct", modifier = Modifier.weight(1f)) { vm.setTorTransport("direct") }
+            ProtocolChip("Direct", transport == TorTransport.DIRECT, modifier = Modifier.weight(1f)) {
+                choose(TorTransport.DIRECT)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(
-                "snowflake" to "Snowflake",
-                "snowflake-amp" to "Snowflake AMP",
-                "obfs4" to "obfs4",
-                "meek" to "Meek",
-            ).forEach { (k, l) ->
-                ProtocolChip(l, transport == k, modifier = Modifier.weight(1f)) { vm.setTorTransport(k) }
+            listOf(TorTransport.SNOWFLAKE, TorTransport.SNOWFLAKE_AMP, TorTransport.OBFS4, TorTransport.MEEK)
+                .forEach { t ->
+                    ProtocolChip(
+                        TorTransport.label(t),
+                        transport == t,
+                        modifier = Modifier.weight(1f),
+                    ) { choose(t) }
+                }
+        }
+
+        if (transport == TorTransport.AUTO) {
+            AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Авто", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (auto.bridges.isEmpty()) {
+                        "Мосты ещё не получены"
+                    } else {
+                        "${auto.bridges.size} мостов · ${if (auto.source == "moat") "Moat" else if (auto.source == "webview") "браузер" else "сайт"} · $autoAge"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { fetchAuto() }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                        Text(if (auto.bridges.isEmpty()) "Получить авто" else "Взять новые")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            haptics.tick()
+                            val intent = Intent(ctx, AuthActivity::class.java).putExtra("mode", "bridges")
+                            runCatching { browser.launch(intent) }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Через браузер") }
+                }
+                OutlinedButton(onClick = { showAutoSettings = !showAutoSettings }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (showAutoSettings) "Скрыть настройки авто" else "Настройки авто")
+                }
+                if (showAutoSettings) {
+                    AutoSettings(vm)
+                }
             }
         }
 
-        if (transport == "auto" || transport == "custom") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = {
-                        busy = true
-                        status = "Ищу мосты: Moat, затем сайт…"
-                        scope.launch {
-                            val res = withContext(Dispatchers.IO) {
-                                TorBridges.fetchAuto(ctx, s.torAutoCount, s.torAutoTestBeforeUse)
-                            }
-                            res.onSuccess { it ->
-                                vm.saveAutoBridges(
-                                    dev.unitt.app.data.AutoBridgeCache(
-                                        bridges = it.bridges,
-                                        fetchedAtMs = System.currentTimeMillis(),
-                                        source = it.source,
-                                        lastAliveCount = it.bridges.size,
-                                    ),
-                                )
-                                vm.setTorTransport("auto")
-                                status = "Авто: получено и проверено ${it.bridges.size} мостов"
-                            }.onFailure { status = "Авто не вышло: ${it.message}" }
-                            busy = false
+        if (transport == TorTransport.CUSTOM) {
+            AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Свои мосты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    selectedSet?.let { "${it.name} · ${it.bridges.size} строк" } ?: "Набор не выбран",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (cfg.bridgeSets.isEmpty()) {
+                    Text(
+                        "Наборов нет. Добавьте их во вкладке «Профили» → «Мосты».",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    cfg.bridgeSets.forEach { set ->
+                        OutlinedButton(
+                            onClick = {
+                                haptics.tick()
+                                vm.setTorCustomBridgeSet(set.id)
+                                vm.setTorTransport("custom")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                (if (set.id == s.torCustomBridgeSetId) "✓ " else "") +
+                                    "${set.name} · ${set.bridges.size}",
+                            )
                         }
-                    },
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Получить авто") }
-                Button(
-                    onClick = {
-                        val intent = Intent(ctx, AuthActivity::class.java).putExtra("mode", "bridges")
-                        runCatching { browser.launch(intent) }
-                    },
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Получить самому") }
+                    }
+                }
+                OutlinedButton(onClick = onOpenBridgeSets, modifier = Modifier.fillMaxWidth()) {
+                    Text("Управлять наборами")
+                }
             }
         }
 
-        if (transport == "auto" || transport == "custom" || s.torBridges.isNotBlank()) {
-            OutlinedTextField(
-                s.torBridges,
-                { vm.setTorBridges(it) },
-                label = { Text("Мосты, по одному в строке") },
-                minLines = 3,
+        if (transport.hasBuiltinBridges || transport == TorTransport.DIRECT) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.large,
                 modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = { checkBridges() },
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Проверить мосты") }
-                Button(
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            val res = withContext(Dispatchers.IO) {
-                                TorBridges.fetchAuto(ctx, s.torAutoCount, s.torAutoTestBeforeUse)
-                            }
-                            res.onSuccess { it ->
-                                vm.saveAutoBridges(
-                                    dev.unitt.app.data.AutoBridgeCache(
-                                        bridges = it.bridges,
-                                        fetchedAtMs = System.currentTimeMillis(),
-                                        source = it.source,
-                                        lastAliveCount = it.bridges.size,
-                                    ),
-                                )
-                                vm.setTorTransport("auto")
-                                status = "Авто: ${it.bridges.size} рабочих мостов"
-                            }.onFailure { status = "Авто не вышло: ${it.message}" }
-                            busy = false
-                        }
+            ) {
+                Text(
+                    when (transport) {
+                        TorTransport.SNOWFLAKE ->
+                            "Встроенные snowflake-мосты, как в Orbot. Мосты обновляются автоматически."
+                        TorTransport.SNOWFLAKE_AMP ->
+                            "Snowflake через AMP-кэш: broker snowflake-broker.torproject.net, fronts www.google.com."
+                        TorTransport.OBFS4 -> "Встроенные obfs4-мосты, как в Orbot."
+                        TorTransport.MEEK -> "Встроенный meek_lite-мост, как в Orbot."
+                        else -> "Direct: Tor подключается без мостов."
                     },
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Заменить на авто") }
-            }
-        }
-
-        val imported = cfg.profiles.mapNotNull { p ->
-            p.torBridges.trim().takeIf { it.isNotBlank() }?.let { p.name.ifBlank { p.server.host } to it }
-        }
-        if (transport == "custom" && imported.isNotEmpty()) {
-            Text(
-                "Мосты из профилей",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            imported.forEach { (name, bridges) ->
-                Button(
-                    onClick = { vm.setTorBridges(bridges); status = "Взяты мосты профиля «$name»" },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(name) }
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(14.dp),
+                )
             }
         }
 
@@ -241,7 +273,10 @@ fun TorTab(
         )
 
         Button(
-            onClick = { if (core.running || core.connected) onDisconnect() else onConnect() },
+            onClick = {
+                haptics.confirm()
+                if (core.running || core.connected) onDisconnect() else onConnect()
+            },
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
@@ -254,45 +289,72 @@ fun TorTab(
         }
 
         Text(
-            "Авто берёт мосты у Moat, как Orbot, и оставляет только отвечающие. Snowflake без мостов — встроенный список. UDP, кроме DNS, Tor не переносит.",
+            "Авто берёт мосты у Moat и оставляет только отвечающие. Свои мосты — выбранный набор из «Профилей». Snowflake и AMP используют встроенный список Orbot.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-
-    if (showInput) {
-        AlertDialog(
-            onDismissRequest = { showInput = false },
-            title = { Text("Мосты") },
-            text = {
-                OutlinedTextField(
-                    input,
-                    { input = it },
-                    label = { Text("Вставьте строки мостов") },
-                    minLines = 4,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    saveBridges(input, "custom")
-                    showInput = false
-                }) { Text("Сохранить") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showInput = false }) { Text("Отмена") }
-            },
-        )
-    }
 }
 
-private fun torTransportLabel(t: String): String = when (t) {
-    "obfs4" -> "obfs4"
-    "meek" -> "Meek"
-    "direct" -> "Direct (без мостов)"
-    "custom" -> "Свои мосты"
-    "webtunnel" -> "Webtunnel"
-    "snowflake-amp" -> "Snowflake AMP"
-    "auto" -> "Авто"
-    else -> "Snowflake"
+@Composable
+private fun AutoSettings(vm: AppViewModel) {
+    val cfg by vm.cfg.collectAsStateWithLifecycle()
+    val s = cfg.settings
+    val haptics = rememberHaptics(s.hapticsEnabled)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Сколько брать", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(2, 4, 6, 8).forEach { n ->
+                ProtocolChip("$n", s.torAutoCount == n, modifier = Modifier.weight(1f)) {
+                    haptics.tick()
+                    vm.setAutoSettings(count = n)
+                }
+            }
+        }
+        Text("Обновлять кэш", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(24 to "24 ч", 48 to "48 ч", 96 to "4 дн").forEach { (h, label) ->
+                ProtocolChip(label, s.torAutoTtlHours == h, modifier = Modifier.weight(1f)) {
+                    haptics.tick()
+                    vm.setAutoSettings(ttlHours = h)
+                }
+            }
+        }
+        Text("Таймаут застоя", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(20, 30, 45).forEach { sec ->
+                ProtocolChip("$sec с", s.torAutoStallSeconds == sec, modifier = Modifier.weight(1f)) {
+                    haptics.tick()
+                    vm.setAutoSettings(stallSeconds = sec)
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text("Проверять мосты перед сохранением", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Только отвечающие попадут в авто-кэш",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = s.torAutoTestBeforeUse, onCheckedChange = { vm.setAutoSettings(testBeforeUse = it) })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = {
+                    haptics.reject()
+                    vm.clearAutoBridges()
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text("Сбросить кэш") }
+            OutlinedButton(
+                onClick = {
+                    vm.setAutoSettings(explicitFailover = !s.torExplicitFailover)
+                },
+                modifier = Modifier.weight(1f),
+            ) { Text(if (s.torExplicitFailover) "Фейловер: вкл" else "Фейловер: выкл") }
+        }
+    }
 }

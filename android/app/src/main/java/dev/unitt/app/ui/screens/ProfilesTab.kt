@@ -40,6 +40,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.Profile
 import dev.unitt.app.ui.components.AppSectionCard
+import dev.unitt.app.ui.components.ProtocolChip
 import dev.unitt.app.ui.theme.UnittColors
 
 @Composable
@@ -60,11 +63,32 @@ fun ProfilesTab(
     onEdit: (Profile) -> Unit,
     onExport: (Profile) -> Unit,
     onApplied: () -> Unit,
+    initialSection: Int = 0,
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val pings by vm.pings.collectAsStateWithLifecycle()
     val pinging by vm.pinging.collectAsStateWithLifecycle()
     var showMenu by remember { mutableStateOf(false) }
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(initialSection) {
+        if (initialSection == 1) section = 1
+    }
+
+    if (section == 1) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ProtocolChip("Профили", false, modifier = Modifier.weight(1f)) { section = 0 }
+                ProtocolChip("Мосты", true, modifier = Modifier.weight(1f)) { section = 1 }
+            }
+            BridgeSetsTab(vm)
+        }
+        return
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -73,6 +97,10 @@ fun ProfilesTab(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ProtocolChip("Профили", true, modifier = Modifier.weight(1f)) { section = 0 }
+                ProtocolChip("Мосты", false, modifier = Modifier.weight(1f)) { section = 1 }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

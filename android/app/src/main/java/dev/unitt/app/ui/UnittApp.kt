@@ -95,6 +95,7 @@ fun UnittApp(
     var showDiagnostics by remember { mutableStateOf(false) }
     var editProfile by remember { mutableStateOf<Profile?>(null) }
     var exportProfile by remember { mutableStateOf<Profile?>(null) }
+    var profilesSection by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(message) {
         message?.let {
@@ -215,7 +216,15 @@ fun UnittApp(
                     ) {
                     when (tab) {
                         0 -> if (cfg.settings.netMode == "tor") {
-                            TorTab(vm = vm, onConnect = ::handleConnect, onDisconnect = onDisconnect)
+                            TorTab(
+                                vm = vm,
+                                onConnect = ::handleConnect,
+                                onDisconnect = onDisconnect,
+                                onOpenBridgeSets = {
+                                    profilesSection = 1
+                                    selectedTab = 2
+                                },
+                            )
                         } else {
                             TunnelTab(
                                 vm = vm,
@@ -237,6 +246,7 @@ fun UnittApp(
                             onEdit = { editProfile = it },
                             onExport = { exportProfile = it },
                             onApplied = { selectedTab = 0 },
+                            initialSection = profilesSection,
                         )
                         3 -> ExceptionsTab(vm = vm)
                         else -> LogsTab(vm = vm)
