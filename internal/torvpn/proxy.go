@@ -129,6 +129,20 @@ func socksDest(request []byte) string {
 	return "?"
 }
 
+// firstBytes пишет в лог первый байт каждого направления — видно, идут ли
+// данные от приложения и обратно.
+type firstBytes struct {
+	w    io.Writer
+	dir  string
+	dest string
+	once sync.Once
+}
+
+func (f *firstBytes) Write(p []byte) (int, error) {
+	f.once.Do(func() { stage("tcp-first|%s|dst=%s|len=%d", f.dir, f.dest, len(p)) })
+	return f.w.Write(p)
+}
+
 func readAddr(c net.Conn, atyp byte) ([]byte, error) {
 	switch atyp {
 	case 1:
@@ -208,8 +222,9 @@ func copySocksConnect(c net.Conn, torSocks, torDNS string, request []byte) {
 	_ = up.SetDeadline(time.Time{})
 	done := make(chan struct{}, 2)
 	var upBytes, downBytes int64
-	go func() { upBytes, _ = io.Copy(up, c); done <- struct{}{} }()
-	go func() { downBytes, _ = io.Copy(c, up); done <- struct{}{} }()
+	dest := socksDest(request)
+	go func() { upBytes, _ = io.Copy(&firstBytes{w: up, dir: "up", dest: dest}, c); done <- struct{}{} }()
+	go func() { downBytes, _ = io.Copy(&firstBytes{w: c, dir: "down", dest: dest}, up); done <- struct{}{} }()
 	<-done
 	statMu.Lock()
 	connN := socksConn
