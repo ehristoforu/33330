@@ -241,29 +241,20 @@ fun TunnelTab(
                 }
             }
 
-            // ═══ Всё для подключения — на главной, без редактора профиля ═══
+            // На главной только сводка; правка — в редакторе профиля.
             if (active != null) {
-                Row(
+                Text(
+                    text = buildString {
+                        append(active.server.host.ifBlank { "сервер не задан" })
+                        append(" · ключ: ")
+                        append(if (active.invite.isBlank()) "нет" else "задан")
+                        append(" · пароль: ")
+                        append(if (active.server.password.isBlank()) "нет" else "задан")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = active.server.host,
-                        onValueChange = { vm.saveProfile(active.copy(server = active.server.copy(host = it.trim()))) },
-                        label = { Text("Сервер") },
-                        singleLine = true,
-                        enabled = !core.running,
-                        modifier = Modifier.weight(1.4f),
-                    )
-                    OutlinedTextField(
-                        value = active.server.password,
-                        onValueChange = { vm.saveProfile(active.copy(server = active.server.copy(password = it))) },
-                        label = { Text("Пароль") },
-                        singleLine = true,
-                        enabled = !core.running,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                )
             }
 
             if (active != null) {
