@@ -101,6 +101,7 @@ class UnittVpnService : VpnService() {
         // метрика Wi-Fi не важна, TUN в блокирующем режиме.
         val builder = Builder()
             .setSession("Unitt Tor")
+            .setMtu(TOR_MTU)
             .addAddress("192.168.50.1", 24)
             .addRoute("0.0.0.0", 0)
             .addRoute("10.0.0.1", 32)
@@ -116,7 +117,10 @@ class UnittVpnService : VpnService() {
                 builder.allowFamily(android.system.OsConstants.AF_INET6)
             }
         }
-        builder.setBlocking(true)
+        // setBlocking появился в API 30 — на 28/29 вызов бросит NoSuchMethod.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { builder.setBlocking(true) }
+        }
         runCatching { builder.addDisallowedApplication(packageName) }
         val fd = builder.establish() ?: run {
             fatal("VpnService.establish() вернул null")
@@ -302,6 +306,8 @@ class UnittVpnService : VpnService() {
     companion object {
         const val ACTION_START = "dev.unitt.app.START"
         const val ACTION_STOP = "dev.unitt.app.STOP"
+        // MTU TUN и MTU стека (CoreController.start) должны совпадать.
+        private const val TOR_MTU = 1280
         private const val CHANNEL = "unitt_vpn"
         private const val NOTIF_ID = 42
     }

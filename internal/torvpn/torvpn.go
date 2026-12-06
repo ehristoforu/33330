@@ -6,7 +6,9 @@ package torvpn
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"strings"
@@ -40,10 +42,67 @@ func Run(ctx context.Context, tunFile *os.File, torSocks, torDNS string, mtu int
 		LogLevel: "info",
 	})
 	engine.Start()
-	go selfTest(relay.ln.Addr().String())
+	relayAddr := relay.ln.Addr().String()
+	go selfTest(relayAddr)
+	go warmUp(relayAddr, torSocks, torDNS)
 	<-ctx.Done()
 	engine.Stop()
 	return nil
+}
+
+// warmUp прогревает цепочку Tor до первых запросов приложения: первый DNS и
+// первое TCP-соединение строят схему и могут занимать 10+ секунд, а
+// резолвер Android ждёт ~5.
+func warmUp(relayAddr, torSocks, torDNS string) {
+	time.Sleep(200 * time.Millisecond)
+	q := buildDNSQuery("example.com")
+	if ans, err := dnsQuery(torSocks, torDNS, q); err == nil {
+		stage("warm|dns|rcode=%d|len=%d", answerRCode(ans), len(ans))
+	} else {
+		stage("warm|dns|%v", err)
+	}
+	if c, err := net.DialTimeout("tcp", relayAddr, 8*time.Second); err == nil {
+		_ = c.SetDeadline(time.Now().Add(20 * time.Second))
+		_, err = c.Write([]byte{5, 1, 0})
+		if err == nil {
+			g := make([]byte, 2)
+			if _, err = io.ReadFull(c, g); err == nil {
+				port := 443
+				_, err = c.Write([]byte{5, 1, 0, 1, 1, 1, 1, 1, byte(port >> 8), byte(port)})
+				if err == nil {
+					rep := make([]byte, 10)
+					_, err = c.Read(rep)
+				}
+			}
+		}
+		if err != nil {
+			stage("warm|tcp|%v", err)
+		} else {
+			stage("warm|tcp|ok")
+		}
+		c.Close()
+	} else {
+		stage("warm|tcp|%v", err)
+	}
+}
+
+// buildDNSQuery собирает простой A-запрос: без EDNS, чтобы Tor DNSPort не
+// ответил NOTIMP.
+func buildDNSQuery(name string) []byte {
+	id := uint16(time.Now().UnixNano())
+	q := make([]byte, 12)
+	binary.BigEndian.PutUint16(q[0:2], id)
+	q[2] = 0x01                           // RD
+	binary.BigEndian.PutUint16(q[4:6], 1) // QDCOUNT
+	for _, label := range strings.Split(name, ".") {
+		if len(label) == 0 || len(label) > 63 {
+			continue
+		}
+		q = append(q, byte(len(label)))
+		q = append(q, label...)
+	}
+	q = append(q, 0, 0, 1, 0, 1) // QTYPE=A, QCLASS=IN
+	return q
 }
 
 // selfTest проверяет цепочку «релей -> Tor SOCKS -> интернет» без Android:
