@@ -596,17 +596,20 @@ fun ProfileEditorDialog(
                     }
                     if (p.carrier == "tor") {
                         Text("Tor: транспорт", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        val pTransport = dev.unitt.app.tor.TorBridges.effectiveTransport(p.torTransport, p.torBridges)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf("snowflake" to "Snowflake", "obfs4" to "obfs4", "meek" to "Meek").forEach { (k, l) ->
-                                ProtocolChip(l, p.torTransport == k, modifier = Modifier.weight(1f)) { p = p.copy(torTransport = k) }
-                            }
+                            listOf("custom" to "Свои мосты", "webtunnel" to "Webtunnel", "direct" to "Direct")
+                                .forEach { (k, l) ->
+                                    ProtocolChip(l, pTransport == k, modifier = Modifier.weight(1f)) { p = p.copy(torTransport = k) }
+                                }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf("direct" to "Direct", "custom" to "Свои мосты").forEach { (k, l) ->
-                                ProtocolChip(l, p.torTransport == k, modifier = Modifier.weight(1f)) { p = p.copy(torTransport = k) }
-                            }
+                            listOf("snowflake" to "Snowflake", "snowflake-amp" to "Snowflake AMP", "obfs4" to "obfs4", "meek" to "Meek")
+                                .forEach { (k, l) ->
+                                    ProtocolChip(l, pTransport == k, modifier = Modifier.weight(1f)) { p = p.copy(torTransport = k) }
+                                }
                         }
-                        if (p.torTransport == "custom" || p.torBridges.isNotBlank()) {
+                        if (pTransport == "custom" || pTransport == "webtunnel" || p.torBridges.isNotBlank()) {
                             OutlinedTextField(
                                 p.torBridges,
                                 { p = p.copy(torBridges = it) },

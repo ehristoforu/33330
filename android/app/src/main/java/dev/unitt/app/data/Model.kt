@@ -89,7 +89,7 @@ data class Profile(
     val turnUser: String = "",
     val turnPass: String = "",
     val split: SplitTunnel = SplitTunnel(),
-    val torTransport: String = "snowflake",
+    val torTransport: String = "",
     val torBridges: String = "",
     val torExit: String = "",
 ) {
@@ -137,7 +137,7 @@ data class Profile(
             turnUser = o.optString("turnUser"),
             turnPass = o.optString("turnPass"),
             split = SplitTunnel.fromJson((o.optJSONObject("split") ?: o.optJSONObject("splitTunnel")) ?: JSONObject()),
-            torTransport = o.optString("torTransport", "snowflake"),
+            torTransport = o.optString("torTransport"),
             torBridges = o.optString("torBridges"),
             torExit = o.optString("torExit"),
         )
@@ -181,7 +181,7 @@ data class AppSettings(
     val vkAccountToken: String = "",
     val maxAccountToken: String = "",
     val netMode: String = "tunnel", // tunnel|tor
-    val torTransport: String = "snowflake",
+    val torTransport: String = "",
     val torBridges: String = "",
     val torExit: String = "",
 )
@@ -282,7 +282,7 @@ data class AppConfig(
                     vkAccountToken = s.optString("vkAccountToken"),
                     maxAccountToken = s.optString("maxAccountToken"),
                     netMode = s.optString("netMode", "tunnel"),
-                    torTransport = s.optString("torTransport", "snowflake"),
+                    torTransport = s.optString("torTransport"),
                     torBridges = s.optString("torBridges"),
                     torExit = s.optString("torExit"),
                 ),

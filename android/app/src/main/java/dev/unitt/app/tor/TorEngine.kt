@@ -51,8 +51,9 @@ object TorEngine {
         socksAddr = "127.0.0.1:$SOCKS_PORT"
         dnsAddr = "127.0.0.1:$DNS_PORT"
         val asset = readBridges(ctx)
-        val transport = p.torTransport.ifBlank { "snowflake" }.lowercase()
         val custom = p.torBridges.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        // Свои мосты — основной способ: если пользователь их задал, берём их.
+        val transport = TorBridges.effectiveTransport(p.torTransport, p.torBridges).lowercase()
 
         var plugin: String? = null
         var pluginKey = ""
@@ -67,13 +68,25 @@ object TorEngine {
                 plugin = IPtProxy.MeekLite; pluginKey = "meek_lite"
                 bridges = custom.ifEmpty { asset.strings("meek") }
             }
+            "snowflake-amp" -> {
+                plugin = IPtProxy.Snowflake; pluginKey = "snowflake"
+                val base = custom.ifEmpty { asset.strings("snowflake") }
+                bridges = base.mapIndexed { i, line -> TorBridges.ampBridge(line, i) }
+            }
+            "webtunnel" -> {
+                plugin = IPtProxy.Webtunnel; pluginKey = "webtunnel"
+                bridges = custom
+                if (bridges.isEmpty()) throw IllegalStateException("нет мостов webtunnel — получите или вставьте их")
+            }
             "custom" -> {
                 plugin = when {
+                    custom.any { it.startsWith("webtunnel ") } -> IPtProxy.Webtunnel
                     custom.any { it.startsWith("obfs4 ") } -> IPtProxy.Obfs4
                     custom.any { it.startsWith("meek") } -> IPtProxy.MeekLite
                     else -> IPtProxy.Snowflake
                 }
                 pluginKey = when (plugin) {
+                    IPtProxy.Webtunnel -> "webtunnel"
                     IPtProxy.Obfs4 -> "obfs4"
                     IPtProxy.MeekLite -> "meek_lite"
                     else -> "snowflake"
@@ -94,12 +107,15 @@ object TorEngine {
             )
             runCatching { c.stop(plugin) }
             if (plugin == IPtProxy.Snowflake) {
-                c.snowflakeBrokerUrl = "https://snowflake-broker.torproject.net/"
+                val amp = transport == "snowflake-amp" || bridges.any { it.contains("192.0.2.") }
+                c.snowflakeBrokerUrl = TorBridges.AMP_BROKER
                 c.snowflakeFrontDomains = "www.google.com"
-                c.snowflakeIceServers = ""
-                c.snowflakeAmpCacheUrl = ""
+                c.snowflakeIceServers = asset.strings("snowflake").firstOrNull()
+                    ?.substringAfter("ice=", "")?.substringBefore(' ')?.takeIf { it.isNotBlank() } ?: ""
+                c.snowflakeAmpCacheUrl = if (amp) TorBridges.AMP_CACHE else ""
                 c.snowflakeSqsUrl = ""
                 c.snowflakeSqsCreds = ""
+                if (amp) dev.unitt.app.tunnel.CoreController.log("[tor] Snowflake через AMP-кэш")
             }
             c.start(plugin, null)
             val deadline = System.currentTimeMillis() + 15_000

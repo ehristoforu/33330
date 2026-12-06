@@ -15,6 +15,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,6 +40,7 @@ fun TorTab(
     val core by vm.core.collectAsStateWithLifecycle()
     val progress by vm.torProgress.collectAsStateWithLifecycle()
     val s = cfg.settings
+    val transport = dev.unitt.app.tor.TorBridges.effectiveTransport(s.torTransport, s.torBridges)
 
     Column(
         modifier = Modifier
@@ -62,7 +70,7 @@ fun TorTab(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "Транспорт: ${torTransportLabel(s.torTransport)} · выход: ${s.torExit.ifBlank { "мир (авто)" }}",
+                    "Транспорт: ${torTransportLabel(transport)} · выход: ${s.torExit.ifBlank { "мир (авто)" }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -89,17 +97,83 @@ fun TorTab(
             color = MaterialTheme.colorScheme.onBackground,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf("snowflake" to "Snowflake", "obfs4" to "obfs4", "meek" to "Meek").forEach { (k, l) ->
-                ProtocolChip(l, s.torTransport == k, modifier = Modifier.weight(1f)) { vm.setTorTransport(k) }
+            listOf("custom" to "Свои мосты", "webtunnel" to "Webtunnel").forEach { (k, l) ->
+                ProtocolChip(l, transport == k, modifier = Modifier.weight(1f)) { vm.setTorTransport(k) }
             }
+            ProtocolChip("Direct", transport == "direct", modifier = Modifier.weight(1f)) { vm.setTorTransport("direct") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf("direct" to "Direct", "custom" to "Свои мосты").forEach { (k, l) ->
-                ProtocolChip(l, s.torTransport == k, modifier = Modifier.weight(1f)) { vm.setTorTransport(k) }
+            listOf("snowflake" to "Snowflake", "snowflake-amp" to "Snowflake AMP", "obfs4" to "obfs4", "meek" to "Meek")
+                .forEach { (k, l) ->
+                    ProtocolChip(l, transport == k, modifier = Modifier.weight(1f)) { vm.setTorTransport(k) }
+                }
+        }
+
+        if (transport == "webtunnel" || transport == "custom") {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val scope = rememberCoroutineScope()
+            var status by remember { mutableStateOf("") }
+            var manual by remember { mutableStateOf(false) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        status = "Получаю…"
+                        scope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                dev.unitt.app.tor.TorBridges.fetchWebtunnel()
+                            }
+                            res.onSuccess {
+                                vm.setTorBridges(it)
+                                vm.setTorTransport("webtunnel")
+                                status = "Мост получен и включён"
+                            }.onFailure { status = "Не вышло: ${it.message}" }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Получить webtunnel") }
+                Button(
+                    onClick = {
+                        runCatching {
+                            ctx.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(dev.unitt.app.tor.TorBridges.PAGE),
+                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                        manual = true
+                        status = "Скопируйте строку webtunnel на сайте и вставьте ниже"
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Открыть сайт") }
+            }
+            if (manual) {
+                Button(
+                    onClick = {
+                        val line = dev.unitt.app.tor.TorBridges.firstWebtunnel(s.torBridges)
+                        when {
+                            line.isNotBlank() -> {
+                                vm.setTorBridges(line)
+                                vm.setTorTransport("webtunnel")
+                                status = "Мост webtunnel включён"
+                            }
+                            s.torBridges.isBlank() -> status = "Поле пустое: вставьте строку webtunnel ниже"
+                            else -> {
+                                vm.setTorTransport("custom")
+                                status = "webtunnel не найден, мосты взяты как свои"
+                            }
+                        }
+                        manual = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Выполнил — взять мост из поля") }
+            }
+            if (status.isNotBlank()) {
+                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
-        if (s.torTransport == "custom" || s.torBridges.isNotBlank()) {
+        if (transport == "custom" || transport == "webtunnel" || s.torBridges.isNotBlank()) {
             OutlinedTextField(
                 s.torBridges,
                 { vm.setTorBridges(it) },
@@ -142,5 +216,7 @@ private fun torTransportLabel(t: String): String = when (t) {
     "meek" -> "Meek"
     "direct" -> "Direct (без мостов)"
     "custom" -> "Свои мосты"
+    "webtunnel" -> "Webtunnel"
+    "snowflake-amp" -> "Snowflake AMP"
     else -> "Snowflake"
 }
