@@ -78,19 +78,21 @@ object TorEngine {
                 bridges = custom
                 if (bridges.isEmpty()) throw IllegalStateException("нет мостов webtunnel — получите или вставьте их")
             }
+            // Авто: свои мосты, если они есть и определяются по типу; иначе Snowflake.
+            "auto" -> {
+                val use = custom
+                if (use.isEmpty()) {
+                    plugin = IPtProxy.Snowflake; pluginKey = "snowflake"
+                    bridges = asset.strings("snowflake")
+                } else {
+                    plugin = pluginFor(use); pluginKey = pluginKeyFor(plugin)
+                    bridges = use
+                }
+            }
             "custom" -> {
-                plugin = when {
-                    custom.any { it.startsWith("webtunnel ") } -> IPtProxy.Webtunnel
-                    custom.any { it.startsWith("obfs4 ") } -> IPtProxy.Obfs4
-                    custom.any { it.startsWith("meek") } -> IPtProxy.MeekLite
-                    else -> IPtProxy.Snowflake
-                }
-                pluginKey = when (plugin) {
-                    IPtProxy.Webtunnel -> "webtunnel"
-                    IPtProxy.Obfs4 -> "obfs4"
-                    IPtProxy.MeekLite -> "meek_lite"
-                    else -> "snowflake"
-                }
+                if (custom.isEmpty()) throw IllegalStateException("нет мостов — получите или вставьте их")
+                plugin = pluginFor(custom)
+                pluginKey = pluginKeyFor(plugin)
                 bridges = custom
             }
             else -> {
@@ -108,14 +110,23 @@ object TorEngine {
             runCatching { c.stop(plugin) }
             if (plugin == IPtProxy.Snowflake) {
                 val amp = transport == "snowflake-amp" || bridges.any { it.contains("192.0.2.") }
-                c.snowflakeBrokerUrl = TorBridges.AMP_BROKER
-                c.snowflakeFrontDomains = "www.google.com"
-                c.snowflakeIceServers = asset.strings("snowflake").firstOrNull()
-                    ?.substringAfter("ice=", "")?.substringBefore(' ')?.takeIf { it.isNotBlank() } ?: ""
-                c.snowflakeAmpCacheUrl = if (amp) TorBridges.AMP_CACHE else ""
+                val builtin = bridges.mapNotNull { TorBridges.parse(it) }.firstOrNull()
+                if (amp) {
+                    c.snowflakeBrokerUrl = TorBridges.AMP_BROKER
+                    c.snowflakeFrontDomains = TorBridges.AMP_FRONTS.joinToString(",")
+                    c.snowflakeAmpCacheUrl = TorBridges.AMP_CACHE
+                } else {
+                    c.snowflakeBrokerUrl = builtin?.url?.takeIf { it.isNotBlank() } ?: TorBridges.AMP_BROKER
+                    c.snowflakeFrontDomains = builtin?.fronts?.joinToString(",").orEmpty()
+                    c.snowflakeAmpCacheUrl = ""
+                }
+                c.snowflakeIceServers = builtin?.let { bridgeIce(it.raw) }.orEmpty()
                 c.snowflakeSqsUrl = ""
                 c.snowflakeSqsCreds = ""
-                if (amp) dev.unitt.app.tunnel.CoreController.log("[tor] Snowflake через AMP-кэш")
+                dev.unitt.app.tunnel.CoreController.log(
+                    "[tor] Snowflake: broker=${c.snowflakeBrokerUrl} fronts=${c.snowflakeFrontDomains}" +
+                        if (amp) " AMP=${c.snowflakeAmpCacheUrl}" else "",
+                )
             }
             c.start(plugin, null)
             val deadline = System.currentTimeMillis() + 15_000
@@ -133,12 +144,19 @@ object TorEngine {
 
         val torrc = buildString {
             // auto: Tor сам выберет свободный порт, реальный спросим у TorService.
+            appendLine("AvoidDiskWrites 1")
             appendLine("SocksPort auto")
             appendLine("DNSPort $DNS_PORT")
             // Явно: клиент ходит по адресам из DNS, и любой фильтр SOCKS,
             // отвергающий голые IP, оставит приложения без сети.
             appendLine("SafeSocks 0")
             appendLine("TestSocks 0")
+            appendLine("VirtualAddrNetwork 10.192.0.0/10")
+            appendLine("AutomapHostsOnResolve 1")
+            appendLine("CircuitPadding 1")
+            appendLine("DormantClientTimeout 10 minutes")
+            appendLine("DormantCanceledByStartup 1")
+            appendLine("DisableNetwork 0")
             appendLine("DataDirectory ${File(ctx.filesDir, "tor").absolutePath}")
             if (plugin != null) {
                 appendLine("UseBridges 1")
@@ -165,6 +183,27 @@ object TorEngine {
         refreshDnsPort(svc)
         dev.unitt.app.tunnel.CoreController.log("[tor] SOCKS $socksAddr готов")
     }
+
+    /** Плагин по первой строке моста: webtunnel/obfs4/meek, иначе Snowflake. */
+    private fun pluginFor(lines: List<String>): String = when {
+        lines.any { it.startsWith("webtunnel ") } -> IPtProxy.Webtunnel
+        lines.any { it.startsWith("obfs4 ") } -> IPtProxy.Obfs4
+        lines.any { it.startsWith("meek") } -> IPtProxy.MeekLite
+        else -> IPtProxy.Snowflake
+    }
+
+    private fun pluginKeyFor(plugin: String): String = when (plugin) {
+        IPtProxy.Webtunnel -> "webtunnel"
+        IPtProxy.Obfs4 -> "obfs4"
+        IPtProxy.MeekLite -> "meek_lite"
+        else -> "snowflake"
+    }
+
+    private fun bridgeIce(line: String): String =
+        line.split(Regex("\\s+")).firstOrNull { it.startsWith("ice=") }?.substringAfter('=') ?: ""
+
+    /** Общий IPtProxy.Controller: Moat и Tor обязаны использовать один экземпляр. */
+    internal fun sharedController(ctx: Context): Controller? = controllerOnce(ctx)
 
     /** Реальный SocksPort и статусы Tor приходят из control-соединения TorService. */
     private fun waitTorSocks(svc: TorService) {
@@ -263,19 +302,28 @@ object TorEngine {
     }
 
     private fun waitBootstrap(svc: TorService) {
-        val end = System.currentTimeMillis() + 300_000
+        // Orbot не сдаётся по таймауту: мосты могут оживать после серии отказов.
+        val end = System.currentTimeMillis() + 15 * 60_000
         var lastPct = -1
+        var lastChange = System.currentTimeMillis()
         while (System.currentTimeMillis() < end) {
             val phase = runCatching { svc.getInfo("status/bootstrap-phase") }.getOrNull().orEmpty()
             val pct = Regex("PROGRESS=(\\d+)").find(phase)?.groupValues?.get(1)?.toIntOrNull() ?: -1
             if (pct != lastPct && pct >= 0) {
                 lastPct = pct
+                lastChange = System.currentTimeMillis()
                 dev.unitt.app.tunnel.CoreController.setTorProgress(pct)
                 dev.unitt.app.tunnel.CoreController.log("[tor] bootstrap $pct%")
             }
             if (pct >= 100) {
                 dev.unitt.app.tunnel.CoreController.setTorProgress(-1)
                 return
+            }
+            val stalled = System.currentTimeMillis() - lastChange
+            if (stalled in 45_000..45_400) {
+                dev.unitt.app.tunnel.CoreController.log(
+                    "[tor] bootstrap стоит на $lastPct% — мост не отвечает, жду другие",
+                )
             }
             Thread.sleep(1500)
         }

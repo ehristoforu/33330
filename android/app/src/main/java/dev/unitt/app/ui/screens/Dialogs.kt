@@ -594,43 +594,6 @@ fun ProfileEditorDialog(
                             })
                         }
                     }
-                    if (p.carrier == "tor") {
-                        Text("Tor: транспорт", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        val pTransport = dev.unitt.app.tor.TorBridges.effectiveTransport(p.torTransport, p.torBridges)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf("custom" to "Свои мосты", "webtunnel" to "Webtunnel", "direct" to "Direct")
-                                .forEach { (k, l) ->
-                                    ProtocolChip(l, pTransport == k, modifier = Modifier.weight(1f)) { p = p.copy(torTransport = k) }
-                                }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf("snowflake" to "Snowflake", "snowflake-amp" to "Snowflake AMP", "obfs4" to "obfs4", "meek" to "Meek")
-                                .forEach { (k, l) ->
-                                    ProtocolChip(l, pTransport == k, modifier = Modifier.weight(1f)) { p = p.copy(torTransport = k) }
-                                }
-                        }
-                        if (pTransport == "custom" || pTransport == "webtunnel" || p.torBridges.isNotBlank()) {
-                            OutlinedTextField(
-                                p.torBridges,
-                                { p = p.copy(torBridges = it) },
-                                label = { Text("Мосты, по одному в строке") },
-                                minLines = 2,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        OutlinedTextField(
-                            p.torExit,
-                            { p = p.copy(torExit = it.trim().lowercase()) },
-                            label = { Text("Выходная страна (пусто = мир/авто, напр. de)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            "Snowflake по умолчанию. Для obfs4/meek пустые мосты берутся из встроенного списка.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     // Транспорт релевантен только там, где есть выбор UDP/TCP:
                     // у WebRTC свой ICE, у S3/room — свой канал.
                     if (p.carrier == "turn" || p.carrier == "direct") {

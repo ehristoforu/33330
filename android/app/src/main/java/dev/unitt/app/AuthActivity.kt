@@ -58,7 +58,11 @@ class AuthActivity : Activity() {
             setBackgroundColor(Color.WHITE)
         }
         status = TextView(this).apply {
-            text = if (mode == "max") "Вход в MAX" else "Вход в VK"
+            text = when (mode) {
+                "bridges" -> "Мосты Tor"
+                "max" -> "Вход в MAX"
+                else -> "Вход в VK"
+            }
             setTextColor(Color.BLACK)
             textSize = 16f
             setPadding(12, 8, 12, 8)
@@ -86,9 +90,17 @@ class AuthActivity : Activity() {
                 load()
             }
         })
+        if (mode == "bridges") {
+            bar.addView(Button(this).apply {
+                text = "Готово"
+                setOnClickListener { collectBridgesAndFinish() }
+            })
+        }
         bar.addView(Button(this).apply {
             text = "Закрыть"
-            setOnClickListener { finish() }
+            setOnClickListener {
+                if (mode == "bridges") collectBridgesAndFinish() else finish()
+            }
         })
         root.addView(bar)
 
@@ -121,6 +133,14 @@ class AuthActivity : Activity() {
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.webChromeClient = WebChromeClient()
+        if (mode == "bridges") {
+            web.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String?) {
+                    status.text = "Скопируйте мосты или нажмите «Готово»"
+                }
+            }
+            return
+        }
         web.webViewClient = object : WebViewClient() {
             override fun onPageCommitVisible(view: WebView, url: String?) {
                 if (mode == "vk") checkToken(url.orEmpty())
@@ -223,6 +243,10 @@ class AuthActivity : Activity() {
             "User-Agent" to ua,
             "Accept-Language" to "ru-RU,ru;q=0.9,en;q=0.8",
         )
+        if (mode == "bridges") {
+            web.loadUrl(dev.unitt.app.tor.TorBridges.PAGE, headers)
+            return
+        }
         if (mode == "max") {
             web.loadUrl("https://web.max.ru/", headers)
             startMaxPolling()
@@ -239,6 +263,35 @@ class AuthActivity : Activity() {
             }
             web.loadUrl(url, headers)
         }
+    }
+
+    private fun collectBridgesAndFinish() {
+        if (done) return
+        val js = "(function(){var e=document.getElementById('bridgelines');" +
+            "return e?e.innerText:(document.body?document.body.innerText:'');})()"
+        var finished = false
+        val finishWith: (String) -> Unit = { text ->
+            if (!finished) {
+                finished = true
+                done = true
+                setResult(RESULT_OK, Intent().putExtra("bridges", text))
+                finish()
+            }
+        }
+        runCatching {
+            web.evaluateJavascript(js) { result ->
+                finishWith(jsString(result))
+            }
+        }
+        handler.postDelayed({ finishWith("") }, 1500)
+    }
+
+    private fun jsString(raw: String): String = runCatching {
+        (org.json.JSONTokener(raw).nextValue() as? String).orEmpty()
+    }.getOrDefault("")
+
+    override fun onBackPressed() {
+        if (mode == "bridges") collectBridgesAndFinish() else super.onBackPressed()
     }
 
     private fun exchangeVkCode(code: String) {

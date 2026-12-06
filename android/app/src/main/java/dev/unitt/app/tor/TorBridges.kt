@@ -1,23 +1,154 @@
 package dev.unitt.app.tor
 
+import android.content.Context
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URI
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
 /**
- * Мосты Tor: разбор строк и получение webtunnel с bridges.torproject.org.
- * Строка моста — обычная строка torrc, поэтому всё, что пользователь вставил
- * руками, идёт в torrc без переделки.
+ * Мосты Tor: разбор строк, быстрая проверка доступности и авто-получение
+ * через Moat (как в Orbot) с запасным вариантом — страница BridgeDB.
  */
 object TorBridges {
     const val PAGE = "https://bridges.torproject.org/bridges/ru?transport=webtunnel"
 
-    private const val UA =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/131.0.0.0 Mobile Safari/537.36"
-
     const val AMP_BROKER = "https://snowflake-broker.torproject.net/"
     const val AMP_CACHE = "https://cdn.ampproject.org/"
+    val AMP_FRONTS = listOf("www.google.com")
 
-    /** Пустой выбор = свои мосты, если они заданы; иначе Snowflake. */
-    fun effectiveTransport(stored: String, bridges: String): String =
-        if (stored.isNotBlank()) stored else if (bridges.isBlank()) "snowflake" else "custom"
+    /** Пустой выбор = Авто: свои мосты при наличии, иначе Snowflake. */
+    fun effectiveTransport(stored: String, bridges: String): String = when {
+        stored == "webtunnel" -> "auto"
+        stored.isNotBlank() -> stored
+        bridges.isNotBlank() -> "custom"
+        else -> "auto"
+    }
+
+    data class Bridge(
+        val raw: String,
+        val transport: String,
+        val host: String,
+        val port: Int,
+        val url: String,
+        val fronts: List<String>,
+    ) {
+        val isWebtunnel: Boolean get() = transport == "webtunnel"
+    }
+
+    data class Ping(val bridge: Bridge, val ms: Long?, val detail: String)
+
+    fun parse(line: String): Bridge? {
+        val parts = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (parts.size < 2) return null
+        val firstIsAddress = parts[0].contains('.') || parts[0].startsWith("[")
+        val transport = if (firstIsAddress) "" else parts[0]
+        val address = if (firstIsAddress) parts[0] else parts[1]
+        val hostPort = splitAddress(address) ?: return null
+        return Bridge(
+            raw = line.trim(),
+            transport = transport,
+            host = hostPort.first,
+            port = hostPort.second,
+            url = piece(line, "url"),
+            fronts = piece(line, "fronts").split(',').filter { it.isNotBlank() } +
+                listOfNotNull(piece(line, "front").takeIf { it.isNotBlank() }),
+        )
+    }
+
+    /** Цель проверки: у webtunnel реальный фронт — домен из url, а не адрес в строке. */
+    fun target(b: Bridge): Pair<String, Int> {
+        if (b.isWebtunnel && b.url.isNotBlank()) {
+            val u = runCatching { URI(b.url) }.getOrNull()
+            val h = u?.host
+            if (!h.isNullOrBlank()) return h to if (u.port > 0) u.port else 443
+        }
+        return b.host to b.port
+    }
+
+    fun test(lines: List<String>, timeoutMs: Int = 2500): List<Ping> {
+        val parsed = lines.mapNotNull { parse(it) }
+        if (parsed.isEmpty()) return emptyList()
+        val pool = Executors.newFixedThreadPool(minOf(parsed.size, 8))
+        try {
+            val tasks = parsed.map { b ->
+                pool.submit(java.util.concurrent.Callable {
+                    val (host, port) = target(b)
+                    val started = System.nanoTime()
+                    val detail = try {
+                        Socket().use { s ->
+                            s.connect(InetSocketAddress(host, port), timeoutMs)
+                            s.soTimeout = timeoutMs
+                            "ok"
+                        }
+                    } catch (e: Exception) {
+                        e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")
+                    }
+                    val ms = if (detail == "ok") (System.nanoTime() - started) / 1_000_000 else null
+                    Ping(b, ms, if (detail == "ok") "$host:$port" else "$host:$port $detail")
+                })
+            }
+            return tasks.mapNotNull { it.get(timeoutMs + 4000L, TimeUnit.MILLISECONDS) }
+                .sortedWith(compareBy<Ping> { it.ms ?: Long.MAX_VALUE })
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    /** Строки webtunnel из произвольного текста (страница, вставка). */
+    fun webtunnelLines(text: String): List<String> =
+        text.lineSequence().map { it.trim() }.filter { it.startsWith("webtunnel ") }.toList()
+
+    fun firstWebtunnel(text: String): String = webtunnelLines(text).firstOrNull() ?: ""
+
+    fun parsePage(html: String): List<String> {
+        val at = html.indexOf("id=\"bridgelines\"")
+        if (at < 0) return emptyList()
+        val open = html.indexOf('>', at)
+        if (open < 0) return emptyList()
+        val close = html.indexOf("</div>", open)
+        if (close < 0) return emptyList()
+        return stripTags(html.substring(open + 1, close))
+            .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+    }
+
+    fun fetchPage(timeoutMs: Int = 15_000): Result<List<String>> = runCatching {
+        val conn = java.net.URL(PAGE).openConnection() as java.net.HttpURLConnection
+        conn.setRequestProperty("User-Agent", UA)
+        conn.setRequestProperty("Accept-Language", "ru,en;q=0.8")
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
+        val html = try {
+            if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
+            conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
+        } finally {
+            conn.disconnect()
+        }
+        parsePage(html).filter { it.startsWith("webtunnel ") }
+    }
+
+    /**
+     * Авто: сначала Moat (то же, что делает Orbot), затем страница BridgeDB,
+     * затем уже сохранённые мосты. Все кандидаты проверяются TCP-пингом,
+     * в приложение попадают только отвечающие, по возрастанию задержки.
+     */
+    fun fetchAuto(ctx: Context): Result<String> = runCatching {
+        val candidates = LinkedHashSet<String>()
+        Moat.fetch(ctx).onSuccess { candidates += it }
+        if (candidates.isEmpty()) fetchPage().onSuccess { candidates += it }
+        if (candidates.isEmpty()) {
+            throw IllegalStateException("ни Moat, ни сайт мостов не ответили")
+        }
+        val tested = test(candidates.toList(), 2500)
+        val alive = tested.filter { it.ms != null }.take(4)
+        if (alive.isEmpty()) {
+            throw IllegalStateException(
+                "получено ${candidates.size} мостов, но ни один не отвечает на ${targetOf(candidates.first())}",
+            )
+        }
+        alive.joinToString("\n") { it.bridge.raw }
+    }
 
     /** Переписывает snowflake-мост под AMP-кэш: адрес и fronts — как в Orbot. */
     fun ampBridge(line: String, index: Int): String {
@@ -27,58 +158,39 @@ object TorBridges {
         for (i in 2 until parts.size) {
             when {
                 parts[i].startsWith("url=") -> parts[i] = "url=$AMP_BROKER"
-                parts[i].startsWith("fronts=") -> parts[i] = "fronts=www.google.com"
-                parts[i].startsWith("front=") -> parts[i] = "front=www.google.com"
+                parts[i].startsWith("fronts=") -> parts[i] = "fronts=${AMP_FRONTS.joinToString(",")}"
+                parts[i].startsWith("front=") -> parts[i] = "front=${AMP_FRONTS.first()}"
             }
         }
         return parts.joinToString(" ")
     }
 
-    /** Первая строка webtunnel из вставленного пользователем текста. */
-    fun firstWebtunnel(text: String): String =
-        text.lineSequence()
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("webtunnel ") }
-            ?: ""
+    private fun targetOf(line: String): String =
+        parse(line)?.let { b -> target(b).let { (h, p) -> "$h:$p" } } ?: line.take(32)
 
-    /** Строки мостов из HTML-страницы BridgeDB (div id="bridgelines"). */
-    fun parsePage(html: String): List<String> {
-        val at = html.indexOf("id=\"bridgelines\"")
-        if (at < 0) return emptyList()
-        val open = html.indexOf('>', at)
-        if (open < 0) return emptyList()
-        val close = html.indexOf("</div>", open)
-        if (close < 0) return emptyList()
-        return stripTags(html.substring(open + 1, close))
-            .lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .toList()
-    }
-
-    /**
-     * Забирает мосты webtunnel со страницы Tor. BridgeDB иногда требует
-     * капчу — тогда строк нет, и приложение предлагает ручной режим.
-     */
-    fun fetchWebtunnel(): Result<String> = runCatching {
-        val conn = java.net.URL(PAGE).openConnection() as java.net.HttpURLConnection
-        conn.setRequestProperty("User-Agent", UA)
-        conn.setRequestProperty("Accept-Language", "ru,en;q=0.8")
-        conn.connectTimeout = 20_000
-        conn.readTimeout = 20_000
-        val html = try {
-            if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
-            conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        } finally {
-            conn.disconnect()
+    private fun splitAddress(address: String): Pair<String, Int>? {
+        val v6 = address.startsWith("[")
+        val host: String
+        val portText: String
+        if (v6) {
+            val end = address.indexOf(']')
+            if (end < 0) return null
+            host = address.substring(1, end)
+            portText = address.substring(end + 1).removePrefix(":")
+        } else {
+            val idx = address.lastIndexOf(':')
+            if (idx <= 0) return null
+            host = address.substring(0, idx)
+            portText = address.substring(idx + 1)
         }
-        val lines = parsePage(html)
-        lines.firstOrNull { it.startsWith("webtunnel ") }
-            ?: throw IllegalStateException(
-                if (lines.isEmpty()) "страница не отдала мосты (возможно, капча) — вставьте вручную"
-                else "на странице нет webtunnel",
-            )
+        val port = portText.toIntOrNull() ?: return null
+        return host to port
     }
+
+    private fun piece(line: String, name: String): String =
+        line.split(Regex("\\s+"))
+            .firstOrNull { it.startsWith("$name=") }
+            ?.substringAfter('=') ?: ""
 
     private fun stripTags(s: String): String =
         s.replace(Regex("<[^>]*>"), "\n")
@@ -88,4 +200,8 @@ object TorBridges {
             .replace("&quot;", "\"")
             .replace("&#39;", "'")
             .replace("&nbsp;", " ")
+
+    const val UA =
+        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/131.0.0.0 Mobile Safari/537.36"
 }

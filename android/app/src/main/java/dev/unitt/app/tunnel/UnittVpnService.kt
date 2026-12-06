@@ -85,7 +85,7 @@ class UnittVpnService : VpnService() {
         thread(name = "unitt-tor", isDaemon = true) {
             try {
                 CoreController.markConnecting("Tor", "tor")
-                val t = p.torTransport.ifBlank { if (p.torBridges.isBlank()) "snowflake" else "custom" }
+                val t = dev.unitt.app.tor.TorBridges.effectiveTransport(p.torTransport, p.torBridges)
                 CoreController.log("[tor] старт: $t")
                 dev.unitt.app.tor.TorEngine.start(this, p).getOrThrow()
                 if (stopping) return@thread
