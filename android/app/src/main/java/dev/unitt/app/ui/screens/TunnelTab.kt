@@ -252,7 +252,7 @@ fun TunnelTab(
                             if (!core.running) vm.saveProfile(active.copy(provider = "vk", authMode = "account"))
                         }
                         ProtocolChip("VK Teams", active.provider == "vk-teams", modifier = Modifier.weight(1f)) {
-                            if (!core.running) vm.saveProfile(active.copy(provider = "vk-teams", authMode = "guest", invite = ""))
+                            if (!core.running) vm.saveProfile(active.copy(provider = "vk-teams", authMode = "guest"))
                         }
                     }
                 }
