@@ -75,6 +75,7 @@ fun UnittApp(
     val core by vm.core.collectAsStateWithLifecycle()
     val torRouter by vm.torRouter.collectAsStateWithLifecycle()
     val torProgress by vm.torProgress.collectAsStateWithLifecycle()
+    val telemetry by vm.telemetry.collectAsStateWithLifecycle()
     val unreadErrors by vm.unreadErrors.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
@@ -137,7 +138,7 @@ fun UnittApp(
                     core = core,
                     tor = torRouter,
                     torProgress = torProgress,
-                    speedBps = 0f,
+                    speedBps = telemetry.downBps.toFloat(),
                     onModeChange = { mode ->
                         if (mode != cfg.settings.netMode) {
                             haptics.tick()

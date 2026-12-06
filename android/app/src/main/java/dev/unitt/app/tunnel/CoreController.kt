@@ -30,6 +30,7 @@ data class LogEntry(
     val severity: LogSeverity = LogSeverity.INFO,
     val count: Int = 1,
     val key: String = "",
+    val lastAtMs: Long = 0L,
 )
 
 data class CoreState(
@@ -91,6 +92,7 @@ object CoreController {
 
     fun setTorProgress(pct: Int) {
         _torProgress.value = pct
+        Telemetry.onBootstrap(pct)
     }
 
     private val _pipeline = MutableStateFlow(PipelineStatus())
@@ -144,13 +146,21 @@ object CoreController {
     fun log(raw: String) {
         val clean = sanitize(raw)
         val sev = classify(clean)
+        val key = normalizeKey(clean)
+        val now = System.currentTimeMillis()
         synchronized(this) {
             val cur = _logs.value
-            val last = cur.lastOrNull()
-            val updated = if (last != null && last.message == clean) {
-                cur.dropLast(1) + last.copy(count = last.count + 1)
+            val i = cur.indexOfLast {
+                it.key == key && now - it.lastAtMs <= 30_000 && it.severity == sev
+            }
+            val updated = if (i >= 0) {
+                cur.toMutableList().also { list ->
+                    val e = list[i]
+                    list[i] = e.copy(count = e.count + 1, lastAtMs = now)
+                }
             } else {
-                (cur + LogEntry(id = nextLogId++, message = clean, severity = sev)).takeLast(500)
+                (cur + LogEntry(id = nextLogId++, message = clean, severity = sev, key = key, lastAtMs = now))
+                    .takeLast(300)
             }
             _logs.value = updated
             if (sev == LogSeverity.ERROR) {
@@ -159,8 +169,13 @@ object CoreController {
         }
     }
 
+    /** Ключ для схлопывания: цифры, порты и адреса не создают новых строк. */
+    private fun normalizeKey(s: String): String = s
+        .replace(Regex("""\b\d+(?:\.\d+){1,3}(?::\d+)?\b"""), "#")
+        .replace(Regex("""\b\d+\b"""), "#")
+
     private fun sanitize(s: String): String = s
-        .replace(Regex("""(access_token|password|secretKey|secret|token)=[^\s&|]+"""), "$1=***")
+        .replace(Regex("""(access_token|password|secretKey|secret|token|turn-pass|s3-secret|access|secret_key)=[^\s&|]+"""), "$1=***")
 
     private fun classify(s: String): LogSeverity = when {
         s.startsWith("ERR|") || s.contains("FATAL") || s.contains("FAIL") ||
@@ -229,6 +244,7 @@ object CoreController {
     ) {
         stop(preserveError = false)
         stopped.set(false)
+        Telemetry.reset()
         if (resetLogs) clearLogs()
         _lastFatalError.value = null
 
@@ -292,6 +308,7 @@ object CoreController {
             try {
                 while (!stopped.get()) {
                     val line = reader.readLine() ?: break
+                    if (handleTelemetry(line)) continue
                     log(line)
                     when {
                         line.startsWith("VK_AUTH_REQUIRED|") -> {
@@ -359,6 +376,37 @@ object CoreController {
                 )
             }
         }.start()
+    }
+
+    /**
+     * Счётчики ядра уходят в телеметрию и не попадают в лог: STAGE|worker
+     * печатается каждые 10 с и иначе вытесняет полезные строки.
+     */
+    private fun handleTelemetry(line: String): Boolean {
+        if (!line.startsWith("STAGE|")) return false
+        if (line.startsWith("STAGE|worker|")) {
+            val parts = line.removePrefix("STAGE|worker|").split("|")
+            val index = parts.getOrNull(0)?.toIntOrNull() ?: return true
+            val up = parts.firstOrNull { it.startsWith("up=") }?.removePrefix("up=")?.toLongOrNull() ?: 0L
+            val down = parts.firstOrNull { it.startsWith("down=") }?.removePrefix("down=")?.toLongOrNull() ?: 0L
+            Telemetry.onWorker(index, up, down)
+            return true
+        }
+        if (line.startsWith("STAGE|disp|ready=")) {
+            val raw = line.substringAfter("STAGE|disp|ready=")
+            val ready = raw.substringBefore('/').toIntOrNull() ?: return true
+            val planned = raw.substringAfter('/', "").toIntOrNull() ?: ready
+            Telemetry.onWorkers(ready, planned)
+            return true
+        }
+        if (line.startsWith("STAGE|dtls|handshake")) {
+            val sent = Regex("sent=(\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            val recv = Regex("recv=(\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            Telemetry.onDtls(sent, recv)
+            return true
+        }
+        if (line.startsWith("STAGE|wg|relay up/down")) return true
+        return false
     }
 
     private fun markPipelineFailure(st: PipelineStatus): PipelineStatus = when {

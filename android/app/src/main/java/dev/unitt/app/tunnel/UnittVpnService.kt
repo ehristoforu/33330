@@ -99,6 +99,7 @@ class UnittVpnService : VpnService() {
         torProfile = p
         thread(name = "unitt-tor", isDaemon = true) {
             CoreController.markConnecting("Tor", "tor")
+            Telemetry.reset()
             if (stopping) return@thread
             val res = dev.unitt.app.tor.TorRouter.connect(this, cfg, p) {
                 if (stopping) throw dev.unitt.app.tor.TorRouter.Cancelled()
@@ -164,6 +165,18 @@ class UnittVpnService : VpnService() {
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = TOR_MTU)
         updateNotification("Tor подключён")
         startTorWatchdog()
+        startTorStats()
+    }
+
+    private fun startTorStats() {
+        thread(name = "unitt-tor-stats", isDaemon = true) {
+            while (!stopping && hevOn) {
+                Thread.sleep(2000)
+                val stats = runCatching { dev.unitt.app.tor.HevTunnel.nativeGetStats() }.getOrNull()
+                    ?: continue
+                if (stats.size >= 4) Telemetry.onTorBytes(stats[1], stats[3])
+            }
+        }
     }
 
     private fun startTorWatchdog() {

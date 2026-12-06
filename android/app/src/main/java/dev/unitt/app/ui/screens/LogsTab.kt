@@ -28,19 +28,21 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,8 +59,9 @@ import dev.unitt.app.AppViewModel
 import dev.unitt.app.tunnel.LogSeverity
 import dev.unitt.app.tunnel.PipelineStatus
 import dev.unitt.app.tunnel.PipelineStepState
+import dev.unitt.app.ui.components.ProtocolChip
+import dev.unitt.app.ui.components.Sparkline
 import dev.unitt.app.ui.theme.UnittColors
-import kotlinx.coroutines.delay
 import java.io.File
 
 @Composable
@@ -68,61 +71,73 @@ fun LogsTab(vm: AppViewModel) {
     val core by vm.core.collectAsStateWithLifecycle()
     val lastFatalError by vm.lastFatalError.collectAsStateWithLifecycle()
     val pipeline by vm.pipeline.collectAsStateWithLifecycle()
+    val telemetry by vm.telemetry.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(core.connected, core.connectedSinceMs) {
-        if (!core.connected || core.connectedSinceMs <= 0L) return@LaunchedEffect
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(5000)
+    var filter by rememberSaveable { mutableIntStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var paused by remember { mutableStateOf(false) }
+
+    val filtered = remember(logs, filter, query) {
+        logs.filter { e ->
+            val bySeverity = when (filter) {
+                1 -> e.severity == LogSeverity.ERROR
+                2 -> e.severity == LogSeverity.WARN || e.severity == LogSeverity.ERROR
+                3 -> e.severity == LogSeverity.INFO || e.severity == LogSeverity.OK
+                else -> true
+            }
+            bySeverity && (query.isBlank() || e.message.contains(query, ignoreCase = true))
         }
     }
 
-    // shortcut: мгновенный скролл вместо анимации — animateScrollToItem на каждую
-    // строку вешал UI при шторме логов; апгрейд до анимации когда шторм утихнет.
-    LaunchedEffect(logs.size) {
-        if (logs.isNotEmpty() && !listState.isScrollInProgress) {
-            listState.scrollToItem(logs.size - 1)
+    LaunchedEffect(filtered.size) {
+        if (!paused && filtered.isNotEmpty() && !listState.isScrollInProgress) {
+            listState.scrollToItem(filtered.size - 1)
         }
     }
 
-    val uptimeText = if (core.connected && core.connectedSinceMs > 0L) {
-        formatUptime(nowMs - core.connectedSinceMs)
-    } else {
-        null
-    }
-
-    val fullText = remember(logs, core.ip, core.activeCarrier) {
+    val fullText = remember(logs, core.ip) {
         buildString {
             if (core.connected) {
-                appendLine("[STATUS] IP=${core.ip} MTU=${core.mtu} ${core.activeCarrier}/${core.activeProvider}")
+                appendLine(
+                    "[STATUS] IP=${core.ip} MTU=${core.mtu} ${core.activeCarrier}/${core.activeProvider} " +
+                        "down=${telemetry.downBps}B/s up=${telemetry.upBps}B/s",
+                )
             }
-            logs.forEach { entry ->
-                val suffix = if (entry.count > 1) " (x${entry.count})" else ""
-                appendLine("${entry.message}$suffix")
+            logs.forEach { e ->
+                val suffix = if (e.count > 1) " (x${e.count})" else ""
+                appendLine("${e.message}$suffix")
             }
         }.trim()
     }
+
+    val errors = logs.count { it.severity == LogSeverity.ERROR }
+    val repeats = logs.sumOf { (it.count - 1).coerceAtLeast(0) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Лог событий",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Логи",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    "${logs.size} событий · повторов $repeats · ошибок $errors",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row {
                 IconButton(onClick = { vm.clearLogs() }) {
                     Icon(Icons.Filled.Delete, contentDescription = "Очистить", tint = MaterialTheme.colorScheme.primary)
@@ -140,18 +155,35 @@ fun LogsTab(vm: AppViewModel) {
             }
         }
 
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Скорость", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Sparkline(
+                    values = telemetry.samples.map { it.downBps.toFloat() }.toFloatArray(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(26.dp),
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Bootstrap", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Sparkline(
+                    values = telemetry.bootstrap.map { it.toFloat() }.toFloatArray(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(26.dp),
+                    color = UnittColors.connected,
+                )
+            }
+        }
+
         AnimatedVisibility(visible = pipeline.visible) {
-            ConnectionPipelineCard(
-                pipeline = pipeline,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+            ConnectionPipelineCard(pipeline = pipeline)
         }
 
         if (!lastFatalError.isNullOrBlank()) {
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                 shape = RoundedCornerShape(16.dp),
             ) {
@@ -183,109 +215,89 @@ fun LogsTab(vm: AppViewModel) {
             }
         }
 
-        val colors = MaterialTheme.colorScheme
+        OutlinedTextField(
+            query,
+            { query = it },
+            label = { Text("Поиск по логам") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("Все", "Ошибки", "Внимание", "Инфо").forEachIndexed { index, label ->
+                ProtocolChip(label, filter == index, modifier = Modifier.weight(1f)) { filter = index }
+            }
+        }
+        ProtocolChip("Пауза", paused, modifier = Modifier.fillMaxWidth()) { paused = !paused }
 
+        val colors = MaterialTheme.colorScheme
         Card(
             modifier = Modifier.fillMaxSize(),
             colors = CardDefaults.cardColors(containerColor = colors.surface),
             shape = RoundedCornerShape(22.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                if (core.connected || uptimeText != null) {
-                    Surface(
-                        color = colors.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+            if (filtered.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (logs.isEmpty()) {
+                            "Событий пока нет.\nНажмите «Подключить» на вкладке «Turn»."
+                        } else {
+                            "Ничего не найдено"
+                        },
+                        color = colors.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.5.sp,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(filtered, key = { it.id }) { entry ->
+                        val color = when (entry.severity) {
+                            LogSeverity.OK -> UnittColors.terminalGreen
+                            LogSeverity.ERROR -> UnittColors.terminalRed
+                            LogSeverity.WARN -> UnittColors.warning
+                            LogSeverity.INFO -> colors.onSurface
+                        }
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
                         ) {
+                            Box(
+                                Modifier
+                                    .padding(top = 5.dp)
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(color),
+                            )
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "IP ${core.ip} · MTU ${core.mtu} · ${core.activeCarrier}/${core.activeProvider}",
-                                color = colors.onSurfaceVariant,
-                                fontSize = 11.5.sp,
+                                text = entry.message,
+                                color = color,
                                 fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
                                 modifier = Modifier.weight(1f),
                             )
-                            if (uptimeText != null) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Filled.Timer,
-                                        contentDescription = null,
-                                        tint = UnittColors.terminalGreen,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = uptimeText,
-                                        color = UnittColors.terminalGreen,
-                                        fontSize = 11.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (logs.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Событий пока нет.\nНажмите «Подключить» на вкладке «Turn».",
-                            color = colors.onSurfaceVariant,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.5.sp,
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        items(logs, key = { it.id }) { entry ->
-                            val color = when (entry.severity) {
-                                LogSeverity.OK -> UnittColors.terminalGreen
-                                LogSeverity.ERROR -> UnittColors.terminalRed
-                                LogSeverity.WARN -> UnittColors.warning
-                                LogSeverity.INFO -> colors.onSurface
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top,
-                            ) {
+                            if (entry.count > 1) {
+                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = entry.message,
-                                    color = color,
+                                    text = "×${entry.count}",
+                                    color = colors.onSurfaceVariant,
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 16.sp,
-                                    modifier = Modifier.weight(1f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
                                 )
-                                if (entry.count > 1) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = "×${entry.count}",
-                                        color = colors.onSurfaceVariant,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
                             }
                         }
                     }
