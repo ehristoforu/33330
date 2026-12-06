@@ -51,7 +51,7 @@ jobs:
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses >/dev/null || true
-          "$SDKM" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;29.0.14206865"
 
       - name: Build server binaries + assets
         run: ./scripts/build-server.sh

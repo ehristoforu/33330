@@ -19,6 +19,7 @@ import kotlin.concurrent.thread
 class UnittVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     private var bridge: TunBridge? = null
+    @Volatile private var hevOn = false
     @Volatile private var stopping = false
 
     override fun onCreate() {
@@ -87,7 +88,6 @@ class UnittVpnService : VpnService() {
                 CoreController.log("[tor] старт: ${p.torTransport.ifBlank { "snowflake" }}")
                 dev.unitt.app.tor.TorEngine.start(this, p).getOrThrow()
                 if (stopping) return@thread
-                CoreController.start(this, p, 9000, resetLogs = false) { _, _, _ -> }
                 openTorTun(p, cfg)
             } catch (e: Exception) {
                 fatal("Tor: ${e.message}")
@@ -122,17 +122,28 @@ class UnittVpnService : VpnService() {
             return
         }
         tun = fd
-        // Как в Orbot: даём маршрутам устояться, потом отдаём fd ядру.
-        Thread.sleep(5000)
+        hevOn = false
+        if (!dev.unitt.app.tor.HevTunnel.available) {
+            fatal("libhev-tunnel-jni.so не собрана")
+            return
+        }
+        // Как в Orbot: даём маршрутам устояться, потом поднимаем hev на этом fd.
+        Thread.sleep(DELAY_FD_LISTEN_MS)
         if (stopping) return
-        if (!CoreController.serveTunFd(CoreController.tunSockPath(this), fd)) {
-            fatal("TUN-fd не дошёл до ядра")
+        val rc = runCatching {
+            dev.unitt.app.tor.HevTunnel.nativeStart(
+                dev.unitt.app.tor.HevTunnel.config(dev.unitt.app.tor.TorEngine.socksPort, TOR_MTU),
+                fd.fd,
+            )
+        }.getOrElse {
+            fatal("hev не запустился: ${it.message}")
             return
         }
-        if (!CoreController.awaitTunAck(15_000)) {
-            fatal("ядро не подтвердило TUN (gVisor не запустился)")
+        if (rc != 0) {
+            fatal("hev вернул код $rc")
             return
         }
+        hevOn = true
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = TOR_MTU)
         updateNotification("Tor подключён")
     }
@@ -251,6 +262,10 @@ class UnittVpnService : VpnService() {
 
     private fun stopTunnel(preserveError: Boolean) {
         stopping = true
+        if (hevOn) {
+            hevOn = false
+            runCatching { dev.unitt.app.tor.HevTunnel.nativeStop() }
+        }
         bridge?.stop()
         bridge = null
         CoreController.onWgConf = null
@@ -313,6 +328,7 @@ class UnittVpnService : VpnService() {
         const val ACTION_STOP = "dev.unitt.app.STOP"
         // Как в Orbot/8vpn: hev-стек и tun2socks работают с большим MTU.
         private const val TOR_MTU = 8500
+        private const val DELAY_FD_LISTEN_MS = 5000L
         private const val CHANNEL = "unitt_vpn"
         private const val NOTIF_ID = 42
     }

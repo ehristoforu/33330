@@ -8,6 +8,8 @@ val unittKeystore = System.getenv("UNITT_KEYSTORE")
 android {
     namespace = "dev.unitt.app"
     compileSdk = 35
+    // hev-socks5-tunnel (C) собирается ndk-build вместе с приложением.
+    ndkVersion = "29.0.14206865"
 
     signingConfigs {
         getByName("debug") {
@@ -63,6 +65,12 @@ android {
 
     packaging {
         jniLibs.useLegacyPackaging = true
+    }
+
+    externalNativeBuild {
+        ndkBuild {
+            path = file("src/main/cpp/Android.mk")
+        }
     }
 }
 

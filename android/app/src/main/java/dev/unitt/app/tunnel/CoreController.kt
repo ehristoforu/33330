@@ -72,28 +72,6 @@ object CoreController {
     /** Вызывается, когда ядро в wg-режиме получило конфиг: WGCONF|<base64 ini>. */
     var onWgConf: ((String) -> Unit)? = null
 
-    private val tunAckLock = Object()
-    @Volatile private var tunAcked = false
-
-    /** Ядро подтвердило, что приняло TUN-fd и запустило gVisor. */
-    fun awaitTunAck(timeoutMs: Long): Boolean {
-        val end = System.currentTimeMillis() + timeoutMs
-        synchronized(tunAckLock) {
-            while (!tunAcked) {
-                val left = end - System.currentTimeMillis()
-                if (left <= 0) return false
-                runCatching { tunAckLock.wait(left) }
-            }
-        }
-        return true
-    }
-
-    private fun markTunAck() {
-        synchronized(tunAckLock) {
-            tunAcked = true
-            tunAckLock.notifyAll()
-        }
-    }
 
     private val _state = MutableStateFlow(CoreState())
     val state: StateFlow<CoreState> = _state
@@ -195,17 +173,6 @@ object CoreController {
     fun buildCoreArgs(ctx: Context, p: Profile, listenPort: Int, logLevel: String, diag: Boolean = false): List<String> {
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libunitt.so")
         val deviceId = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "android"
-        if (p.carrier == "tor") {
-            return mutableListOf(
-                bin.absolutePath,
-                "-mode", "tor",
-                "-tun-sock", tunSockPath(ctx),
-                "-socks", dev.unitt.app.tor.TorEngine.socksAddr,
-                "-tor-dns", dev.unitt.app.tor.TorEngine.dnsAddr,
-                "-mtu", p.mtu.toString(),
-                "-log-level", logLevel,
-            )
-        }
         // WG возможен только поверх TURN/direct; для S3/WebRTC/room принудительно raw.
         val useWg = p.mode == "wg" && (p.carrier == "turn" || p.carrier == "direct")
         val args = mutableListOf(
@@ -262,7 +229,6 @@ object CoreController {
     ) {
         stop(preserveError = false)
         stopped.set(false)
-        synchronized(tunAckLock) { tunAcked = false }
         if (resetLogs) clearLogs()
         _lastFatalError.value = null
 
@@ -346,9 +312,6 @@ object CoreController {
                                 carrier = PipelineStepState.OK,
                                 auth = PipelineStepState.RUNNING,
                             )
-                        }
-                        line.startsWith("STAGE|tor|tun|") -> {
-                            markTunAck()
                         }
                         line.startsWith("CONF|") -> {
                             val parts = line.split("|")
