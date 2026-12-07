@@ -59,12 +59,15 @@ cd android && ./gradlew assembleDebug
 
 ## CI и релизы
 
-- `.github/workflows/ci.yml` — `go test`, `go vet`, сборка сервера и Android APK.
-- `.github/workflows/release.yml` — по тегу `v*` собирает APK и серверные бинарники,
-  публикует в GitHub Releases. Если заданы секреты `ANDROID_KEYSTORE_BASE64`,
-  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` —
-  APK подписывается release-ключом, иначе публикуется debug APK.
-- Текущий релиз: `v0.1.0`.
+- `.github/workflows/ci.yml` — на каждый push и pull request: `gofmt`, `go vet`,
+  `go test -race ./...`, сборка сервера и ядра, Android unit-тесты,
+  `assembleDebug`, `bash -n deploy/install.sh`.
+- `.github/workflows/release.yml` — ручной запуск: версия `X.Y.Z`,
+  чекбокс pre-release и описание. Собирает подписанный APK и серверные
+  бинарники и публикует GitHub Release в этом же репозитории
+  (`ehristoforu/33330`). Приложение проверяет обновления через GitHub API
+  этого репозитория.
+- Текущая версия: `VERSION` (`0.2.0`).
 
 ## Честный статус
 

@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -31,6 +32,14 @@ var (
 	noNAT      = flag.Bool("no-nat", false, "do not configure iptables/NAT")
 	version    = flag.Bool("version", false, "print version")
 	adminAddr  = flag.String("admin-listen", "", "override admin listen address")
+	listenAddr = flag.String("listen", "", "override carrier listen address")
+	rawAddr    = flag.String("raw-listen", "", "override raw listen address")
+	dtlsAddr   = flag.String("dtls-listen", "", "override DTLS listen address")
+	dnsList    = flag.String("dns", "", "comma-separated DNS servers")
+	subnetCIDR = flag.String("subnet", "", "client subnet CIDR")
+	tunName    = flag.String("tun", "", "TUN interface name")
+	publicHost = flag.String("public-host", "", "public host for links")
+	accessFile = flag.String("access-file", "", "file with owner password (avoid argv)")
 )
 
 func main() {
@@ -52,6 +61,47 @@ func main() {
 	}
 	if *adminAddr != "" {
 		cfg.AdminListen = *adminAddr
+	}
+	if *listenAddr != "" {
+		cfg.Listen = *listenAddr
+	}
+	if *rawAddr != "" {
+		cfg.RawListen = *rawAddr
+	}
+	if *dtlsAddr != "" {
+		cfg.DTLSListen = *dtlsAddr
+	}
+	if *dnsList != "" {
+		cfg.DNS = []string{}
+		for _, d := range strings.Split(*dnsList, ",") {
+			if d = strings.TrimSpace(d); d != "" {
+				cfg.DNS = append(cfg.DNS, d)
+			}
+		}
+	}
+	if *subnetCIDR != "" {
+		cfg.Subnet = *subnetCIDR
+	}
+	if *tunName != "" {
+		cfg.TunName = *tunName
+	}
+	if *publicHost != "" {
+		cfg.PublicHost = *publicHost
+	}
+	if *accessFile != "" {
+		b, err := os.ReadFile(*accessFile)
+		if err != nil {
+			log.Fatalf("access-file: %v", err)
+		}
+		pw := strings.TrimSpace(string(b))
+		if pw == "" {
+			log.Fatal("access-file: empty password")
+		}
+		if len(cfg.Access) == 0 {
+			cfg.Access = []config.Access{{ID: "owner", Label: "Owner", Password: pw}}
+		} else {
+			cfg.Access[0].Password = pw
+		}
 	}
 	dir := filepath.Dir(*configPath)
 	store, err := server.NewStore(cfg, dir)
@@ -127,6 +177,33 @@ func main() {
 		go func() {
 			if err := l.Run(ctx); err != nil && ctx.Err() == nil {
 				log.Printf("raw listen %s: %v", cfg.RawListen, err)
+			}
+		}()
+		started++
+	}
+	if cfg.DTLSListen != "" {
+		wgSubnet := "10.78.0.0/16"
+		wgTun := cfg.TunName + "wg"
+		if len(wgTun) > 15 {
+			wgTun = "unittwg0"
+		}
+		wgs, err := server.NewWGServer(wgTun, wgSubnet, cfg.MTU)
+		if err != nil {
+			log.Fatalf("wg: %v", err)
+		}
+		defer wgs.Close()
+		if !*noNAT {
+			if err := server.SetupNAT(wgTun, wgSubnet); err != nil {
+				log.Printf("wg nat: %v", err)
+			}
+		}
+		dl, err := server.ListenDTLS(cfg.DTLSListen, store, wgs, cfg.DNS, cfg.MTU)
+		if err != nil {
+			log.Fatalf("dtls listen %s: %v", cfg.DTLSListen, err)
+		}
+		go func() {
+			if err := dl.Run(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("dtls listen %s: %v", cfg.DTLSListen, err)
 			}
 		}()
 		started++

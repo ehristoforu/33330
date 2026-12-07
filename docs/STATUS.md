@@ -56,7 +56,7 @@
 - Плоскость Tor end-to-end на настоящем TUN: TCP через TUN → gVisor → Dialer → «Tor» и DNS через TUN отвечают; то же для реального бинарника ядра с передачей fd через SCM_RIGHTS.
 - Сборка `linux/amd64`, `linux/arm64`.
 - Сборка Android `arm64-v8a` (чистый Go PIE) и `assembleDebug`.
-- Release `v0.1.0` с APK и серверными бинарниками.
+- Релиз собирается ручным workflow в `ehristoforu/33330` через `GITHUB_TOKEN`; версия — `VERSION`.
 
 ## Что проверить перед релизом
 

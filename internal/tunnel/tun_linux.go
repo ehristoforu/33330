@@ -32,6 +32,9 @@ func OpenTun(name string) (*LinuxTun, error) {
 	return &LinuxTun{f: os.NewFile(uintptr(fd), "/dev/net/tun"), name: name}, nil
 }
 
+// File отдаёт fd для userspace WireGuard (DTLS-путь).
+func (t *LinuxTun) File() *os.File { return t.f }
+
 func (t *LinuxTun) ReadPacket(b []byte) (int, error)  { return t.f.Read(b) }
 func (t *LinuxTun) WritePacket(b []byte) (int, error) { return t.f.Write(b) }
 func (t *LinuxTun) Close() error                      { return t.f.Close() }

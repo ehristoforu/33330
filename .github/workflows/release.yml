@@ -1,13 +1,19 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Tag to release (e.g. v0.1.0)"
+      version:
+        description: "Version X.Y.Z (single-digit components), e.g. 0.2.0"
         required: true
+      prerelease:
+        description: "Mark as pre-release"
+        type: boolean
+        default: false
+      description:
+        description: "Release notes (use \\n for line breaks)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -23,6 +29,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Validate version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]\.[0-9]\.[0-9]$ ]] || { echo "bad version: $VERSION"; exit 1; }
 
       - uses: actions/setup-go@v5
         with:
@@ -49,13 +61,15 @@ jobs:
         run: go test ./...
 
       - name: Build server binaries
+        env:
+          UNITT_VERSION: ${{ inputs.version }}
         run: ./scripts/build-server.sh
 
       - name: Build Android core
         run: ./scripts/build-core-android.sh
 
       - name: Decode signing keystore
-        if: env.HAS_KEYSTORE == '1' 
+        if: env.HAS_KEYSTORE == '1'
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/unitt.keystore"
           echo "UNITT_KEYSTORE=$RUNNER_TEMP/unitt.keystore" >> "$GITHUB_ENV"
@@ -63,37 +77,41 @@ jobs:
           echo "UNITT_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
           echo "UNITT_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
 
-      - name: Unit tests
+      - name: Build release APK
+        env:
+          UNITT_VERSION: ${{ inputs.version }}
         working-directory: android
-        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
-
-      - name: Build signed release APK
-        if: env.HAS_KEYSTORE == '1' 
-        working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
-
-      - name: Build debug APK (no signing secrets)
-        if: env.HAS_KEYSTORE != '1' 
-        working-directory: android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: |
+          if [[ "$HAS_KEYSTORE" == "1" ]]; then
+            ./gradlew assembleRelease --no-daemon --stacktrace
+          else
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          fi
 
       - name: Stage release assets
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           mkdir -p out
           if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
             cp android/app/build/outputs/apk/release/app-release.apk out/unitt.apk
           else
-            cp android/app/build/outputs/apk/debug/app-debug.apk out/unitt-debug.apk
+            cp android/app/build/outputs/apk/debug/app-debug.apk out/unitt.apk
           fi
           cp dist/unitt-server-linux-amd64 out/
           cp dist/unitt-server-linux-arm64 out/
           cp deploy/install.sh out/
+          printf '%s\n' "$VERSION" > out/VERSION
           (cd out && sha256sum * > SHA256SUMS)
 
       - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          name: Unitt ${{ github.event.inputs.tag || github.ref_name }}
-          generate_release_notes: true
-          files: out/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.description }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          notes=$(printf '%b' "$NOTES")
+          args=(release create "v$VERSION" --title "Unitt $VERSION" --notes "$notes")
+          [[ "$PRERELEASE" == "true" ]] && args+=(--prerelease)
+          gh "${args[@]}" out/unitt.apk out/unitt-server-linux-amd64 out/unitt-server-linux-arm64 out/install.sh out/SHA256SUMS out/VERSION

@@ -3,9 +3,11 @@ package server
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"net"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/unitt/unitt/internal/config"
@@ -17,9 +19,22 @@ type Admin struct {
 	Token []byte
 	Cfg   *config.ServerConfig
 	Start time.Time
+
+	failMu sync.Mutex
+	fails  map[string]adminFail
+}
+
+type adminFail struct {
+	count int
+	until time.Time
 }
 
 func (a *Admin) Handler() http.Handler {
+	a.failMu.Lock()
+	if a.fails == nil {
+		a.fails = map[string]adminFail{}
+	}
+	a.failMu.Unlock()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/admin/info", a.auth(a.info))
 	mux.HandleFunc("/admin/access", a.auth(a.access))
@@ -35,14 +50,51 @@ func (a *Admin) Handler() http.Handler {
 
 func (a *Admin) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+		if ip == "" {
+			ip = r.RemoteAddr
+		}
+		if a.tooManyFailures(ip) {
+			http.Error(w, "too many requests", http.StatusTooManyRequests)
+			return
+		}
 		h := r.Header.Get("Authorization")
 		tok := strings.TrimPrefix(h, "Bearer ")
 		if len(a.Token) == 0 || subtle.ConstantTimeCompare([]byte(tok), a.Token) != 1 {
+			a.recordFailure(ip)
 			http.NotFound(w, r)
 			return
 		}
+		a.clearFailures(ip)
 		next(w, r)
 	}
+}
+
+// Лимит только на неудачные попытки, чтобы деплой из приложения не блокировался.
+func (a *Admin) tooManyFailures(ip string) bool {
+	a.failMu.Lock()
+	defer a.failMu.Unlock()
+	f, ok := a.fails[ip]
+	return ok && f.count >= 20 && time.Now().Before(f.until)
+}
+
+func (a *Admin) recordFailure(ip string) {
+	a.failMu.Lock()
+	defer a.failMu.Unlock()
+	now := time.Now()
+	f, ok := a.fails[ip]
+	if !ok || now.After(f.until) {
+		a.fails[ip] = adminFail{count: 1, until: now.Add(time.Minute)}
+		return
+	}
+	f.count++
+	a.fails[ip] = f
+}
+
+func (a *Admin) clearFailures(ip string) {
+	a.failMu.Lock()
+	delete(a.fails, ip)
+	a.failMu.Unlock()
 }
 
 func (a *Admin) info(w http.ResponseWriter, r *http.Request) {
@@ -52,18 +104,19 @@ func (a *Admin) info(w http.ResponseWriter, r *http.Request) {
 		devices += len(x.Devices)
 	}
 	writeJSON(w, map[string]any{
-		"engine":      "unitt-server",
-		"version":     Version,
-		"uptimeSec":   int(time.Since(a.Start).Seconds()),
-		"listen":      a.Cfg.Listen,
-		"rawListen":   a.Cfg.RawListen,
-		"subnet":      a.Cfg.Subnet,
-		"accessCount": len(acc),
-		"deviceCount": devices,
-		"diagKey":     a.Cfg.DiagKey,
-		"publicHost":  a.Cfg.PublicHost,
-		"tun":         a.Cfg.TunName,
-		"obfsCompat":  a.Cfg.ObfsCompat,
+		"engine":       "unitt-server",
+		"version":      Version,
+		"uptimeSec":    int(time.Since(a.Start).Seconds()),
+		"listen":       a.Cfg.Listen,
+		"rawListen":    a.Cfg.RawListen,
+		"subnet":       a.Cfg.Subnet,
+		"accessCount":  len(acc),
+		"deviceCount":  devices,
+		"diagKey":      a.Cfg.DiagKey,
+		"publicHost":   a.Cfg.PublicHost,
+		"tun":          a.Cfg.TunName,
+		"obfsCompat":   a.Cfg.ObfsCompat,
+		"capabilities": []string{"probe", "deploy"},
 	})
 }
 
@@ -203,4 +256,4 @@ func LoadToken(path string) ([]byte, error) {
 	return []byte(strings.TrimSpace(string(b))), nil
 }
 
-const Version = "0.3.0"
+var Version = "0.2.0"
