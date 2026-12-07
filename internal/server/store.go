@@ -14,16 +14,16 @@ import (
 )
 
 type Store struct {
-	mu      sync.RWMutex
-	path    string
-	cfg     *config.ServerConfig
-	subnet  *net.IPNet
-	byPass  map[string]*config.Access
-	byID    map[string]*config.Access
-	usedIP  map[string]string // ip -> accessID/deviceID
-	dirty   bool
-	stop    chan struct{}
-	debug   func(string, ...any)
+	mu     sync.RWMutex
+	path   string
+	cfg    *config.ServerConfig
+	subnet *net.IPNet
+	byPass map[string]*config.Access
+	byID   map[string]*config.Access
+	usedIP map[string]string // ip -> accessID/deviceID
+	dirty  bool
+	stop   chan struct{}
+	debug  func(string, ...any)
 }
 
 func NewStore(cfg *config.ServerConfig, dir string) (*Store, error) {

@@ -116,6 +116,7 @@ func VKInvalidate(inv Invite) {
 		vkCredCache.val = turn.Credentials{}
 	}
 }
+
 // в qWDTT (600–1000мс): иначе VK отвечает rate limit.
 // vkFetchThrottle — не чаще одного запроса кредов в ~800мс, как сериализация
 // в qWDTT (600–1000мс): иначе VK отвечает rate limit.

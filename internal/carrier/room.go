@@ -147,12 +147,12 @@ func (r *roomChannel) encode(p []byte) ([]byte, error) {
 	case config.CarrierBoards, config.CarrierYadocs, config.CarrierVolga:
 		// Yandex expects the first number to equal the binary length.
 		return json.Marshal(map[string]any{
-			"type": "cursor",
+			"type":   "cursor",
 			"cursor": fmt.Sprintf("%d;%s", len(p), enc),
 		})
 	case config.CarrierMailru:
 		return json.Marshal(map[string]any{
-			"type": "message",
+			"type":    "message",
 			"message": map[string]any{"type": "cursor", "cursor": "18;" + enc},
 		})
 	case config.CarrierCups:

@@ -127,7 +127,7 @@ func maxCallTokenViaWS(ctx context.Context, accessToken, deviceID string) (strin
 		"deviceType": "WEB", "pushDeviceType": "WEBPUSH", "locale": "ru",
 		"deviceLocale": "ru", "osVersion": "Windows", "deviceName": "Chrome",
 		"headerUserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36",
-		"appVersion": maxAppVer, "screen": "1920x1080 1.0x", "timezone": "Europe/Moscow",
+		"appVersion":      maxAppVer, "screen": "1920x1080 1.0x", "timezone": "Europe/Moscow",
 	}
 	if err := send(6, map[string]any{"deviceId": deviceID, "userAgent": ua}); err != nil {
 		return "", fmt.Errorf("max ws init: %w", err)

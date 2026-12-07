@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	okAppKey    = "CGMMEJLGDIHBABABA"
-	okBase      = "https://calls.okcdn.ru/fb.do"
-	okJoinBase  = "https://ok.ru/joincall/"
+	okAppKey   = "CGMMEJLGDIHBABABA"
+	okBase     = "https://calls.okcdn.ru/fb.do"
+	okJoinBase = "https://ok.ru/joincall/"
 )
 
 type OK struct{}

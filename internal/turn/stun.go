@@ -14,23 +14,23 @@ import (
 const (
 	magicCookie = 0x2112A442
 
-	typeBindingRequest   = 0x0001
-	typeBindingSuccess   = 0x0101
-	typeBindingError     = 0x0111
-	typeAllocateRequest  = 0x0003
-	typeAllocateSuccess  = 0x0103
-	typeAllocateError    = 0x0113
-	typeRefreshRequest   = 0x0004
-	typeRefreshSuccess   = 0x0104
-	typeRefreshError     = 0x0114
-	typePermissionReq    = 0x0008
-	typePermissionSucc   = 0x0108
-	typePermissionErr    = 0x0118
-	typeChannelBindReq   = 0x0009
-	typeChannelBindSucc  = 0x0109
-	typeChannelBindErr   = 0x0119
-	typeSendIndication   = 0x0016
-	typeDataIndication   = 0x0017
+	typeBindingRequest  = 0x0001
+	typeBindingSuccess  = 0x0101
+	typeBindingError    = 0x0111
+	typeAllocateRequest = 0x0003
+	typeAllocateSuccess = 0x0103
+	typeAllocateError   = 0x0113
+	typeRefreshRequest  = 0x0004
+	typeRefreshSuccess  = 0x0104
+	typeRefreshError    = 0x0114
+	typePermissionReq   = 0x0008
+	typePermissionSucc  = 0x0108
+	typePermissionErr   = 0x0118
+	typeChannelBindReq  = 0x0009
+	typeChannelBindSucc = 0x0109
+	typeChannelBindErr  = 0x0119
+	typeSendIndication  = 0x0016
+	typeDataIndication  = 0x0017
 
 	attrMapped        = 0x0001
 	attrUsername      = 0x0006
@@ -50,9 +50,9 @@ const (
 )
 
 var (
-	errSTUN       = errors.New("turn: malformed STUN message")
-	errSTUNAuth   = errors.New("turn: STUN authentication failed")
-	errSTUNCode   = errors.New("turn: STUN error")
+	errSTUN     = errors.New("turn: malformed STUN message")
+	errSTUNAuth = errors.New("turn: STUN authentication failed")
+	errSTUNCode = errors.New("turn: STUN error")
 )
 
 type stunAttr struct {

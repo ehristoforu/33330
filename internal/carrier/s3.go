@@ -288,9 +288,11 @@ type S3Client = s3Client
 
 func NewS3Client(cfg config.S3Config) (*S3Client, error) { return newS3(cfg) }
 
-func (c *s3Client) Put(ctx context.Context, key string, data []byte) error { return c.put(ctx, key, data) }
-func (c *s3Client) Get(ctx context.Context, key string) ([]byte, error)   { return c.get(ctx, key) }
-func (c *s3Client) Delete(ctx context.Context, key string) error          { return c.del(ctx, key) }
+func (c *s3Client) Put(ctx context.Context, key string, data []byte) error {
+	return c.put(ctx, key, data)
+}
+func (c *s3Client) Get(ctx context.Context, key string) ([]byte, error) { return c.get(ctx, key) }
+func (c *s3Client) Delete(ctx context.Context, key string) error        { return c.del(ctx, key) }
 func (c *s3Client) List(ctx context.Context, prefix string) ([]string, error) {
 	return c.list(ctx, prefix)
 }

@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/pion/logging"
-	pturn "github.com/pion/turn/v5"
 	"github.com/pion/transport/v5/stdnet"
+	pturn "github.com/pion/turn/v5"
 )
 
 type Credentials struct {
@@ -44,9 +44,9 @@ func (n *nullLogger) Debug(_ string)                    {}
 func (n *nullLogger) Debugf(_ string, _ ...interface{}) {}
 func (n *nullLogger) Info(_ string)                     {}
 func (n *nullLogger) Infof(_ string, _ ...interface{})  {}
-func (n *nullLogger) Warn(_ string)                    {}
+func (n *nullLogger) Warn(_ string)                     {}
 func (n *nullLogger) Warnf(_ string, _ ...interface{})  {}
-func (n *nullLogger) Error(_ string)                   {}
+func (n *nullLogger) Error(_ string)                    {}
 func (n *nullLogger) Errorf(_ string, _ ...interface{}) {}
 
 type Client struct {

@@ -80,17 +80,17 @@ func (s *S3Listener) Run(ctx context.Context) error {
 }
 
 type s3ServerChannel struct {
-	c    *carrier.S3Client
-	base string
-	sid  string
-	seq  uint32
-	pw   func() []string
-	mu   sync.Mutex
-	read *obfs.Session
+	c     *carrier.S3Client
+	base  string
+	sid   string
+	seq   uint32
+	pw    func() []string
+	mu    sync.Mutex
+	read  *obfs.Session
 	write *obfs.Session
-	wkey []byte
-	done chan struct{}
-	once sync.Once
+	wkey  []byte
+	done  chan struct{}
+	once  sync.Once
 }
 
 func (s *s3ServerChannel) Send(ctx context.Context, p []byte) error {
