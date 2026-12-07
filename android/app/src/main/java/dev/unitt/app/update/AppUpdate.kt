@@ -59,10 +59,11 @@ object AppUpdate {
             }
         }
         if (apk.isBlank()) return null
+        val body = if (o.isNull("body")) "" else o.optString("body").takeUnless { it == "null" }.orEmpty()
         return ReleaseInfo(
             version = version,
             tag = tag,
-            notes = o.optString("body"),
+            notes = body.trim(),
             prerelease = o.optBoolean("prerelease", false),
             apkUrl = apk,
             shaUrl = sha,
@@ -90,7 +91,12 @@ object AppUpdate {
         parseRelease(body) ?: throw IllegalStateException("в релизе нет APK")
     }
 
-    fun download(ctx: Context, info: ReleaseInfo, timeoutMs: Int = 60_000): Result<File> = runCatching {
+    fun download(
+        ctx: Context,
+        info: ReleaseInfo,
+        timeoutMs: Int = 60_000,
+        onProgress: (Int) -> Unit = {},
+    ): Result<File> = runCatching {
         val expected = if (info.shaUrl.isNotBlank()) {
             runCatching { readText(info.shaUrl, timeoutMs) }.getOrNull()?.let { parseChecksums(it) }
         } else {
@@ -104,7 +110,21 @@ object AppUpdate {
         conn.readTimeout = timeoutMs
         try {
             if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
-            conn.inputStream.use { input -> out.outputStream().use { input.copyTo(it) } }
+            val total = conn.contentLengthLong
+            var done = 0L
+            conn.inputStream.use { input ->
+                out.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        output.write(buf, 0, n)
+                        done += n
+                        if (total > 0) onProgress(((done * 100) / total).toInt().coerceIn(0, 100))
+                    }
+                }
+            }
+            onProgress(100)
         } finally {
             conn.disconnect()
         }
