@@ -57,22 +57,30 @@ object SshDeployer {
             val staged = "/tmp/unitt-" + System.currentTimeMillis()
             exec(session, "mkdir -p $staged && chmod 700 $staged")
 
-            val sftp = session.openChannel("sftp") as ChannelSftp
+            val sftp = session.openChannel("sftp") as? ChannelSftp
+                ?: return DeployResult(false, log = out.toString(), error = "SSH: канал sftp недоступен")
             sftp.connect(15000)
             ctx.assets.open("install.sh").use { sftp.put(it, "$staged/install.sh") }
-            ctx.assets.open(asset).use { sftp.put(it, "$staged/unitt-server") }
+            val binBytes = ctx.assets.open(asset).use { it.readBytes() }
+            val sha = MessageDigest.getInstance("SHA-256").digest(binBytes)
+                .joinToString("") { "%02x".format(it) }
+            binBytes.inputStream().use { sftp.put(it, "$staged/unitt-server") }
+            if (effectiveConnPass.isNotBlank()) {
+                effectiveConnPass.toByteArray(Charsets.UTF_8).inputStream()
+                    .use { sftp.put(it, "$staged/password") }
+            }
             sftp.disconnect()
 
             val cmd = buildString {
                 append("cd $staged && chmod 700 install.sh unitt-server && ")
+                append("[ -f password ] && chmod 600 password; ")
                 append("UNITT_BIN=$staged/unitt-server ")
                 append("UNITT_PUBLIC_HOST=${shell(host.host)} ")
                 append("UNITT_RAW_PORT=$rawPort UNITT_DTLS_PORT=$dtlsPort ")
-                append("UNITT_LISTEN=${shell("0.0.0.0:$dtlsPort")} ")
                 append("UNITT_ADMIN_PORT=${host.adminPort.takeIf { it > 0 } ?: 56002} ")
-                append("UNITT_DNS=${shell(dns)} ")
+                append("UNITT_DNS=${shell(dns)} UNITT_SHA256=$sha UNITT_EMIT_ADMIN_TOKEN=1 ")
                 if (effectiveConnPass.isNotBlank()) {
-                    append("UNITT_PASSWORD=${shell(effectiveConnPass)} ")
+                    append("UNITT_PASSWORD_FILE=$staged/password ")
                 }
                 append("bash install.sh install")
             }
@@ -118,14 +126,27 @@ object SshDeployer {
     }
 
     internal fun exec(session: Session, cmd: String): String {
-        val ch = session.openChannel("exec") as ChannelExec
+        val ch = session.openChannel("exec") as? ChannelExec
+            ?: throw IllegalStateException("SSH: канал exec недоступен")
         ch.setCommand(cmd)
         val out = ByteArrayOutputStream()
         ch.setOutputStream(out)
         ch.setErrStream(out)
         ch.connect(15000)
-        while (!ch.isClosed) Thread.sleep(100)
-        ch.disconnect()
+        val deadline = System.currentTimeMillis() + 10 * 60_000L
+        try {
+            while (!ch.isClosed) {
+                if (System.currentTimeMillis() > deadline) break
+                try {
+                    Thread.sleep(100)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                }
+            }
+        } finally {
+            runCatching { ch.disconnect() }
+        }
         return out.toString("UTF-8")
     }
 

@@ -186,6 +186,9 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 			continue
 		}
 		if f.Type == wire.TypeProbe {
+			if sess == nil {
+				sess = s.sessionByKey(key)
+			}
 			if sess != nil {
 				sess.last.Store(time.Now().Unix())
 				s.handleProbeBulk(sess, f)
@@ -193,6 +196,9 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 			continue
 		}
 		if f.Type == wire.TypePing {
+			if sess == nil {
+				sess = s.sessionByKey(key)
+			}
 			if sess != nil {
 				sess.last.Store(time.Now().Unix())
 				if b, merr := (wire.Frame{Type: wire.TypePong, Seq: f.Seq, FragTotal: 1}).Marshal(); merr == nil {
@@ -206,6 +212,9 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 		}
 		if f.Type == wire.TypeControl {
 			msg := string(f.Payload)
+			if sess == nil {
+				sess = s.sessionByKey(key)
+			}
 			switch {
 			case strings.HasPrefix(msg, "AUTH:"):
 				parts := strings.SplitN(strings.TrimPrefix(msg, "AUTH:"), "|", 3)
@@ -229,7 +238,7 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 					_ = sendControl(ctx, ch, "DENIED:no_ip", f.Seq)
 					return errors.New("no ip")
 				}
-				conf, _ := json.Marshal(Conf{IP: dev.IP, DNS: s.DNS, MTU: s.MTU, Mode: "raw"})
+				conf, _ := json.Marshal(Conf{IP: dev.IP, DNS: s.DNS, MTU: s.MTU, Mode: "raw", Capabilities: []string{"probe"}})
 				if err := sendControl(ctx, ch, "CONF:"+string(conf), f.Seq); err != nil {
 					return err
 				}
@@ -251,12 +260,14 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 				}
 				sess.last.Store(time.Now().Unix())
 				s.mu.Lock()
-				if old := s.sessions[key]; old != nil {
-					old.Close()
-				}
+				old := s.sessions[key]
 				s.sessions[key] = sess
 				s.byIP[dev.IP] = sess
 				s.mu.Unlock()
+				if old != nil && old != sess {
+					// Не Close: общий carrier-канал принадлежит новому Serve.
+					old.stopOnly()
+				}
 				go sess.writer()
 			case sess != nil && strings.HasPrefix(msg, "PROBE|"):
 				sess.last.Store(time.Now().Unix())
@@ -440,14 +451,22 @@ func (s *Server) registerRaw(key string, ch carrier.Channel, deviceID, accessID 
 	}
 	sess.last.Store(time.Now().Unix())
 	s.mu.Lock()
-	if old := s.sessions[key]; old != nil {
-		old.Close()
-	}
+	old := s.sessions[key]
 	s.sessions[key] = sess
 	s.byIP[ip.String()] = sess
 	s.mu.Unlock()
+	if old != nil {
+		// Close() берёт s.mu и закрывает общий канал — только stopOnly.
+		old.stopOnly()
+	}
 	go sess.writer()
 	return sess
+}
+
+func (s *Server) sessionByKey(key string) *Session {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.sessions[key]
 }
 
 func sendControl(ctx context.Context, ch carrier.Channel, msg string, seq uint32) error {

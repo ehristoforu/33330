@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net"
+	"strings"
 	"sync"
 	"time"
 
@@ -134,6 +135,9 @@ func (l *UDPListener) identify(pkt []byte) (bool, []byte, *obfs.Session, error) 
 	if len(pkt) >= wire.HeaderLen && pkt[0] == wire.Magic0 && pkt[1] == wire.Magic1 {
 		return true, pkt, nil, nil
 	}
+	if isPlainHandshake(pkt) {
+		return true, pkt, nil, nil
+	}
 	if !obfs.LooksLikeRTP(pkt, l.compat) {
 		return false, nil, nil, errors.New("not rtp")
 	}
@@ -162,6 +166,22 @@ func (l *UDPListener) identify(pkt []byte) (bool, []byte, *obfs.Session, error) 
 		}
 	}
 	return false, nil, nil, errors.New("no matching key")
+}
+
+func isPlainHandshake(pkt []byte) bool {
+	if len(pkt) == 0 {
+		return false
+	}
+	if pkt[0] == 0xFF {
+		return true
+	}
+	if len(pkt) > 64 {
+		return false
+	}
+	msg := string(pkt)
+	return strings.HasPrefix(msg, "GETCONF_RAW:") ||
+		strings.HasPrefix(msg, "AUTH:") ||
+		strings.HasPrefix(msg, "DISCONNECT_RAW:")
 }
 
 // uniqueSalts оставлена для совместимости конфигов: сервер теперь всегда

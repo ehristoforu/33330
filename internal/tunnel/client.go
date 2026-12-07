@@ -39,6 +39,8 @@ type Conf struct {
 	DNS  []string `json:"dns"`
 	MTU  int      `json:"mtu"`
 	Mode string   `json:"mode"`
+	// Capabilities — что умеет сервер. Сейчас: "probe".
+	Capabilities []string `json:"capabilities,omitempty"`
 }
 
 type PacketIO interface {
@@ -205,6 +207,17 @@ func (c *Client) Connect(ctx context.Context) error {
 				}
 				if c.Conf.MTU == 0 {
 					c.Conf.MTU = 1280
+				}
+				// Авторизуем все воркеры wire-сессией: иначе probe и часть
+				// данных уходят на потоки без сессии.
+				if pr, ok := c.Channel.(interface {
+					Prime(context.Context, []byte) error
+				}); ok {
+					authFrame, _ := (wire.Frame{
+						Type: wire.TypeControl, Seq: c.seq.Add(1), FragTotal: 1,
+						Payload: []byte(fmt.Sprintf("AUTH:%s|%s", c.DeviceID, c.Profile.Server.Password)),
+					}).Marshal()
+					_ = pr.Prime(authCtx, authFrame)
 				}
 				c.logf("connected ip=%s mtu=%d", c.Conf.IP, c.Conf.MTU)
 				return nil

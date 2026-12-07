@@ -60,6 +60,7 @@ func (c *Client) Probe(ctx context.Context, downBytes, upBytes int64) ProbeResul
 
 	res := ProbeResult{}
 	var ping bool
+	var serverErr string
 	for attempt := 0; attempt < 2; attempt++ {
 		nonce := fmt.Sprintf("%d", time.Now().UnixNano())
 		start := time.Now()
@@ -67,14 +68,25 @@ func (c *Client) Probe(ctx context.Context, downBytes, upBytes int64) ProbeResul
 			res.Err = err.Error()
 			return res
 		}
-		if _, ok := c.waitProbe(ctx, 4*time.Second, "PROBEOK|1|ping|"+nonce); ok {
+		line, ok := c.waitProbe(ctx, 4*time.Second, "PROBEOK|1|ping|"+nonce)
+		if ok {
 			res.PingMS = time.Since(start).Milliseconds()
 			ping = true
 			break
 		}
+		if strings.HasPrefix(line, "PROBEERR|") {
+			serverErr = strings.TrimPrefix(line, "PROBEERR|")
+			break
+		}
 	}
 	if !ping {
-		res.Err = "unsupported"
+		// Отличаем «сервер не понимает probe» (тишина) от «сервер ответил
+		// ошибкой»: во втором случае обновление сервера не поможет.
+		if serverErr != "" {
+			res.Err = "server:" + serverErr
+		} else {
+			res.Err = "unsupported"
+		}
 		return res
 	}
 	res.Supported = true

@@ -573,7 +573,13 @@ object CoreController {
                 log("[OK] TUN-fd отдан ядру")
                 return true
             } catch (_: Exception) {
-                Thread.sleep(200)
+                try {
+                    Thread.sleep(200)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    log("[ERR] TUN-fd прерван")
+                    return false
+                }
             } finally {
                 runCatching { client?.close() }
             }

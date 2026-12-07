@@ -22,6 +22,7 @@ import dev.unitt.app.MainActivity
 import dev.unitt.app.data.AppSettings
 import dev.unitt.app.data.Profile
 import dev.unitt.app.data.UnittStore
+import dev.unitt.app.data.isVpnProfile
 import java.net.InetAddress
 import kotlin.concurrent.thread
 
@@ -74,10 +75,16 @@ class UnittVpnService : VpnService() {
         appSettings = cfg.settings
         acquireLocks(cfg.settings)
         if (cfg.settings.netMode == "tor") {
-            startTor(torProfileFor(cfg)!!, cfg)
+            val tp = torProfileFor(cfg)
+            if (tp == null) {
+                fatal("нет Tor-профиля")
+                return START_NOT_STICKY
+            }
+            startTor(tp, cfg)
             return START_STICKY
         }
-        val p = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
+        val vpnProfiles = cfg.profiles.filter { it.isVpnProfile() }
+        val p = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
         if (p == null) {
             fatal("нет активного профиля")
             return START_NOT_STICKY
@@ -115,7 +122,8 @@ class UnittVpnService : VpnService() {
                 torExit = cfg.settings.torExit,
             )
         } else {
-            cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
+            val vpn = cfg.profiles.filter { it.isVpnProfile() }
+            vpn.firstOrNull { it.id == cfg.activeId } ?: vpn.firstOrNull()
         }
     }
 
@@ -159,7 +167,10 @@ class UnittVpnService : VpnService() {
             }
         }
         runCatching { builder.addDisallowedApplication(packageName) }
-        val fd = builder.establish() ?: run {
+        val fd = runCatching { builder.establish() }.getOrElse { e ->
+            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            return
+        } ?: run {
             fatal("VpnService.establish() вернул null")
             return
         }
@@ -215,7 +226,12 @@ class UnittVpnService : VpnService() {
                 if (!sleepQuietly(10_000)) return@thread
                 if (stopping || !hevOn) break
                 if (!dev.unitt.app.tor.HevTunnel.available) break
-                if (!dev.unitt.app.tor.HevTunnel.nativeIsRunning()) {
+                val alive = runCatching { dev.unitt.app.tor.HevTunnel.nativeIsRunning() }
+                    .getOrElse { e ->
+                        CoreController.log("[ERR] hev nativeIsRunning: ${e.message ?: e.javaClass.simpleName}")
+                        false
+                    }
+                if (!alive) {
                     reconnectTor("туннель остановлен")
                     break
                 }
@@ -351,7 +367,10 @@ class UnittVpnService : VpnService() {
             }
         }
 
-        val fd = builder.establish() ?: run {
+        val fd = runCatching { builder.establish() }.getOrElse { e ->
+            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            return
+        } ?: run {
             fatal("VpnService.establish() вернул null")
             return
         }
@@ -392,7 +411,10 @@ class UnittVpnService : VpnService() {
         dnsList.forEach { runCatching { builder.addDnsServer(it) } }
         runCatching { builder.addDisallowedApplication(packageName) }
 
-        val fd = builder.establish() ?: run {
+        val fd = runCatching { builder.establish() }.getOrElse { e ->
+            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            return
+        } ?: run {
             fatal("VpnService.establish() вернул null")
             return
         }
