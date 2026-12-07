@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package dev.unitt.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
