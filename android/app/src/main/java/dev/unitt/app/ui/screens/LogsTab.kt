@@ -66,7 +66,7 @@ import dev.unitt.app.ui.theme.UnittColors
 import java.io.File
 
 @Composable
-fun LogsTab(vm: AppViewModel) {
+fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
     val context = LocalContext.current
     val logs by vm.logs.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
@@ -140,7 +140,7 @@ fun LogsTab(vm: AppViewModel) {
                 )
             }
             Row {
-                IconButton(onClick = { vm.runDiagnostics(context) }) {
+                IconButton(onClick = { vm.runDiagnostics(context); onOpenDiagnostics() }) {
                     Icon(Icons.Rounded.NetworkCheck, contentDescription = "Диагностика", tint = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(onClick = { vm.clearLogs() }) {

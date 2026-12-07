@@ -306,6 +306,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun pingBridge(p: Profile) {
+        val line = p.torBridges.trim()
+        if (line.isBlank() || _pinging.value.contains(p.id)) return
+        _pinging.value = _pinging.value + p.id
+        viewModelScope.launch {
+            val ping = withContext(Dispatchers.IO) {
+                runCatching { dev.unitt.app.tor.TorBridges.test(listOf(line), 3000).firstOrNull() }.getOrNull()
+            }
+            _pings.value = _pings.value + (p.id to when {
+                ping == null -> "Ошибка: нет ответа"
+                ping.ms == null -> "Ошибка: ${ping.detail.take(32)}"
+                else -> "${ping.ms} мс"
+            })
+            _pinging.value = _pinging.value - p.id
+        }
+    }
+
     fun saveAuthToken(kind: String, token: String) {
         if (kind == "max") {
             _cfg.value = store.updateSettings { it.copy(maxAccountToken = token) }

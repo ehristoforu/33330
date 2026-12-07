@@ -147,7 +147,6 @@ fun UnittApp(
                         }
                     },
                     onOpenSettings = { showSettings = true },
-                    onOpenDiagnostics = { showDiagnostics = true },
                     onOpenLogs = { selectedTab = 4 },
                 )
             },
@@ -232,7 +231,6 @@ fun UnittApp(
                                 onAddLink = { showImport = true },
                                 onEditProfile = { editProfile = it },
                                 onOpenProfiles = { selectedTab = 2 },
-                                onOpenDiagnostics = { showDiagnostics = true },
                                 onVkLogin = onVkLogin,
                                 onMaxLogin = onMaxLogin,
                             )
@@ -247,7 +245,7 @@ fun UnittApp(
                             onApplied = { selectedTab = 0 },
                         )
                         3 -> ExceptionsTab(vm = vm)
-                        else -> LogsTab(vm = vm)
+                        else -> LogsTab(vm = vm, onOpenDiagnostics = { showDiagnostics = true })
                     }
                     }
                 }

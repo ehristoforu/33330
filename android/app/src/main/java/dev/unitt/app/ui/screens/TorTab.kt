@@ -287,6 +287,8 @@ fun TorTab(
             )
         }
 
+        ProbeCard(vm = vm)
+
         Button(
             onClick = {
                 haptics.confirm()

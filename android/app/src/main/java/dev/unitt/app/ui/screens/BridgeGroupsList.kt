@@ -30,6 +30,8 @@ internal fun BridgeGroupsList(
     onEdit: (Profile) -> Unit,
     onDeleteProfile: (Profile) -> Unit,
     pings: Map<String, String>,
+    pinging: Set<String>,
+    onPingProfile: (Profile) -> Unit,
     onRefreshAuto: () -> Unit,
     onClearAuto: () -> Unit,
 ) {
@@ -80,7 +82,9 @@ internal fun BridgeGroupsList(
                         profile = p,
                         isActive = cfg.activeId == p.id,
                         pingText = pings[p.id],
+                        isPinging = pinging.contains(p.id),
                         onSelect = { onSelect(p) },
+                        onPing = { onPingProfile(p) },
                         onEdit = { onEdit(p) },
                         onDelete = { onDeleteProfile(p) },
                     )

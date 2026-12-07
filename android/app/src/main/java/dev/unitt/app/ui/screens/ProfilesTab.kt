@@ -188,6 +188,8 @@ fun ProfilesTab(
                     onEdit = onEdit,
                     onDeleteProfile = { pendingDelete = it },
                     pings = pings,
+                    pinging = pinging,
+                    onPingProfile = { vm.pingBridge(it) },
                     onRefreshAuto = { vm.refreshAutoBridges(ctx) },
                     onClearAuto = { vm.clearAutoBridges() },
                 )

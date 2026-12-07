@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -83,7 +82,6 @@ fun TunnelTab(
     onAddLink: () -> Unit,
     onEditProfile: (Profile) -> Unit,
     onOpenProfiles: () -> Unit,
-    onOpenDiagnostics: () -> Unit,
     onVkLogin: () -> Unit,
     onMaxLogin: () -> Unit,
 ) {

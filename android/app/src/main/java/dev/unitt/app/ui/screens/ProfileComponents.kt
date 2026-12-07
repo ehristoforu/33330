@@ -98,7 +98,9 @@ internal fun BridgeRow(
     profile: Profile,
     isActive: Boolean,
     pingText: String?,
+    isPinging: Boolean = false,
     onSelect: () -> Unit,
+    onPing: (() -> Unit)? = null,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -126,8 +128,15 @@ internal fun BridgeRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        if (pingText != null) {
+        if (isPinging) {
+            CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
+        } else if (pingText != null) {
             Pill(pingText, tone = if (pingText.startsWith("Ошибка")) colors.error else UnittColors.connected)
+        }
+        onPing?.let {
+            IconButton(onClick = it, modifier = Modifier.size(30.dp)) {
+                Icon(Icons.Rounded.NetworkCheck, contentDescription = "Пинг", modifier = Modifier.size(16.dp))
+            }
         }
         IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
             Icon(Icons.Filled.Edit, contentDescription = "Изменить", modifier = Modifier.size(16.dp))
