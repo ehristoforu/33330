@@ -285,6 +285,66 @@ fun TunnelTab(
             }
         }
 
+        if (active != null && active.carrier == "turn" && cfg.settings.netMode != "tor") {
+            var showProviders by remember { mutableStateOf(false) }
+            var workers by remember(active.id) { mutableStateOf(active.workers.toFloat()) }
+            AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Параметры TURN",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box {
+                        OutlinedButton(
+                            onClick = { showProviders = true },
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(providerLabel(active.provider), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        DropdownMenu(showProviders, { showProviders = false }) {
+                            listOf("vk", "vk-teams").forEach { prov ->
+                                DropdownMenuItem(
+                                    text = { Text(providerLabel(prov)) },
+                                    onClick = {
+                                        showProviders = false
+                                        if (prov != active.provider) {
+                                            vm.saveProfile(
+                                                active.copy(provider = prov, authMode = modeForProvider(prov)),
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                Text("Потоки: ${workers.toInt()}", style = MaterialTheme.typography.bodyMedium)
+                Slider(
+                    value = workers,
+                    onValueChange = { workers = it },
+                    valueRange = 1f..32f,
+                    steps = 30,
+                    onValueChangeFinished = {
+                        val n = workers.toInt().coerceIn(1, 32)
+                        if (n != active.workers) vm.saveProfile(active.copy(workers = n))
+                    },
+                )
+                Text(
+                    "Провайдер и потоки применяются при следующем подключении.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
         ProbeCard(vm = vm)
         if (active != null && (active.provider == "vk" || active.provider == "max")) {
             AppSectionCard(
