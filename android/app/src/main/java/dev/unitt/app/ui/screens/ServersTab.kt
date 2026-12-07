@@ -71,6 +71,7 @@ import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.ManagedHost
 import dev.unitt.app.data.UnittStore
 import dev.unitt.app.deploy.AccessEntry
+import dev.unitt.app.deploy.BuildInfo
 import dev.unitt.app.ui.components.AppSectionCard
 import dev.unitt.app.ui.components.QrCodeDialog
 import dev.unitt.app.ui.theme.UnittColors
@@ -225,6 +226,8 @@ private fun ServerListScreen(
                                         text = "${h.sshUser}@${h.host}:${h.sshPort}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                                 if (h.version.isNotBlank()) {
@@ -274,6 +277,8 @@ private fun ServerOverviewScreen(
     onOpenAccess: () -> Unit,
     onDeploy: () -> Unit,
 ) {
+    val ctx = LocalContext.current
+    val expectedVersion = remember(ctx) { BuildInfo.serverVersion(ctx) }
     val info by vm.serverInfo.collectAsStateWithLifecycle()
     val adminBusy by vm.adminBusy.collectAsStateWithLifecycle()
     val adminError by vm.adminError.collectAsStateWithLifecycle()
@@ -326,6 +331,25 @@ private fun ServerOverviewScreen(
                 Text("Подсеть: ${sInfo.subnet} · TUN: ${sInfo.tun}", style = MaterialTheme.typography.bodySmall)
                 Text("Листенеры: ${sInfo.listen} / raw ${sInfo.rawListen}", style = MaterialTheme.typography.bodySmall)
                 Text("Доступы: ${sInfo.accessCount} · Устройства: ${sInfo.deviceCount}", style = MaterialTheme.typography.bodySmall)
+                val outdated = expectedVersion.isNotBlank() && sInfo.version.isNotBlank() &&
+                    sInfo.version != expectedVersion
+                if (outdated) {
+                    Text(
+                        "Сервер v${sInfo.version}, приложение ждёт v$expectedVersion",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    OutlinedButton(onClick = onDeploy, modifier = Modifier.fillMaxWidth()) {
+                        Text("Передеплоить сервер")
+                    }
+                }
+                if (sInfo.capabilities.isNotEmpty() && "probe" !in sInfo.capabilities) {
+                    Text(
+                        "Сервер не умеет проверку соединения (probe) — обновите его.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             } else {
                 Text("Адрес: ${host.host} (${host.sshUser}@${host.sshPort})", style = MaterialTheme.typography.bodySmall)
                 Text("Порты: ${host.dtlsPort} / raw ${host.rawPort}", style = MaterialTheme.typography.bodySmall)
@@ -633,7 +657,7 @@ private fun ServerDeployScreen(
                         sshPassword = sshPass,
                         password = connPass,
                         dtlsPort = dtlsPort.toIntOrNull() ?: 56000,
-                        rawPort = rawPort.toIntOrNull() ?: 56001,
+                        rawPort = rawPort.toIntOrNull() ?: 56003,
                     )
                     vm.saveHost(updated)
                     vm.deploy(

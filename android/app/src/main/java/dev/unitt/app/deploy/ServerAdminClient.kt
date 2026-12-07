@@ -26,6 +26,7 @@ data class ServerInfo(
     val deviceCount: Int = 0,
     val publicHost: String = "",
     val tun: String = "",
+    val capabilities: List<String> = emptyList(),
 )
 
 data class AccessEntry(
@@ -57,6 +58,9 @@ object ServerAdminClient {
             rawListen = obj.optString("rawListen"),
             subnet = obj.optString("subnet"),
             accessCount = obj.optInt("accessCount"),
+            capabilities = obj.optJSONArray("capabilities")?.let { a ->
+                List(a.length()) { a.optString(it) }
+            } ?: emptyList(),
             deviceCount = obj.optInt("deviceCount"),
             publicHost = obj.optString("publicHost"),
             tun = obj.optString("tun"),
@@ -116,7 +120,7 @@ object ServerAdminClient {
 
     fun generateLink(host: ManagedHost, password: String, name: String, invite: String = ""): Result<String> = runCatching {
         val port = host.dtlsPort.takeIf { it > 0 } ?: 56000
-        val raw = host.rawPort.takeIf { it > 0 } ?: 56001
+        val raw = host.rawPort.takeIf { it > 0 } ?: 56003
         val q = buildString {
             append("/admin/link?host=").append(java.net.URLEncoder.encode(host.host, "UTF-8"))
             append("&port=").append(port)
