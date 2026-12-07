@@ -42,7 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,7 +56,6 @@ import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.Profile
 import dev.unitt.app.data.isVpnProfile
 import dev.unitt.app.ui.components.AppSectionCard
-import dev.unitt.app.ui.components.ProtocolChip
 
 @Composable
 fun ProfilesTab(
@@ -67,7 +65,6 @@ fun ProfilesTab(
     onEdit: (Profile) -> Unit,
     onExport: (Profile) -> Unit,
     onApplied: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") initialSection: Int = 0,
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val pings by vm.pings.collectAsStateWithLifecycle()
@@ -80,8 +77,7 @@ fun ProfilesTab(
     var renameGroup by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
 
-    var section by remember { mutableIntStateOf(initialSection.coerceIn(0, 1)) }
-    androidx.compose.runtime.LaunchedEffect(initialSection) { section = initialSection.coerceIn(0, 1) }
+    val bridgesMode = cfg.settings.netMode == "tor"
     val ctx = LocalContext.current
     val vpn = cfg.profiles.filter { it.isVpnProfile() }
     val bridgeGroupCount = cfg.profiles.count { !it.isVpnProfile() }
@@ -138,12 +134,7 @@ fun ProfilesTab(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                ProtocolChip("Turn", section == 0, modifier = Modifier.weight(1f)) { section = 0 }
-                ProtocolChip("Мосты", section == 1, modifier = Modifier.weight(1f)) { section = 1 }
-            }
-
-            if (section == 0) {
+            if (!bridgesMode) {
                 if (vpn.isEmpty()) {
                     AppSectionCard {
                         Text("Профилей пока нет", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
