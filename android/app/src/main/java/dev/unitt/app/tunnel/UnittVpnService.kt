@@ -46,6 +46,8 @@ class UnittVpnService : VpnService() {
     private var appSettings: AppSettings? = null
     @Volatile private var userStopped = false
     private var reconnectAttempt = 0
+    private var blockerTun: ParcelFileDescriptor? = null
+    @Volatile private var blocking = false
 
     override fun onCreate() {
         super.onCreate()
@@ -55,13 +57,22 @@ class UnittVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_UNBLOCK) {
+            blocking = false
+            closeBlocker()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             userStopped = true
             stopTunnel(preserveError = false)
+            val s = appSettings ?: UnittStore(this).load().settings
+            if (s.killSwitch && startBlocker()) return START_STICKY
             stopSelf()
             return START_NOT_STICKY
         }
         userStopped = false
+        closeBlocker()
         stopTunnel(preserveError = false)
         stopping = false
         val notif = notification("Подключение…")
@@ -436,6 +447,7 @@ class UnittVpnService : VpnService() {
 
     private fun stopTunnel(preserveError: Boolean) {
         stopping = true
+        closeBlocker()
         releaseLocks()
         watchdog?.interrupt()
         watchdog = null
@@ -455,8 +467,68 @@ class UnittVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        blocking = false
+        closeBlocker()
         stopTunnel(preserveError = false)
         stopSelf()
+    }
+
+    /**
+     * Kill switch: пустой VPN с маршрутом по умолчанию. Пакеты уходят в TUN,
+     * который никто не читает, — интернета нет, пока пользователь не снимет
+     * блокировку или не запустит туннель. По умолчанию выключено.
+     */
+    private fun startBlocker(): Boolean {
+        if (VpnService.prepare(this) != null) return false
+        closeBlocker()
+        val builder = Builder()
+            .setSession("Unitt kill switch")
+            .setMtu(1280)
+            .addAddress("10.111.0.2", 32)
+            .addRoute("0.0.0.0", 0)
+        runCatching {
+            builder.addAddress("fd00:111::2", 128)
+            builder.addRoute("::", 0)
+        }
+        runCatching { builder.addDisallowedApplication(packageName) }
+        val fd = runCatching { builder.establish() }.getOrNull() ?: return false
+        blockerTun = fd
+        blocking = true
+        releaseLocks()
+        val notif = blockerNotification()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            @Suppress("DEPRECATION")
+            startForeground(NOTIF_ID, notif)
+        }
+        CoreController.log("[killswitch] интернет заблокирован без VPN")
+        return true
+    }
+
+    private fun closeBlocker() {
+        val fd = blockerTun ?: return
+        blockerTun = null
+        runCatching { fd.close() }
+    }
+
+    private fun blockerNotification(): Notification {
+        val pi = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val unlock = PendingIntent.getService(
+            this, 2, Intent(this, UnittVpnService::class.java).setAction(ACTION_UNBLOCK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setContentTitle("Unitt")
+            .setContentText("Интернет заблокирован: VPN выключен (kill switch)")
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentIntent(pi)
+            .addAction(Notification.Action.Builder(null, "Отключить блокировку", unlock).build())
+            .setOngoing(true)
+            .build()
     }
 
     override fun onDestroy() {
@@ -466,6 +538,8 @@ class UnittVpnService : VpnService() {
         netCallback = null
         idleReceiver?.let { r -> runCatching { unregisterReceiver(r) } }
         idleReceiver = null
+        blocking = false
+        closeBlocker()
         stopTunnel(preserveError = CoreController.state.value.error.isNotBlank())
         super.onDestroy()
     }
@@ -475,6 +549,7 @@ class UnittVpnService : VpnService() {
         updateNotification("Ошибка: $msg")
         if (userStopped || appSettings?.keepConnected != true) {
             stopTunnel(preserveError = true)
+            if (appSettings?.killSwitch == true && startBlocker()) return
             stopSelf()
             return
         }
@@ -640,6 +715,7 @@ class UnittVpnService : VpnService() {
     companion object {
         const val ACTION_START = "dev.unitt.app.START"
         const val ACTION_STOP = "dev.unitt.app.STOP"
+        const val ACTION_UNBLOCK = "dev.unitt.app.UNBLOCK"
         // Как в Orbot/8vpn: hev-стек и tun2socks работают с большим MTU.
         private const val TOR_MTU = 8500
         private const val DELAY_FD_LISTEN_MS = 5000L

@@ -126,8 +126,6 @@ fun SettingsDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Text("Обновления", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    UpdateSection()
                     Text("Оформление", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Text("Тема оформления", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -176,7 +174,7 @@ fun SettingsDialog(
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Text("Поведение и сеть", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text("Сеть и безопасность", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     SettingSwitchRow(
                         title = "Логи при подключении",
                         subtitle = "Переключаться на вкладку «Логи» при старте",
@@ -195,6 +193,22 @@ fun SettingsDialog(
                         checked = s.blockIPv6,
                         onCheckedChange = { v -> vm.updateSettings { it.copy(blockIPv6 = v) } },
                     )
+                    SettingSwitchRow(
+                        title = "Kill switch",
+                        subtitle = "Блокировать интернет, когда VPN выключен (по умолчанию выкл.)",
+                        checked = s.killSwitch,
+                        onCheckedChange = { v ->
+                            vm.updateSettings { it.copy(killSwitch = v) }
+                            if (!v) {
+                                runCatching {
+                                    ctx.startService(
+                                        Intent(ctx, dev.unitt.app.tunnel.UnittVpnService::class.java)
+                                            .setAction(dev.unitt.app.tunnel.UnittVpnService.ACTION_UNBLOCK),
+                                    )
+                                }
+                            }
+                        },
+                    )
                     Text("Уровень логов", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("info" to "Info", "debug" to "Debug").forEach { (k, label) ->
@@ -205,7 +219,7 @@ fun SettingsDialog(
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Text("Фон и соединение", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text("Фон и удержание", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     SettingSwitchRow(
                         title = "Держать соединение",
                         subtitle = "Переподключаться при обрыве и смене сети",
@@ -306,6 +320,10 @@ fun SettingsDialog(
                             }
                         }
                     }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Text("Обновления", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    UpdateSection()
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Text("О приложении", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
