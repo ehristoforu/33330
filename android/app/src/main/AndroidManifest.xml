@@ -15,6 +15,7 @@
         tools:ignore="QueryAllPackagesPermission" />
 
     <application
+        android:name=".UnittApp"
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:icon="@drawable/ic_unitt"

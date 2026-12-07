@@ -31,6 +31,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
+    init {
+        runCatching {
+            val f = java.io.File(app.filesDir, "crash.log")
+            if (f.exists() && f.length() > 0) {
+                CoreController.log("[CRASH] прошлый вылет:\n" + f.readText().takeLast(4000))
+                f.renameTo(java.io.File(app.filesDir, "crash.log.read"))
+            }
+        }
+    }
+
     private val store = UnittStore(app)
     private val _cfg = MutableStateFlow(store.load())
     val cfg: StateFlow<AppConfig> = _cfg
