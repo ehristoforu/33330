@@ -12,6 +12,7 @@ import dev.unitt.app.data.Profile
 import dev.unitt.app.data.ProfileCompat
 import dev.unitt.app.data.Server
 import dev.unitt.app.data.UnittStore
+import dev.unitt.app.data.isVpnProfile
 import dev.unitt.app.deploy.AccessEntry
 import dev.unitt.app.deploy.DeployResult
 import dev.unitt.app.deploy.ServerAdminClient
@@ -233,7 +234,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun autoPickBestProfile() {
-        val list = _cfg.value.profiles.filter { it.carrier != "tor" && it.server.host.isNotBlank() }
+        val list = _cfg.value.profiles.filter { it.isVpnProfile() && it.server.host.isNotBlank() }
         if (list.isEmpty()) {
             notify("Нет профилей с сервером для пинга")
             return
@@ -260,7 +261,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun autoPickBestThenStart(onReady: () -> Unit) {
-        val list = _cfg.value.profiles.filter { it.carrier != "tor" && it.server.host.isNotBlank() }
+        val list = _cfg.value.profiles.filter { it.isVpnProfile() && it.server.host.isNotBlank() }
         if (list.isEmpty()) {
             onReady()
             return
@@ -395,6 +396,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _cfg.value = store.clearAutoCache()
     }
 
+    fun refreshAutoBridges(ctx: Context, onDone: (Boolean) -> Unit = {}) {
+        val s = _cfg.value.settings
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                dev.unitt.app.tor.TorBridges.fetchAuto(ctx, s.torAutoCount, s.torAutoTestBeforeUse, s.torAutoSource)
+            }
+            res.onSuccess { fetched ->
+                saveAutoBridges(
+                    dev.unitt.app.data.AutoBridgeCache(
+                        bridges = fetched.bridges,
+                        fetchedAtMs = System.currentTimeMillis(),
+                        source = fetched.source,
+                        lastTestedAtMs = System.currentTimeMillis(),
+                        lastAliveCount = fetched.bridges.size,
+                    ),
+                )
+                notify("Авто: ${fetched.bridges.size} мостов")
+                onDone(true)
+            }.onFailure {
+                notify("Авто не вышло: ${it.message}")
+                onDone(false)
+            }
+        }
+    }
+
     fun setTheme(theme: String) = updateSettings { it.copy(theme = theme) }
     fun setPalette(palette: String) = updateSettings { it.copy(palette = palette) }
     fun setDynamicColor(enabled: Boolean) = updateSettings { it.copy(dynamicColor = enabled) }
@@ -473,7 +499,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             server = Server(
                 host = h.host,
                 port = h.dtlsPort.takeIf { it > 0 } ?: 56000,
-                rawPort = h.rawPort.takeIf { it > 0 } ?: 56001,
+                rawPort = h.rawPort.takeIf { it > 0 } ?: 56003,
                 password = h.password,
             ),
             provider = "vk",

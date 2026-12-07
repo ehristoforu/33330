@@ -154,6 +154,8 @@ fun ExceptionsTab(vm: AppViewModel) {
                     text = if (active == null) "Сначала выберите профиль" else "Профиль: ${active.name.ifBlank { active.server.host }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (active != null) {

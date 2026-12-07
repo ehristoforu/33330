@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -55,8 +56,8 @@ internal fun GroupHeader(
     count: Int,
     expanded: Boolean,
     onToggle: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
+    onRename: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
 ) {
     AppSectionCard(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
@@ -76,12 +77,61 @@ internal fun GroupHeader(
                 Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("$count мост(ов)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onClick = onRename, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Filled.Edit, contentDescription = "Переименовать", modifier = Modifier.size(17.dp))
+            onRename?.let {
+                IconButton(onClick = it, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Переименовать", modifier = Modifier.size(17.dp))
+                }
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Filled.Delete, contentDescription = "Удалить группу", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
+            onDelete?.let {
+                IconButton(onClick = it, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Удалить группу", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
+                }
             }
+        }
+    }
+}
+
+@Composable
+internal fun BridgeRow(
+    profile: Profile,
+    isActive: Boolean,
+    pingText: String?,
+    onSelect: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (isActive) {
+            Icon(Icons.Filled.CheckCircle, contentDescription = "Активен", tint = colors.primary, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+        }
+        Pill(
+            text = dev.unitt.app.tor.TorBridges.kindOf(profile.torBridges) ?: "мост",
+            tone = colors.primary,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = bridgeLabel(profile.torBridges).ifBlank { profile.name },
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (pingText != null) {
+            Pill(pingText, tone = if (pingText.startsWith("Ошибка")) colors.error else UnittColors.connected)
+        }
+        IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
+            Icon(Icons.Filled.Edit, contentDescription = "Изменить", modifier = Modifier.size(16.dp))
+        }
+        IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+            Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = colors.error, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -143,10 +193,17 @@ internal fun ProfileCard(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             if (isBridge) {
                 Pill("мост", tone = colors.primary)
-                Pill(profile.torBridges.trim().substringBefore(' '), tone = colors.onSurfaceVariant)
+                Pill(
+                    profile.torBridges.trim().substringBefore(' '),
+                    tone = colors.onSurfaceVariant,
+                    modifier = Modifier.widthIn(max = 160.dp),
+                )
             } else {
                 Pill(providerLabel(profile.provider), tone = colors.primary)
                 Pill(carrierLabel(profile.carrier), tone = colors.onSurfaceVariant)

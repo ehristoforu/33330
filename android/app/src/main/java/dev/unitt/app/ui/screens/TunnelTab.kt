@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.Profile
+import dev.unitt.app.data.isVpnProfile
 import dev.unitt.app.tunnel.CoreController
 import dev.unitt.app.ui.components.AppSectionCard
 import dev.unitt.app.ui.components.ProtocolChip
@@ -89,7 +90,8 @@ fun TunnelTab(
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
     val diag by vm.diag.collectAsStateWithLifecycle()
-    val active = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
+    val vpnProfiles = cfg.profiles.filter { it.isVpnProfile() }
+    val active = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
     val effective = active?.let { vm.effectiveProfile(it) }
 
     var profileMenu by remember { mutableStateOf(false) }
@@ -132,7 +134,7 @@ fun TunnelTab(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (cfg.profiles.isNotEmpty() && active != null) {
+            if (vpnProfiles.isNotEmpty() && active != null) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { profileMenu = true },
@@ -155,7 +157,7 @@ fun TunnelTab(
                         )
                     }
                     DropdownMenu(expanded = profileMenu, onDismissRequest = { profileMenu = false }) {
-                        cfg.profiles.forEach { p ->
+                        vpnProfiles.forEach { p ->
                             val sel = p.id == active.id
                             DropdownMenuItem(
                                 text = {

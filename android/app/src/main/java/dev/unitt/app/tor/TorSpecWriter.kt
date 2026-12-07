@@ -44,9 +44,11 @@ object TorSpecWriter {
             appendLine("DormantCanceledByStartup 1")
             appendLine("DisableNetwork 0")
             appendLine("DataDirectory ${File(ctx.filesDir, "tor").absolutePath}")
-            if (spec.plugin != null) {
+            if (spec.bridges.isNotEmpty()) {
                 appendLine("UseBridges 1")
-                if (ptPort > 0) appendLine("ClientTransportPlugin ${spec.pluginKey} socks5 127.0.0.1:$ptPort")
+                if (spec.plugin != null && ptPort > 0) {
+                    appendLine("ClientTransportPlugin ${spec.pluginKey} socks5 127.0.0.1:$ptPort")
+                }
                 spec.bridges.forEach { appendLine("Bridge $it") }
             } else {
                 appendLine("UseBridges 0")

@@ -203,6 +203,8 @@ fun LogsTab(vm: AppViewModel) {
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = {

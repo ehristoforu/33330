@@ -7,13 +7,13 @@ import java.util.UUID
 data class Server(
     val host: String = "",
     val port: Int = 56000,
-    val rawPort: Int = 56001,
+    val rawPort: Int = 56003,
     val password: String = "",
 ) {
     companion object {
         fun fromJson(o: JSONObject) = Server(
             o.optString("host"), o.optInt("port", 56000),
-            o.optInt("rawPort", 56001), o.optString("password"),
+            o.optInt("rawPort", 56003), o.optString("password"),
         )
     }
 }
@@ -280,8 +280,8 @@ data class ManagedHost(
     val adminPort: Int = 56002,
     val adminToken: String = "",
     val adminPin: String = "",
-    val dtlsPort: Int = 56000,
-    val rawPort: Int = 56001,
+    val dtlsPort: Int = 56001,
+    val rawPort: Int = 56003,
     val password: String = "",
     val version: String = "",
 ) {
@@ -301,7 +301,7 @@ data class ManagedHost(
             o.optInt("sshPort", 22), o.optString("sshUser", "root"),
             o.optString("sshPassword"), o.optString("sshKey"), o.optString("hostPin"),
             o.optInt("adminPort", 56002), o.optString("adminToken"), o.optString("adminPin"),
-            o.optInt("dtlsPort", 56000), o.optInt("rawPort", 56001),
+            o.optInt("dtlsPort", 56001), o.optInt("rawPort", 56003),
             o.optString("password"), o.optString("version"),
         )
     }
@@ -485,6 +485,10 @@ data class AppConfig(
 }
 
 /** Короткая подпись моста: тип и адрес, без секретов и ключей. */
+fun Profile.isBridgeProfile(): Boolean = carrier == "tor" || torBridgeGroup.isNotBlank()
+
+fun Profile.isVpnProfile(): Boolean = !isBridgeProfile()
+
 fun bridgeLabel(line: String): String {
     val parts = line.trim().split(Regex("\\s+"))
     if (parts.isEmpty() || parts[0].isBlank()) return ""

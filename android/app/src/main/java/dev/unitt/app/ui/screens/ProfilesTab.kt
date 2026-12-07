@@ -42,21 +42,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.Profile
-import dev.unitt.app.data.bridgeLabel
+import dev.unitt.app.data.isVpnProfile
 import dev.unitt.app.ui.components.AppSectionCard
-import dev.unitt.app.ui.components.Pill
-import dev.unitt.app.ui.theme.UnittColors
+import dev.unitt.app.ui.components.ProtocolChip
 
 @Composable
 fun ProfilesTab(
@@ -79,10 +80,11 @@ fun ProfilesTab(
     var renameGroup by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
 
-    val vpn = cfg.profiles.filter { it.torBridgeGroup.isBlank() }
-    val groups = cfg.profiles.filter { it.torBridgeGroup.isNotBlank() }
-        .groupBy { it.torBridgeGroup }
-        .toSortedMap()
+    var section by remember { mutableIntStateOf(initialSection.coerceIn(0, 1)) }
+    androidx.compose.runtime.LaunchedEffect(initialSection) { section = initialSection.coerceIn(0, 1) }
+    val ctx = LocalContext.current
+    val vpn = cfg.profiles.filter { it.isVpnProfile() }
+    val bridgeGroupCount = cfg.profiles.count { !it.isVpnProfile() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -103,7 +105,7 @@ fun ProfilesTab(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "${vpn.size} VPN · ${groups.size} групп мостов",
+                        text = "${vpn.size} VPN · $bridgeGroupCount мостов",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -136,30 +138,35 @@ fun ProfilesTab(
                 }
             }
 
-            if (cfg.profiles.isEmpty()) {
-                AppSectionCard {
-                    Text("Профилей пока нет", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Импортируйте ссылку unitt://, qwdtt://, wdtt://, freeturn://, mrtt://, openflux:// или создайте профиль вручную.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onAddLink, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                            Text("Импорт")
-                        }
-                        OutlinedButton(onClick = onCreateNew, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                            Text("Создать")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ProtocolChip("Turn", section == 0, modifier = Modifier.weight(1f)) { section = 0 }
+                ProtocolChip("Мосты", section == 1, modifier = Modifier.weight(1f)) { section = 1 }
+            }
+
+            if (section == 0) {
+                if (vpn.isEmpty()) {
+                    AppSectionCard {
+                        Text("Профилей пока нет", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Импортируйте ссылку unitt://, qwdtt://, wdtt://, freeturn://, mrtt://, openflux:// или создайте профиль вручную.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onAddLink, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                                Text("Импорт")
+                            }
+                            OutlinedButton(onClick = onCreateNew, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                                Text("Создать")
+                            }
                         }
                     }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 84.dp),
-                ) {
-                    if (vpn.isNotEmpty()) {
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 84.dp),
+                    ) {
                         item(key = "vpn-header") { SectionHeader("VPN-профили", vpn.size) }
                         items(vpn, key = { it.id }) { p ->
                             ProfileCard(
@@ -178,37 +185,21 @@ fun ProfilesTab(
                             )
                         }
                     }
-                    groups.forEach { (group, list) ->
-                        item(key = "group-$group") {
-                            GroupHeader(
-                                name = group,
-                                count = list.size,
-                                expanded = group in expanded,
-                                onToggle = {
-                                    expanded = if (group in expanded) expanded - group else expanded + group
-                                },
-                                onRename = { renameGroup = group },
-                                onDelete = { pendingGroupDelete = group },
-                            )
-                        }
-                        if (group in expanded) {
-                            items(list, key = { it.id }) { p ->
-                                ProfileCard(
-                                    profile = p,
-                                    isActive = isActive(cfg.activeId, cfg.profiles, p),
-                                    pingText = pings[p.id],
-                                    isPinging = pinging.contains(p.id),
-                                    onSelect = { select(vm, p, onApplied) },
-                                    onPing = null,
-                                    onEdit = { onEdit(p) },
-                                    onExport = { onExport(p) },
-                                    onDuplicate = null,
-                                    onDelete = { pendingDelete = p },
-                                )
-                            }
-                        }
-                    }
                 }
+            } else {
+                BridgeGroupsList(
+                    cfg = cfg,
+                    expanded = expanded,
+                    onToggle = { g -> expanded = if (g in expanded) expanded - g else expanded + g },
+                    onRenameGroup = { renameGroup = it },
+                    onDeleteGroup = { pendingGroupDelete = it },
+                    onSelect = { p -> select(vm, p, onApplied) },
+                    onEdit = onEdit,
+                    onDeleteProfile = { pendingDelete = it },
+                    pings = pings,
+                    onRefreshAuto = { vm.refreshAutoBridges(ctx) },
+                    onClearAuto = { vm.clearAutoBridges() },
+                )
             }
         }
 

@@ -104,7 +104,7 @@ object LinkParser {
             val port = p.getQueryParameter("port")?.toIntOrNull()
                 ?: p.getQueryParameter("server")?.substringAfter(":", "56000")?.toIntOrNull()
                 ?: 56000
-            val rawPort = p.getQueryParameter("rawPort")?.toIntOrNull() ?: 56001
+            val rawPort = p.getQueryParameter("rawPort")?.toIntOrNull() ?: 56003
             val prov = p.getQueryParameter("provider") ?: "vk"
             return Profile(
                 name = p.getQueryParameter("name") ?: "Unitt",
@@ -208,7 +208,7 @@ object LinkParser {
         require(f.size >= 6) { "wdtt: expected 6 fields" }
         return Profile(
             name = "WDTT ${f[0]}",
-            server = Server(f[0], f[1].toIntOrNull() ?: 56000, 56001, f[4]),
+            server = Server(f[0], f[1].toIntOrNull() ?: 56000, 56003, f[4]),
             provider = "vk-anon",
             authMode = "hashes",
             invite = f.drop(5).joinToString(":"),
@@ -222,7 +222,7 @@ object LinkParser {
         val port = peer.substringAfterLast(":", "56000").toIntOrNull() ?: 56000
         return Profile(
             name = o.optString("name", "FreeTurn"),
-            server = Server(host, port, 56001),
+            server = Server(host, port, 56003),
             carrier = if (o.optString("provider") == "vk") "turn" else "direct",
             provider = if (o.optString("provider") == "vk") "vk-anon" else o.optString("provider", "vk-anon"),
             authMode = "hashes",
@@ -255,7 +255,7 @@ object LinkParser {
         }
         return Profile(
             name = params["name"] ?: "Legacy",
-            server = Server(host, port, 56001, params["password"].orEmpty()),
+            server = Server(host, port, 56003, params["password"].orEmpty()),
             provider = if (provider == "vk") "vk-anon" else provider,
             authMode = when (provider) { "vk" -> "hashes"; "jitsi" -> "room"; else -> "account" },
             invite = invite,

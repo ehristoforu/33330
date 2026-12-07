@@ -1,0 +1,101 @@
+package dev.unitt.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.unitt.app.data.AppConfig
+import dev.unitt.app.data.Profile
+import dev.unitt.app.data.buildBridgeGroups
+
+@Composable
+internal fun BridgeGroupsList(
+    cfg: AppConfig,
+    expanded: Set<String>,
+    onToggle: (String) -> Unit,
+    onRenameGroup: (String) -> Unit,
+    onDeleteGroup: (String) -> Unit,
+    onSelect: (Profile) -> Unit,
+    onEdit: (Profile) -> Unit,
+    onDeleteProfile: (Profile) -> Unit,
+    pings: Map<String, String>,
+    onRefreshAuto: () -> Unit,
+    onClearAuto: () -> Unit,
+) {
+    val groups = remember(cfg) { buildBridgeGroups(cfg) }
+    if (groups.isEmpty()) {
+        Text(
+            "Мостов пока нет. Создайте группу и вставьте строки obfs4, webtunnel, snowflake, meek или vanilla.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 12.dp),
+        )
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(bottom = 84.dp),
+    ) {
+        groups.forEach { group ->
+            item(key = "bg-${group.name}") {
+                GroupHeader(
+                    name = group.name,
+                    count = group.count,
+                    expanded = group.name in expanded,
+                    onToggle = { onToggle(group.name) },
+                    onRename = if (group.isAuto) null else ({ onRenameGroup(group.name) }),
+                    onDelete = if (group.isAuto) null else ({ onDeleteGroup(group.name) }),
+                )
+            }
+            if (group.name in expanded) {
+                if (group.isAuto) {
+                    item(key = "bg-auto-actions-${group.name}") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(onClick = onRefreshAuto, modifier = Modifier.weight(1f)) {
+                                Text("Обновить")
+                            }
+                            OutlinedButton(onClick = onClearAuto, modifier = Modifier.weight(1f)) {
+                                Text("Очистить")
+                            }
+                        }
+                    }
+                }
+                items(group.profiles, key = { it.id }) { p ->
+                    BridgeRow(
+                        profile = p,
+                        isActive = cfg.activeId == p.id,
+                        pingText = pings[p.id],
+                        onSelect = { onSelect(p) },
+                        onEdit = { onEdit(p) },
+                        onDelete = { onDeleteProfile(p) },
+                    )
+                }
+                if (group.profiles.isEmpty() && !group.isAuto) {
+                    item(key = "bg-legacy-${group.name}") {
+                        Text(
+                            "Набор не разложен на профили. Добавьте его заново или откройте в Tor.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

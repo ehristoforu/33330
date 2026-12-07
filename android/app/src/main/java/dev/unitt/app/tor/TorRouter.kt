@@ -151,7 +151,11 @@ object TorRouter {
 
     private fun candidates(ctx: Context, cfg: AppConfig, p: Profile): List<TorSpec> {
         val primary = TorPlanner.build(ctx, cfg, p)
-        val out = mutableListOf(primary)
+        val out = if (primary.mode == TorTransport.CUSTOM) {
+            runCatching { TorPlanner.customSpecs(cfg, p) }.getOrElse { listOf(primary) }.toMutableList()
+        } else {
+            mutableListOf(primary)
+        }
         val mode = primary.mode
         val allowFallback = mode == TorTransport.AUTO ||
             (mode == TorTransport.CUSTOM && cfg.settings.torCustomFailoverSets) ||
@@ -183,7 +187,7 @@ object TorRouter {
         if (mode == TorTransport.CUSTOM && cfg.settings.torCustomFailoverSets) {
             for (set in cfg.bridgeSets) {
                 if (set.id == cfg.settings.torCustomBridgeSetId || set.bridges.isEmpty()) continue
-                val plugin = TorPlanner.pluginFor(set.bridges)
+                val plugin = runCatching { TorPlanner.pluginFor(set.bridges) }.getOrNull()
                 out += TorSpec(
                     TorTransport.CUSTOM,
                     plugin,

@@ -61,6 +61,7 @@ fun TorTab(
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var showAutoSettings by remember { mutableStateOf(false) }
+    var showExitPicker by remember { mutableStateOf(false) }
 
     fun saveAuto(fetched: TorBridges.AutoFetch) {
         vm.saveAutoBridges(
@@ -102,9 +103,9 @@ fun TorTab(
         } else {
             ""
         }
-        val lines = TorBridges.webtunnelLines(text)
+        val lines = TorBridges.bridgeLines(text)
         if (lines.isEmpty()) {
-            status = "На странице не нашлось webtunnel-мостов"
+            status = "На странице не нашлось известных мостов"
             return@rememberLauncherForActivityResult
         }
         saveAuto(TorBridges.AutoFetch(lines, "webview"))
@@ -271,13 +272,20 @@ fun TorTab(
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        OutlinedTextField(
-            s.torExit,
-            { vm.setTorExit(it) },
-            label = { Text("Выходная страна (пусто = мир/авто, напр. de)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        OutlinedButton(onClick = { showExitPicker = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                "Выходная страна: ${exitCountryLabel(s.torExit)}",
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+        if (showExitPicker) {
+            ExitCountryDialog(
+                current = s.torExit,
+                onDismiss = { showExitPicker = false },
+                onPick = { vm.setTorExit(it) },
+            )
+        }
 
         Button(
             onClick = {

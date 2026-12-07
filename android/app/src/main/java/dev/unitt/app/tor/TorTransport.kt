@@ -74,34 +74,49 @@ object TorPlanner {
     }
 
     private fun autoSpec(ctx: Context, cfg: AppConfig): TorSpec {
-        val bridges = cfg.autoBridges.bridges.filter { isSupported(it) }
+        val bridges = cfg.autoBridges.bridges.filter { TorBridges.kindOf(it) != null }
         if (bridges.isEmpty()) return snowflakeSpec(ctx)
         val plugin = pluginFor(bridges)
         return TorSpec(TorTransport.AUTO, plugin, pluginKeyFor(plugin), bridges, false, "auto")
     }
 
-    private fun customSpec(cfg: AppConfig, p: Profile): TorSpec {
+    private fun customSpec(cfg: AppConfig, p: Profile): TorSpec = customSpecs(cfg, p).first()
+
+    /** Смешанный набор делится по типам: у каждого плагина свой spec. */
+    fun customSpecs(cfg: AppConfig, p: Profile): List<TorSpec> {
+        val (bridges, source) = customBridges(cfg, p)
+        if (bridges.isEmpty()) {
+            throw IllegalStateException("нет мостов — добавьте группу во вкладке «Профили»")
+        }
+        val grouped = LinkedHashMap<String, MutableList<String>>()
+        for (line in bridges) {
+            val kind = TorBridges.kindOf(line) ?: continue
+            grouped.getOrPut(kind) { mutableListOf() } += line
+        }
+        if (grouped.isEmpty()) throw IllegalStateException("нет поддержанных мостов")
+        return grouped.map { (kind, lines) ->
+            val plugin = pluginForKind(kind)
+            TorSpec(TorTransport.CUSTOM, plugin, pluginKeyFor(plugin), lines, false, source)
+        }
+    }
+
+    private fun customBridges(cfg: AppConfig, p: Profile): Pair<List<String>, String> {
         // Свой мост профиля — главный источник. Группа нужна для фейловера
         // и для Tor-режима без выбранного профиля.
         val own = p.torBridges.lines().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("#") }
         if (own.isNotEmpty()) {
-            val plugin = pluginFor(own)
-            return TorSpec(TorTransport.CUSTOM, plugin, pluginKeyFor(plugin), own, false,
-                p.torBridgeGroup.ifBlank { p.name.ifBlank { "custom" } })
+            return own to p.torBridgeGroup.ifBlank { p.name.ifBlank { "custom" } }
         }
         if (p.torBridgeGroup.isNotBlank()) {
             val sibling = cfg.profiles.firstOrNull {
                 it.torBridgeGroup == p.torBridgeGroup && it.torBridges.isNotBlank()
             }
-            if (sibling != null) return customSpec(cfg, sibling)
+            if (sibling != null) return customBridges(cfg, sibling)
         }
         val set = cfg.bridgeSets.firstOrNull { it.id == cfg.settings.torCustomBridgeSetId }
             ?: cfg.bridgeSets.firstOrNull { it.id == p.torBridgeSetId }
             ?: cfg.bridgeSets.firstOrNull { it.profileId == p.id }
-        val bridges = set?.bridges.orEmpty()
-        if (bridges.isEmpty()) throw IllegalStateException("нет мостов — добавьте группу во вкладке «Профили»")
-        val plugin = pluginFor(bridges)
-        return TorSpec(TorTransport.CUSTOM, plugin, pluginKeyFor(plugin), bridges, false, set?.name ?: "custom")
+        return set?.bridges.orEmpty() to (set?.name ?: "custom")
     }
 
     private fun snowflakeSpec(ctx: Context): TorSpec =
@@ -122,21 +137,26 @@ object TorPlanner {
         key: String,
     ): TorSpec = TorSpec(mode, plugin, key, bridges, false, mode.id)
 
-    fun pluginFor(lines: List<String>): String = when {
-        lines.any { it.startsWith("webtunnel ") } -> IPtProxy.Webtunnel
-        lines.any { it.startsWith("obfs4 ") } -> IPtProxy.Obfs4
-        lines.any { it.startsWith("meek") } -> IPtProxy.MeekLite
-        else -> IPtProxy.Snowflake
+    fun pluginFor(lines: List<String>): String? {
+        val kind = lines.firstNotNullOfOrNull { TorBridges.kindOf(it) } ?: return null
+        return pluginForKind(kind)
     }
 
-    fun pluginKeyFor(plugin: String): String = when (plugin) {
+    private fun pluginForKind(kind: String): String? = when (kind) {
+        "webtunnel" -> IPtProxy.Webtunnel
+        "obfs4" -> IPtProxy.Obfs4
+        "snowflake" -> IPtProxy.Snowflake
+        "meek" -> IPtProxy.MeekLite
+        "vanilla" -> null
+        "dnstt" -> throw IllegalStateException("dnstt не поддержан этой сборкой IPtProxy")
+        else -> null
+    }
+
+    fun pluginKeyFor(plugin: String?): String = when (plugin) {
         IPtProxy.Webtunnel -> "webtunnel"
         IPtProxy.Obfs4 -> "obfs4"
         IPtProxy.MeekLite -> "meek_lite"
-        else -> "snowflake"
+        IPtProxy.Snowflake -> "snowflake"
+        else -> ""
     }
-
-    private fun isSupported(line: String): Boolean =
-        line.startsWith("webtunnel ") || line.startsWith("obfs4 ") ||
-            line.startsWith("meek") || line.startsWith("snowflake ")
 }

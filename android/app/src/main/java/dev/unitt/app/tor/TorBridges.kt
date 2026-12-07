@@ -34,6 +34,8 @@ object TorBridges {
     const val AMP_CACHE = "https://cdn.ampproject.org/"
     val AMP_FRONTS = listOf("www.google.com")
 
+    val KNOWN_TRANSPORTS = setOf("obfs4", "webtunnel", "snowflake", "meek", "meek_lite", "dnstt")
+
     data class Bridge(
         val raw: String,
         val transport: String,
@@ -41,6 +43,9 @@ object TorBridges {
         val port: Int,
         val url: String,
         val fronts: List<String>,
+        val fingerprint: String = "",
+        val args: Map<String, String> = emptyMap(),
+        val isVanilla: Boolean = false,
     ) {
         val isWebtunnel: Boolean get() = transport == "webtunnel"
     }
@@ -54,6 +59,10 @@ object TorBridges {
         val transport = if (firstIsAddress) "" else parts[0]
         val address = if (firstIsAddress) parts[0] else parts[1]
         val hostPort = splitAddress(address) ?: return null
+        val args = parts.mapNotNull { tok ->
+            val eq = tok.indexOf('=')
+            if (eq <= 0) null else tok.substring(0, eq) to tok.substring(eq + 1)
+        }.toMap()
         return Bridge(
             raw = line.trim(),
             transport = transport,
@@ -62,7 +71,30 @@ object TorBridges {
             url = piece(line, "url"),
             fronts = piece(line, "fronts").split(',').filter { it.isNotBlank() } +
                 listOfNotNull(piece(line, "front").takeIf { it.isNotBlank() }),
+            fingerprint = parts.firstOrNull { it.matches(Regex("[0-9A-Fa-f]{40}")) }.orEmpty(),
+            args = args,
+            isVanilla = firstIsAddress,
         )
+    }
+
+    /**
+     * Тип моста: известный транспорт, "vanilla" (адрес без плагина) или null.
+     * Неизвестный префикс не считается снежинкой — его просто пропускаем.
+     */
+    fun kindOf(line: String): String? {
+        val parts = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (parts.size < 2) return null
+        val first = parts[0]
+        val firstIsAddress = first.contains('.') || first.startsWith("[")
+        if (firstIsAddress) {
+            val fp = parts[1]
+            return if (fp.contains('=') || fp.matches(Regex("[0-9A-Fa-f]{40}"))) "vanilla" else null
+        }
+        val t = when (first.lowercase()) {
+            "meek_lite", "meek-client" -> "meek"
+            else -> first.lowercase()
+        }
+        return t.takeIf { it in KNOWN_TRANSPORTS }
     }
 
     /** Цель проверки: у webtunnel реальный фронт — домен из url, а не адрес в строке. */
@@ -104,9 +136,13 @@ object TorBridges {
         }
     }
 
-    /** Строки webtunnel из произвольного текста (страница, вставка). */
+    /** Мосты любого поддержанного типа (obfs4, webtunnel, snowflake, meek, vanilla). */
+    fun bridgeLines(text: String): List<String> =
+        text.lineSequence().map { it.trim() }.filter { kindOf(it) != null }.toList()
+
+    /** Строки webtunnel из произвольного текста (совместимость). */
     fun webtunnelLines(text: String): List<String> =
-        text.lineSequence().map { it.trim() }.filter { it.startsWith("webtunnel ") }.toList()
+        text.lineSequence().map { it.trim() }.filter { it.startsWith("webtunnel ") }.toList().toList()
 
     fun parsePage(html: String): List<String> {
         val at = html.indexOf("id=\"bridgelines\"")
@@ -131,7 +167,7 @@ object TorBridges {
         } finally {
             conn.disconnect()
         }
-        parsePage(html).filter { it.startsWith("webtunnel ") }
+        parsePage(html).filter { kindOf(it) != null }
     }
 
     data class AutoFetch(val bridges: List<String>, val source: String)

@@ -89,6 +89,7 @@ fun UnittApp(
     }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var profilesSection by rememberSaveable { mutableIntStateOf(0) }
     var dragTargetIndex by remember { mutableIntStateOf(-1) }
     var dragProgress by remember { mutableFloatStateOf(0f) }
 
@@ -222,7 +223,7 @@ fun UnittApp(
                                 vm = vm,
                                 onConnect = ::handleConnect,
                                 onDisconnect = onDisconnect,
-                                onOpenGroups = { selectedTab = 2 },
+                                onOpenGroups = { profilesSection = 1; selectedTab = 2 },
                             )
                         } else {
                             TunnelTab(
@@ -245,6 +246,7 @@ fun UnittApp(
                             onEdit = { editProfile = it },
                             onExport = { exportProfile = it },
                             onApplied = { selectedTab = 0 },
+                            initialSection = profilesSection,
                         )
                         3 -> ExceptionsTab(vm = vm)
                         else -> LogsTab(vm = vm)
