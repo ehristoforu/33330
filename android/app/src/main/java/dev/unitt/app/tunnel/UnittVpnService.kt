@@ -12,6 +12,7 @@ import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.IpPrefix
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -281,15 +282,18 @@ class UnittVpnService : VpnService() {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onLost(network: Network) {
-                if (stopping) return
+                if (stopping || isVpnNetwork(network)) return
+                if (network != defaultNetwork) return
+                val fallback = physicalNetwork()
+                defaultNetwork = fallback
+                runCatching { setUnderlyingNetworks(fallback?.let { arrayOf(it) }) }
+                if (fallback != null) return
                 if (!networkDown) CoreController.log("[net] сеть пропала — жду восстановления")
                 networkDown = true
-                defaultNetwork = null
-                runCatching { setUnderlyingNetworks(null) }
             }
 
             override fun onAvailable(network: Network) {
-                if (stopping) return
+                if (stopping || isVpnNetwork(network)) return
                 defaultNetwork = network
                 runCatching { setUnderlyingNetworks(arrayOf(network)) }
                 val wasDown = networkDown
@@ -530,10 +534,29 @@ class UnittVpnService : VpnService() {
 
     private fun onTunUp() {
         reconnectAttempt = 0
-        defaultNetwork?.let { n ->
+        val n = defaultNetwork ?: physicalNetwork()
+        if (n != null) {
+            defaultNetwork = n
             runCatching { setUnderlyingNetworks(arrayOf(n)) }
         }
     }
+
+    private fun isVpnNetwork(network: Network): Boolean = runCatching {
+        getSystemService(ConnectivityManager::class.java)
+            ?.getNetworkCapabilities(network)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }.getOrDefault(false)
+
+    /** Физическая сеть (Wi-Fi/LTE), без самого VPN; activeNetwork может быть VPN. */
+    private fun physicalNetwork(): Network? = runCatching {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return null
+        val active = cm.activeNetwork
+        if (active != null && !isVpnNetwork(active)) return active
+        cm.allNetworks.firstOrNull { n ->
+            val c = cm.getNetworkCapabilities(n)
+            c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && !isVpnNetwork(n)
+        }
+    }.getOrNull()
 
     private fun releaseLocks() {
         lockRenew?.interrupt()
