@@ -29,6 +29,32 @@ object ProfileCompat {
         return ""
     }
 
+    /** Меняет Endpoint в ini, не трогая остальной конфиг. */
+    fun withEndpoint(ini: String, endpoint: String): String {
+        val lines = ini.lines().toMutableList()
+        var section = ""
+        var peerAt = -1
+        for ((i, raw) in lines.withIndex()) {
+            val line = raw.trim()
+            if (line.startsWith("[") && line.endsWith("]")) {
+                section = line.trim('[', ']').lowercase()
+                if (section == "peer" && peerAt < 0) peerAt = i
+                continue
+            }
+            val eq = line.indexOf('=')
+            if (eq <= 0) continue
+            if (section == "peer" && line.substring(0, eq).trim().equals("endpoint", true)) {
+                lines[i] = "Endpoint = $endpoint"
+                return lines.joinToString("\n")
+            }
+        }
+        if (peerAt >= 0) {
+            lines.add(peerAt + 1, "Endpoint = $endpoint")
+            return lines.joinToString("\n")
+        }
+        return (ini.trimEnd() + "\n\n[Peer]\nEndpoint = $endpoint\n").trimStart()
+    }
+
     fun sanitize(p: Profile): Profile {
         var q = p
         // warp — это WireGuard по локальному конфигу, значит нужен TURN-канал.

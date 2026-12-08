@@ -39,6 +39,21 @@ class WarpCompatTest {
     }
 
     @Test
+    fun withEndpointReplacesPeerEndpoint() {
+        val out = ProfileCompat.withEndpoint(WarpPresets.publicWarp, "162.159.192.1:2408")
+        assertEquals("162.159.192.1:2408", ProfileCompat.warpEndpoint(out))
+        assertTrue(out.contains("PrivateKey = Bxe+"))
+    }
+
+    @Test
+    fun withEndpointInsertsIntoPeerSection() {
+        val ini = "[Interface]\nPrivateKey = x\nAddress = 172.16.0.2/32\n\n[Peer]\nPublicKey = abc"
+        val out = ProfileCompat.withEndpoint(ini, "1.2.3.4:2408")
+        assertEquals("1.2.3.4:2408", ProfileCompat.warpEndpoint(out))
+        assertTrue(out.indexOf("[Peer]") < out.indexOf("Endpoint"))
+    }
+
+    @Test
     fun sanitizeKeepsWarpOnTurn() {
         val p = Profile(mode = "warp", carrier = "s3", provider = "vk-teams")
         val q = ProfileCompat.sanitize(p)

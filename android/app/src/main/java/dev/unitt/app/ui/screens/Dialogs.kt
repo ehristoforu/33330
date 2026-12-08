@@ -765,6 +765,20 @@ fun ProfileEditorDialog(
                         }
                         if (p.mode == "warp") {
                             val endpoint = ProfileCompat.warpEndpoint(p.warp)
+                            var epMenu by remember { mutableStateOf(false) }
+                            Box {
+                                OutlinedButton(onClick = { epMenu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Text(endpoint.ifBlank { "Выбрать точку входа (Endpoint)" })
+                                }
+                                DropdownMenu(epMenu, { epMenu = false }) {
+                                    WarpPresets.endpoints.forEach { (label, host) ->
+                                        DropdownMenuItem(text = { Text("$label · $host") }, onClick = {
+                                            p = p.copy(warp = ProfileCompat.withEndpoint(p.warp.ifBlank { WarpPresets.publicWarp }, host))
+                                            epMenu = false
+                                        })
+                                    }
+                                }
+                            }
                             Text(
                                 if (endpoint.isBlank()) {
                                     "WARP: вставьте ini WireGuard — Endpoint станет адресом пира TURN."
