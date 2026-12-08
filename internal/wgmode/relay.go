@@ -84,7 +84,13 @@ func NewRelay(ctx context.Context, addr string, planned int) (*Relay, error) {
 func (r *Relay) Addr() string { return r.addr }
 
 // Add подключает ещё один DTLS-воркер и запускает его приём/keepalive.
-func (r *Relay) Add(c net.Conn) {
+func (r *Relay) Add(c net.Conn) { r.add(c, true) }
+
+// AddRaw подключает поток без 0xFF-keepalive: внешний WireGuard-сервер
+// (mode=warp) такие пакеты не понимает.
+func (r *Relay) AddRaw(c net.Conn) { r.add(c, false) }
+
+func (r *Relay) add(c net.Conn, keepalive bool) {
 	w := &relayWorker{conn: c}
 	w.alive.Store(true)
 	r.mu.Lock()
@@ -94,7 +100,9 @@ func (r *Relay) Add(c net.Conn) {
 	r.mu.Unlock()
 	fmt.Printf("STAGE|disp|ready=%d/%d\n", ready, planned)
 	go r.readRemote(w)
-	go Keepalive(r.ctx, c)
+	if keepalive {
+		go Keepalive(r.ctx, c)
+	}
 }
 
 func (r *Relay) readLocal() {

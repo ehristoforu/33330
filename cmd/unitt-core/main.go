@@ -234,7 +234,7 @@ func runWarpMode(ctx context.Context, p config.Profile, ch carrier.Channel) {
 		os.Exit(1)
 	}
 	defer relay.Close()
-	relay.Add(wgmode.ConnForChannel(ch))
+	relay.AddRaw(wgmode.ConnForChannel(ch))
 	if *tunSock != "" {
 		f, err := wgmode.ReceiveFD(ctx, *tunSock, 60*time.Second)
 		if err != nil {
