@@ -2,6 +2,7 @@ package dev.unitt.app
 
 import dev.unitt.app.data.Profile
 import dev.unitt.app.data.ProfileCompat
+import dev.unitt.app.data.WarpConf
 import dev.unitt.app.data.WarpPresets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,6 +65,29 @@ class WarpCompatTest {
         assertTrue(!changed.contains("Jc = 16"))
         val clean = ProfileCompat.withJunk(changed, null)
         assertTrue(!clean.contains("Jc ="))
+    }
+
+    @Test
+    fun versionBuildsExpectedKeys() {
+        val awg = WarpConf.build(WarpPresets.publicWarp, "3.1", "DNS")
+        assertTrue(awg.contains("Jc = 4"))
+        assertTrue(awg.contains("S3 = 0"))
+        assertTrue(awg.contains("I1 = <b 0x"))
+        assertTrue(awg.contains("RekeyAfterTime = 100-120"))
+        assertTrue(awg.contains("RandomTrailers = off"))
+        assertTrue(awg.contains("PersistentKeepalive = 25-35"))
+        assertEquals("3.1", WarpConf.versionOf(awg))
+        val wg = WarpConf.build(awg, "wg")
+        assertEquals("wg", WarpConf.versionOf(wg))
+        assertTrue(!wg.contains("Jc"))
+        assertTrue(wg.contains("PrivateKey = Bxe+"))
+    }
+
+    @Test
+    fun dnsReplaced() {
+        val out = ProfileCompat.withDns(WarpPresets.publicWarp, "9.9.9.9")
+        assertTrue(out.contains("DNS = 9.9.9.9"))
+        assertTrue(!out.contains("77.88.8.8"))
     }
 
     @Test

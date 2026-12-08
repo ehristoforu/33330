@@ -74,6 +74,7 @@ import dev.unitt.app.AppViewModel
 import dev.unitt.app.BuildConfig
 import dev.unitt.app.data.Profile
 import dev.unitt.app.data.ProfileCompat
+import dev.unitt.app.data.WarpConf
 import dev.unitt.app.data.WarpPresets
 import dev.unitt.app.ui.components.ProtocolChip
 import dev.unitt.app.ui.components.QrCodeDialog
@@ -765,16 +766,65 @@ fun ProfileEditorDialog(
                         }
                         if (p.mode == "warp") {
                             val endpoint = ProfileCompat.warpEndpoint(p.warp)
+                            val version = WarpConf.versionOf(p.warp)
                             var epMenu by remember { mutableStateOf(false) }
+                            var protoMenu by remember { mutableStateOf(false) }
+                            var dnsMenu by remember { mutableStateOf(false) }
+                            var i1Menu by remember { mutableStateOf(false) }
+                            var i1Type by remember { mutableStateOf("Auto") }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    OutlinedButton(onClick = { protoMenu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Text(WarpConf.versions.firstOrNull { it.first == version }?.second ?: version)
+                                    }
+                                    DropdownMenu(protoMenu, { protoMenu = false }) {
+                                        WarpConf.versions.forEach { (v, label) ->
+                                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                                                p = p.copy(warp = WarpConf.build(p.warp, v, i1Type))
+                                                protoMenu = false
+                                            })
+                                        }
+                                    }
+                                }
+                                if (version != "wg") {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        OutlinedButton(onClick = { i1Menu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Text("I1: $i1Type")
+                                        }
+                                        DropdownMenu(i1Menu, { i1Menu = false }) {
+                                            WarpConf.i1Types.forEach { t ->
+                                                DropdownMenuItem(text = { Text(t) }, onClick = {
+                                                    i1Type = t
+                                                    p = p.copy(warp = WarpConf.build(p.warp, version, t))
+                                                    i1Menu = false
+                                                })
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             Box {
                                 OutlinedButton(onClick = { epMenu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                                     Text(endpoint.ifBlank { "Выбрать точку входа (Endpoint)" })
                                 }
                                 DropdownMenu(epMenu, { epMenu = false }) {
-                                    WarpPresets.endpoints.forEach { (label, host) ->
+                                    WarpConf.endpoints.forEach { (label, host) ->
                                         DropdownMenuItem(text = { Text("$label · $host") }, onClick = {
                                             p = p.copy(warp = ProfileCompat.withEndpoint(p.warp.ifBlank { WarpPresets.publicWarp }, host))
                                             epMenu = false
+                                        })
+                                    }
+                                }
+                            }
+                            Box {
+                                OutlinedButton(onClick = { dnsMenu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Text("DNS из списка")
+                                }
+                                DropdownMenu(dnsMenu, { dnsMenu = false }) {
+                                    WarpConf.dnsPresets.forEach { (label, servers) ->
+                                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                                            p = p.copy(warp = ProfileCompat.withDns(p.warp.ifBlank { WarpPresets.publicWarp }, servers))
+                                            dnsMenu = false
                                         })
                                     }
                                 }

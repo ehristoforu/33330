@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -84,9 +85,13 @@ func runDevice(ctx context.Context, relay *Relay, tunDev tun.Device, cfg WGConfi
 		dev.Close()
 		return fmt.Errorf("wgmode: peer key: %w", err)
 	}
+	allowed := "allowed_ip=0.0.0.0/0\n"
+	if strings.Contains(cfg.Address, ":") || strings.Contains(cfg.AllowedIPs, "::") {
+		allowed += "allowed_ip=::/0\n"
+	}
 	ipc := fmt.Sprintf(
-		"private_key=%s\npublic_key=%s\nallowed_ip=0.0.0.0/0\nendpoint=%s\npersistent_keepalive_interval=%d\n",
-		priv, pub, relayAddr, keepaliveInterval(cfg.Keepalive),
+		"private_key=%s\npublic_key=%s\n%sendpoint=%s\npersistent_keepalive_interval=%d\n",
+		priv, pub, allowed, relayAddr, keepaliveInterval(cfg.Keepalive),
 	)
 	for k, v := range cfg.Awg {
 		ipc += k + "=" + v + "\n"
@@ -101,6 +106,14 @@ func runDevice(ctx context.Context, relay *Relay, tunDev tun.Device, cfg WGConfi
 	}
 	if logf != nil {
 		logf("wgmode: device up ip=%s relay=%s", cfg.Address, relayAddr)
+		if len(cfg.Awg) > 0 {
+			names := make([]string, 0, len(cfg.Awg))
+			for k := range cfg.Awg {
+				names = append(names, k)
+			}
+			sort.Strings(names)
+			logf("wgmode: awg params %s", strings.Join(names, ","))
+		}
 	}
 	go deviceStats(ctx, dev)
 	<-ctx.Done()

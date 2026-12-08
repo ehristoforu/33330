@@ -157,3 +157,44 @@ func TestParseJunkParams(t *testing.T) {
 		t.Fatalf("junk = %v", c.Awg)
 	}
 }
+
+func TestParseAwgKeys(t *testing.T) {
+	ini := `[Interface]
+PrivateKey = a
+Address = 172.16.0.2/32
+Jc = 4
+Jmin = 40
+Jmax = 70
+S1 = 0
+S2 = 0
+H1 = 5
+H2 = 6
+I1 = <b 0x1234>
+RekeyAfterTime = 100-120
+RandomTrailers = off
+DisableCookies = on
+[Peer]
+PublicKey = b
+PersistentKeepalive = 25-35
+Endpoint = h:1
+`
+	c, err := ParseWGConfig(ini)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"jc": "4", "jmin": "40", "jmax": "70", "s1": "0", "s2": "0",
+		"h1": "5", "h2": "6", "i1": "<b 0x1234>",
+		"rekey_after_time": "100-120",
+		"random_trailers":  "false",
+		"disable_cookies":  "true",
+	}
+	for k, v := range want {
+		if c.Awg[k] != v {
+			t.Fatalf("%s = %q, want %q (%v)", k, c.Awg[k], v, c.Awg)
+		}
+	}
+	if c.Keepalive != 25 {
+		t.Fatalf("keepalive = %d", c.Keepalive)
+	}
+}

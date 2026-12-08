@@ -288,19 +288,32 @@ type WGConfig struct {
 	Awg map[string]string
 }
 
-// awgKeys — UAPI-имена AmneziaWG, которые ядро принимает без изменений.
-var awgKeys = map[string]bool{
-	"jc": true, "jmin": true, "jmax": true,
-	"s1": true, "s2": true, "s3": true, "s4": true,
-	"h1": true, "h2": true, "h3": true, "h4": true,
-	"i1": true, "i2": true, "i3": true, "i4": true, "i5": true,
-	"content_padding_addition": true,
-	"random_trailers":          true,
-	"disable_cookies":          true,
-	"header_protection_key":    true,
-	"rekey_after_time":         true, "rekey_timeout": true,
-	"reject_after_time": true, "keepalive_timeout": true,
-	"max_handshake_attempts": true,
+// awgKeys — имя в ini (без 「_」 и регистра) → UAPI-ключ AmneziaWG.
+var awgKeys = map[string]string{
+	"jc": "jc", "jmin": "jmin", "jmax": "jmax",
+	"s1": "s1", "s2": "s2", "s3": "s3", "s4": "s4",
+	"h1": "h1", "h2": "h2", "h3": "h3", "h4": "h4",
+	"i1": "i1", "i2": "i2", "i3": "i3", "i4": "i4", "i5": "i5",
+	"contentpaddingaddition": "content_padding_addition",
+	"randomtrailers":         "random_trailers",
+	"disablecookies":         "disable_cookies",
+	"headerprotectionkey":    "header_protection_key",
+	"rekeyaftertime":         "rekey_after_time",
+	"rekeytimeout":           "rekey_timeout",
+	"rejectaftertime":        "reject_after_time",
+	"keepalivetimeout":       "keepalive_timeout",
+	"maxhandshakeattempts":   "max_handshake_attempts",
+}
+
+// awgValue приводит on/off к виду, который ждёт UAPI.
+func awgValue(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "on", "true", "yes":
+		return "true"
+	case "off", "false", "no":
+		return "false"
+	}
+	return v
 }
 
 func ParseWGConfig(ini string) (WGConfig, error) {
@@ -333,11 +346,13 @@ func ParseWGConfig(ini string) (WGConfig, error) {
 				c.MTU = n
 			}
 		default:
-			if strings.HasPrefix(section, "interface") && awgKeys[k] {
+			awk := strings.ReplaceAll(k, "_", "")
+			awk = strings.ReplaceAll(awk, "-", "")
+			if uapi, ok := awgKeys[awk]; ok && strings.HasPrefix(section, "interface") {
 				if c.Awg == nil {
 					c.Awg = make(map[string]string)
 				}
-				c.Awg[k] = v
+				c.Awg[uapi] = awgValue(v)
 			}
 		case "peer/publickey":
 			set(&c.PeerPublic)
@@ -346,7 +361,12 @@ func ParseWGConfig(ini string) (WGConfig, error) {
 		case "peer/endpoint":
 			set(&c.Endpoint)
 		case "peer/persistentkeepalive":
-			if n, err := strconv.Atoi(v); err == nil {
+			// AWG 3.x допускает диапазон "25-35" — берём нижнюю границу.
+			low := v
+			if i := strings.IndexByte(low, '-'); i > 0 {
+				low = low[:i]
+			}
+			if n, err := strconv.Atoi(strings.TrimSpace(low)); err == nil {
 				c.Keepalive = n
 			}
 		}

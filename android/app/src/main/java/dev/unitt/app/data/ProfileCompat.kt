@@ -43,6 +43,32 @@ object ProfileCompat {
         return lines.joinToString("\n")
     }
 
+    /** Меняет DNS в [Interface], не трогая остальной конфиг. */
+    fun withDns(ini: String, servers: String): String {
+        val lines = ini.lines().toMutableList()
+        var section = ""
+        var ifaceAt = -1
+        for ((i, raw) in lines.withIndex()) {
+            val line = raw.trim()
+            if (line.startsWith("[") && line.endsWith("]")) {
+                section = line.trim('[', ']').lowercase()
+                if (section == "interface" && ifaceAt < 0) ifaceAt = i
+                continue
+            }
+            val eq = line.indexOf('=')
+            if (eq <= 0) continue
+            if (section == "interface" && line.substring(0, eq).trim().equals("dns", true)) {
+                lines[i] = "DNS = $servers"
+                return lines.joinToString("\n")
+            }
+        }
+        if (ifaceAt >= 0) {
+            lines.add(ifaceAt + 1, "DNS = $servers")
+            return lines.joinToString("\n")
+        }
+        return ("[Interface]\nDNS = $servers\n" + ini).trimStart()
+    }
+
     /** Меняет Endpoint в ini, не трогая остальной конфиг. */
     fun withEndpoint(ini: String, endpoint: String): String {
         val lines = ini.lines().toMutableList()
