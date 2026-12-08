@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
+	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
@@ -91,9 +93,50 @@ func RunDevice(ctx context.Context, relay *Relay, tunFile *os.File, ini string, 
 	if logf != nil {
 		logf("wgmode: device up ip=%s relay=%s", cfg.Address, relayAddr)
 	}
+	go deviceStats(ctx, dev)
 	<-ctx.Done()
 	dev.Close()
 	return nil
+}
+
+// deviceStats печатает состояние сессии WireGuard, только когда оно меняется.
+// По нему видно: handshake прошёл (hs>0) и идёт ли реальный трафик (tx/rx).
+func deviceStats(ctx context.Context, dev *device.Device) {
+	var last string
+	t := time.NewTicker(10 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		st, err := dev.IpcGet()
+		if err != nil {
+			continue
+		}
+		var hs, tx, rx string
+		for _, line := range strings.Split(st, "\n") {
+			k, v, ok := strings.Cut(line, "=")
+			if !ok {
+				continue
+			}
+			switch k {
+			case "last_handshake_time_sec":
+				hs = v
+			case "tx_bytes":
+				tx = v
+			case "rx_bytes":
+				rx = v
+			}
+		}
+		cur := "hs=" + hs + " tx=" + tx + " rx=" + rx
+		if cur == last {
+			continue
+		}
+		last = cur
+		fmt.Printf("STAGE|wg|dev %s\n", cur)
+	}
 }
 
 func keepaliveInterval(n int) int {

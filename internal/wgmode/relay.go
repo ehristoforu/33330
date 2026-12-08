@@ -125,7 +125,9 @@ func (r *Relay) readLocal() {
 			fmt.Printf("STAGE|wg|relay up=%d\n", n)
 		}
 		p := append([]byte(nil), buf[:n]...)
-		_ = r.send(p)
+		if err := r.send(p); err != nil {
+			fmt.Printf("STAGE|wg|relay send: %v\n", err)
+		}
 	}
 }
 
@@ -168,6 +170,7 @@ func (r *Relay) readRemote(w *relayWorker) {
 				continue
 			}
 			w.alive.Store(false)
+			fmt.Printf("STAGE|wg|relay recv: %v\n", err)
 			return
 		}
 		if n == 1 && buf[0] == 0xFF {
