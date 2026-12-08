@@ -284,10 +284,23 @@ type WGConfig struct {
 	AllowedIPs string
 	Endpoint   string
 	Keepalive  int
-	// Jc/Jmin/Jmax — «мусорные» пакеты AmneziaWG перед handshake.
-	Jc   int
-	Jmin int
-	Jmax int
+	// Awg — параметры AmneziaWG как есть, ключ → значение из [Interface].
+	Awg map[string]string
+}
+
+// awgKeys — UAPI-имена AmneziaWG, которые ядро принимает без изменений.
+var awgKeys = map[string]bool{
+	"jc": true, "jmin": true, "jmax": true,
+	"s1": true, "s2": true, "s3": true, "s4": true,
+	"h1": true, "h2": true, "h3": true, "h4": true,
+	"i1": true, "i2": true, "i3": true, "i4": true, "i5": true,
+	"content_padding_addition": true,
+	"random_trailers":          true,
+	"disable_cookies":          true,
+	"header_protection_key":    true,
+	"rekey_after_time":         true, "rekey_timeout": true,
+	"reject_after_time": true, "keepalive_timeout": true,
+	"max_handshake_attempts": true,
 }
 
 func ParseWGConfig(ini string) (WGConfig, error) {
@@ -319,17 +332,12 @@ func ParseWGConfig(ini string) (WGConfig, error) {
 			if n, err := strconv.Atoi(v); err == nil {
 				c.MTU = n
 			}
-		case "interface/jc":
-			if n, err := strconv.Atoi(v); err == nil {
-				c.Jc = n
-			}
-		case "interface/jmin":
-			if n, err := strconv.Atoi(v); err == nil {
-				c.Jmin = n
-			}
-		case "interface/jmax":
-			if n, err := strconv.Atoi(v); err == nil {
-				c.Jmax = n
+		default:
+			if strings.HasPrefix(section, "interface") && awgKeys[k] {
+				if c.Awg == nil {
+					c.Awg = make(map[string]string)
+				}
+				c.Awg[k] = v
 			}
 		case "peer/publickey":
 			set(&c.PeerPublic)

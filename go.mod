@@ -1,8 +1,9 @@
 module github.com/unitt/unitt
 
-go 1.24.0
+go 1.25.0
 
 require (
+	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261116
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/pion/dtls/v3 v3.1.16
@@ -17,7 +18,6 @@ require (
 )
 
 require (
-	github.com/google/btree v1.1.3 // indirect
 	github.com/pion/datachannel v1.6.4 // indirect
 	github.com/pion/interceptor v0.1.51 // indirect
 	github.com/pion/mdns/v2 v2.2.2 // indirect

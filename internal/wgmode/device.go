@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"golang.zx2c4.com/wireguard/conn"
-	"golang.zx2c4.com/wireguard/device"
-	"golang.zx2c4.com/wireguard/tun"
+	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
+	"github.com/amnezia-vpn/amneziawg-go/v3/device"
+	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
 )
 
 // fdTun wraps an already-open TUN file (passed from the app) as tun.Device.
@@ -88,8 +88,8 @@ func runDevice(ctx context.Context, relay *Relay, tunDev tun.Device, cfg WGConfi
 		"private_key=%s\npublic_key=%s\nallowed_ip=0.0.0.0/0\nendpoint=%s\npersistent_keepalive_interval=%d\n",
 		priv, pub, relayAddr, keepaliveInterval(cfg.Keepalive),
 	)
-	if cfg.Jc > 0 {
-		sendJunk(relay, cfg)
+	for k, v := range cfg.Awg {
+		ipc += k + "=" + v + "\n"
 	}
 	if err := dev.IpcSet(ipc); err != nil {
 		dev.Close()
@@ -173,23 +173,6 @@ func deviceStats(ctx context.Context, dev *device.Device) {
 		}
 		last = cur
 		fmt.Printf("STAGE|wg|dev %s\n", cur)
-	}
-}
-
-// sendJunk шлёт Jc случайных пакетов Jmin..Jmax до handshake — приём
-// AmneziaWG. Обычный WireGuard-сервер такие пакеты просто игнорирует.
-func sendJunk(relay *Relay, cfg WGConfig) {
-	jmin, jmax := cfg.Jmin, cfg.Jmax
-	if jmin < 1 {
-		jmin = 40
-	}
-	if jmax < jmin {
-		jmax = jmin
-	}
-	for i := 0; i < cfg.Jc && i < 128; i++ {
-		p := make([]byte, jmin+randIntn(jmax-jmin))
-		randRead(p)
-		_ = relay.send(p)
 	}
 }
 

@@ -153,7 +153,7 @@ func TestParseJunkParams(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Jc != 6 || c.Jmin != 10 || c.Jmax != 50 {
-		t.Fatalf("junk = %d/%d/%d", c.Jc, c.Jmin, c.Jmax)
+	if c.Awg["jc"] != "6" || c.Awg["jmin"] != "10" || c.Awg["jmax"] != "50" {
+		t.Fatalf("junk = %v", c.Awg)
 	}
 }
