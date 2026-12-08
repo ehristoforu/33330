@@ -284,6 +284,10 @@ type WGConfig struct {
 	AllowedIPs string
 	Endpoint   string
 	Keepalive  int
+	// Jc/Jmin/Jmax — «мусорные» пакеты AmneziaWG перед handshake.
+	Jc   int
+	Jmin int
+	Jmax int
 }
 
 func ParseWGConfig(ini string) (WGConfig, error) {
@@ -314,6 +318,18 @@ func ParseWGConfig(ini string) (WGConfig, error) {
 		case "interface/mtu":
 			if n, err := strconv.Atoi(v); err == nil {
 				c.MTU = n
+			}
+		case "interface/jc":
+			if n, err := strconv.Atoi(v); err == nil {
+				c.Jc = n
+			}
+		case "interface/jmin":
+			if n, err := strconv.Atoi(v); err == nil {
+				c.Jmin = n
+			}
+		case "interface/jmax":
+			if n, err := strconv.Atoi(v); err == nil {
+				c.Jmax = n
 			}
 		case "peer/publickey":
 			set(&c.PeerPublic)

@@ -147,3 +147,13 @@ func TestKeyToHex(t *testing.T) {
 		t.Fatal("garbage key accepted")
 	}
 }
+
+func TestParseJunkParams(t *testing.T) {
+	c, err := ParseWGConfig("[Interface]\nPrivateKey = a\nAddress = 172.16.0.2/32\nJc = 6\nJmin = 10\nJmax = 50\n[Peer]\nPublicKey = b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Jc != 6 || c.Jmin != 10 || c.Jmax != 50 {
+		t.Fatalf("junk = %d/%d/%d", c.Jc, c.Jmin, c.Jmax)
+	}
+}

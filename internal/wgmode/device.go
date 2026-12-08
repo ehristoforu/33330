@@ -88,6 +88,9 @@ func runDevice(ctx context.Context, relay *Relay, tunDev tun.Device, cfg WGConfi
 		"private_key=%s\npublic_key=%s\nallowed_ip=0.0.0.0/0\nendpoint=%s\npersistent_keepalive_interval=%d\n",
 		priv, pub, relayAddr, keepaliveInterval(cfg.Keepalive),
 	)
+	if cfg.Jc > 0 {
+		sendJunk(relay, cfg)
+	}
 	if err := dev.IpcSet(ipc); err != nil {
 		dev.Close()
 		return fmt.Errorf("wgmode: ipcset: %w", err)
@@ -170,6 +173,23 @@ func deviceStats(ctx context.Context, dev *device.Device) {
 		}
 		last = cur
 		fmt.Printf("STAGE|wg|dev %s\n", cur)
+	}
+}
+
+// sendJunk шлёт Jc случайных пакетов Jmin..Jmax до handshake — приём
+// AmneziaWG. Обычный WireGuard-сервер такие пакеты просто игнорирует.
+func sendJunk(relay *Relay, cfg WGConfig) {
+	jmin, jmax := cfg.Jmin, cfg.Jmax
+	if jmin < 1 {
+		jmin = 40
+	}
+	if jmax < jmin {
+		jmax = jmin
+	}
+	for i := 0; i < cfg.Jc && i < 128; i++ {
+		p := make([]byte, jmin+randIntn(jmax-jmin))
+		randRead(p)
+		_ = relay.send(p)
 	}
 }
 
