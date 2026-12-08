@@ -343,6 +343,11 @@ object CoreController {
                             onVkAuthRequired?.invoke(line.substringAfter("VK_AUTH_REQUIRED|").trim())
                         }
                         line.startsWith("WGCONF|") -> {
+                            _pipeline.value = _pipeline.value.copy(
+                                provider = PipelineStepState.OK,
+                                carrier = PipelineStepState.OK,
+                                auth = PipelineStepState.OK,
+                            )
                             onWgConf?.invoke(line.substringAfter("WGCONF|").trim())
                         }
                         line.startsWith("STAGE|carrier") -> {

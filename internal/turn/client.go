@@ -244,6 +244,13 @@ func (c *Client) ReadPacket(ctx context.Context) ([]byte, error) {
 		err error
 		buf []byte
 	}
+	// Дедлайн на сокет, иначе горутина ReadFrom переживает ctx и потом
+	// съедает чужую датаграмму: сначала handshake, потом весь поток.
+	if dl, ok := ctx.Deadline(); ok {
+		_ = c.relay.SetReadDeadline(dl)
+	} else {
+		_ = c.relay.SetReadDeadline(time.Time{})
+	}
 	ch := make(chan res, 1)
 	go func() {
 		buf := make([]byte, 65536)

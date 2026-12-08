@@ -51,6 +51,9 @@ type Relay struct {
 	peer   atomic.Pointer[net.UDPAddr]
 	closed chan struct{}
 	once   sync.Once
+
+	firstUp   atomic.Bool
+	firstDown atomic.Bool
 }
 
 // NewRelay биндит локальный UDP-порт (SO_REUSEADDR, как в qWDTT).
@@ -118,6 +121,9 @@ func (r *Relay) readLocal() {
 			}
 		}
 		r.peer.Store(addr)
+		if r.firstUp.CompareAndSwap(false, true) {
+			fmt.Printf("STAGE|wg|relay up=%d\n", n)
+		}
 		p := append([]byte(nil), buf[:n]...)
 		_ = r.send(p)
 	}
@@ -166,6 +172,9 @@ func (r *Relay) readRemote(w *relayWorker) {
 		}
 		if n == 1 && buf[0] == 0xFF {
 			continue
+		}
+		if r.firstDown.CompareAndSwap(false, true) {
+			fmt.Printf("STAGE|wg|relay down=%d\n", n)
 		}
 		dst := r.peer.Load()
 		if dst == nil {
