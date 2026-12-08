@@ -170,8 +170,8 @@ object WarpConf {
 
     private fun stunRequest(): ByteArray {
         val out = ByteArray(20)
-        out[0] = 0x00; out[1] = 0x01; out[2] = 0x00; out[3] = 0x00
-        out[4] = 0x21; out[5] = 0x12; out[6] = 0xA4; out[7] = 0x42
+        val header = byteArrayOf(0x00, 0x01, 0x00, 0x00, 0x21, 0x12, 0xA4.toByte(), 0x42)
+        header.copyInto(out, 0)
         val cookie = ByteArray(12)
         rnd.nextBytes(cookie)
         System.arraycopy(cookie, 0, out, 8, 12)
