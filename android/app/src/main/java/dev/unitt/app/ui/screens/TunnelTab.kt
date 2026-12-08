@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.Profile
 import dev.unitt.app.data.isVpnProfile
+import dev.unitt.app.data.profilesForMode
 import dev.unitt.app.tunnel.CoreController
 import dev.unitt.app.ui.components.AppSectionCard
 import dev.unitt.app.ui.components.ProtocolChip
@@ -88,7 +89,7 @@ fun TunnelTab(
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
     val diag by vm.diag.collectAsStateWithLifecycle()
-    val vpnProfiles = cfg.profiles.filter { it.isVpnProfile() }
+    val vpnProfiles = profilesForMode(cfg.profiles, cfg.settings.netMode)
     val active = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
     val effective = active?.let { vm.effectiveProfile(it) }
 

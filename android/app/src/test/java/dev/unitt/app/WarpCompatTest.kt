@@ -54,6 +54,19 @@ class WarpCompatTest {
     }
 
     @Test
+    fun junkParamsSetAndRemoved() {
+        val withJunk = ProfileCompat.withJunk(WarpPresets.publicWarp, 16, 40, 70)
+        assertTrue(withJunk.contains("Jc = 16"))
+        assertTrue(withJunk.contains("Jmin = 40"))
+        assertTrue(withJunk.contains("Jmax = 70"))
+        val changed = ProfileCompat.withJunk(withJunk, 6, 10, 50)
+        assertTrue(changed.contains("Jc = 6"))
+        assertTrue(!changed.contains("Jc = 16"))
+        val clean = ProfileCompat.withJunk(changed, null)
+        assertTrue(!clean.contains("Jc ="))
+    }
+
+    @Test
     fun sanitizeKeepsWarpOnTurn() {
         val p = Profile(mode = "warp", carrier = "s3", provider = "vk-teams")
         val q = ProfileCompat.sanitize(p)

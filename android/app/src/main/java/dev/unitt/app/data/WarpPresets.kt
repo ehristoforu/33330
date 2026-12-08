@@ -17,9 +17,6 @@ object WarpPresets {
         Address = 172.16.0.2/32
         DNS = 77.88.8.8, 77.88.8.1
         MTU = 1280
-        Jc = 16
-        Jmin = 40
-        Jmax = 70
 
         [Peer]
         PublicKey = bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=

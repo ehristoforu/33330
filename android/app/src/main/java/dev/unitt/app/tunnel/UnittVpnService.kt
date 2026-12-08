@@ -95,10 +95,10 @@ class UnittVpnService : VpnService() {
             startTor(tp, cfg)
             return START_STICKY
         }
-        val vpnProfiles = cfg.profiles.filter { it.isVpnProfile() }
+        val vpnProfiles = dev.unitt.app.data.profilesForMode(cfg.profiles, cfg.settings.netMode)
         val p = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
         if (p == null) {
-            fatal("нет активного профиля")
+            fatal(if (cfg.settings.netMode == "warp") "нет WARP-профиля" else "нет активного профиля")
             return START_NOT_STICKY
         }
         if (p.carrier == "tor") {
@@ -134,7 +134,7 @@ class UnittVpnService : VpnService() {
                 torExit = cfg.settings.torExit,
             )
         } else {
-            val vpn = cfg.profiles.filter { it.isVpnProfile() }
+            val vpn = dev.unitt.app.data.profilesForMode(cfg.profiles, cfg.settings.netMode)
             vpn.firstOrNull { it.id == cfg.activeId } ?: vpn.firstOrNull()
         }
     }

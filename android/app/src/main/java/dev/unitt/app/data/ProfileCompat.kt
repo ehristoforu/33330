@@ -29,6 +29,20 @@ object ProfileCompat {
         return ""
     }
 
+    /** Ставит (или убирает) параметры мусора AmneziaWG; null = убрать. */
+    fun withJunk(ini: String, jc: Int?, jmin: Int = 40, jmax: Int = 70): String {
+        val keys = setOf("jc", "jmin", "jmax")
+        val lines = ini.lines().filterNot { l ->
+            val eq = l.indexOf('=')
+            eq > 0 && keys.contains(l.substring(0, eq).trim().lowercase())
+        }.toMutableList()
+        if (jc == null) return lines.joinToString("\n")
+        val add = listOf("Jc = $jc", "Jmin = $jmin", "Jmax = $jmax")
+        val at = lines.indexOfFirst { it.trim().equals("[Interface]", true) }
+        if (at >= 0) lines.addAll(at + 1, add) else lines.addAll(0, add)
+        return lines.joinToString("\n")
+    }
+
     /** Меняет Endpoint в ini, не трогая остальной конфиг. */
     fun withEndpoint(ini: String, endpoint: String): String {
         val lines = ini.lines().toMutableList()

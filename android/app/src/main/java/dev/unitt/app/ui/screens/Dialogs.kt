@@ -798,6 +798,19 @@ fun ProfileEditorDialog(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                ProtocolChip(
+                                    "Без мусора",
+                                    ProfileCompat.withJunk(p.warp, null, 0, 0) == p.warp,
+                                    modifier = Modifier.weight(1f),
+                                ) { p = p.copy(warp = ProfileCompat.withJunk(p.warp, null, 0, 0)) }
+                                ProtocolChip("AWG 16/40/70", p.warp.contains("Jc = 16"), modifier = Modifier.weight(1f)) {
+                                    p = p.copy(warp = ProfileCompat.withJunk(p.warp, 16, 40, 70))
+                                }
+                                ProtocolChip("AWG 6/10/50", p.warp.contains("Jc = 6"), modifier = Modifier.weight(1f)) {
+                                    p = p.copy(warp = ProfileCompat.withJunk(p.warp, 6, 10, 50))
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
                                     onClick = { p = p.copy(warp = WarpPresets.publicWarp) },
                                     shape = RoundedCornerShape(12.dp),

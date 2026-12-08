@@ -492,6 +492,15 @@ fun Profile.isBridgeProfile(): Boolean = carrier == "tor" || torBridgeGroup.isNo
 
 fun Profile.isVpnProfile(): Boolean = !isBridgeProfile()
 
+fun Profile.isWarpProfile(): Boolean = mode == "warp"
+
+/** Профили, которые видны и подключаются в выбранном верхнем режиме. */
+fun profilesForMode(profiles: List<Profile>, netMode: String): List<Profile> = when (netMode) {
+    "tor" -> profiles.filter { it.isBridgeProfile() }
+    "warp" -> profiles.filter { it.isWarpProfile() }
+    else -> profiles.filter { it.isVpnProfile() && !it.isWarpProfile() }
+}
+
 fun bridgeLabel(line: String): String {
     val parts = line.trim().split(Regex("\\s+"))
     if (parts.isEmpty() || parts[0].isBlank()) return ""

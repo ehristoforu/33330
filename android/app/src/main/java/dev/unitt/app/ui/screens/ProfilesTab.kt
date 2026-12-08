@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.data.Profile
 import dev.unitt.app.data.isVpnProfile
+import dev.unitt.app.data.profilesForMode
 import dev.unitt.app.ui.components.AppSectionCard
 
 @Composable
@@ -79,7 +80,7 @@ fun ProfilesTab(
 
     val bridgesMode = cfg.settings.netMode == "tor"
     val ctx = LocalContext.current
-    val vpn = cfg.profiles.filter { it.isVpnProfile() }
+    val vpn = profilesForMode(cfg.profiles, cfg.settings.netMode)
     val bridgeGroupCount = cfg.profiles.count { !it.isVpnProfile() }
 
     Box(modifier = Modifier.fillMaxSize()) {
