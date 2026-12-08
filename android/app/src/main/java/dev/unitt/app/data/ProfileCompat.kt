@@ -11,8 +11,28 @@ object ProfileCompat {
     /** Выбор UDP/TCP/TLS и obfs имеет смысл только у TURN/direct. */
     fun supportsTransport(carrier: String): Boolean = supportsWg(carrier)
 
+    /** Endpoint из [Peer] — по нему ядро выбирает TURN-пира для mode=warp. */
+    fun warpEndpoint(ini: String): String {
+        var section = ""
+        for (raw in ini.lineSequence()) {
+            val line = raw.trim()
+            if (line.startsWith("[") && line.endsWith("]")) {
+                section = line.trim('[', ']').lowercase()
+                continue
+            }
+            val i = line.indexOf('=')
+            if (i <= 0) continue
+            if (section == "peer" && line.substring(0, i).trim().equals("endpoint", true)) {
+                return line.substring(i + 1).trim()
+            }
+        }
+        return ""
+    }
+
     fun sanitize(p: Profile): Profile {
         var q = p
+        // warp — это WireGuard по локальному конфигу, значит нужен TURN-канал.
+        if (q.mode == "warp" && !supportsWg(q.carrier)) q = q.copy(carrier = "turn")
         // Ключ VK/VK Teams — это только TURN-креды. Профиль, импортированный
         // из qwdtt://, больше не должен оставаться на чужом канале.
         if ((q.provider == "vk" || q.provider == "vk-teams" || q.provider == "ok" ||
@@ -43,7 +63,11 @@ object ProfileCompat {
     fun blockers(p: Profile): List<String> {
         val out = mutableListOf<String>()
         if (p.carrier == "tor") return out
-        if (p.server.host.isBlank()) out += "не задан сервер"
+        if (p.mode == "warp") {
+            if (warpEndpoint(p.warp).isBlank()) out += "WARP: в конфиге нет Endpoint"
+        } else if (p.server.host.isBlank()) {
+            out += "не задан сервер"
+        }
         if (p.carrier == "telemost") out += "Telemost не реализован"
         if (p.carrier == "s3" && (p.s3.endpoint.isBlank() || p.s3.bucket.isBlank())) {
             out += "S3: endpoint и bucket"

@@ -199,9 +199,10 @@ object CoreController {
         val deviceId = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID) ?: "android"
         // WG возможен только поверх TURN/direct; для S3/WebRTC/room принудительно raw.
         val useWg = p.mode == "wg" && (p.carrier == "turn" || p.carrier == "direct")
+        val useWarp = p.mode == "warp"
         val args = mutableListOf(
             bin.absolutePath,
-            "-mode", if (useWg) "wg" else "raw",
+            "-mode", if (useWarp) "warp" else if (useWg) "wg" else "raw",
             "-listen", "127.0.0.1:$listenPort",
             "-carrier", p.carrier,
             "-provider", p.provider,
@@ -222,8 +223,11 @@ object CoreController {
         if (!probeEnabled) args += listOf("-probe=false")
         if (!probeAuto) args += listOf("-probe-auto=false")
         if (diag) args += "-diag"
-        if (useWg) {
+        if (useWg || useWarp) {
             args += listOf("-tun-sock", tunSockPath(ctx))
+        }
+        if (useWarp && p.warp.isNotBlank()) {
+            args += listOf("-warp-config", p.warp)
         }
         if (p.jitsiRoom.isNotBlank()) args += listOf("-jitsi-room", p.jitsiRoom)
         if (p.turnUrls.isNotEmpty()) args += listOf("-turn-urls", p.turnUrls.joinToString(","))
@@ -300,7 +304,12 @@ object CoreController {
         if (p.vkAccessToken.isNotBlank()) pb.environment()["UNITT_VK_TOKEN"] = p.vkAccessToken
         if (p.maxToken.isNotBlank()) pb.environment()["UNITT_MAX_TOKEN"] = p.maxToken
 
-        log("[INFO] Запуск ядра: ${p.carrier}/${p.provider} -> ${p.server.host}:${peerPort(p)}${if (p.mode == "wg") " [wg]" else ""}")
+        val modeLabel = when (p.mode) {
+            "wg" -> " [wg]"
+            "warp" -> " [warp]"
+            else -> ""
+        }
+        log("[INFO] Запуск ядра: ${p.carrier}/${p.provider} -> ${p.server.host}:${peerPort(p)}$modeLabel")
 
         val proc = runCatching { pb.start() }.getOrElse {
             val err = "Не удалось запустить ядро: ${it.message}"

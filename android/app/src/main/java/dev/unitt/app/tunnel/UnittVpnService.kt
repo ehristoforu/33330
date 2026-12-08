@@ -108,7 +108,7 @@ class UnittVpnService : VpnService() {
         CoreController.start(this, p, 9000) { ip, dns, mtu ->
             openTun(p, ip, dns, mtu, cfg.settings.blockIPv6)
         }
-        if (p.mode == "wg" && (p.carrier == "turn" || p.carrier == "direct")) {
+        if ((p.mode == "wg" || p.mode == "warp") && (p.carrier == "turn" || p.carrier == "direct")) {
             CoreController.onWgConf = { b64 -> openWgTun(p, b64) }
         }
         thread(name = "unitt-core-watch", isDaemon = true) {

@@ -73,6 +73,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.unitt.app.AppViewModel
 import dev.unitt.app.BuildConfig
 import dev.unitt.app.data.Profile
+import dev.unitt.app.data.ProfileCompat
+import dev.unitt.app.data.WarpPresets
 import dev.unitt.app.ui.components.ProtocolChip
 import dev.unitt.app.ui.components.QrCodeDialog
 import dev.unitt.app.ui.components.SegmentedModeSwitch
@@ -755,8 +757,44 @@ fun ProfileEditorDialog(
                     Text("Режим ядра", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     if (p.carrier == "turn" || p.carrier == "direct") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            ProtocolChip("Сырой IP (raw)", p.mode != "wg", modifier = Modifier.weight(1f)) { p = p.copy(mode = "raw") }
+                            ProtocolChip("Сырой IP (raw)", p.mode == "raw", modifier = Modifier.weight(1f)) { p = p.copy(mode = "raw") }
                             ProtocolChip("WireGuard", p.mode == "wg", modifier = Modifier.weight(1f)) { p = p.copy(mode = "wg") }
+                            ProtocolChip("WARP", p.mode == "warp", modifier = Modifier.weight(1f)) {
+                                p = p.copy(mode = "warp", warp = p.warp.ifBlank { WarpPresets.publicWarp })
+                            }
+                        }
+                        if (p.mode == "warp") {
+                            val endpoint = ProfileCompat.warpEndpoint(p.warp)
+                            Text(
+                                if (endpoint.isBlank()) {
+                                    "WARP: вставьте ini WireGuard — Endpoint станет адресом пира TURN."
+                                } else {
+                                    "Пир TURN из конфига: $endpoint"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedTextField(
+                                p.warp,
+                                { p = p.copy(warp = it) },
+                                label = { Text("WireGuard ini (публичный WARP или свой)") },
+                                minLines = 6,
+                                maxLines = 12,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = { p = p.copy(warp = WarpPresets.publicWarp) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("Публичный WARP") }
+                                OutlinedButton(
+                                    onClick = { p = p.copy(warp = "") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("Очистить") }
+                            }
                         }
                     } else {
                         Text(

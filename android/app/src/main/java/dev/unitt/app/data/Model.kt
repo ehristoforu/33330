@@ -149,6 +149,7 @@ data class Profile(
     val turnUser: String = "",
     val turnPass: String = "",
     val split: SplitTunnel = SplitTunnel(),
+    val warp: String = "",
     val torTransport: String = "",
     val torBridges: String = "",
     val torExit: String = "",
@@ -170,6 +171,7 @@ data class Profile(
         put("turnUrls", JSONArray(turnUrls))
         put("turnUser", turnUser); put("turnPass", turnPass)
         put("split", split.toJson())
+        put("warp", warp)
         put("torTransport", torTransport); put("torBridges", torBridges); put("torExit", torExit)
         put("torBridgeSetId", torBridgeSetId); put("torBridgeGroup", torBridgeGroup)
     }
@@ -200,6 +202,7 @@ data class Profile(
             turnUser = o.optString("turnUser"),
             turnPass = o.optString("turnPass"),
             split = SplitTunnel.fromJson((o.optJSONObject("split") ?: o.optJSONObject("splitTunnel")) ?: JSONObject()),
+            warp = o.optString("warp"),
             torTransport = o.optString("torTransport"),
             torBridges = o.optString("torBridges"),
             torExit = o.optString("torExit"),
