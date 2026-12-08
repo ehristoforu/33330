@@ -23,6 +23,7 @@ import (
 	"github.com/unitt/unitt/internal/link"
 	"github.com/unitt/unitt/internal/provider"
 	"github.com/unitt/unitt/internal/tunnel"
+	"github.com/unitt/unitt/internal/turn"
 	"github.com/unitt/unitt/internal/wgmode"
 	"github.com/unitt/unitt/internal/wire"
 )
@@ -79,6 +80,7 @@ var probeReq = make(chan struct{}, 1)
 func main() {
 	flag.Parse()
 	log.SetFlags(0)
+	turn.Debug.Store(*logLevel == "debug")
 	if *showLink {
 		p := profileFromFlags()
 		s, err := link.Encode(p, "")

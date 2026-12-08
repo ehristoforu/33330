@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/pion/logging"
@@ -34,7 +35,31 @@ type Options struct {
 
 type nullLoggerFactory struct{}
 
-func (n *nullLoggerFactory) NewLogger(_ string) logging.LeveledLogger { return &nullLogger{} }
+func (n *nullLoggerFactory) NewLogger(scope string) logging.LeveledLogger {
+	return &logLogger{prefix: scope}
+}
+
+// Debug включает подробный лог pion/turn: видно, доходят ли данные пира
+// и какие ошибки глотает клиент.
+var Debug atomic.Bool
+
+type logLogger struct{ prefix string }
+
+func (l *logLogger) Trace(msg string)                  {}
+func (l *logLogger) Tracef(string, ...interface{})     {}
+func (l *logLogger) Debug(msg string)                  { l.print(msg) }
+func (l *logLogger) Debugf(f string, a ...interface{}) { l.print(fmt.Sprintf(f, a...)) }
+func (l *logLogger) Info(msg string)                   { l.print(msg) }
+func (l *logLogger) Infof(f string, a ...interface{})  { l.print(fmt.Sprintf(f, a...)) }
+func (l *logLogger) Warn(msg string)                   { l.print(msg) }
+func (l *logLogger) Warnf(f string, a ...interface{})  { l.print(fmt.Sprintf(f, a...)) }
+func (l *logLogger) Error(msg string)                  { l.print(msg) }
+func (l *logLogger) Errorf(f string, a ...interface{}) { l.print(fmt.Sprintf(f, a...)) }
+func (l *logLogger) print(msg string) {
+	if Debug.Load() || l.prefix == "warn" || l.prefix == "error" {
+		fmt.Printf("TURN|%s|%s\n", l.prefix, msg)
+	}
+}
 
 type nullLogger struct{}
 
