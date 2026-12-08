@@ -19,6 +19,9 @@ const (
 	ModeRaw   = "raw"
 	ModeSocks = "socks"
 	ModeDTLS  = "dtls"
+	// ModeWarp — WireGuard по публичному конфигу (WARP и подобные) через
+	// TURN-канал; GETCONF не используется.
+	ModeWarp = "warp"
 
 	CarrierDirect   = "direct"
 	CarrierTurn     = "turn"
@@ -70,6 +73,8 @@ type Profile struct {
 	TurnUser      string      `json:"turnUser,omitempty"`
 	TurnPass      string      `json:"turnPass,omitempty"`
 	SplitTunnel   SplitTunnel `json:"splitTunnel,omitempty"`
+	// Warp — ini WireGuard для mode=warp; Endpoint задаёт пира TURN.
+	Warp string `json:"warp,omitempty"`
 }
 
 type Server struct {

@@ -53,6 +53,9 @@ type chanConn struct {
 	recv     atomic.Uint64
 }
 
+// ConnForChannel отдаёт net.Conn поверх carrier-канала (для relay в mode=warp).
+func ConnForChannel(ch carrier.Channel) net.Conn { return newChanConn(ch) }
+
 func newChanConn(ch carrier.Channel) *chanConn {
 	return &chanConn{ch: ch, wmu: make(chan struct{}, 1), closed: make(chan struct{}), fakeAddr: &net.UDPAddr{}}
 }
