@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -63,9 +64,14 @@ func RunDevice(ctx context.Context, relay *Relay, tunFile *os.File, ini string, 
 	if mtu <= 0 {
 		mtu = 1280
 	}
-	relayAddr := relay.Addr()
+	return runDevice(ctx, relay, newFdTun(tunFile, mtu), cfg, logf)
+}
 
-	tunDev := newFdTun(tunFile, mtu)
+// runDevice поднимает WG-устройство на произвольном tun.Device (TUN из
+// Android или in-memory в тесте).
+func runDevice(ctx context.Context, relay *Relay, tunDev tun.Device, cfg WGConfig, logf func(string, ...any)) error {
+	relayAddr := relay.Addr()
+	tunDev = &logTun{Device: tunDev}
 	logger := device.NewLogger(device.LogLevelSilent, "")
 	dev := device.NewDevice(tunDev, conn.NewDefaultBind(), logger)
 	priv, err := keyToHex(cfg.PrivateKey)
@@ -97,6 +103,34 @@ func RunDevice(ctx context.Context, relay *Relay, tunFile *os.File, ini string, 
 	<-ctx.Done()
 	dev.Close()
 	return nil
+}
+
+// logTun логирует первые входящие пакеты из туннеля: протокол и адреса
+// показывают, что именно возвращает внешний сервер (DNS, TCP, ICMP).
+type logTun struct {
+	tun.Device
+	mu sync.Mutex
+	n  int
+}
+
+func (l *logTun) Write(bufs [][]byte, offset int) (int, error) {
+	l.mu.Lock()
+	for _, b := range bufs {
+		if l.n >= 5 {
+			break
+		}
+		p := b[offset:]
+		if len(p) >= 20 && p[0]>>4 == 4 {
+			fmt.Printf("STAGE|wg|in proto=%d %s -> %s len=%d\n",
+				p[9], net.IP(p[12:16]), net.IP(p[16:20]), len(p))
+			l.n++
+		} else if len(p) >= 40 && p[0]>>4 == 6 {
+			fmt.Printf("STAGE|wg|in proto=6v6 len=%d\n", len(p))
+			l.n++
+		}
+	}
+	l.mu.Unlock()
+	return l.Device.Write(bufs, offset)
 }
 
 // deviceStats печатает состояние сессии WireGuard, только когда оно меняется.
