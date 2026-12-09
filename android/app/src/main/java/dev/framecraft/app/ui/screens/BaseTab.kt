@@ -1,5 +1,7 @@
 package dev.framecraft.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +35,9 @@ import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.rememberHaptics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun BaseTab(
@@ -44,7 +50,27 @@ fun BaseTab(
     val s = cfg.settings
     val ctx = LocalContext.current
     val haptics = rememberHaptics(s.hapticsEnabled)
-    val strategies = remember(ctx) { BaseStrategies.load(ctx) }
+    var strategies by remember { mutableStateOf(BaseStrategies.load(ctx)) }
+    var status by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    runCatching {
+                        ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                }
+                if (text.isNullOrBlank()) {
+                    status = "Файл не прочитан"
+                } else {
+                    val n = withContext(Dispatchers.IO) { BaseStrategies.saveUser(ctx, text) }
+                    strategies = BaseStrategies.load(ctx)
+                    status = if (n > 0) "Добавлено стратегий: $n" else "В файле нет [[strategy]]"
+                }
+            }
+        }
+    }
     var custom by remember {
         mutableStateOf(
             if (s.baseStrategy.startsWith("cmd:")) s.baseStrategy.removePrefix("cmd:")
@@ -122,7 +148,20 @@ fun BaseTab(
         BaseTelegramCard(vm)
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Стратегии (${strategies.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Стратегии (${strategies.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(onClick = { importer.launch(arrayOf("text/*", "application/toml", "application/octet-stream")) }) {
+                    Text("Импорт TOML")
+                }
+            }
+            if (status.isNotBlank()) {
+                Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (strategies.isEmpty()) {
                 Text(
                     "Список стратегий не найден в assets/base",

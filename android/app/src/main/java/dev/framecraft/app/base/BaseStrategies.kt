@@ -26,6 +26,7 @@ object BaseStrategies {
     private const val ASSET_LIST = "base/strategies.list"
     private const val ASSET_BLOBS = "base/blobs"
     private const val BLOBS_DIR = "base_blobs"
+    private const val USER_FILE = "strategies.toml"
 
     private val aliases = mapOf(
         "active_discord" to "ACTIVE_DISCORD_UDP.bin",
@@ -62,12 +63,26 @@ object BaseStrategies {
 
     fun load(context: Context): List<BaseStrategy> {
         cache?.let { return it }
-        val list = runCatching { loadToml(context) }.getOrNull()
-            .takeUnless { it.isNullOrEmpty() }
+        val builtin = runCatching { parse(context.assets.open(ASSET_TOML).bufferedReader().use { it.readText() }) }
+            .getOrNull().orEmpty()
+        val user = runCatching { File(context.filesDir, USER_FILE).takeIf { it.isFile }?.readText() }
+            .getOrNull()?.let { parse(it) }.orEmpty()
+        val list = (builtin.filter { b -> user.none { it.id == b.id } } + user)
+            .takeUnless { it.isEmpty() }
             ?: loadLegacy(context)
         cache = list
         return list
     }
+
+    fun saveUser(context: Context, text: String): Int {
+        val parsed = parse(text)
+        if (parsed.isEmpty()) return 0
+        File(context.filesDir, USER_FILE).writeText(text)
+        reload()
+        return parsed.size
+    }
+
+    fun userFile(context: Context): File = File(context.filesDir, USER_FILE)
 
     fun reload() {
         cache = null
@@ -85,8 +100,7 @@ object BaseStrategies {
         load(context).filter { it.enabled && it.args.isNotEmpty() }
             .sortedByDescending { it.weight }
 
-    private fun loadToml(context: Context): List<BaseStrategy> {
-        val text = context.assets.open(ASSET_TOML).bufferedReader().use { it.readText() }
+    private fun parse(text: String): List<BaseStrategy> {
         val root = BaseToml.parse(text)
         @Suppress("UNCHECKED_CAST")
         val entries = root["strategy"] as? List<Map<String, Any>> ?: return emptyList()
