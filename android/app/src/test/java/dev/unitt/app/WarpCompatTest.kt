@@ -91,6 +91,17 @@ class WarpCompatTest {
     }
 
     @Test
+    fun randomHeadersReplaceDefaults() {
+        val ini = WarpConf.build(WarpPresets.publicWarp, "3.1", "DNS")
+        val out = WarpConf.randomHeaders(ini)
+        for (k in listOf("H1", "H2", "H3", "H4", "S1", "S2", "S3", "S4")) {
+            assertTrue("missing $k", out.contains("$k = "))
+        }
+        assertTrue(!out.contains("H1 = 1"))
+        assertEquals("3.1", WarpConf.versionOf(out))
+    }
+
+    @Test
     fun privateKeyReplaced() {
         val out = ProfileCompat.withPrivateKey(WarpPresets.publicWarp, "NEWKEY=")
         assertTrue(out.contains("PrivateKey = NEWKEY="))

@@ -131,6 +131,20 @@ object WarpConf {
         return out
     }
 
+    /** Случайные H1..H4 и S1..S4: сервер должен иметь те же значения. */
+    fun randomHeaders(ini: String): String {
+        val used = mutableSetOf(1, 2, 3, 4)
+        val h = (1..4).map {
+            var v: Int
+            do {
+                v = rnd.nextInt()
+            } while (!used.add(v))
+            "H$it" to v.toUInt().toString()
+        }.toMap()
+        val s = (1..4).associate { "S$it" to (12 + rnd.nextInt(53)).toString() }
+        return ProfileCompat.withInterface(ini, h + s)
+    }
+
     fun i1(type: String, staticHex: String = ""): String {
         val bytes = when (type) {
             "DNS" -> dnsQuery()

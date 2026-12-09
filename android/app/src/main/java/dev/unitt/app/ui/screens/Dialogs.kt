@@ -862,6 +862,11 @@ fun ProfileEditorDialog(
                                     p = p.copy(warp = ProfileCompat.withJunk(p.warp, 6, 10, 50))
                                 }
                             }
+                            OutlinedButton(
+                                onClick = { p = p.copy(warp = WarpConf.randomHeaders(p.warp)) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Случайные H1-H4 / S1-S4 (продублировать на сервере)") }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
                                     onClick = { p = p.copy(warp = WarpPresets.publicWarp) },

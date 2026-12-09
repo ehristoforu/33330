@@ -29,6 +29,19 @@ object ProfileCompat {
         return ""
     }
 
+    /** Заменяет ключи [Interface] значениями из values. */
+    fun withInterface(ini: String, values: Map<String, String>): String {
+        val keys = values.keys.map { it.lowercase() }.toSet()
+        val lines = ini.lines().filterNot { l ->
+            val eq = l.indexOf('=')
+            eq > 0 && keys.contains(l.substring(0, eq).trim().lowercase())
+        }.toMutableList()
+        val at = lines.indexOfFirst { it.trim().equals("[Interface]", true) }
+        val add = values.map { (k, v) -> "$k = $v" }
+        if (at >= 0) lines.addAll(at + 1, add) else lines.addAll(0, add)
+        return lines.joinToString("\n")
+    }
+
     /** Ставит (или убирает) параметры мусора AmneziaWG; null = убрать. */
     fun withJunk(ini: String, jc: Int?, jmin: Int = 40, jmax: Int = 70): String {
         val keys = setOf("jc", "jmin", "jmax")
