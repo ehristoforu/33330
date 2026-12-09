@@ -41,6 +41,22 @@ object TgProxy {
     @Volatile var running: Boolean = false
         private set
 
+    @Volatile var activePort: Int = 0
+        private set
+
+    private fun freePort(preferred: Int): Int {
+        val candidates = listOf(preferred) + (1443..1453) + (1080..1090)
+        for (port in candidates.distinct()) {
+            if (port !in 1..65535) continue
+            val ok = runCatching {
+                java.net.ServerSocket().use { it.reuseAddress = true; it.bind(java.net.InetSocketAddress("127.0.0.1", port), 1) }
+                true
+            }.getOrDefault(false)
+            if (ok) return port
+        }
+        return preferred
+    }
+
     private val lib: TgProxyLibrary? by lazy {
         runCatching { Native.load("tgwsproxy", TgProxyLibrary::class.java) }.getOrNull()
     }
@@ -54,12 +70,14 @@ object TgProxy {
     }
 
     fun start(context: Context, s: AppSettings, secret: String): Int {
+        val port = freePort(s.tgProxyPort)
+        activePort = port
         if (MirrlyEngine.available) {
             usingMirrly = true
             val domain = s.tgProxyCfDomain.trim().ifBlank {
                 s.tgProxyWorkers.split(',', ';', ' ').firstOrNull { it.isNotBlank() }.orEmpty().trim()
             }
-            val rc = MirrlyEngine.start(context, s.tgProxyPort, secret, s.tgProxyCf, domain, s.tgProxyPort80, 8)
+            val rc = MirrlyEngine.start(context, port, secret, s.tgProxyCf, domain, s.tgProxyPort80, 8)
             running = rc == 0
             return rc
         }
@@ -74,7 +92,7 @@ object TgProxy {
         lib.SetDisableSecure(if (s.tgProxyPort80) 1 else 0)
         lib.SetForceTestDc(0)
         lib.SetProxyProtocol(0)
-        val rc = lib.StartProxy("127.0.0.1", s.tgProxyPort, DEFAULT_DC_IPS, secret, 0)
+        val rc = lib.StartProxy("127.0.0.1", port, DEFAULT_DC_IPS, secret, 0)
         running = rc == 0
         return rc
     }
@@ -97,5 +115,5 @@ object TgProxy {
     }
 
     fun link(port: Int, secret: String): String =
-        "tg://proxy?server=127.0.0.1&port=$port&secret=dd$secret"
+        "tg://proxy?server=127.0.0.1&port=${if (activePort > 0) activePort else port}&secret=dd$secret"
 }
