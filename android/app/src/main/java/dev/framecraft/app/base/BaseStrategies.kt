@@ -191,7 +191,9 @@ object BaseStrategies {
             if (!hasHost) addAll(listOf("--ip", host))
             if (!hasPort) addAll(listOf("--port", port.toString()))
         }
-        val args = head + tokens.filter { it.startsWith("-") }
+        val clean = tokens.filter { it.isNotBlank() }
+            .dropWhile { it == "desync" || it == "ciadpi" }
+        val args = head + clean
         return (args + matchFilters(strategy, args)).toTypedArray()
     }
 
@@ -212,13 +214,13 @@ object BaseStrategies {
 
     private fun expand(context: Context, command: String, sni: String): String {
         val withSni = command.replace("{sni}", sni.ifBlank { "www.google.com" })
-        val blob = Regex("""(?:^|\s)(?:-l|--fake-data2?)\s+\{blob:([^}]+)}""")
+        val blob = Regex("""(?:^|\s)(?:-l|--fake-data2?)\s+\{blob:([^}]+)\}""")
         val withBlobs = blob.replace(withSni) { m ->
             val name = m.groupValues[1].trim()
             val path = blobPath(context, name)
             if (path == null) "" else m.value.substringBefore("{blob:") + path
         }
-        return Regex("""\{blob:[^}]+}""").replace(withBlobs, "")
+        return Regex("""\{blob:[^}]+\}""").replace(withBlobs, "")
     }
 
     private fun ensureBlobs(context: Context) {
