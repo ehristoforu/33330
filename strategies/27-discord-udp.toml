@@ -1,0 +1,16 @@
+[[strategy]]
+id = "discord-udp"
+name = "Discord UDP"
+description = "UDP-фейк Discord для звонков и медиа."
+tags = ["discord", "udp"]
+protocol = "udp"
+sni = "www.google.com"
+weight = 58
+args = [
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+]

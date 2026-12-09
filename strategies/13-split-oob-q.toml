@@ -1,0 +1,25 @@
+[[strategy]]
+id = "split-oob-q"
+name = "Split + OOB (q1)"
+description = "Split с очередью и OOB."
+tags = ["tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 88
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-q1",
+  "-r1+sl",
+  "-s0+sl",
+  "--disorder-ttl",
+  "2",
+]

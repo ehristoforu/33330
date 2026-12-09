@@ -1,0 +1,29 @@
+[[strategy]]
+id = "tls-fake-google-t7"
+name = "TLS fake Google TTL 7"
+description = "Фейк Google с TTL 7."
+tags = ["tls"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 65
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-n",
+  "{sni}",
+  "-Qr,d",
+  "-l",
+  "{blob:tls_google}",
+  "-f-1",
+  "-t7",
+  "-d1",
+  "-d0+sl",
+]

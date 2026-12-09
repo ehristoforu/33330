@@ -5,14 +5,22 @@ object BaseToml {
         val root = LinkedHashMap<String, Any>()
         var table: MutableMap<String, Any> = root
         var pending = ""
+        var pendingKey = ""
         val lines = text.lines()
         var i = 0
         while (i < lines.size) {
             var line = stripComment(lines[i]).trim()
             i++
             if (pending.isNotEmpty()) {
-                line = (pending + " " + line).trim()
-                pending = ""
+                val full = (pending + " " + line).trim()
+                if (arrayClosed(full)) {
+                    table[pendingKey] = parseValue(full)
+                    pending = ""
+                    pendingKey = ""
+                    continue
+                }
+                pending = full
+                continue
             }
             if (line.isEmpty()) continue
             if (line.startsWith("[[") && line.endsWith("]]")) {
@@ -36,6 +44,7 @@ object BaseToml {
             var raw = line.substring(eq + 1).trim()
             if (raw.startsWith("[") && !arrayClosed(raw)) {
                 pending = raw
+                pendingKey = key
                 continue
             }
             table[key] = parseValue(raw)

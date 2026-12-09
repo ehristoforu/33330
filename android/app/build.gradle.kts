@@ -47,7 +47,7 @@ android {
         versionName = run {
             System.getenv("FRAMECRAFT_VERSION")?.takeIf { it.isNotBlank() }
                 ?: rootProject.file("../VERSION").takeIf { it.exists() }?.readText()?.trim()
-                ?: "0.4.2"
+                ?: "0.4.3"
         }
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -68,6 +68,7 @@ android {
     sourceSets {
         getByName("main") {
             jniLibs.srcDirs("src/main/jniLibs", "src/main/tglibs")
+            assets.srcDir(rootProject.file("../strategies"))
         }
     }
 

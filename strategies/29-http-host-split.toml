@@ -1,0 +1,15 @@
+[[strategy]]
+id = "http-host-split"
+name = "HTTP Host split"
+description = "Разрезает Host и меняет регистр для HTTP."
+tags = ["http", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+ports = [80]
+weight = 62
+args = [
+  "-Kh",
+  "-V80",
+  "-Mh",
+  "-s1+h",
+]

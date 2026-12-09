@@ -40,6 +40,9 @@ Java_dev_framecraft_app_base_DesyncProxy_jniStartProxy(JNIEnv *env, __attribute_
     char **argv = calloc(argc + 1, sizeof(char *));
     int result = -1;
     if (!argv) {
+        pthread_mutex_lock(&proxy_mutex);
+        proxy_started = 0;
+        pthread_mutex_unlock(&proxy_mutex);
         return result;
     }
 
@@ -76,6 +79,9 @@ Java_dev_framecraft_app_base_DesyncProxy_jniStartProxy(JNIEnv *env, __attribute_
 cleanup:
     for (int i = 0; i < argc; i++) free(argv[i]);
     free(argv);
+    pthread_mutex_lock(&proxy_mutex);
+    proxy_started = 0;
+    pthread_mutex_unlock(&proxy_mutex);
     return result;
 }
 

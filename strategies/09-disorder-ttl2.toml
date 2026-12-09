@@ -1,0 +1,25 @@
+[[strategy]]
+id = "disorder-ttl2"
+name = "Disorder TTL 2"
+description = "Чистый disorder без фейков, TTL 2."
+tags = ["tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 95
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-r1+sl",
+  "-d1",
+  "-d0+sl",
+  "--disorder-ttl",
+  "2",
+]

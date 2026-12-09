@@ -1,0 +1,24 @@
+[[strategy]]
+id = "google-autottl"
+name = "Google autottl"
+description = "Фейк Google с автоподбором TTL и disorder."
+tags = ["google", "tls"]
+protocol = "tls"
+sni = "www.google.com"
+domains = ["google.com", "gstatic.com", "googleapis.com"]
+ports = [443]
+weight = 72
+args = [
+  "-Kt",
+  "-V443",
+  "-n",
+  "www.google.com",
+  "-Qr,d",
+  "-l",
+  "{blob:tls_google}",
+  "-f-1",
+  "--autottl",
+  "2:3-12",
+  "-d1",
+  "-d0+sl",
+]

@@ -1,0 +1,26 @@
+[[strategy]]
+id = "tls-oob-disorder"
+name = "TLS OOB disorder"
+description = "OOB и disorder без фейкового ClientHello."
+tags = ["tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 90
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-o1",
+  "-r-5+se",
+  "-At,s",
+  "-Kt",
+  "-d1",
+  "-s3+s",
+]

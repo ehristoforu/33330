@@ -1,0 +1,31 @@
+[[strategy]]
+id = "tls-fake-4pda"
+name = "TLS fake 4PDA"
+description = "Фейк ClientHello 4PDA с disorder."
+tags = ["tls"]
+protocol = "tls"
+sni = "4pda.to"
+weight = 50
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-n",
+  "{sni}",
+  "-Qr,d",
+  "-l",
+  "{blob:tls_4pda}",
+  "-f-1",
+  "-t5",
+  "-d1",
+  "-d0+sl",
+  "--disorder-ttl",
+  "2",
+]

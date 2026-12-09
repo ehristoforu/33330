@@ -1,0 +1,29 @@
+[[strategy]]
+id = "tls-split-oob"
+name = "TLS split2 + OOB"
+description = "Два split-сегмента с OOB для упрямых провайдеров."
+tags = ["tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 85
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-r1+sl",
+  "-s1",
+  "-s0+sl",
+  "-o2+sl",
+  "-f-1",
+  "-t6",
+  "-n",
+  "{sni}",
+  "-Qr,d",
+]

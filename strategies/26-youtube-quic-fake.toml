@@ -1,0 +1,18 @@
+[[strategy]]
+id = "youtube-quic-fake"
+name = "YouTube QUIC fake"
+description = "QUIC-фейк google2 с upgrade для YouTube."
+tags = ["youtube", "quic"]
+protocol = "quic"
+sni = "www.google.com"
+domains = ["youtube.com", "googlevideo.com"]
+ports = [443]
+weight = 52
+args = [
+  "-Kq",
+  "--quic-rand",
+  "-l",
+  "{blob:quic_google2}",
+  "-a4",
+  "--quic-upgrade",
+]

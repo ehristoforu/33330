@@ -22,7 +22,6 @@ data class BaseStrategy(
 }
 
 object BaseStrategies {
-    private const val ASSET_TOML = "base/strategies.toml"
     private const val ASSET_LIST = "base/strategies.list"
     private const val ASSET_BLOBS = "base/blobs"
     private const val BLOBS_DIR = "base_blobs"
@@ -63,8 +62,12 @@ object BaseStrategies {
 
     fun load(context: Context): List<BaseStrategy> {
         cache?.let { return it }
-        val builtin = runCatching { parse(context.assets.open(ASSET_TOML).bufferedReader().use { it.readText() }) }
-            .getOrNull().orEmpty()
+        val builtin = runCatching {
+            context.assets.list("").orEmpty()
+                .filter { it.endsWith(".toml") }
+                .sorted()
+                .flatMap { name -> parse(context.assets.open(name).bufferedReader().use { it.readText() }) }
+        }.getOrNull().orEmpty()
         val user = runCatching { File(context.filesDir, USER_FILE).takeIf { it.isFile }?.readText() }
             .getOrNull()?.let { parse(it) }.orEmpty()
         val list = (builtin.filter { b -> user.none { it.id == b.id } } + user)

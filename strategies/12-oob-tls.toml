@@ -1,0 +1,24 @@
+[[strategy]]
+id = "oob-tls"
+name = "OOB + split"
+description = "Out-of-band байт и split сегмента."
+tags = ["tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 92
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-o1",
+  "-r1+sl",
+  "-s0+sl",
+  "-d0+sl",
+]

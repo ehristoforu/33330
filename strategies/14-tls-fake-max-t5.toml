@@ -1,0 +1,29 @@
+[[strategy]]
+id = "tls-fake-max-t5"
+name = "TLS fake MAX TTL 5"
+description = "Фейк ClientHello MAX, TTL 5."
+tags = ["tls"]
+protocol = "tls"
+sni = "max.ru"
+weight = 60
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-n",
+  "{sni}",
+  "-Qr,d",
+  "-l",
+  "{blob:tls_max}",
+  "-f-1",
+  "-t5",
+  "-r1+sl",
+  "-s0+sl",
+]

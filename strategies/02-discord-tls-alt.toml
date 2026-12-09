@@ -1,0 +1,45 @@
+[[strategy]]
+id = "discord-tls-alt"
+name = "Discord + TLS (alt)"
+description = "Та же связка в другом порядке desync."
+tags = ["discord", "udp", "tls"]
+protocol = "udp"
+sni = "www.google.com"
+weight = 30
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-r1+sl",
+  "-d1",
+  "-s3+s",
+  "-At,s",
+  "-Kt",
+  "-d1",
+  "-s3+s",
+  "-At,s",
+  "-Kt",
+  "-o1",
+  "-s1+s",
+  "-d3+s",
+  "-r1+sl",
+]

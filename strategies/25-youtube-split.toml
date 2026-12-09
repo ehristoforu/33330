@@ -1,0 +1,17 @@
+[[strategy]]
+id = "youtube-split"
+name = "YouTube split"
+description = "Split и disorder ClientHello для YouTube и Google Video."
+tags = ["youtube", "tls"]
+protocol = "tls"
+sni = "www.google.com"
+domains = ["youtube.com", "googlevideo.com", "ytimg.com"]
+ports = [443]
+weight = 86
+args = [
+  "-Kt",
+  "-V443",
+  "-s1+s",
+  "-d3+s",
+  "-At,s",
+]

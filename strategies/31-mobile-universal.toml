@@ -1,0 +1,17 @@
+[[strategy]]
+id = "mobile-universal"
+name = "Мобильный универсал"
+description = "Split+disorder для TLS и отброс QUIC одним профилем."
+tags = ["mobile", "universal", "tls"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 94
+args = [
+  "-Kt",
+  "-V443",
+  "-s1+s",
+  "-d3+s",
+  "-At,s",
+  "-Kq",
+  "--drop-quic",
+]

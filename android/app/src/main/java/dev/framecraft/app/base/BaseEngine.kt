@@ -13,21 +13,34 @@ object BaseEngine {
     const val PORT = 1080
 
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val lock = Any()
+    @Volatile private var worker: Thread? = null
 
     fun isRunning(): Boolean = running.get()
 
     fun start(context: Context, strategy: BaseStrategy, sni: String = "www.google.com"): Int {
         val args = BaseStrategies.argsFor(context, strategy, HOST, PORT, sni)
-        running.set(true)
-        val rc = runCatching { DesyncProxy.jniStartProxy(args) }
-            .getOrElse { -1 }
-        if (rc != 0) running.set(false)
-        return rc
+        synchronized(lock) {
+            if (running.get()) return -1
+            running.set(true)
+            val t = Thread({
+                runCatching { DesyncProxy.jniStartProxy(args) }
+                running.set(false)
+            }, "desync-proxy")
+            t.isDaemon = true
+            worker = t
+            t.start()
+        }
+        return 0
     }
 
     fun stop() {
-        running.set(false)
-        runCatching { DesyncProxy.jniStopProxy() }
+        synchronized(lock) {
+            running.set(false)
+            runCatching { DesyncProxy.jniStopProxy() }
+            worker?.join(3000)
+            worker = null
+        }
     }
 
     fun waitSocks(timeoutMs: Long = 4000): Boolean {

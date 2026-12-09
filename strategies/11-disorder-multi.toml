@@ -1,0 +1,26 @@
+[[strategy]]
+id = "disorder-multi"
+name = "Disorder multi"
+description = "Несколько сдвигов disorder с TTL."
+tags = ["tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 90
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-d1",
+  "-d2+sd",
+  "-d2+sl",
+  "-d-3+se",
+  "--disorder-ttl",
+  "2",
+]

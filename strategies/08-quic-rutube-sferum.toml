@@ -1,0 +1,45 @@
+[[strategy]]
+id = "quic-rutube-sferum"
+name = "QUIC Rutube + TLS Sferum"
+description = "QUIC Rutube и TLS-фейк Sferum."
+tags = ["quic", "tls"]
+protocol = "udp"
+sni = "sferum.ru"
+weight = 35
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--udp-ttl",
+  "0",
+  "--quic-rand",
+  "-l",
+  "{blob:quic_rutube}",
+  "-a5",
+  "--quic-upgrade",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-n",
+  "{sni}",
+  "-Qr,d",
+  "-l",
+  "{blob:tls_sferum}",
+  "-f-1",
+  "--autottl",
+  "2:3-12",
+  "-t6",
+  "-d1",
+  "-d0+sl",
+]

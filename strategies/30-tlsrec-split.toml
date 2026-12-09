@@ -1,0 +1,15 @@
+[[strategy]]
+id = "tlsrec-split"
+name = "TLS record split"
+description = "Режет TLS-запись на два сегмента, затем split."
+tags = ["tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 88
+args = [
+  "-Kt",
+  "--tlsrec",
+  "1+s",
+  "-s1+s",
+  "-At,s",
+]

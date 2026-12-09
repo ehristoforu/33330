@@ -1,0 +1,16 @@
+[[strategy]]
+id = "games-udp"
+name = "Игры UDP"
+description = "UDP-фейк для игрового трафика."
+tags = ["game", "udp"]
+protocol = "udp"
+sni = "www.google.com"
+weight = 44
+args = [
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_game}",
+  "-a6",
+]

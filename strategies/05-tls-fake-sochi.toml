@@ -1,0 +1,55 @@
+[[strategy]]
+id = "tls-fake-sochi"
+name = "TLS fake (Sochi Park)"
+description = "Фейковый ClientHello Sochi Park с split и disorder."
+tags = ["tls"]
+protocol = "tls"
+sni = "sochi.park"
+weight = 70
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-r1+sl",
+  "-s0+sd",
+  "-s3+sd",
+  "-s-1+se",
+  "-At,s",
+  "-Kt",
+  "-d1",
+  "-s3+s",
+  "-At,s",
+  "-Kt",
+  "-n",
+  "{sni}",
+  "-Qr,d",
+  "-l",
+  "{blob:tls_sochi_park}",
+  "-f-1",
+  "--autottl",
+  "2:3-10",
+  "-t5",
+  "-d1",
+  "-d0+sl",
+  "--disorder-ttl",
+  "2",
+]
