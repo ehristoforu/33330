@@ -47,7 +47,7 @@ android {
         versionName = run {
             System.getenv("FRAMECRAFT_VERSION")?.takeIf { it.isNotBlank() }
                 ?: rootProject.file("../VERSION").takeIf { it.exists() }?.readText()?.trim()
-                ?: "0.4.0"
+                ?: "0.4.1"
         }
         ndk {
             abiFilters += listOf("arm64-v8a")
