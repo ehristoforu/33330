@@ -273,7 +273,7 @@ data class AppSettings(
     val tgProxyPort: Int = 1443,
     val tgProxySecret: String = "",
     val tgProxyCf: Boolean = true,
-    val tgProxyPort80: Boolean = true,
+    val tgProxyPort80: Boolean = false,
     val tgProxyWorkers: String = "",
     val tgProxyCfDomain: String = "",
 )
@@ -466,7 +466,7 @@ data class AppConfig(
                     tgProxyPort = s.optInt("tgProxyPort", 1443).coerceIn(1024, 65535),
                     tgProxySecret = s.optString("tgProxySecret"),
                     tgProxyCf = s.optBoolean("tgProxyCf", true),
-                    tgProxyPort80 = s.optBoolean("tgProxyPort80", true),
+                    tgProxyPort80 = s.optBoolean("tgProxyPort80", false),
                     tgProxyWorkers = s.optString("tgProxyWorkers"),
                     tgProxyCfDomain = s.optString("tgProxyCfDomain"),
                 ),

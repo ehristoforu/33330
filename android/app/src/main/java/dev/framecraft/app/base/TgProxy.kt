@@ -54,16 +54,15 @@ object TgProxy {
     fun start(context: Context, s: AppSettings, secret: String): Int {
         val lib = lib ?: return -3
         lib.SetCfProxyCacheDir(context.cacheDir.absolutePath)
-        lib.SetPoolSize(4)
-        lib.SetBufferSizeKb(256)
+        lib.SetPoolSize(8)
+        lib.SetBufferSizeKb(1024)
         lib.SetSecret(secret)
         lib.SetCfProxyConfig(if (s.tgProxyCf) 1 else 0, 1, s.tgProxyCfDomain.trim())
         lib.SetCfWorkerDomains(s.tgProxyWorkers.trim())
         lib.SetDisableSecure(if (s.tgProxyPort80) 1 else 0)
         lib.SetForceTestDc(0)
         lib.SetProxyProtocol(0)
-        val cf = s.tgProxyCf || s.tgProxyWorkers.isNotBlank()
-        val rc = lib.StartProxy("127.0.0.1", s.tgProxyPort, if (cf) "" else DEFAULT_DC_IPS, secret, 0)
+        val rc = lib.StartProxy("127.0.0.1", s.tgProxyPort, DEFAULT_DC_IPS, secret, 0)
         running = rc == 0
         return rc
     }
