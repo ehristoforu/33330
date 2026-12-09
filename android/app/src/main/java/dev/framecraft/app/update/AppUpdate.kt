@@ -16,6 +16,7 @@ data class ReleaseInfo(
     val tag: String,
     val notes: String,
     val prerelease: Boolean,
+    val apkName: String,
     val apkUrl: String,
     val shaUrl: String,
 )
@@ -47,13 +48,17 @@ object AppUpdate {
         val version = parseVersion(tag)?.joinToString(".") ?: return null
         val assets = o.optJSONArray("assets") ?: return null
         var apk = ""
+        var apkName = ""
         var sha = ""
         for (i in 0 until assets.length()) {
             val a = assets.optJSONObject(i) ?: continue
             val name = a.optString("name")
             val url = a.optString("browser_download_url")
             when {
-                name == APK_NAME -> apk = url
+                name.startsWith("framecraft") && name.endsWith(".apk") -> {
+                    apk = url
+                    apkName = name
+                }
                 name == "SHA256SUMS" -> sha = url
             }
         }
@@ -64,6 +69,7 @@ object AppUpdate {
             tag = tag,
             notes = body.trim(),
             prerelease = o.optBoolean("prerelease", false),
+            apkName = apkName.ifBlank { APK_NAME },
             apkUrl = apk,
             shaUrl = sha,
         )
@@ -97,7 +103,7 @@ object AppUpdate {
         onProgress: (Int) -> Unit = {},
     ): Result<File> = runCatching {
         val expected = if (info.shaUrl.isNotBlank()) {
-            runCatching { readText(info.shaUrl, timeoutMs) }.getOrNull()?.let { parseChecksums(it) }
+            runCatching { readText(info.shaUrl, timeoutMs) }.getOrNull()?.let { parseChecksums(it, info.apkName) }
         } else {
             null
         }
