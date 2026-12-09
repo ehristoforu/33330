@@ -413,9 +413,16 @@ class UnittVpnService : VpnService() {
         val builder = Builder()
             .setSession("UnifiedTT")
             .setMtu(wg.mtu.coerceIn(576, 1500))
-            .addAddress(wg.address.substringBefore("/"), wg.address.substringAfter("/", "32").toIntOrNull() ?: 32)
-
-        if (blockIPv6) {
+        var hasV6 = false
+        for (addr in wg.addresses) {
+            val ip = addr.substringBefore("/")
+            val v6 = ip.contains(":")
+            val prefix = addr.substringAfter("/", if (v6) "128" else "32").toIntOrNull() ?: if (v6) 128 else 32
+            runCatching { builder.addAddress(ip, prefix) }.onSuccess { if (v6) hasV6 = true }
+        }
+        if (hasV6) {
+            builder.addRoute("::", 0)
+        } else if (blockIPv6) {
             runCatching {
                 builder.addAddress("fd00:77::2", 128)
                 builder.addRoute("::", 0)

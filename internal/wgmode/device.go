@@ -89,13 +89,16 @@ func runDevice(ctx context.Context, relay *Relay, tunDev tun.Device, cfg WGConfi
 	if strings.Contains(cfg.Address, ":") || strings.Contains(cfg.AllowedIPs, "::") {
 		allowed += "allowed_ip=::/0\n"
 	}
-	ipc := fmt.Sprintf(
-		"private_key=%s\npublic_key=%s\n%sendpoint=%s\npersistent_keepalive_interval=%d\n",
-		priv, pub, allowed, relayAddr, keepaliveInterval(cfg.Keepalive),
-	)
+	// Параметры AmneziaWG — ключи устройства, они должны идти до public_key,
+	// иначе UAPI разбирает их как ключи пира.
+	ipc := fmt.Sprintf("private_key=%s\n", priv)
 	for k, v := range cfg.Awg {
 		ipc += k + "=" + v + "\n"
 	}
+	ipc += fmt.Sprintf(
+		"public_key=%s\n%sendpoint=%s\npersistent_keepalive_interval=%d\n",
+		pub, allowed, relayAddr, keepaliveInterval(cfg.Keepalive),
+	)
 	if err := dev.IpcSet(ipc); err != nil {
 		dev.Close()
 		return fmt.Errorf("wgmode: ipcset: %w", err)

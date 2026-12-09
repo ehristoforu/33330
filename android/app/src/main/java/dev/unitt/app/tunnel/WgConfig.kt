@@ -3,6 +3,8 @@ package dev.unitt.app.tunnel
 /** Мини-парсер WireGuard-ini из WGCONF (секции Interface/Peer, key = value). */
 data class WgConfig(
     val address: String = "",
+    val addresses: List<String> = emptyList(),
+    val allowedIPs: String = "",
     val dns: List<String> = emptyList(),
     val mtu: Int = 1280,
     val privateKey: String = "",
@@ -12,6 +14,7 @@ data class WgConfig(
         fun parse(ini: String): WgConfig {
             var section = ""
             var address = ""
+            var allowedIPs = ""
             var dns = ""
             var mtu = 1280
             var privateKey = ""
@@ -27,14 +30,18 @@ data class WgConfig(
                 val v = line.substringAfter("=", "").trim()
                 when ("$section/$k") {
                     "interface/address" -> address = v
+                    "peer/allowedips" -> allowedIPs = v
                     "interface/dns" -> dns = v
                     "interface/mtu" -> mtu = v.toIntOrNull() ?: mtu
                     "interface/privatekey" -> privateKey = v
                     "peer/publickey" -> peerPublic = v
                 }
             }
+            val addresses = address.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             return WgConfig(
-                address = address,
+                address = addresses.firstOrNull().orEmpty(),
+                addresses = addresses,
+                allowedIPs = allowedIPs,
                 dns = dns.split(",").map { it.trim() }.filter { it.isNotEmpty() },
                 mtu = mtu,
                 privateKey = privateKey,
