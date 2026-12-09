@@ -17,7 +17,7 @@ LOCAL_LDFLAGS += -Wl,--gc-sections -s
 
 include $(BUILD_SHARED_LIBRARY)
 
-# Desync: локальный SOCKS5 со стратегиями обхода DPI.
+# Desync: локальный SOCKS5 с правилами обработки трафика.
 include $(CLEAR_VARS)
 LOCAL_PATH := $(MY_LOCAL_PATH)
 LOCAL_MODULE := desync
