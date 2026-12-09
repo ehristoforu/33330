@@ -60,7 +60,7 @@ private val allNavItems = listOf(
     NavItem(0, "Соединение", Icons.Outlined.VpnKey),
     NavItem(1, "Серверы", Icons.Outlined.Cloud),
     NavItem(2, "Профили", Icons.Outlined.Folder),
-    NavItem(3, "Исключения", Icons.Outlined.FilterList),
+    NavItem(3, "Маршрутизация", Icons.Outlined.FilterList),
     NavItem(4, "Логи", Icons.Outlined.Terminal),
 )
 

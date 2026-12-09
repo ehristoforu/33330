@@ -61,6 +61,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.data.Profile
+import dev.framecraft.app.data.RoutingPresets
 import dev.framecraft.app.data.SplitTunnel
 import dev.framecraft.app.tunnel.BypassRoutes
 import dev.framecraft.app.ui.components.AppSectionCard
@@ -90,6 +91,7 @@ fun ExceptionsTab(vm: AppViewModel) {
     val active = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
 
     var pane by rememberSaveable { mutableStateOf("apps") }
+    var newDomain by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
     var showSystem by remember { mutableStateOf(false) }
     var newCidr by remember { mutableStateOf("") }
@@ -126,10 +128,26 @@ fun ExceptionsTab(vm: AppViewModel) {
     var mode by remember(active?.id) { mutableStateOf(active?.split?.mode ?: "off") }
     var selectedApps by remember(active?.id) { mutableStateOf(active?.split?.packages?.toSet() ?: emptySet()) }
     var cidrs by remember(active?.id) { mutableStateOf(active?.split?.cidrs ?: emptyList()) }
+    var domains by remember(active?.id) { mutableStateOf(active?.split?.domains ?: emptyList()) }
 
-    fun persist(nextMode: String = mode, nextApps: Set<String> = selectedApps, nextCidrs: List<String> = cidrs) {
+    fun persist(
+        nextMode: String = mode,
+        nextApps: Set<String> = selectedApps,
+        nextCidrs: List<String> = cidrs,
+        nextDomains: List<String> = domains,
+    ) {
         if (active == null) return
-        vm.saveProfile(active.copy(split = SplitTunnel(nextMode, nextApps.toList(), nextCidrs)))
+        vm.saveProfile(active.copy(split = SplitTunnel(nextMode, nextApps.toList(), nextCidrs, nextDomains)))
+    }
+
+    fun applyPreset(preset: dev.framecraft.app.data.RoutingPreset) {
+        val next = RoutingPresets.apply(SplitTunnel(mode, selectedApps.toList(), cidrs, domains), preset)
+        mode = next.mode
+        selectedApps = next.packages.toSet()
+        cidrs = next.cidrs
+        domains = next.domains
+        persist(next.mode, next.packages.toSet(), next.cidrs, next.domains)
+        vm.notify("Пресет «${preset.name}» добавлен")
     }
 
     Column(
@@ -145,13 +163,13 @@ fun ExceptionsTab(vm: AppViewModel) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Исключения",
+                    text = "Маршрутизация",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = if (active == null) "Сначала выберите профиль" else "Профиль: ${active.name.ifBlank { active.server.host }}",
+                    text = if (active == null) "Сначала выберите профиль" else "Правила для профиля: ${active.name.ifBlank { active.server.host }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -168,9 +186,10 @@ fun ExceptionsTab(vm: AppViewModel) {
                             mode = st.mode
                             selectedApps = st.packages.toSet()
                             cidrs = st.cidrs
-                            persist(st.mode, st.packages.toSet(), st.cidrs)
-                            vm.notify("Правила исключений импортированы")
-                        } ?: vm.notify("В буфере нет JSON правил исключений")
+                            domains = st.domains
+                            persist(st.mode, st.packages.toSet(), st.cidrs, st.domains)
+                            vm.notify("Правила маршрутизации импортированы")
+                        } ?: vm.notify("В буфере нет JSON правил маршрутизации")
                     }) {
                         Icon(Icons.Filled.Download, contentDescription = "Импорт JSON", tint = MaterialTheme.colorScheme.primary)
                     }
@@ -181,7 +200,8 @@ fun ExceptionsTab(vm: AppViewModel) {
         SegmentedModeSwitch(
             options = listOf(
                 SwitchOption("apps", "Приложения (${selectedApps.size})"),
-                SwitchOption("cidrs", "Адреса / CIDR (${cidrs.size})"),
+                SwitchOption("cidrs", "IP / CIDR (${cidrs.size})"),
+                SwitchOption("domains", "Домены (${domains.size})"),
             ),
             selected = pane,
             onSelect = { pane = it },
@@ -190,11 +210,43 @@ fun ExceptionsTab(vm: AppViewModel) {
         if (active == null) {
             AppSectionCard {
                 Text(
-                    "Добавьте или выберите профиль на вкладке «Профили», чтобы настроить исключения.",
+                    "Добавьте или выберите профиль на вкладке «Профили», чтобы настроить маршрутизацию.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
             return@Column
+        }
+
+        AppSectionCard(
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Пресеты РФ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(
+                "Выбранное пойдёт напрямую, минуя туннель. Правила объединяются с ручными.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            RoutingPresets.presets.chunked(2).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { preset ->
+                        val on = RoutingPresets.contains(SplitTunnel(mode, selectedApps.toList(), cidrs, domains), preset)
+                        ProtocolChip(preset.name, on, modifier = Modifier.weight(1f)) {
+                            if (on) {
+                                val next = RoutingPresets.without(SplitTunnel(mode, selectedApps.toList(), cidrs, domains), preset)
+                                mode = if (next.packages.isEmpty() && next.cidrs.isEmpty() && next.domains.isEmpty()) "off" else next.mode
+                                selectedApps = next.packages.toSet()
+                                cidrs = next.cidrs
+                                domains = next.domains
+                                persist(mode, next.packages.toSet(), next.cidrs, next.domains)
+                            } else {
+                                applyPreset(preset)
+                            }
+                        }
+                    }
+                    repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
 
         if (pane == "apps") {
@@ -314,6 +366,103 @@ fun ExceptionsTab(vm: AppViewModel) {
                     }
                 }
             }
+        } else if (pane == "domains") {
+            AppSectionCard(
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Домены мимо туннеля", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Суффикс без точки (example.ru) или с точкой (.ru). Учитывается при разрешении имён.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = newDomain,
+                        onValueChange = { newDomain = it },
+                        placeholder = { Text(".ru или yandex.ru") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        onClick = {
+                            val clean = RoutingPresets.normalizeDomain(newDomain)
+                            if (clean == null) {
+                                vm.notify("Некорректный домен")
+                                return@Button
+                            }
+                            if (!domains.contains(clean)) {
+                                val next = domains + clean
+                                domains = next
+                                persist(nextDomains = next)
+                            }
+                            newDomain = ""
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Добавить")
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val next = (domains + RoutingPresets.ruDomains).distinct()
+                            domains = next
+                            persist(nextDomains = next)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text("+ Домены РФ") }
+                    if (domains.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = {
+                                domains = emptyList()
+                                persist(nextDomains = emptyList())
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                        ) { Text("Очистить") }
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(domains, key = { it }) { domain ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = domain,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            IconButton(onClick = {
+                                val next = domains.filterNot { it == domain }
+                                domains = next
+                                persist(nextDomains = next)
+                            }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Удалить")
+                            }
+                        }
+                    }
+                }
+            }
         } else {
             AppSectionCard(
                 contentPadding = PaddingValues(14.dp),
@@ -419,9 +568,10 @@ private fun exportSplitToClipboard(ctx: Context, profile: Profile) {
         .put("mode", profile.split.mode)
         .put("packages", JSONArray(profile.split.packages))
         .put("cidrs", JSONArray(profile.split.cidrs))
+        .put("domains", JSONArray(profile.split.domains))
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("FrameCraft Split Tunnel", obj.toString(2)))
-    Toast.makeText(ctx, "Правила исключений скопированы", Toast.LENGTH_SHORT).show()
+    cm.setPrimaryClip(ClipData.newPlainText("FrameCraft Routing", obj.toString(2)))
+    Toast.makeText(ctx, "Правила маршрутизации скопированы", Toast.LENGTH_SHORT).show()
 }
 
 private fun importSplitFromClipboard(ctx: Context): SplitTunnel? {
