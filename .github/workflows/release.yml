@@ -40,22 +40,16 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+          cache-dependency-path: go.sum
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Install Android SDK packages
-        env:
-          ANDROID_HOME: /usr/local/lib/android/sdk
-        run: |
-          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKM" --licenses >/dev/null || true
-          "$SDKM" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;29.0.14206865"
+          cache: gradle
 
       - name: Resolve Go modules
-        run: go mod tidy
+        run: go mod download
 
       - name: Go tests
         run: go test ./...
@@ -83,9 +77,9 @@ jobs:
         working-directory: android
         run: |
           if [[ "$HAS_KEYSTORE" == "1" ]]; then
-            ./gradlew assembleRelease --no-daemon --stacktrace
+            ./gradlew assembleRelease --build-cache --parallel --stacktrace
           else
-            ./gradlew assembleDebug --no-daemon --stacktrace
+            ./gradlew assembleDebug --build-cache --parallel --stacktrace
           fi
 
       - name: Stage release assets
