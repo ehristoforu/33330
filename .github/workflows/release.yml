@@ -54,6 +54,11 @@ jobs:
       - name: Go tests
         run: go test ./...
 
+      - name: Install NDK
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" "ndk;29.0.14206865"
       - name: Build server binaries
         env:
           UNITT_VERSION: ${{ inputs.version }}
