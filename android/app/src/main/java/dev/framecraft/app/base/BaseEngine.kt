@@ -1,10 +1,12 @@
 package dev.framecraft.app.base
 
 import android.content.Context
-import javax.net.ssl.SSLSocket
-import javax.net.ssl.SSLSocketFactory
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.Socket
+import java.util.concurrent.TimeUnit
 
 object BaseEngine {
     const val HOST = "127.0.0.1"
@@ -69,55 +71,16 @@ object BaseEngine {
     }
 
     fun probe(host: String, timeoutMs: Int): Boolean {
-        var sock: Socket? = null
-        return try {
-            val s = Socket().apply { connect(InetSocketAddress(HOST, PORT), timeoutMs) }
-            sock = s
-            runCatching {
-                s.soTimeout = timeoutMs
-                val out = s.getOutputStream()
-                val inp = s.getInputStream()
-                out.write(byteArrayOf(5, 1, 0))
-                out.flush()
-                val hello = ByteArray(2)
-                if (inp.read(hello) != 2 || hello[0] != 5.toByte() || hello[1] != 0.toByte()) {
-                    return@runCatching false
-                }
-                val target = host.toByteArray()
-                out.write(byteArrayOf(5, 1, 0, 3, target.size.toByte()))
-                out.write(target)
-                out.write(byteArrayOf(1, 0xBB.toByte()))
-                out.flush()
-                val reply = ByteArray(4)
-                if (inp.read(reply) != 4 || reply[1] != 0.toByte()) {
-                    return@runCatching false
-                }
-                val skip = when (reply[3].toInt()) {
-                    1 -> 4
-                    4 -> 16
-                    3 -> inp.read().coerceAtLeast(0)
-                    else -> return@runCatching false
-                }
-                skipBytes(inp, skip + 2)
-                val ssl = SSLSocketFactory.getDefault()
-                    .createSocket(sock, host, 443, true) as SSLSocket
-                ssl.soTimeout = timeoutMs
-                ssl.startHandshake()
-                ssl.close()
-                true
-            }.getOrDefault(false)
-        } finally {
-            sock?.let { s -> runCatching { s.close() } }
-        }
-    }
-
-    private fun skipBytes(inp: java.io.InputStream, count: Int) {
-        var left = count
-        val buf = ByteArray(64)
-        while (left > 0) {
-            val n = inp.read(buf, 0, minOf(buf.size, left))
-            if (n <= 0) return
-            left -= n
-        }
+        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress(HOST, PORT))
+        val client = OkHttpClient.Builder()
+            .proxy(proxy)
+            .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+        return runCatching {
+            val request = Request.Builder().url("https://$host/").head().build()
+            client.newCall(request).execute().use { it.code in 200..499 }
+        }.getOrDefault(false)
     }
 }
