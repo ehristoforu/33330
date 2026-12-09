@@ -29,12 +29,14 @@ object TgProxy {
     private const val DEFAULT_DC_IPS =
         "1:149.154.175.50,2:149.154.167.51,3:149.154.175.100,4:149.154.167.91"
 
-    val available: Boolean = try {
+    val available: Boolean = MirrlyEngine.available || try {
         Native.load("tgwsproxy", TgProxyLibrary::class.java)
         true
     } catch (_: Throwable) {
         false
     }
+
+    @Volatile private var usingMirrly = false
 
     @Volatile var running: Boolean = false
         private set
@@ -52,6 +54,16 @@ object TgProxy {
     }
 
     fun start(context: Context, s: AppSettings, secret: String): Int {
+        if (MirrlyEngine.available) {
+            usingMirrly = true
+            val domain = s.tgProxyCfDomain.trim().ifBlank {
+                s.tgProxyWorkers.split(',', ';', ' ').firstOrNull { it.isNotBlank() }.orEmpty().trim()
+            }
+            val rc = MirrlyEngine.start(context, s.tgProxyPort, secret, s.tgProxyCf, domain, s.tgProxyPort80, 8)
+            running = rc == 0
+            return rc
+        }
+        usingMirrly = false
         val lib = lib ?: return -3
         lib.SetCfProxyCacheDir(context.cacheDir.absolutePath)
         lib.SetPoolSize(8)
@@ -68,12 +80,13 @@ object TgProxy {
     }
 
     fun stop(): Int {
-        val rc = lib?.StopProxy() ?: -1
+        val rc = if (usingMirrly) MirrlyEngine.stop() else lib?.StopProxy() ?: -1
         running = false
         return rc
     }
 
     fun stats(): String {
+        if (usingMirrly) return MirrlyEngine.stats()
         val lib = lib ?: return ""
         val p = lib.GetStats() ?: return ""
         return try {

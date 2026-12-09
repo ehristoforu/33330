@@ -20,7 +20,15 @@ FrameCraft использует открытые библиотеки и сер�
 `hev_jni.c` — наша. Вложенные компоненты: lwip (BSD), yaml (MIT),
 hev-task-system (MIT).
 
-## Telegram WS-прокси
+## Telegram WS-прокси (Mirrly)
+
+`android/app/src/main/tglibs/arm64-v8a/libmirrlyengine.so` — движок
+[Mirrly-TG-Proxy](https://github.com/joycecurcirt539-dot/Mirrly-TG-Proxy)
+(GPL-3.0). Используется C-API `StartProxy`/`StopProxy`, TLS ClientHello
+split, рандомизация записей, профили отпечатков и CF/Anycast fallback.
+Полный текст лицензии — `android/app/src/main/rust/mirrly/LICENSE`.
+
+## Telegram WS-прокси (Flowseal/ByeBye)
 
 `android/app/src/main/rust/tgwsproxy` — исходники
 [Flowseal/tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) и
