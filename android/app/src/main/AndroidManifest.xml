@@ -80,7 +80,7 @@
             </intent-filter>
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="vpn tunnel for user-selected transport" />
+                android:value="user-selected transport session" />
         </service>
 
         <provider
