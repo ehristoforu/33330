@@ -15,6 +15,7 @@ class BaseSmartPickerTest {
             id = id,
             name = id,
             tags = tags,
+            protocol = "tls",
             weight = weight,
             enabled = enabled,
             args = listOf("-s1+h"),
@@ -73,7 +74,7 @@ class BaseSmartPickerTest {
             BaseSmartPicker.rank(
                 listOf(
                     BaseProbeResult("first", 0, true, 100),
-                    BaseProbeResult("second", 2, true, 40),
+                    BaseProbeResult("second", 2, true, 95),
                 ),
             ),
         )
