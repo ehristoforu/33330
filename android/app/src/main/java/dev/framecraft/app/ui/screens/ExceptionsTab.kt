@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
-import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.RoutingPresets
 import dev.framecraft.app.data.SplitTunnel
 import dev.framecraft.app.tunnel.BypassRoutes
@@ -88,7 +87,7 @@ private object AppIconCache {
 fun ExceptionsTab(vm: AppViewModel) {
     val ctx = LocalContext.current
     val cfg by vm.cfg.collectAsStateWithLifecycle()
-    val active = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
+    val routing = cfg.settings.routing
 
     var pane by rememberSaveable { mutableStateOf("apps") }
     var newDomain by remember { mutableStateOf("") }
@@ -125,10 +124,10 @@ fun ExceptionsTab(vm: AppViewModel) {
         }
     }
 
-    var mode by remember(active?.id) { mutableStateOf(active?.split?.mode ?: "off") }
-    var selectedApps by remember(active?.id) { mutableStateOf(active?.split?.packages?.toSet() ?: emptySet()) }
-    var cidrs by remember(active?.id) { mutableStateOf(active?.split?.cidrs ?: emptyList()) }
-    var domains by remember(active?.id) { mutableStateOf(active?.split?.domains ?: emptyList()) }
+    var mode by remember(routing) { mutableStateOf(routing.mode) }
+    var selectedApps by remember(routing) { mutableStateOf(routing.packages.toSet()) }
+    var cidrs by remember(routing) { mutableStateOf(routing.cidrs) }
+    var domains by remember(routing) { mutableStateOf(routing.domains) }
 
     fun persist(
         nextMode: String = mode,
@@ -136,8 +135,9 @@ fun ExceptionsTab(vm: AppViewModel) {
         nextCidrs: List<String> = cidrs,
         nextDomains: List<String> = domains,
     ) {
-        if (active == null) return
-        vm.saveProfile(active.copy(split = SplitTunnel(nextMode, nextApps.toList(), nextCidrs, nextDomains)))
+        vm.updateSettings {
+            it.copy(routing = SplitTunnel(nextMode, nextApps.toList(), nextCidrs, nextDomains))
+        }
     }
 
     fun applyPreset(preset: dev.framecraft.app.data.RoutingPreset) {
@@ -169,16 +169,15 @@ fun ExceptionsTab(vm: AppViewModel) {
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = if (active == null) "Сначала выберите профиль" else "Правила для профиля: ${active.name.ifBlank { active.server.host }}",
+                    text = "Общие правила для Base, Tor и Turn",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (active != null) {
-                Row {
-                    IconButton(onClick = { exportSplitToClipboard(ctx, active) }) {
+            Row {
+                IconButton(onClick = { exportSplitToClipboard(ctx, routing) }) {
                         Icon(Icons.Filled.Upload, contentDescription = "Экспорт JSON", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(onClick = {
@@ -193,7 +192,6 @@ fun ExceptionsTab(vm: AppViewModel) {
                     }) {
                         Icon(Icons.Filled.Download, contentDescription = "Импорт JSON", tint = MaterialTheme.colorScheme.primary)
                     }
-                }
             }
         }
 
@@ -206,16 +204,6 @@ fun ExceptionsTab(vm: AppViewModel) {
             selected = pane,
             onSelect = { pane = it },
         )
-
-        if (active == null) {
-            AppSectionCard {
-                Text(
-                    "Добавьте или выберите профиль на вкладке «Профили», чтобы настроить маршрутизацию.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            return@Column
-        }
 
         AppSectionCard(
             contentPadding = PaddingValues(14.dp),
@@ -563,12 +551,12 @@ fun ExceptionsTab(vm: AppViewModel) {
     }
 }
 
-private fun exportSplitToClipboard(ctx: Context, profile: Profile) {
+private fun exportSplitToClipboard(ctx: Context, routing: SplitTunnel) {
     val obj = JSONObject()
-        .put("mode", profile.split.mode)
-        .put("packages", JSONArray(profile.split.packages))
-        .put("cidrs", JSONArray(profile.split.cidrs))
-        .put("domains", JSONArray(profile.split.domains))
+        .put("mode", routing.mode)
+        .put("packages", JSONArray(routing.packages))
+        .put("cidrs", JSONArray(routing.cidrs))
+        .put("domains", JSONArray(routing.domains))
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("FrameCraft Routing", obj.toString(2)))
     Toast.makeText(ctx, "Правила маршрутизации скопированы", Toast.LENGTH_SHORT).show()

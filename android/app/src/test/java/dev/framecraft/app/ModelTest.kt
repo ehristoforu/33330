@@ -2,6 +2,7 @@ package dev.framecraft.app
 
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.Profile
+import dev.framecraft.app.data.SplitTunnel
 import dev.framecraft.app.data.Server
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -145,6 +146,34 @@ class ModelTest {
         assertTrue(cfg.settings.wakeLockEnabled)
         assertTrue(cfg.settings.autoProbeAfterConnect)
         assertEquals(60, cfg.settings.reconnectMaxBackoffSeconds)
+    }
+
+    @Test
+    fun globalRoutingRoundTrip() {
+        val routing = SplitTunnel(
+            mode = "exclude",
+            packages = listOf("ru.sberbankmobile"),
+            cidrs = listOf("5.8.0.0/16"),
+            domains = listOf(".ru"),
+        )
+        val cfg = AppConfig(settings = dev.framecraft.app.data.AppSettings(routing = routing))
+        val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
+        assertEquals(routing, back.settings.routing)
+    }
+
+    @Test
+    fun legacyProfileSplitMigratesToGlobalRouting() {
+        val profile = Profile(id = "p1", name = "P")
+        val cfg = AppConfig(
+            activeId = "p1",
+            profiles = listOf(profile.copy(split = SplitTunnel("exclude", listOf("a.b"), listOf("10.0.0.0/8"), emptyList()))),
+        )
+        val o = JSONObject(cfg.toJson().toString())
+        o.getJSONObject("settings").remove("routing")
+        val back = AppConfig.fromJson(o)
+        assertEquals("exclude", back.settings.routing.mode)
+        assertEquals(listOf("a.b"), back.settings.routing.packages)
+        assertEquals(listOf("10.0.0.0/8"), back.settings.routing.cidrs)
     }
 
     @Test

@@ -281,6 +281,7 @@ data class AppSettings(
     val tgProxyPort80: Boolean = false,
     val tgProxyWorkers: String = "",
     val tgProxyCfDomain: String = "",
+    val routing: SplitTunnel = SplitTunnel(),
 )
 
 data class ManagedHost(
@@ -380,6 +381,7 @@ data class AppConfig(
             put("tgProxyPort80", settings.tgProxyPort80)
             put("tgProxyWorkers", settings.tgProxyWorkers)
             put("tgProxyCfDomain", settings.tgProxyCfDomain)
+            put("routing", settings.routing.toJson())
         })
         put("profiles", JSONArray().apply { profiles.forEach { put(it.toJson()) } })
         put("managedHosts", JSONArray().apply { managedHosts.forEach { put(it.toJson()) } })
@@ -425,6 +427,12 @@ data class AppConfig(
             }
 
             val auto = o.optJSONObject("autoBridges")?.let { AutoBridgeCache.fromJson(it) } ?: AutoBridgeCache()
+
+            val routing = s.optJSONObject("routing")?.let { SplitTunnel.fromJson(it) }
+                ?: (migratedProfiles.firstOrNull { it.id == o.optString("activeId") }
+                    ?: migratedProfiles.firstOrNull { it.split.mode != "off" })
+                    ?.split?.takeIf { it.mode != "off" }
+                ?: SplitTunnel()
 
             val migratedProfiles = if (oldVersion < 4) migrateBridgeProfiles(profiles, sets) else profiles
 
@@ -478,6 +486,7 @@ data class AppConfig(
                     tgProxyPort80 = s.optBoolean("tgProxyPort80", false),
                     tgProxyWorkers = s.optString("tgProxyWorkers"),
                     tgProxyCfDomain = s.optString("tgProxyCfDomain"),
+                    routing = routing,
                 ),
                 profiles = migratedProfiles,
                 managedHosts = o.optJSONArray("managedHosts")?.let { a ->

@@ -113,7 +113,7 @@ class FrameCraftVpnService : VpnService() {
             return START_STICKY
         }
         CoreController.start(this, p, 9000) { ip, dns, mtu ->
-            openTun(p, ip, dns, mtu, cfg.settings.blockIPv6)
+            openTun(cfg.settings.routing, ip, dns, mtu, cfg.settings.blockIPv6)
         }
         if (p.mode == "wg" && (p.carrier == "turn" || p.carrier == "direct")) {
             CoreController.onWgConf = { b64 -> openWgTun(p, b64) }
@@ -237,7 +237,6 @@ class FrameCraftVpnService : VpnService() {
             .setSession("FrameCraft Base")
             .setMtu(BASE_MTU)
             .addAddress("198.18.0.1", 32)
-            .addRoute("0.0.0.0", 0)
             .addDnsServer("198.18.0.2")
         runCatching {
             builder.addAddress("fc00::1", 128)
@@ -250,7 +249,9 @@ class FrameCraftVpnService : VpnService() {
                 builder.allowFamily(android.system.OsConstants.AF_INET6)
             }
         }
-        runCatching { builder.addDisallowedApplication(packageName) }
+        val routing = appSettings?.routing ?: dev.framecraft.app.data.SplitTunnel()
+        applyRouting(builder, routing)
+        applyRoutingPackages(builder, routing)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
             return
@@ -326,7 +327,6 @@ class FrameCraftVpnService : VpnService() {
             .setSession("FrameCraft Tor")
             .setMtu(TOR_MTU)
             .addAddress("198.18.0.1", 32)
-            .addRoute("0.0.0.0", 0)
             .addDnsServer("198.18.0.2")
         runCatching {
             builder.addAddress("fc00::1", 128)
@@ -339,7 +339,9 @@ class FrameCraftVpnService : VpnService() {
                 builder.allowFamily(android.system.OsConstants.AF_INET6)
             }
         }
-        runCatching { builder.addDisallowedApplication(packageName) }
+        val routing = appSettings?.routing ?: dev.framecraft.app.data.SplitTunnel()
+        applyRouting(builder, routing)
+        applyRoutingPackages(builder, routing)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
             return
@@ -485,14 +487,8 @@ class FrameCraftVpnService : VpnService() {
         netCallback = cb
     }
 
-    private fun openTun(p: Profile, ip: String, dns: String, mtu: Int, blockIPv6: Boolean) {
-        if (tun != null || stopping) return
-        val builder = Builder()
-            .setSession("FrameCraft")
-            .setMtu(mtu.coerceIn(576, 1500))
-            .addAddress(ip, 32)
-
-        val cidrs = BypassRoutes.parseCidrs(p.split.cidrs)
+    private fun applyRouting(builder: Builder, split: dev.framecraft.app.data.SplitTunnel) {
+        val cidrs = BypassRoutes.parseCidrs(split.cidrs)
         if (cidrs.isEmpty()) {
             builder.addRoute("0.0.0.0", 0)
         } else if (Build.VERSION.SDK_INT >= 33) {
@@ -503,11 +499,40 @@ class FrameCraftVpnService : VpnService() {
                 }
             }
         } else {
-            val allowed = BypassRoutes.allowedRoutesExcluding(cidrs)
-            allowed.forEach { c ->
+            BypassRoutes.allowedRoutesExcluding(cidrs).forEach { c ->
                 runCatching { builder.addRoute(c.toAddressString(), c.prefix) }
             }
         }
+    }
+
+    private fun applyRoutingPackages(builder: Builder, split: dev.framecraft.app.data.SplitTunnel) {
+        when (split.mode) {
+            "include" -> {
+                val targets = split.packages.filter { it != packageName }
+                if (targets.isEmpty()) {
+                    runCatching { builder.addDisallowedApplication(packageName) }
+                } else {
+                    targets.forEach { runCatching { builder.addAllowedApplication(it) } }
+                }
+            }
+            "exclude" -> {
+                runCatching { builder.addDisallowedApplication(packageName) }
+                split.packages.filter { it != packageName }.forEach {
+                    runCatching { builder.addDisallowedApplication(it) }
+                }
+            }
+            else -> runCatching { builder.addDisallowedApplication(packageName) }
+        }
+    }
+
+    private fun openTun(split: dev.framecraft.app.data.SplitTunnel, ip: String, dns: String, mtu: Int, blockIPv6: Boolean) {
+        if (tun != null || stopping) return
+        val builder = Builder()
+            .setSession("FrameCraft")
+            .setMtu(mtu.coerceIn(576, 1500))
+            .addAddress(ip, 32)
+
+        applyRouting(builder, split)
 
         if (blockIPv6) {
             runCatching {
@@ -520,25 +545,7 @@ class FrameCraftVpnService : VpnService() {
             .ifEmpty { p.dns.ifEmpty { listOf("1.1.1.1", "1.0.0.1") } }
         dnsList.forEach { runCatching { builder.addDnsServer(it) } }
 
-        when (p.split.mode) {
-            "include" -> {
-                val targets = p.split.packages.filter { it != packageName }
-                if (targets.isEmpty()) {
-                    runCatching { builder.addDisallowedApplication(packageName) }
-                } else {
-                    targets.forEach { runCatching { builder.addAllowedApplication(it) } }
-                }
-            }
-            "exclude" -> {
-                runCatching { builder.addDisallowedApplication(packageName) }
-                p.split.packages.filter { it != packageName }.forEach {
-                    runCatching { builder.addDisallowedApplication(it) }
-                }
-            }
-            else -> {
-                runCatching { builder.addDisallowedApplication(packageName) }
-            }
-        }
+        applyRoutingPackages(builder, split)
 
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
