@@ -658,6 +658,7 @@ fun ProfileEditorDialog(
         return
     }
     var p by remember { mutableStateOf(initial) }
+    val ctx = LocalContext.current
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val globalVk = cfg.settings.vkAccountToken.isNotBlank()
     val globalMax = cfg.settings.maxAccountToken.isNotBlank()
