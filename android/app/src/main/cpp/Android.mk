@@ -17,12 +17,14 @@ LOCAL_LDFLAGS += -Wl,--gc-sections -s
 
 include $(BUILD_SHARED_LIBRARY)
 
-# DPI-desync proxy (byedpi): локальный SOCKS5 со стратегиями обхода.
+# Desync: локальный SOCKS5 со стратегиями обхода DPI.
 include $(CLEAR_VARS)
 LOCAL_PATH := $(MY_LOCAL_PATH)
-LOCAL_MODULE := byedpi
-LOCAL_SRC_FILES := $(patsubst $(LOCAL_PATH)/%,%,$(filter-out $(LOCAL_PATH)/byedpi/win_service.c,$(wildcard $(LOCAL_PATH)/byedpi/*.c))) byedpi-jni.c
-LOCAL_C_INCLUDES := $(LOCAL_PATH)/byedpi
+LOCAL_MODULE := desync
+LOCAL_SRC_FILES := $(patsubst $(LOCAL_PATH)/%,%,$(filter-out $(LOCAL_PATH)/desync/win_service.c,$(wildcard $(LOCAL_PATH)/desync/*.c))) desync_jni.c
+LOCAL_C_INCLUDES := $(LOCAL_PATH)/desync
 LOCAL_CFLAGS += -std=c99 -O2 -Wno-unused-parameter -DANDROID_APP
 LOCAL_LDLIBS := -llog -ldl
 LOCAL_LDFLAGS += -Wl,--wrap=daemon -Wl,-z,max-page-size=16384
+
+include $(BUILD_SHARED_LIBRARY)

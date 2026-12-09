@@ -1,9 +1,9 @@
 package dev.unitt.app.base
 
 /** JNI-обёртка независимого SOCKS5-движка обхода DPI. */
-object ByedpiProxy {
+object DesyncProxy {
     val available: Boolean = try {
-        System.loadLibrary("byedpi")
+        System.loadLibrary("desync")
         true
     } catch (_: Throwable) {
         false
