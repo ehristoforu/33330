@@ -185,6 +185,16 @@ object CoreController {
         else -> LogSeverity.INFO
     }
 
+    fun generateWgKey(ctx: Context): Pair<String, String>? = runCatching {
+        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libunitt.so")
+        val proc = ProcessBuilder(bin.absolutePath, "-genkey").redirectErrorStream(true).start()
+        val line = proc.inputStream.bufferedReader().readLine().orEmpty()
+        proc.waitFor()
+        val parts = line.trim().split("|")
+        if (parts.size < 3 || parts[0] != "WGKEY") return null
+        parts[1] to parts[2]
+    }.getOrNull()
+
     fun buildCoreArgs(
         ctx: Context,
         p: Profile,

@@ -43,6 +43,21 @@ object ProfileCompat {
         return lines.joinToString("\n")
     }
 
+    /** Подставляет PrivateKey в [Interface]. */
+    fun withPrivateKey(ini: String, key: String): String {
+        val lines = ini.lines().map { line ->
+            val eq = line.indexOf('=')
+            if (eq > 0 && line.substring(0, eq).trim().equals("privatekey", true)) {
+                "PrivateKey = $key"
+            } else line
+        }.toMutableList()
+        if (lines.none { it.trim().lowercase().startsWith("privatekey") }) {
+            val at = lines.indexOfFirst { it.trim().equals("[Interface]", true) }
+            if (at >= 0) lines.add(at + 1, "PrivateKey = $key") else lines.add(0, "PrivateKey = $key")
+        }
+        return lines.joinToString("\n")
+    }
+
     /** Меняет DNS в [Interface], не трогая остальной конфиг. */
     fun withDns(ini: String, servers: String): String {
         val lines = ini.lines().toMutableList()

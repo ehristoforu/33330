@@ -75,6 +75,7 @@ import dev.unitt.app.BuildConfig
 import dev.unitt.app.data.Profile
 import dev.unitt.app.data.ProfileCompat
 import dev.unitt.app.data.WarpConf
+import dev.unitt.app.tunnel.CoreController
 import dev.unitt.app.data.WarpPresets
 import dev.unitt.app.ui.components.ProtocolChip
 import dev.unitt.app.ui.components.QrCodeDialog
@@ -872,6 +873,21 @@ fun ProfileEditorDialog(
                                     modifier = Modifier.weight(1f),
                                 ) { Text("Очистить") }
                             }
+                            OutlinedButton(
+                                onClick = {
+                                    val pair = CoreController.generateWgKey(ctx)
+                                    if (pair == null) {
+                                        Toast.makeText(ctx, "Не удалось сгенерировать ключ", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        p = p.copy(warp = ProfileCompat.withPrivateKey(p.warp, pair.first))
+                                        val clip = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clip.setPrimaryClip(ClipData.newPlainText("WARP PublicKey", pair.second))
+                                        Toast.makeText(ctx, "PublicKey скопирован: ${pair.second}", Toast.LENGTH_LONG).show()
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Новый ключ (PublicKey в буфер)") }
                         }
                     } else {
                         Text(

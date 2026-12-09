@@ -2,6 +2,7 @@ package wgmode
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
+	"golang.org/x/crypto/curve25519"
 )
 
 // fdTun wraps an already-open TUN file (passed from the app) as tun.Device.
@@ -210,6 +212,23 @@ func keyToHex(s string) (string, error) {
 		return "", fmt.Errorf("key must be 32 bytes, got %d", len(raw))
 	}
 	return hex.EncodeToString(raw), nil
+}
+
+// GenerateKeyPair возвращает base64 private/public ключи WireGuard.
+func GenerateKeyPair() (string, string, error) {
+	priv := make([]byte, 32)
+	if _, err := rand.Read(priv); err != nil {
+		return "", "", err
+	}
+	priv[0] &= 248
+	priv[31] &= 127
+	priv[31] |= 64
+	pub, err := curve25519.X25519(priv, curve25519.Basepoint)
+	if err != nil {
+		return "", "", err
+	}
+	enc := base64.StdEncoding
+	return enc.EncodeToString(priv), enc.EncodeToString(pub), nil
 }
 
 // EncodeWGConf packs the ini for the WGCONF| line.

@@ -91,6 +91,15 @@ class WarpCompatTest {
     }
 
     @Test
+    fun privateKeyReplaced() {
+        val out = ProfileCompat.withPrivateKey(WarpPresets.publicWarp, "NEWKEY=")
+        assertTrue(out.contains("PrivateKey = NEWKEY="))
+        assertTrue(!out.contains("Bxe+"))
+        val added = ProfileCompat.withPrivateKey("[Interface]\nAddress = 1.2.3.4/32", "K")
+        assertTrue(added.contains("PrivateKey = K"))
+    }
+
+    @Test
     fun sanitizeKeepsWarpOnTurn() {
         val p = Profile(mode = "warp", carrier = "s3", provider = "vk-teams")
         val q = ProfileCompat.sanitize(p)
