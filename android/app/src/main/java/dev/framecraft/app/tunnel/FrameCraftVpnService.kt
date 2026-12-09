@@ -542,7 +542,7 @@ class FrameCraftVpnService : VpnService() {
         }
 
         val dnsList = dns.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            .ifEmpty { p.dns.ifEmpty { listOf("1.1.1.1", "1.0.0.1") } }
+            .ifEmpty { listOf("1.1.1.1", "1.0.0.1") }
         dnsList.forEach { runCatching { builder.addDnsServer(it) } }
 
         applyRoutingPackages(builder, split)

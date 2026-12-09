@@ -428,13 +428,13 @@ data class AppConfig(
 
             val auto = o.optJSONObject("autoBridges")?.let { AutoBridgeCache.fromJson(it) } ?: AutoBridgeCache()
 
+            val migratedProfiles = if (oldVersion < 4) migrateBridgeProfiles(profiles, sets) else profiles
+
             val routing = s.optJSONObject("routing")?.let { SplitTunnel.fromJson(it) }
                 ?: (migratedProfiles.firstOrNull { it.id == o.optString("activeId") }
                     ?: migratedProfiles.firstOrNull { it.split.mode != "off" })
                     ?.split?.takeIf { it.mode != "off" }
                 ?: SplitTunnel()
-
-            val migratedProfiles = if (oldVersion < 4) migrateBridgeProfiles(profiles, sets) else profiles
 
             return AppConfig(
                 version = 4,
