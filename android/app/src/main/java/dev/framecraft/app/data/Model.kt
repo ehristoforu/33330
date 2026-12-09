@@ -52,15 +52,17 @@ data class S3(
 }
 
 data class SplitTunnel(
-    val mode: String = "off", // off|include|exclude
+    val mode: String = "off",
     val packages: List<String> = emptyList(),
     val cidrs: List<String> = emptyList(),
+    val domains: List<String> = emptyList(),
 ) {
     companion object {
         fun fromJson(o: JSONObject) = SplitTunnel(
             o.optString("mode", "off"),
             o.optJSONArray("packages")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList(),
             o.optJSONArray("cidrs")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList(),
+            o.optJSONArray("domains")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList(),
         )
     }
 }
@@ -230,6 +232,7 @@ fun S3.toJson() = JSONObject().apply {
 }
 fun SplitTunnel.toJson() = JSONObject().apply {
     put("mode", mode); put("packages", JSONArray(packages)); put("cidrs", JSONArray(cidrs))
+    put("domains", JSONArray(domains))
 }
 data class AppSettings(
     val theme: String = "system", // system|light|dark
@@ -268,6 +271,8 @@ data class AppSettings(
     val autoPickBestProfile: Boolean = false,
     val baseAuto: Boolean = true,
     val baseStrategy: String = "",
+    val baseStrategyWifi: String = "",
+    val baseStrategyMobile: String = "",
     val baseProbeHost: String = "www.google.com",
     val tgProxyEnabled: Boolean = false,
     val tgProxyPort: Int = 1443,
@@ -365,6 +370,8 @@ data class AppConfig(
             put("autoPickBestProfile", settings.autoPickBestProfile)
             put("baseAuto", settings.baseAuto)
             put("baseStrategy", settings.baseStrategy)
+            put("baseStrategyWifi", settings.baseStrategyWifi)
+            put("baseStrategyMobile", settings.baseStrategyMobile)
             put("baseProbeHost", settings.baseProbeHost)
             put("tgProxyEnabled", settings.tgProxyEnabled)
             put("tgProxyPort", settings.tgProxyPort)
@@ -461,6 +468,8 @@ data class AppConfig(
                     autoPickBestProfile = s.optBoolean("autoPickBestProfile", false),
                     baseAuto = s.optBoolean("baseAuto", true),
                     baseStrategy = s.optString("baseStrategy"),
+                    baseStrategyWifi = s.optString("baseStrategyWifi"),
+                    baseStrategyMobile = s.optString("baseStrategyMobile"),
                     baseProbeHost = s.optString("baseProbeHost", "www.google.com"),
                     tgProxyEnabled = s.optBoolean("tgProxyEnabled", false),
                     tgProxyPort = s.optInt("tgProxyPort", 1443).coerceIn(1024, 65535),

@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
+import dev.framecraft.app.base.BaseEngine
+import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.rememberHaptics
@@ -52,7 +54,11 @@ fun BaseTab(
     val haptics = rememberHaptics(s.hapticsEnabled)
     var strategies by remember { mutableStateOf(BaseStrategies.load(ctx)) }
     var status by remember { mutableStateOf("") }
+    var smartRunning by remember { mutableStateOf(false) }
+    var smartLog by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val wifi = remember { BaseSmartPicker.isWifi(ctx) }
+    val netLabel = BaseSmartPicker.networkLabel(wifi)
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -112,6 +118,43 @@ fun BaseTab(
         }
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Умный подбор", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "3 фазы за ~30 с: TLS/YouTube, TCP/Google, QUIC/Discord. Результат сохраняется для сети «$netLabel».",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                enabled = !core.running && !smartRunning && strategies.isNotEmpty(),
+                onClick = {
+                    haptics.tick()
+                    smartRunning = true
+                    smartLog = "Запуск…"
+                    scope.launch {
+                        val id = withContext(Dispatchers.IO) {
+                            BaseEngine.smartPick(ctx, s.baseProbeHost) { smartLog = it }
+                        }
+                        smartRunning = false
+                        if (id == null) {
+                            smartLog = "Умный подбор: ничего не подошло"
+                        } else {
+                            vm.updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, id) }
+                            custom = BaseStrategies.commandFor(ctx, id).orEmpty()
+                            smartLog = "Сохранено для «$netLabel»: " +
+                                BaseStrategies.load(ctx).firstOrNull { it.id == id }?.label.orEmpty()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (smartRunning) "Подбор…" else "Умный подбор · $netLabel") }
+            if (smartLog.isNotBlank()) {
+                Text(
+                    smartLog,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 3,
+                )
+            }
             Text("Подбор стратегии", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -170,14 +213,16 @@ fun BaseTab(
                 )
             }
             strategies.forEach { st ->
-                val selected = !s.baseAuto && s.baseStrategy == st.id
+                val selected = !s.baseAuto && BaseSmartPicker.storedId(s, wifi) == st.id
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectable(selected) {
                             if (core.running) return@selectable
                             haptics.tick()
-                            vm.updateSettings { x -> x.copy(baseStrategy = st.id, baseAuto = false) }
+                            vm.updateSettings { x ->
+                                BaseSmartPicker.withStrategy(x, wifi, st.id).copy(baseStrategy = st.id, baseAuto = false)
+                            }
                         }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -188,7 +233,9 @@ fun BaseTab(
                         enabled = !core.running,
                         onClick = {
                             haptics.tick()
-                            vm.updateSettings { x -> x.copy(baseStrategy = st.id, baseAuto = false) }
+                            vm.updateSettings { x ->
+                                BaseSmartPicker.withStrategy(x, wifi, st.id).copy(baseStrategy = st.id, baseAuto = false)
+                            }
                         },
                     )
                     Column(Modifier.weight(1f)) {

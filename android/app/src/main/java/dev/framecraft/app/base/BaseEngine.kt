@@ -83,6 +83,37 @@ object BaseEngine {
         return null
     }
 
+    fun smartPick(
+        context: Context,
+        probeHost: String,
+        progress: (String) -> Unit = {},
+    ): String? {
+        val all = BaseStrategies.candidates(context)
+        if (all.isEmpty()) {
+            progress("BASE|стратегии не найдены")
+            return null
+        }
+        val results = ArrayList<BaseProbeResult>()
+        val deadline = System.currentTimeMillis() + 30_000L
+        for ((pi, phase) in BaseSmartPicker.phases.withIndex()) {
+            for (s in BaseSmartPicker.candidatesFor(all, phase)) {
+                if (System.currentTimeMillis() > deadline) break
+                progress("Умный подбор ${pi + 1}/3 · ${s.label}")
+                val started = start(context, s, s.sni.ifBlank { probeHost }) == 0 && waitSocks(1500)
+                val t0 = System.currentTimeMillis()
+                val ok = started && probe(phase.host.ifBlank { probeHost }, 3000)
+                val ms = System.currentTimeMillis() - t0
+                stop()
+                results += BaseProbeResult(s.id, pi, ok, ms)
+                if (results.count { it.ok } >= 3) break
+            }
+            if (results.count { it.ok } >= 3) break
+        }
+        val best = BaseSmartPicker.rank(results)
+        progress(if (best == null) "Умный подбор: ничего не подошло" else "Умный подбор: найдено")
+        return best
+    }
+
     fun probe(host: String, timeoutMs: Int): Boolean {
         val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress(HOST, PORT))
         val client = OkHttpClient.Builder()

@@ -156,20 +156,24 @@ class FrameCraftVpnService : VpnService() {
                 return@thread
             }
             val s = cfg.settings
-            var strategy = resolveBaseStrategy(s.baseStrategy)
+            val wifi = dev.framecraft.app.base.BaseSmartPicker.isWifi(this)
+            var strategy = resolveBaseStrategy(dev.framecraft.app.base.BaseSmartPicker.storedId(s, wifi))
                 ?: run {
                     fatal("нет доступных стратегий")
                     return@thread
                 }
             if (s.baseAuto && !probeStrategy(strategy, s.baseProbeHost)) {
-                CoreController.log("[base] автоподбор стратегии")
-                val picked = BaseEngine.pickStrategy(this, s.baseProbeHost) { CoreController.log(it) }
+                CoreController.log("[base] умный подбор (${dev.framecraft.app.base.BaseSmartPicker.networkLabel(wifi)})")
+                val picked = BaseEngine.smartPick(this, s.baseProbeHost) { CoreController.log(it) }
+                    ?: BaseEngine.pickStrategy(this, s.baseProbeHost) { CoreController.log(it) }
                     ?: run {
                         fatal("ни одна стратегия не прошла проверку")
                         return@thread
                     }
                 strategy = resolveBaseStrategy(picked) ?: strategy
-                FrameCraftStore(this).updateSettings { it.copy(baseStrategy = strategy.id) }
+                FrameCraftStore(this).updateSettings { st ->
+                    dev.framecraft.app.base.BaseSmartPicker.withStrategy(st, wifi, strategy.id)
+                }
             }
             CoreController.log("[base] стратегия: " + strategy.label)
             var started = BaseEngine.start(this, strategy, strategy.sni.ifBlank { s.baseProbeHost }) == 0 &&
@@ -186,7 +190,9 @@ class FrameCraftVpnService : VpnService() {
                     if (BaseEngine.start(this, alt, alt.sni.ifBlank { s.baseProbeHost }) == 0 && BaseEngine.waitSocks()) {
                         strategy = alt
                         started = true
-                        FrameCraftStore(this).updateSettings { it.copy(baseStrategy = alt.id) }
+                        FrameCraftStore(this).updateSettings { st ->
+                            dev.framecraft.app.base.BaseSmartPicker.withStrategy(st, wifi, alt.id)
+                        }
                         break
                     }
                     BaseEngine.stop()
