@@ -78,7 +78,7 @@ object TgProxy {
         val lib = lib ?: return ""
         val p = lib.GetStats() ?: return ""
         return try {
-            p.getString(0, "UTF-8")
+            p.getString(0L, "UTF-8")
         } finally {
             lib.FreeString(p)
         }

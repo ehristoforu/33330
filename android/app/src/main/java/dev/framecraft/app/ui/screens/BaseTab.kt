@@ -85,7 +85,8 @@ fun BaseTab(
             }
         }
 
-        AppSectionCard(title = "Подбор стратегии") {
+        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Подбор стратегии", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Авто", style = MaterialTheme.typography.bodyLarge)
@@ -120,7 +121,8 @@ fun BaseTab(
 
         BaseTelegramCard(vm)
 
-        AppSectionCard(title = "Стратегии (${strategies.size})") {
+        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Стратегии (${strategies.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (strategies.isEmpty()) {
                 Text(
                     "Список стратегий не найден в assets/base",

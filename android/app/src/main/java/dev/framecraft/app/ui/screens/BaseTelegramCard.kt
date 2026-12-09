@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
@@ -65,7 +66,8 @@ fun BaseTelegramCard(vm: AppViewModel) {
         }
     }
 
-    AppSectionCard(title = "Telegram WS") {
+    AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Telegram WS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Локальный MTProto-прокси", style = MaterialTheme.typography.bodyLarge)
