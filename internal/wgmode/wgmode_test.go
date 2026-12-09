@@ -9,10 +9,9 @@ import (
 
 	"github.com/pion/dtls/v3"
 
-	"github.com/unitt/unitt/internal/carrier"
+	"github.com/framecraft/framecraft/internal/carrier"
 )
 
-// memPipe is an in-memory duplex carrier.Channel pair.
 type memPipe struct {
 	toPeer   chan []byte
 	fromPeer chan []byte
@@ -71,7 +70,6 @@ func TestFetchConfigLoopback(t *testing.T) {
 
 	clientEnd, serverEnd := newMemPipe()
 
-	// Fake qWDTT classic server: DTLS accept, read GETCONF, answer ini.
 	srvDone := make(chan error, 1)
 	go func() {
 		srvEnd2 := newChanConn(serverEnd)

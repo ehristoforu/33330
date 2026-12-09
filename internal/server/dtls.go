@@ -15,8 +15,6 @@ import (
 	"github.com/pion/dtls/v3/pkg/crypto/selfsign"
 )
 
-// DTLSListener принимает DTLS поверх UDP: handshake, GETCONF/AUTH и затем
-// WireGuard-пакеты, которые уходят в userspace-устройство (wgServer).
 type DTLSListener struct {
 	conn  *net.UDPConn
 	store *Store

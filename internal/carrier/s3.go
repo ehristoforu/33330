@@ -18,11 +18,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unitt/unitt/internal/config"
-	"github.com/unitt/unitt/internal/obfs"
+	"github.com/framecraft/framecraft/internal/config"
+	"github.com/framecraft/framecraft/internal/obfs"
 )
 
-// s3Client is a minimal path-style S3 client with SigV4.
 type s3Client struct {
 	endpoint string
 	region   string
@@ -189,8 +188,6 @@ func dialS3(ctx context.Context, p config.Profile) (Channel, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Кадры лежат в чужом бакете открытым текстом — без пароля нельзя:
-	// там же окажется и пароль AUTH. Шифруем тем же obfs, что и остальные carrier.
 	if p.Server.Password == "" {
 		return nil, errors.New("s3: connection password required (frames are stored encrypted)")
 	}
@@ -206,7 +203,7 @@ func dialS3(ctx context.Context, p config.Profile) (Channel, error) {
 	}
 	prefix := strings.Trim(p.S3.Prefix, "/")
 	if prefix == "" {
-		prefix = "unitt"
+		prefix = "framecraft"
 	}
 	ch := &s3Channel{
 		c:       c,
@@ -216,7 +213,6 @@ func dialS3(ctx context.Context, p config.Profile) (Channel, error) {
 		unwrap:  r,
 		closed:  make(chan struct{}),
 	}
-	// Advertise the session so the server can start polling it.
 	if err := c.put(ctx, ch.prefix+"/meta.json", []byte(`{"v":1}`)); err != nil {
 		return nil, err
 	}
@@ -252,7 +248,6 @@ func (s *s3Channel) Recv(ctx context.Context) ([]byte, error) {
 			_ = s.c.del(context.Background(), keys[0])
 			out, err := s.unwrap.Unwrap(b)
 			if err != nil {
-				// Чужой/битый объект — пропускаем, как в UDP-carrier.
 				if errors.Is(err, obfs.ErrAuth) || errors.Is(err, obfs.ErrShort) {
 					continue
 				}
@@ -272,7 +267,6 @@ func (s *s3Channel) Recv(ctx context.Context) ([]byte, error) {
 
 func (s *s3Channel) Close() error {
 	s.once.Do(func() { close(s.closed) })
-	// Best-effort GC собственных объектов, чтобы бакет не рос.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if keys, err := s.c.list(ctx, s.prefix+"/"); err == nil {
@@ -283,7 +277,6 @@ func (s *s3Channel) Close() error {
 	return nil
 }
 
-// S3Client exposes the minimal object-store operations to the server.
 type S3Client = s3Client
 
 func NewS3Client(cfg config.S3Config) (*S3Client, error) { return newS3(cfg) }
@@ -297,7 +290,6 @@ func (c *s3Client) List(ctx context.Context, prefix string) ([]string, error) {
 	return c.list(ctx, prefix)
 }
 
-// s3MetaKey is used by the server to bind a session prefix.
 func s3MetaKey(prefix, sid string) string {
 	return strings.Trim(prefix, "/") + "/" + sid + "/meta.json"
 }

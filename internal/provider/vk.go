@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unitt/unitt/internal/turn"
+	"github.com/framecraft/framecraft/internal/turn"
 )
 
 const (
@@ -26,8 +26,6 @@ type VK struct{}
 
 func (VK) Name() string { return "vk" }
 
-// Credentials uses the account token path. Anonymous access was disabled by VK
-// on 2026-12-02; VKAnon is kept only for old links and will usually fail.
 func (VK) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error) {
 	if inv.VKToken == "" {
 		return turn.Credentials{}, ErrNeedAccount
@@ -44,8 +42,6 @@ func (VK) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error)
 		vkCredCache.put(inv, c)
 		return c, nil
 	}
-	// Прямой путь не дал креды — просим приложение (WebView/API в Android),
-	// как VK_AUTH_REQUIRED в qWDTT. Ждём до 90с, потом отдаём исходную ошибку.
 	link := inv.Raw
 	if h := splitVKInvites(inv.Raw); len(h) > 0 {
 		link = h[0]
@@ -72,8 +68,6 @@ func waitInjected(ctx context.Context, link string, timeout time.Duration) (turn
 	return turn.Credentials{}, false
 }
 
-// vkCredCache — как в qWDTT: TURN-набор живёт ~9 минут и переиспользуется
-// между подключениями, чтобы не выжигать квоту и не ловить rate limit 29.
 type vkCache struct {
 	sync.Mutex
 	key string
@@ -106,8 +100,6 @@ func (c *vkCache) put(inv Invite, v turn.Credentials) {
 	c.exp = time.Now().Add(9 * time.Minute)
 }
 
-// VKInvalidate сбрасывает кэш кредов — вызывать при 401 от TURN,
-// чтобы следующий Dial взял свежий набор, а не протухший.
 func VKInvalidate(inv Invite) {
 	vkCredCache.Lock()
 	defer vkCredCache.Unlock()
@@ -117,9 +109,6 @@ func VKInvalidate(inv Invite) {
 	}
 }
 
-// в qWDTT (600–1000мс): иначе VK отвечает rate limit.
-// vkFetchThrottle — не чаще одного запроса кредов в ~800мс, как сериализация
-// в qWDTT (600–1000мс): иначе VK отвечает rate limit.
 var vkFetchMu sync.Mutex
 var vkLastFetch time.Time
 
@@ -294,8 +283,7 @@ func vkAnonOne(ctx context.Context, hash string, inv Invite) (turn.Credentials, 
 	if deviceID == "" {
 		deviceID = randomID()
 	}
-	name := sanitizeName(inv.Nickname, "Unitt")
-	// Step 1: anonymous token.
+	name := sanitizeName(inv.Nickname, "FrameCraft")
 	form := url.Values{}
 	form.Set("client_id", vkClientID)
 	form.Set("token_type", "messages")
@@ -310,7 +298,6 @@ func vkAnonOne(ctx context.Context, hash string, inv Invite) (turn.Credentials, 
 	if anon == "" {
 		return turn.Credentials{}, fmt.Errorf("vk-anon: no token: %s", clip(fmt.Sprint(step1), 200))
 	}
-	// Step 2: preview.
 	form = url.Values{}
 	form.Set("vk_join_link", link)
 	form.Set("fields", "photo_200")
@@ -322,7 +309,6 @@ func vkAnonOne(ctx context.Context, hash string, inv Invite) (turn.Credentials, 
 		userID = fmt.Sprint(r["user_id"])
 		secret = firstString(r, "secret")
 	}
-	// Step 3: anonymous call token.
 	form = url.Values{}
 	form.Set("vk_join_link", link)
 	form.Set("name", name)
@@ -378,7 +364,6 @@ func okJoinWithAnon(ctx context.Context, sessionKey, link, anonToken string) (tu
 	q.Set("application_key", okAppKey)
 	q.Set("session_key", sessionKey)
 	var out map[string]any
-	// Как остальные join-вызовы: параметры формой в теле POST.
 	if err := postFormJSON(ctx, okBase, q, &out); err != nil {
 		return turn.Credentials{}, err
 	}

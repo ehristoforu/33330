@@ -12,17 +12,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/framecraft/framecraft/internal/config"
 	"github.com/gorilla/websocket"
-	"github.com/unitt/unitt/internal/config"
 )
 
-// roomChannel is the common shape of the collaborative-editor carriers.
-//
-// The providers encode tunnel bytes inside their own message types. This file
-// implements the wire envelopes used by the projects this one is based on. The
-// authentication/session bootstrap differs per provider; for Yandex/Mail.ru it
-// is expected to be supplied as room.URL (a ready WebSocket relay URL) plus a
-// token. Room channels are marked experimental in docs/CARRIERS.md.
 type roomChannel struct {
 	kind    string
 	conn    *websocket.Conn
@@ -131,7 +124,6 @@ func (r *roomChannel) decode(msg []byte) []byte {
 			return b64d(v.Op[0])
 		}
 	}
-	// Generic Unitt relay: {"d":"<base64>"}.
 	var g struct {
 		D string `json:"d"`
 	}
@@ -145,7 +137,6 @@ func (r *roomChannel) encode(p []byte) ([]byte, error) {
 	enc := base64.StdEncoding.EncodeToString(p)
 	switch r.kind {
 	case config.CarrierBoards, config.CarrierYadocs, config.CarrierVolga:
-		// Yandex expects the first number to equal the binary length.
 		return json.Marshal(map[string]any{
 			"type":   "cursor",
 			"cursor": fmt.Sprintf("%d;%s", len(p), enc),
@@ -206,8 +197,6 @@ func b64d(s string) []byte {
 	return b
 }
 
-// Cups packs 2-byte chunks into 48-bit integers that Centrifugo can carry as
-// float64 without loss (mirrors cups.online's cursor protocol).
 const bytesPerNumber = 6
 
 func cups(p []byte) (int64, int64) {

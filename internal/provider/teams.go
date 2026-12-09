@@ -1,9 +1,5 @@
 package provider
 
-// TURN-креды через VK Teams: регистрируем гостя, создаём свой звонок в OK Calls
-// и берём turn_server из ответа. Не нужны ни аккаунт VK, ни ссылка на звонок.
-// Перенос из qWDTT (creds_teams.go), запросы и поля — те же.
-
 import (
 	"context"
 	"encoding/json"
@@ -19,28 +15,24 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/unitt/unitt/internal/turn"
+	"github.com/framecraft/framecraft/internal/turn"
 )
 
 const (
 	teamsBaseURL = "https://u.myteam.vmailru.net/api/v149"
 	teamsOKURL   = "https://calls.okcdn.ru/fb.do"
 	teamsAppKey  = "CIAPPDKGDIHBABABA"
-	// После "zm" — буква l, не цифра 1.
-	teamsWimKey = "ic1zmlWFTdkiTnkL"
+	teamsWimKey  = "ic1zmlWFTdkiTnkL"
 
 	teamsUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 	teamsExpiryMargin = 10 * time.Minute
 	teamsMinInterval  = time.Second
 	teamsAttempts     = 3
-	// Сохранённые креды берём, пока до конца их срока больше этого: иначе они
-	// истекут вскоре после подключения и потоки сразу пойдут за новыми.
 	teamsReuseMinLeft = 30 * time.Minute
 	teamsLifetime     = 10 * time.Minute
 )
 
-// Teams провайдер "vk-teams". Ссылка и токены не нужны.
 type Teams struct{}
 
 func (Teams) Name() string { return "vk-teams" }
@@ -103,13 +95,11 @@ func (Teams) Credentials(ctx context.Context, _ Invite) (turn.Credentials, error
 	return turn.Credentials{}, lastErr
 }
 
-// turn.Credentials не хранит срок, ведём его рядом.
 type cachedCreds struct {
 	turn.Credentials
 	expireAt time.Time
 }
 
-// teamsPost отправляет один POST и возвращает JSON и заголовок Date.
 type teamsPost func(ctx context.Context, url, contentType, body string, headers map[string]string) (map[string]any, string, error)
 
 var teamsNewPost = func() teamsPost { return realTeamsPost }
@@ -173,7 +163,6 @@ func mintTeams(ctx context.Context) (cachedCreds, error) {
 		return "", fmt.Errorf("VK Teams %s: в ответе нет %s (%s)", step, key, teamsErrorSummary(resp))
 	}
 
-	// 1. Гость
 	resp, err := postJSON("guest", "/rapi/auth/guest", map[string]any{
 		"reqId":  fmt.Sprintf("78200-%d", time.Now().Unix()),
 		"params": map[string]any{"name": generateName(), "scopes": []string{"calls/probe"}},
@@ -190,7 +179,6 @@ func mintTeams(ctx context.Context) (cachedCreds, error) {
 		return cachedCreds{}, err
 	}
 
-	// 2. Сессия
 	resp, err = postForm("startSession", teamsBaseURL+"/wim/aim/startSession", neturl.Values{
 		"ts":             {strconv.FormatInt(time.Now().Unix(), 10)},
 		"a":              {guestToken},
@@ -212,7 +200,6 @@ func mintTeams(ctx context.Context) (cachedCreds, error) {
 		return cachedCreds{}, err
 	}
 
-	// 3. Токен платформы звонков
 	resp, err = postJSON("getAuthToken", "/rapi/okcalls/getAuthToken", map[string]any{
 		"reqId":  fmt.Sprintf("10711-%d", time.Now().Unix()),
 		"aimsid": aimsid,
@@ -225,7 +212,6 @@ func mintTeams(ctx context.Context) (cachedCreds, error) {
 		return cachedCreds{}, err
 	}
 
-	// 4. Анонимный вход в OK Calls
 	sessionData, err := json.Marshal(map[string]any{
 		"version":        3,
 		"device_id":      deviceID,
@@ -250,7 +236,6 @@ func mintTeams(ctx context.Context) (cachedCreds, error) {
 		return cachedCreds{}, err
 	}
 
-	// 5. Свой звонок
 	resp, err = postForm("startConversation", teamsOKURL, neturl.Values{
 		"method":          {"vchat.startConversation"},
 		"application_key": {teamsAppKey},
@@ -289,7 +274,6 @@ func mintTeams(ctx context.Context) (cachedCreds, error) {
 	}, nil
 }
 
-// turnURLsToCredentials приводит turn_server.urls к turn.Credentials.URLs.
 func turnURLsToCredentials(urls []string) []string {
 	var out []string
 	for _, u := range urls {
@@ -305,8 +289,6 @@ func turnURLsToCredentials(urls []string) []string {
 	return out
 }
 
-// teamsExpiry: username начинается с unix-времени окончания по часам сервера.
-// Остаток считаем по заголовку Date, чтобы неверные часы телефона не ломали кэш.
 func teamsExpiry(username, serverDate string, now time.Time) time.Time {
 	fallback := now.Add(teamsLifetime - time.Minute)
 	head, _, _ := strings.Cut(username, ":")
@@ -325,7 +307,6 @@ func teamsExpiry(username, serverDate string, now time.Time) time.Time {
 	return now.Add(left)
 }
 
-// teamsFind ищет первое непустое значение ключа на любой глубине.
 func teamsFind(node any, key string) any {
 	switch v := node.(type) {
 	case map[string]any:
@@ -347,8 +328,6 @@ func teamsFind(node any, key string) any {
 	return nil
 }
 
-// teamsErrorSummary берёт из ответа только коды и тексты ошибок: остальное
-// может содержать токены.
 func teamsErrorSummary(resp map[string]any) string {
 	var parts []string
 	for _, key := range []string{"error_code", "error_msg", "code", "statusCode", "statusText", "reason"} {

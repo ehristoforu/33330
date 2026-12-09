@@ -8,7 +8,6 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
-// Loopback: два PeerConnection в одном процессе через in-memory сигналинг.
 func TestDataChannelLoopback(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

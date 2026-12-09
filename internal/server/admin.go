@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unitt/unitt/internal/config"
-	"github.com/unitt/unitt/internal/link"
+	"github.com/framecraft/framecraft/internal/config"
+	"github.com/framecraft/framecraft/internal/link"
 )
 
 type Admin struct {
@@ -70,7 +70,6 @@ func (a *Admin) auth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// Лимит только на неудачные попытки, чтобы деплой из приложения не блокировался.
 func (a *Admin) tooManyFailures(ip string) bool {
 	a.failMu.Lock()
 	defer a.failMu.Unlock()
@@ -104,7 +103,7 @@ func (a *Admin) info(w http.ResponseWriter, r *http.Request) {
 		devices += len(x.Devices)
 	}
 	writeJSON(w, map[string]any{
-		"engine":       "unitt-server",
+		"engine":       "framecraft-server",
 		"version":      Version,
 		"uptimeSec":    int(time.Since(a.Start).Seconds()),
 		"listen":       a.Cfg.Listen,

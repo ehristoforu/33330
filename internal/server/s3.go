@@ -8,14 +8,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unitt/unitt/internal/carrier"
-	"github.com/unitt/unitt/internal/config"
-	"github.com/unitt/unitt/internal/obfs"
-	"github.com/unitt/unitt/internal/tunnel"
+	"github.com/framecraft/framecraft/internal/carrier"
+	"github.com/framecraft/framecraft/internal/config"
+	"github.com/framecraft/framecraft/internal/obfs"
+	"github.com/framecraft/framecraft/internal/tunnel"
 )
 
-// S3Listener discovers sessions by their meta.json object and serves each
-// session prefix as a carrier channel.
 type S3Listener struct {
 	Cfg     config.S3Config
 	Handler *tunnel.Server
@@ -29,7 +27,7 @@ type S3Listener struct {
 func NewS3Listener(cfg config.S3Config, h *tunnel.Server, pw func() []string) *S3Listener {
 	prefix := strings.Trim(cfg.Prefix, "/")
 	if prefix == "" {
-		prefix = "unitt"
+		prefix = "framecraft"
 	}
 	if pw == nil {
 		pw = func() []string { return nil }
@@ -137,8 +135,6 @@ func (s *s3ServerChannel) Recv(ctx context.Context) ([]byte, error) {
 	}
 }
 
-// unwrap подбирает пароль как UDP-identify: первый успешный Unwrap фиксирует
-// read/write сессии.
 func (s *s3ServerChannel) unwrap(b []byte) ([]byte, error) {
 	s.mu.Lock()
 	rd := s.read

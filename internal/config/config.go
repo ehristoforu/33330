@@ -1,7 +1,3 @@
-// Package config contains the data model shared by the Unitt client and server.
-//
-// Everything is plain JSON on purpose: the Android app stores the same shape in
-// filesDir/unitt.json and the server stores its own in /etc/unitt/unitt.json.
 package config
 
 import (
@@ -42,27 +38,23 @@ const (
 	ProviderManual  = "manual"
 )
 
-// Profile is one user-visible connection profile. It is the unit that is
-// serialized into unitt:// links and into the Android settings file.
 type Profile struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	Server    Server   `json:"server"`
-	Carrier   string   `json:"carrier"`
-	Provider  string   `json:"provider"`
-	AuthMode  string   `json:"authMode,omitempty"` // account|hashes|guest|room
-	Invite    string   `json:"invite,omitempty"`
-	Mode      string   `json:"mode"`
-	Obfs      string   `json:"obfs,omitempty"`
-	WrapSalt  string   `json:"wrapSalt,omitempty"` // wdtt|mrtt|csqtt|unitt, default wdtt
-	Workers   int      `json:"workers,omitempty"`
-	Transport string   `json:"transport,omitempty"` // udp|tcp|tls
-	DNS       []string `json:"dns,omitempty"`
-	MTU       int      `json:"mtu,omitempty"`
-	// Secrets used by room/telemost carriers and S3.
-	Room RoomConfig `json:"room,omitempty"`
-	S3   S3Config   `json:"s3,omitempty"`
-	// Account tokens are never placed in shareable links by default.
+	ID            string      `json:"id"`
+	Name          string      `json:"name"`
+	Server        Server      `json:"server"`
+	Carrier       string      `json:"carrier"`
+	Provider      string      `json:"provider"`
+	AuthMode      string      `json:"authMode,omitempty"`
+	Invite        string      `json:"invite,omitempty"`
+	Mode          string      `json:"mode"`
+	Obfs          string      `json:"obfs,omitempty"`
+	WrapSalt      string      `json:"wrapSalt,omitempty"`
+	Workers       int         `json:"workers,omitempty"`
+	Transport     string      `json:"transport,omitempty"`
+	DNS           []string    `json:"dns,omitempty"`
+	MTU           int         `json:"mtu,omitempty"`
+	Room          RoomConfig  `json:"room,omitempty"`
+	S3            S3Config    `json:"s3,omitempty"`
 	VKAccessToken string      `json:"vkAccessToken,omitempty"`
 	MAXToken      string      `json:"maxToken,omitempty"`
 	JitsiRoom     string      `json:"jitsiRoom,omitempty"`
@@ -77,8 +69,7 @@ type Server struct {
 	Port     int    `json:"port"`
 	RawPort  int    `json:"rawPort,omitempty"`
 	Password string `json:"password"`
-	// Name is a human label for profiles that carry their own server.
-	Name string `json:"name,omitempty"`
+	Name     string `json:"name,omitempty"`
 }
 
 type RoomConfig struct {
@@ -100,14 +91,13 @@ type S3Config struct {
 }
 
 type SplitTunnel struct {
-	Mode     string   `json:"mode,omitempty"` // off|include|exclude
+	Mode     string   `json:"mode,omitempty"`
 	Packages []string `json:"packages,omitempty"`
 	CIDRs    []string `json:"cidrs,omitempty"`
 }
 
-// AppSettings mirrors the Android settings screen.
 type AppSettings struct {
-	Theme            string `json:"theme,omitempty"` // system|light|dark
+	Theme            string `json:"theme,omitempty"`
 	AutoConnect      bool   `json:"autoConnect,omitempty"`
 	BlockIPv6        bool   `json:"blockIPv6,omitempty"`
 	KillSwitch       bool   `json:"killSwitch,omitempty"`
@@ -115,7 +105,6 @@ type AppSettings struct {
 	KeepAliveSeconds int    `json:"keepAliveSeconds,omitempty"`
 }
 
-// AppConfig is the file written by the Android app.
 type AppConfig struct {
 	Version      int           `json:"version"`
 	ActiveID     string        `json:"activeId,omitempty"`
@@ -124,14 +113,13 @@ type AppConfig struct {
 	ManagedHosts []ManagedHost `json:"managedHosts,omitempty"`
 }
 
-// ManagedHost is a VPS that the app deployed and can update.
 type ManagedHost struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Host        string `json:"host"`
 	SSHPort     int    `json:"sshPort"`
 	SSHUser     string `json:"sshUser"`
-	SSHPassword string `json:"sshPassword,omitempty"` // encrypted by the app
+	SSHPassword string `json:"sshPassword,omitempty"`
 	SSHKey      string `json:"sshKey,omitempty"`
 	HostPin     string `json:"hostPin,omitempty"`
 	AdminPort   int    `json:"adminPort,omitempty"`
@@ -143,7 +131,6 @@ type ManagedHost struct {
 	Version     string `json:"version,omitempty"`
 }
 
-// ServerConfig is /etc/unitt/unitt.json.
 type ServerConfig struct {
 	Version        int      `json:"version"`
 	Name           string   `json:"name,omitempty"`
@@ -185,7 +172,6 @@ type Device struct {
 	LastSeen int64  `json:"lastSeen,omitempty"`
 }
 
-// Defaults fills sane values.
 func (p *Profile) Defaults() {
 	if p.Mode == "" {
 		p.Mode = ModeRaw
@@ -247,7 +233,7 @@ func (c *ServerConfig) Defaults() {
 		c.Subnet = "10.77.0.0/16"
 	}
 	if c.TunName == "" {
-		c.TunName = "unitt0"
+		c.TunName = "framecraft0"
 	}
 	if c.MTU == 0 {
 		c.MTU = 1280
@@ -288,7 +274,6 @@ func (c *ServerConfig) AccessPath(dir string) string {
 	return filepath.Join(dir, c.AccessFile)
 }
 
-// LoadServer reads and validates a server config.
 func LoadServer(path string) (*ServerConfig, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -305,7 +290,6 @@ func LoadServer(path string) (*ServerConfig, error) {
 	return &c, nil
 }
 
-// Save writes JSON atomically with 0600.
 func Save(path string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -322,7 +306,6 @@ func Save(path string, v any) error {
 	return os.Rename(tmp, path)
 }
 
-// ParsePort accepts "host:port" or a bare port.
 func ParsePort(s string, def int) int {
 	s = strings.TrimSpace(s)
 	if s == "" {

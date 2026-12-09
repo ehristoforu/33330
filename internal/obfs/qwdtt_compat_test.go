@@ -8,12 +8,6 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 )
 
-// qwdttRefWrap — независимая копия обфускации qWDTT (go_client/obfs.go,
-// server/obfs.go). Нужна как эталон формата: наш Wrap должен давать кадр,
-// который этот код принимает, а наш Unwrap — принимать его кадры.
-//
-// Отличия от прежней реализации Unitt: длина хвоста равна значению
-// последнего байта (включая сам байт-длину), а не на 1 больше.
 func qwdttRefWrap(t *testing.T, key, payload []byte, ssrc uint32, seq uint16, ts uint32, padTotal int) []byte {
 	t.Helper()
 	if padTotal < 1 {
@@ -66,14 +60,10 @@ func qwdttRefUnwrap(t *testing.T, key, wire []byte) ([]byte, error) {
 	return aead.Open(nil, nonce, wire[12:payloadEnd], wire[:12])
 }
 
-// TestQwDTTFrameFormat — наши кадры принимаются эталонным распаковщиком
-// qWDTT и наоборот. Это то, что ломало связь с их сервером: хвост кадра
-// был на байт длиннее, сервер срезал AEAD-тег и молча ронял пакет.
 func TestQwDTTFrameFormat(t *testing.T) {
 	key := DeriveKey("pw", SaltWDTT)
 	msg := []byte("DTLS ClientHello payload")
 
-	// 1. Наш Wrap -> эталонный Unwrap qWDTT.
 	s, err := New(Config{Key: key, Mode: ModeChacha})
 	if err != nil {
 		t.Fatal(err)
@@ -90,8 +80,6 @@ func TestQwDTTFrameFormat(t *testing.T) {
 		t.Fatalf("qWDTT got %q want %q", got, msg)
 	}
 
-	// 2. Эталонный Wrap qWDTT -> наш Unwrap (все длины хвоста 1..24).
-	// Отдельная сессия: replay-окно привязано к SSRC первого пакета.
 	s2, err := New(Config{Key: key, Mode: ModeChacha})
 	if err != nil {
 		t.Fatal(err)

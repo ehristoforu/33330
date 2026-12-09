@@ -13,12 +13,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/unitt/unitt/internal/carrier"
-	"github.com/unitt/unitt/internal/config"
-	"github.com/unitt/unitt/internal/wire"
+	"github.com/framecraft/framecraft/internal/carrier"
+	"github.com/framecraft/framecraft/internal/config"
+	"github.com/framecraft/framecraft/internal/wire"
 )
 
-// Store is implemented by the server access database.
 type Store interface {
 	Authenticate(password, deviceID string) (*config.Access, *config.Device, error)
 	AssignDevice(access *config.Access, deviceID, hintIP string) (*config.Device, error)
@@ -48,7 +47,7 @@ type Session struct {
 	ch       carrier.Channel
 	asm      *wire.Assembler
 	out      chan []byte
-	raw      bool // qWDTT-совместимость: сырые IP-пакеты без wire-фреймов
+	raw      bool
 	last     atomic.Int64
 	closed   chan struct{}
 	once     sync.Once
@@ -75,7 +74,6 @@ func NewServer(tun PacketIO, st Store, dns []string, mtu int, subnet *net.IPNet)
 	}
 }
 
-// Start launches the downlink reader from the TUN device.
 func (s *Server) Start(ctx context.Context) {
 	if s.started.Swap(true) {
 		return
@@ -107,7 +105,6 @@ func (s *Server) downlink(ctx context.Context) {
 			continue
 		}
 		if sess.raw {
-			// Сырой клиент: без wire-фрагментации.
 			b := append([]byte(nil), buf[:n]...)
 			select {
 			case sess.out <- b:
@@ -128,7 +125,6 @@ func (s *Server) downlink(ctx context.Context) {
 			select {
 			case sess.out <- b:
 			default:
-				// Slow client: drop rather than block the whole TUN loop.
 			}
 		}
 	}
@@ -160,8 +156,6 @@ func (s *Server) janitor(ctx context.Context) {
 	}
 }
 
-// Serve handles one carrier channel. key must identify the peer for logging
-// and for replacing a stale session.
 func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) error {
 	defer ch.Close()
 	asm := wire.NewAssemblerSize(wire.MaxPayload)
@@ -176,7 +170,6 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 		}
 		f, err := wire.Parse(pkt)
 		if err != nil {
-			// Не wire-фрейм — возможно сырой qWDTT-клиент.
 			if qdone := s.serveRaw(ctx, ch, key, pkt, &sess); qdone {
 				if sess != nil {
 					sess.Close()
@@ -243,7 +236,6 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 					return err
 				}
 				if sess != nil {
-					// Re-authentication on same peer key: replace old session without closing ch.
 					s.mu.Lock()
 					if s.sessions[key] == sess {
 						delete(s.sessions, key)
@@ -265,7 +257,6 @@ func (s *Server) Serve(ctx context.Context, ch carrier.Channel, key string) erro
 				s.byIP[dev.IP] = sess
 				s.mu.Unlock()
 				if old != nil && old != sess {
-					// Не Close: общий carrier-канал принадлежит новому Serve.
 					old.stopOnly()
 				}
 				go sess.writer()
@@ -348,13 +339,9 @@ func (s *Session) Close() {
 	})
 }
 
-// serveRaw принимает сырой протокол qWDTT: GETCONF_RAW / AUTH / keepalive 0xFF /
-// сырые IPv4-пакеты. Возвращает true, если канал надо закрыть (DISCONNECT).
 func (s *Server) serveRaw(ctx context.Context, ch carrier.Channel, key string, pkt []byte, sessp **Session) bool {
 	sess := *sessp
 	if sess == nil {
-		// Сессию могли зарегистрировать на предыдущем пакете — Serve держит
-		// свою локальную переменную, поэтому ищем по ключу канала.
 		s.mu.RLock()
 		sess = s.sessions[key]
 		s.mu.RUnlock()
@@ -382,7 +369,7 @@ func (s *Server) serveRaw(ctx context.Context, ch carrier.Channel, key string, p
 		if err != nil {
 			reason := authReason(err)
 			if reason == "device_limit" {
-				reason = "device_mismatch" // диалект qWDTT
+				reason = "device_mismatch"
 			}
 			_ = ch.Send(ctx, []byte("DENIED:"+reason))
 			return true
@@ -411,7 +398,6 @@ func (s *Server) serveRaw(ctx context.Context, ch carrier.Channel, key string, p
 		return false
 	}
 	if pkt[0] == 0xFF {
-		// Сырой keepalive: отвечаем однобайтовым pong, как qWDTT.
 		if sess != nil {
 			sess.last.Store(time.Now().Unix())
 		}
@@ -435,8 +421,6 @@ func (s *Server) serveRaw(ctx context.Context, ch carrier.Channel, key string, p
 	return false
 }
 
-// isBareAuth отличает сырой qWDTT AUTH:dev|pass от прочего мусора:
-// ровно 2 части без нашего суффикса.
 func isBareAuth(msg string) bool {
 	rest := strings.TrimPrefix(msg, "AUTH:")
 	parts := strings.Split(rest, "|")
@@ -456,7 +440,6 @@ func (s *Server) registerRaw(key string, ch carrier.Channel, deviceID, accessID 
 	s.byIP[ip.String()] = sess
 	s.mu.Unlock()
 	if old != nil {
-		// Close() берёт s.mu и закрывает общий канал — только stopOnly.
 		old.stopOnly()
 	}
 	go sess.writer()
@@ -494,7 +477,6 @@ func authReason(err error) string {
 	}
 }
 
-// PacketIO helper for tests/desktop.
 type MemoryTun struct {
 	In  chan []byte
 	Out chan []byte

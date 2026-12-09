@@ -1,0 +1,235 @@
+package dev.unitt.app.base
+
+import android.content.Context
+import java.io.File
+
+data class BaseStrategy(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val tags: List<String> = emptyList(),
+    val protocol: String = "any",
+    val sni: String = "",
+    val domains: List<String> = emptyList(),
+    val ports: List<Int> = emptyList(),
+    val weight: Int = 0,
+    val args: List<String> = emptyList(),
+    val enabled: Boolean = true,
+) {
+    val command: String get() = args.joinToString(" ")
+
+    val label: String get() = if (name.isNotBlank()) name else id
+}
+
+object BaseStrategies {
+    private const val ASSET_TOML = "base/strategies.toml"
+    private const val ASSET_LIST = "base/strategies.list"
+    private const val ASSET_BLOBS = "base/blobs"
+    private const val BLOBS_DIR = "base_blobs"
+
+    private val aliases = mapOf(
+        "active_discord" to "ACTIVE_DISCORD_UDP.bin",
+        "active_game" to "ACTIVE_GAME_UDP.bin",
+        "quic_4pda" to "quic_initial_4pda_to.bin",
+        "quic_5ka" to "quic_initial_5ka_ru.bin",
+        "quic_lemana" to "quic_initial_lemana_pro.bin",
+        "quic_rutube" to "quic_initial_rutube_ru.bin",
+        "quic_steam_chat" to "quic_initial_steam_chat_com.bin",
+        "quic_steamcomm" to "quic_initial_steamcommunity_com.bin",
+        "quic_steamstatic" to "quic_initial_steamstatic_com.bin",
+        "quic_tencent" to "quic_initial_tencent_com.bin",
+        "quic_google" to "quic_initial_www_google_com.bin",
+        "quic_google2" to "quic_initial_www_google_com_2.bin",
+        "quic_google3" to "quic_initial_www_google_com_3.bin",
+        "stun" to "stun.bin",
+        "stun2" to "stun2.bin",
+        "tls_4pda" to "tls_clienthello_4pda_to.bin",
+        "tls_5ka" to "tls_clienthello_5ka_ru.bin",
+        "tls_awswaf" to "tls_clienthello_awswaf_com.bin",
+        "tls_max" to "tls_clienthello_max_ru.bin",
+        "tls_onetrust" to "tls_clienthello_max_ru.bin",
+        "tls_sochi_park" to "tls_clienthello_sochi_park.bin",
+        "tls_steam_chat" to "tls_clienthello_steam_chat_com.bin",
+        "tls_steamstatic" to "tls_clienthello_steamstatic_com.bin",
+        "tls_teamspeak" to "tls_clienthello_teamspeak_com.bin",
+        "tls_google" to "tls_clienthello_www_google_com.bin",
+        "tls_google2" to "tls_clienthello_www_google_com_2.bin",
+        "tls_google3" to "tls_clienthello_www_google_com_3.bin",
+        "tls_sferum" to "tls_clienthello_www_sferum_ru.bin",
+    )
+
+    @Volatile private var cache: List<BaseStrategy>? = null
+
+    fun load(context: Context): List<BaseStrategy> {
+        cache?.let { return it }
+        val list = runCatching { loadToml(context) }.getOrNull()
+            .takeUnless { it.isNullOrEmpty() }
+            ?: loadLegacy(context)
+        cache = list
+        return list
+    }
+
+    fun reload() {
+        cache = null
+    }
+
+    fun byId(context: Context, id: String): BaseStrategy? =
+        load(context).firstOrNull { it.id == id }
+
+    fun commandFor(context: Context, id: String): String? {
+        val list = load(context)
+        return (list.firstOrNull { it.id == id } ?: list.firstOrNull())?.command
+    }
+
+    fun candidates(context: Context): List<BaseStrategy> =
+        load(context).filter { it.enabled && it.args.isNotEmpty() }
+            .sortedByDescending { it.weight }
+
+    private fun loadToml(context: Context): List<BaseStrategy> {
+        val text = context.assets.open(ASSET_TOML).bufferedReader().use { it.readText() }
+        val root = BaseToml.parse(text)
+        @Suppress("UNCHECKED_CAST")
+        val entries = root["strategy"] as? List<Map<String, Any>> ?: return emptyList()
+        return entries.mapIndexedNotNull { i, e ->
+            val id = (e["id"] as? String)?.trim().orEmpty()
+            if (id.isEmpty()) return@mapIndexedNotNull null
+            val args = when (val a = e["args"]) {
+                is List<*> -> a.mapNotNull { it?.toString() }
+                is String -> splitArgs(a)
+                else -> emptyList()
+            }
+            val tags = when (val t = e["tags"]) {
+                is List<*> -> t.mapNotNull { it?.toString() }
+                is String -> t.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                else -> emptyList()
+            }
+            BaseStrategy(
+                id = id,
+                name = (e["name"] as? String) ?: id,
+                description = (e["description"] as? String).orEmpty(),
+                tags = tags,
+                protocol = (e["protocol"] as? String) ?: "any",
+                sni = (e["sni"] as? String).orEmpty(),
+                domains = (e["domains"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList(),
+                ports = (e["ports"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: emptyList(),
+                weight = (e["weight"] as? Number)?.toInt() ?: 0,
+                args = args,
+                enabled = e["enabled"] as? Boolean ?: true,
+            )
+        }
+    }
+
+    private fun loadLegacy(context: Context): List<BaseStrategy> = runCatching {
+        context.assets.open(ASSET_LIST).bufferedReader().useLines { lines ->
+            lines.map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .mapIndexed { i, line ->
+                    BaseStrategy(
+                        id = "legacy-${i + 1}",
+                        name = "Стратегия ${i + 1}",
+                        args = splitArgs(line),
+                    )
+                }
+                .toList()
+        }
+    }.getOrDefault(emptyList())
+
+    fun splitArgs(command: String): List<String> {
+        val out = ArrayList<String>()
+        val cur = StringBuilder()
+        var quote = ' '
+        var escaping = false
+        for (ch in command) {
+            when {
+                escaping -> {
+                    cur.append(ch)
+                    escaping = false
+                }
+                ch == '\\' && quote != ' ' -> escaping = true
+                quote != ' ' && ch == quote -> quote = ' '
+                quote == ' ' && (ch == '\'' || ch == '"') -> quote = ch
+                quote == ' ' && ch.isWhitespace() -> {
+                    if (cur.isNotEmpty()) {
+                        out += cur.toString()
+                        cur.clear()
+                    }
+                }
+                else -> cur.append(ch)
+            }
+        }
+        if (cur.isNotEmpty()) out += cur.toString()
+        return out
+    }
+
+    fun argsFor(
+        context: Context,
+        strategy: BaseStrategy,
+        host: String,
+        port: Int,
+        sni: String = "www.google.com",
+    ): Array<String> {
+        ensureBlobs(context)
+        val tokens = splitArgs(expand(context, strategy.command, sni))
+        val hasHost = tokens.any { it == "--ip" || it == "--host" || it == "-i" }
+        val hasPort = tokens.any { it == "--port" }
+        val head = buildList {
+            add("desync")
+            if (!hasHost) addAll(listOf("--ip", host))
+            if (!hasPort) addAll(listOf("--port", port.toString()))
+        }
+        val args = head + tokens.filter { it.startsWith("-") }
+        return (args + matchFilters(strategy, args)).toTypedArray()
+    }
+
+    private fun matchFilters(strategy: BaseStrategy, args: List<String>): List<String> {
+        val out = ArrayList<String>()
+        if (strategy.domains.isNotEmpty() && args.none { it == "-H" || it == "--hosts" }) {
+            out += "-H"
+            out += ":" + strategy.domains.joinToString(",")
+        }
+        if (strategy.ports.isNotEmpty() && args.none { it == "-V" || it == "--pf" }) {
+            out += "-V"
+            out += strategy.ports.joinToString(",")
+        }
+        return out
+    }
+
+    fun custom(args: String) = BaseStrategy(id = "cmd", name = "Своя команда", args = splitArgs(args))
+
+    private fun expand(context: Context, command: String, sni: String): String {
+        val withSni = command.replace("{sni}", sni.ifBlank { "www.google.com" })
+        val blob = Regex("""(?:^|\s)(?:-l|--fake-data2?)\s+\{blob:([^}]+)}""")
+        val withBlobs = blob.replace(withSni) { m ->
+            val name = m.groupValues[1].trim()
+            val path = blobPath(context, name)
+            if (path == null) "" else m.value.substringBefore("{blob:") + path
+        }
+        return Regex("""\{blob:[^}]+}""").replace(withBlobs, "")
+    }
+
+    private fun ensureBlobs(context: Context) {
+        val dir = File(context.filesDir, BLOBS_DIR)
+        val assets = runCatching { context.assets.list(ASSET_BLOBS)?.toList().orEmpty() }
+            .getOrDefault(emptyList())
+        if (dir.isDirectory && assets.isNotEmpty() && dir.list()?.size == assets.size) return
+        dir.mkdirs()
+        for (name in assets) {
+            runCatching {
+                context.assets.open("$ASSET_BLOBS/$name").use { input ->
+                    File(dir, name).outputStream().use { input.copyTo(it) }
+                }
+            }
+        }
+    }
+
+    private fun blobPath(context: Context, raw: String): String? {
+        val name = raw.trim()
+        if (name.isEmpty() || name.contains('/') || name.contains('\\') || name.contains("..")) return null
+        val file = aliases[name.lowercase()]
+            ?: aliases[name.lowercase().removeSuffix(".bin")]
+            ?: name.takeIf { it.endsWith(".bin", true) }
+            ?: "$name.bin"
+        val out = File(File(context.filesDir, BLOBS_DIR), file)
+        return if (out.isFile) out.absolutePath else null
+    }
+}

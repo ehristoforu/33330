@@ -26,7 +26,7 @@ int __wrap_daemon(__attribute__((unused)) int nochdir, __attribute__((unused)) i
 }
 
 JNIEXPORT jint JNICALL
-Java_dev_unitt_app_base_DesyncProxy_jniStartProxy(JNIEnv *env, __attribute__((unused)) jobject thiz, jobjectArray args) {
+Java_dev_framecraft_app_base_DesyncProxy_jniStartProxy(JNIEnv *env, __attribute__((unused)) jobject thiz, jobjectArray args) {
     pthread_mutex_lock(&proxy_mutex);
     if (proxy_started) {
         pthread_mutex_unlock(&proxy_mutex);
@@ -80,7 +80,7 @@ cleanup:
 }
 
 JNIEXPORT jint JNICALL
-Java_dev_unitt_app_base_DesyncProxy_jniStopProxy(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jobject thiz) {
+Java_dev_framecraft_app_base_DesyncProxy_jniStopProxy(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jobject thiz) {
     LOG(LOG_S, "send shutdown to proxy");
     pthread_mutex_lock(&proxy_mutex);
     int result = proxy_running && server_fd >= 0 ? shutdown(server_fd, SHUT_RDWR) : -1;
@@ -180,7 +180,7 @@ static void jb_append_json_str(struct json_buf *jb, const char *s) {
 }
 
 JNIEXPORT jstring JNICALL
-Java_dev_unitt_app_base_DesyncProxy_jniGetStats(JNIEnv *env, __attribute__((unused)) jobject thiz) {
+Java_dev_framecraft_app_base_DesyncProxy_jniGetStats(JNIEnv *env, __attribute__((unused)) jobject thiz) {
     static const char stopped_json[] =
         "{\"running\":false,\"version\":\"" CIADPI_VERSION "\","
         "\"totalTcp\":0,\"totalUdp\":0,\"ipCacheCount\":0,"

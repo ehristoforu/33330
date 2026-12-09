@@ -1,21 +1,34 @@
-# build output
+# сборка
 /dist/
 /android/.gradle/
 /android/app/build/
 /android/app/src/main/jniLibs/
-/android/app/src/main/assets/unitt-server-linux-*
+/android/app/src/main/assets/framecraft-server-linux-*
 /android/app/src/main/assets/install.sh
+/android/app/src/main/rust/tgwsproxy/target/
 *.apk
 *.aab
+*.so
+!/android/app/src/main/tglibs/**/*.so
+/framecraft-core
+/framecraft-server
 
-# editor
+# IDE
 .idea/
 *.iml
 .vscode/
+.DS_Store
 
-# secrets
+# секреты и локальное окружение
+framecraft.json
 unitt.json
 *.token
 *.key
+*.keystore
 keystore.properties
 local.properties
+*.log
+
+# временные файлы
+*.tmp
+*.bak

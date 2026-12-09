@@ -1,41 +1,41 @@
 #!/usr/bin/env bash
-# Unitt server installer. Usage:
+# FrameCraft server installer. Usage:
 #   sudo ./install.sh install|uninstall|status [--purge]
 #
 # Environment:
-#   UNITT_LISTEN=0.0.0.0:56000       wire/control (UDP+TCP)
-#   UNITT_DTLS_PORT=56001            DTLS (UDP)
-#   UNITT_RAW_PORT=56003             qWDTT raw (UDP)
-#   UNITT_ADMIN_PORT=56002           admin (TCP, localhost only)
-#   UNITT_DNS=1.1.1.1,1.0.0.1
-#   UNITT_SUBNET=10.77.0.0/16
-#   UNITT_TUN=unitt0
-#   UNITT_PASSWORD_FILE=/path         0600 file with connection password
-#   UNITT_PASSWORD=<connection password> (legacy, prefer file)
-#   UNITT_BIN=/path/to/unitt-server
-#   UNITT_SHA256=<expected binary sha256>
-#   UNITT_PUBLIC_HOST=<host or ip>
+#   FRAMECRAFT_LISTEN=0.0.0.0:56000       wire/control (UDP+TCP)
+#   FRAMECRAFT_DTLS_PORT=56001            DTLS (UDP)
+#   FRAMECRAFT_RAW_PORT=56003             qWDTT raw (UDP)
+#   FRAMECRAFT_ADMIN_PORT=56002           admin (TCP, localhost only)
+#   FRAMECRAFT_DNS=1.1.1.1,1.0.0.1
+#   FRAMECRAFT_SUBNET=10.77.0.0/16
+#   FRAMECRAFT_TUN=framecraft0
+#   FRAMECRAFT_PASSWORD_FILE=/path         0600 file with connection password
+#   FRAMECRAFT_PASSWORD=<connection password> (legacy, prefer file)
+#   FRAMECRAFT_BIN=/path/to/framecraft-server
+#   FRAMECRAFT_SHA256=<expected binary sha256>
+#   FRAMECRAFT_PUBLIC_HOST=<host or ip>
 set -euo pipefail
 
 ACTION="${1:-install}"
 PURGE=0
 [[ "${2:-}" == "--purge" ]] && PURGE=1
 
-CONFIG_DIR=/etc/unitt
-BIN=/usr/local/bin/unitt-server
-SERVICE=/etc/systemd/system/unitt.service
-LISTEN="${UNITT_LISTEN:-0.0.0.0:56000}"
-DTLS_PORT="${UNITT_DTLS_PORT:-56001}"
-RAW_PORT="${UNITT_RAW_PORT:-56003}"
-ADMIN_PORT="${UNITT_ADMIN_PORT:-56002}"
-DNS="${UNITT_DNS:-1.1.1.1,1.0.0.1}"
-SUBNET="${UNITT_SUBNET:-10.77.0.0/16}"
-TUN="${UNITT_TUN:-unitt0}"
-PUBLIC_HOST="${UNITT_PUBLIC_HOST:-}"
-SRC_BIN="${UNITT_BIN:-$(dirname "$0")/unitt-server}"
+CONFIG_DIR=/etc/framecraft
+BIN=/usr/local/bin/framecraft-server
+SERVICE=/etc/systemd/system/framecraft.service
+LISTEN="${FRAMECRAFT_LISTEN:-0.0.0.0:56000}"
+DTLS_PORT="${FRAMECRAFT_DTLS_PORT:-56001}"
+RAW_PORT="${FRAMECRAFT_RAW_PORT:-56003}"
+ADMIN_PORT="${FRAMECRAFT_ADMIN_PORT:-56002}"
+DNS="${FRAMECRAFT_DNS:-1.1.1.1,1.0.0.1}"
+SUBNET="${FRAMECRAFT_SUBNET:-10.77.0.0/16}"
+TUN="${FRAMECRAFT_TUN:-framecraft0}"
+PUBLIC_HOST="${FRAMECRAFT_PUBLIC_HOST:-}"
+SRC_BIN="${FRAMECRAFT_BIN:-$(dirname "$0")/framecraft-server}"
 
-log() { printf 'UNITT_PROGRESS|%s\n' "$*"; }
-die() { printf 'UNITT_ERROR|%s\n' "$*" >&2; exit 1; }
+log() { printf 'FRAMECRAFT_PROGRESS|%s\n' "$*"; }
+die() { printf 'FRAMECRAFT_ERROR|%s\n' "$*" >&2; exit 1; }
 
 need_root() { [[ $(id -u) -eq 0 ]] || die "run as root"; }
 
@@ -61,19 +61,19 @@ install_deps() {
 
 install_server() {
   [[ -x "$SRC_BIN" ]] || die "server binary not found: $SRC_BIN"
-  if [[ -n "${UNITT_SHA256:-}" ]]; then
+  if [[ -n "${FRAMECRAFT_SHA256:-}" ]]; then
     actual=$(sha256sum "$SRC_BIN" | awk '{print $1}')
-    [[ "$actual" == "$UNITT_SHA256" ]] || die "sha256 mismatch: $actual"
+    [[ "$actual" == "$FRAMECRAFT_SHA256" ]] || die "sha256 mismatch: $actual"
   fi
   install -m 0755 "$SRC_BIN" "$BIN"
   mkdir -p "$CONFIG_DIR"
   chmod 0700 "$CONFIG_DIR"
-  if [[ ! -f "$CONFIG_DIR/unitt.json" ]]; then
-    "$BIN" -gen-config "$CONFIG_DIR/unitt.json"
+  if [[ ! -f "$CONFIG_DIR/framecraft.json" ]]; then
+    "$BIN" -gen-config "$CONFIG_DIR/framecraft.json"
   fi
   if [[ ! -f "$CONFIG_DIR/admin.crt" || ! -f "$CONFIG_DIR/admin.key" ]]; then
     if command -v openssl >/dev/null; then
-      CN="${PUBLIC_HOST:-unitt-server}"
+      CN="${PUBLIC_HOST:-framecraft-server}"
       openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
         -nodes -days 3650 -subj "/CN=$CN" \
         -keyout "$CONFIG_DIR/admin.key" -out "$CONFIG_DIR/admin.crt" >/dev/null 2>&1 || true
@@ -83,11 +83,11 @@ install_server() {
   # Адреса и пароль передаются серверу флагами при старте (см. write_service):
   # так установщик не зависит от python3 и пароль не попадает в argv.
   local pwfile="$CONFIG_DIR/password"
-  if [[ -n "${UNITT_PASSWORD_FILE:-}" ]]; then
-    [[ -r "$UNITT_PASSWORD_FILE" ]] || die "password file not readable"
-    install -m 0600 "$UNITT_PASSWORD_FILE" "$pwfile"
-  elif [[ -n "${UNITT_PASSWORD:-}" ]]; then
-    printf '%s\n' "$UNITT_PASSWORD" > "$pwfile"
+  if [[ -n "${FRAMECRAFT_PASSWORD_FILE:-}" ]]; then
+    [[ -r "$FRAMECRAFT_PASSWORD_FILE" ]] || die "password file not readable"
+    install -m 0600 "$FRAMECRAFT_PASSWORD_FILE" "$pwfile"
+  elif [[ -n "${FRAMECRAFT_PASSWORD:-}" ]]; then
+    printf '%s\n' "$FRAMECRAFT_PASSWORD" > "$pwfile"
     chmod 0600 "$pwfile"
   fi
 }
@@ -98,13 +98,13 @@ write_service() {
   [[ -f "$CONFIG_DIR/password" ]] && extra="$extra -access-file $CONFIG_DIR/password"
   cat >"$SERVICE" <<EOF
 [Unit]
-Description=Unitt exit server
+Description=FrameCraft exit server
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=$BIN -config $CONFIG_DIR/unitt.json $extra
+ExecStart=$BIN -config $CONFIG_DIR/framecraft.json $extra
 Restart=always
 RestartSec=3
 LimitNOFILE=1048576
@@ -116,26 +116,26 @@ NoNewPrivileges=true
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
-  systemctl enable unitt >/dev/null 2>&1 || true
-  systemctl restart unitt
+  systemctl enable framecraft >/dev/null 2>&1 || true
+  systemctl restart framecraft
 }
 
 verify() {
   sleep 2
-  systemctl is-active --quiet unitt || die "service is not active"
+  systemctl is-active --quiet framecraft || die "service is not active"
   ip link show "$TUN" >/dev/null 2>&1 || die "tun $TUN not found"
   local ver
   ver=$("$BIN" -version | awk '{print $2}')
-  printf 'UNITT_VERSION|%s\n' "$ver"
-  printf 'UNITT_LISTEN|%s\n' "$LISTEN"
-  printf 'UNITT_RAW|%s\n' "$RAW_PORT"
+  printf 'FRAMECRAFT_VERSION|%s\n' "$ver"
+  printf 'FRAMECRAFT_LISTEN|%s\n' "$LISTEN"
+  printf 'FRAMECRAFT_RAW|%s\n' "$RAW_PORT"
   if command -v openssl >/dev/null && [[ -f "$CONFIG_DIR/admin.crt" ]]; then
-    printf 'UNITT_PIN|sha256/%s\n' "$(openssl x509 -in "$CONFIG_DIR/admin.crt" -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)"
+    printf 'FRAMECRAFT_PIN|sha256/%s\n' "$(openssl x509 -in "$CONFIG_DIR/admin.crt" -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)"
   fi
-  if [[ -f "$CONFIG_DIR/admin.token" && "${UNITT_EMIT_ADMIN_TOKEN:-0}" == "1" ]]; then
-    printf 'UNITT_ADMIN_TOKEN|%s\n' "$(tr -d '\r\n' < "$CONFIG_DIR/admin.token")"
+  if [[ -f "$CONFIG_DIR/admin.token" && "${FRAMECRAFT_EMIT_ADMIN_TOKEN:-0}" == "1" ]]; then
+    printf 'FRAMECRAFT_ADMIN_TOKEN|%s\n' "$(tr -d '\r\n' < "$CONFIG_DIR/admin.token")"
   fi
-  printf 'UNITT_OK\n'
+  printf 'FRAMECRAFT_OK\n'
 }
 
 do_install() {
@@ -171,18 +171,18 @@ open_ports() {
 
 do_uninstall() {
   need_root
-  systemctl stop unitt 2>/dev/null || true
-  systemctl disable unitt 2>/dev/null || true
+  systemctl stop framecraft 2>/dev/null || true
+  systemctl disable framecraft 2>/dev/null || true
   rm -f "$SERVICE" "$BIN"
   systemctl daemon-reload
   ip link del "$TUN" 2>/dev/null || true
   if [[ $PURGE -eq 1 ]]; then rm -rf "$CONFIG_DIR"; fi
-  printf 'UNITT_UNINSTALL_OK\n'
+  printf 'FRAMECRAFT_UNINSTALL_OK\n'
 }
 
 case "$ACTION" in
   install) do_install ;;
   uninstall) do_uninstall ;;
-  status) systemctl status unitt --no-pager || true ;;
+  status) systemctl status framecraft --no-pager || true ;;
   *) die "unknown action: $ACTION" ;;
 esac

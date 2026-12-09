@@ -1,0 +1,866 @@
+package dev.framecraft.app.tunnel
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.IpPrefix
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.VpnService
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
+import dev.framecraft.app.MainActivity
+import dev.framecraft.app.base.BaseEngine
+import dev.framecraft.app.base.DesyncProxy
+import dev.framecraft.app.data.AppSettings
+import dev.framecraft.app.data.Profile
+import dev.framecraft.app.data.FrameCraftStore
+import dev.framecraft.app.data.isTunnelProfile
+import java.net.InetAddress
+import kotlin.concurrent.thread
+
+class FrameCraftVpnService : VpnService() {
+    private var tun: ParcelFileDescriptor? = null
+    private var bridge: TunBridge? = null
+    @Volatile private var hevOn = false
+    @Volatile private var stopping = false
+    @Volatile private var networkDown = false
+    @Volatile private var reconnecting = false
+    private var torProfile: Profile? = null
+    private var watchdog: Thread? = null
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var defaultNetwork: Network? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var lockRenew: Thread? = null
+    private var reconnectThread: Thread? = null
+    private var idleReceiver: BroadcastReceiver? = null
+    private var appSettings: AppSettings? = null
+    @Volatile private var userStopped = false
+    private var reconnectAttempt = 0
+    private var blockerTun: ParcelFileDescriptor? = null
+    @Volatile private var blocking = false
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+        registerNetworkCallback()
+        registerIdleReceiver()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_UNBLOCK) {
+            blocking = false
+            closeBlocker()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_STOP) {
+            userStopped = true
+            stopTunnel(preserveError = false)
+            val s = appSettings ?: FrameCraftStore(this).load().settings
+            if (s.killSwitch && startBlocker()) return START_STICKY
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        userStopped = false
+        closeBlocker()
+        stopTunnel(preserveError = false)
+        stopping = false
+        val notif = notification("Подключение…")
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            @Suppress("DEPRECATION")
+            startForeground(NOTIF_ID, notif)
+        }
+
+        val cfg = FrameCraftStore(this).load()
+        appSettings = cfg.settings
+        acquireLocks(cfg.settings)
+        if (cfg.settings.netMode == "tor") {
+            val tp = torProfileFor(cfg)
+            if (tp == null) {
+                fatal("нет Tor-профиля")
+                return START_NOT_STICKY
+            }
+            startTor(tp, cfg)
+            return START_STICKY
+        }
+        if (cfg.settings.netMode == "base") {
+            startBase(cfg)
+            return START_STICKY
+        }
+        val vpnProfiles = cfg.profiles.filter { it.isTunnelProfile() }
+        val p = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
+        if (p == null) {
+            fatal("нет активного профиля")
+            return START_NOT_STICKY
+        }
+        if (p.carrier == "tor") {
+            startTor(p, cfg)
+            return START_STICKY
+        }
+        CoreController.start(this, p, 9000) { ip, dns, mtu ->
+            openTun(p, ip, dns, mtu, cfg.settings.blockIPv6)
+        }
+        if (p.mode == "wg" && (p.carrier == "turn" || p.carrier == "direct")) {
+            CoreController.onWgConf = { b64 -> openWgTun(p, b64) }
+        }
+        thread(name = "framecraft-core-watch", isDaemon = true) {
+            while (!stopping && CoreController.isRunning()) { if (!sleepQuietly(400)) return@thread }
+            if (!stopping) {
+                val err = CoreController.state.value.error.ifBlank { "ядро остановилось" }
+                fatal(err)
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun torProfileFor(cfg: dev.framecraft.app.data.AppConfig): Profile? {
+        val activeBridge = cfg.profiles.firstOrNull { it.id == cfg.activeId && it.carrier == "tor" }
+        if (activeBridge != null) return activeBridge
+        return if (cfg.settings.netMode == "tor") {
+            Profile(
+                name = "Tor",
+                carrier = "tor",
+                mode = "raw",
+                torTransport = cfg.settings.torTransport,
+                torBridges = cfg.settings.torBridges,
+                torExit = cfg.settings.torExit,
+            )
+        } else {
+            val vpn = cfg.profiles.filter { it.isTunnelProfile() }
+            vpn.firstOrNull { it.id == cfg.activeId } ?: vpn.firstOrNull()
+        }
+    }
+
+    private fun startBase(cfg: dev.framecraft.app.data.AppConfig) {
+        thread(name = "framecraft-base", isDaemon = true) {
+            CoreController.markConnecting("Base", "base")
+            Telemetry.reset()
+            if (stopping) return@thread
+            if (!DesyncProxy.available) {
+                fatal("libdesync.so не собрана")
+                return@thread
+            }
+            val s = cfg.settings
+            var strategy = resolveBaseStrategy(s.baseStrategy)
+                ?: run {
+                    fatal("нет доступных стратегий")
+                    return@thread
+                }
+            if (s.baseAuto && !probeStrategy(strategy, s.baseProbeHost)) {
+                CoreController.log("[base] автоподбор стратегии")
+                val picked = BaseEngine.pickStrategy(this, s.baseProbeHost) { CoreController.log(it) }
+                    ?: run {
+                        fatal("ни одна стратегия не прошла проверку")
+                        return@thread
+                    }
+                strategy = resolveBaseStrategy(picked) ?: strategy
+                FrameCraftStore(this).updateSettings { it.copy(baseStrategy = strategy.id) }
+            }
+            CoreController.log("[base] стратегия: " + strategy.label)
+            var started = BaseEngine.start(this, strategy, strategy.sni.ifBlank { s.baseProbeHost }) == 0 &&
+                BaseEngine.waitSocks()
+            if (!started) {
+                BaseEngine.stop()
+                val alternatives = dev.framecraft.app.base.BaseStrategies.candidates(this)
+                    .filter { it.id != strategy.id }
+                    .take(3)
+                for (alt in alternatives) {
+                    if (stopping) return@thread
+                    CoreController.log("[base] пробую запасную: ${alt.label}")
+                    if (BaseEngine.start(this, alt, alt.sni.ifBlank { s.baseProbeHost }) == 0 && BaseEngine.waitSocks()) {
+                        strategy = alt
+                        started = true
+                        FrameCraftStore(this).updateSettings { it.copy(baseStrategy = alt.id) }
+                        break
+                    }
+                    BaseEngine.stop()
+                }
+            }
+            if (!started) {
+                fatal("движок не запустился")
+                return@thread
+            }
+            openBaseTun()
+        }
+    }
+
+    private fun resolveBaseStrategy(id: String): dev.framecraft.app.base.BaseStrategy? {
+        if (id.startsWith("cmd:")) {
+            val cmd = id.removePrefix("cmd:").trim()
+            return cmd.takeIf { it.isNotBlank() }?.let { dev.framecraft.app.base.BaseStrategies.custom(it) }
+        }
+        return dev.framecraft.app.base.BaseStrategies.byId(this, id)
+            ?: dev.framecraft.app.base.BaseStrategies.candidates(this).firstOrNull()
+    }
+
+    private fun probeStrategy(strategy: dev.framecraft.app.base.BaseStrategy, probeHost: String): Boolean {
+        if (BaseEngine.start(this, strategy, strategy.sni.ifBlank { probeHost }) != 0) return false
+        val ok = BaseEngine.waitSocks(2500) && BaseEngine.probe(probeHost, 4000)
+        BaseEngine.stop()
+        return ok
+    }
+
+    private fun openBaseTun() {
+        if (tun != null || stopping) return
+        val builder = Builder()
+            .setSession("FrameCraft Base")
+            .setMtu(BASE_MTU)
+            .addAddress("198.18.0.1", 32)
+            .addRoute("0.0.0.0", 0)
+            .addDnsServer("198.18.0.2")
+        runCatching {
+            builder.addAddress("fc00::1", 128)
+            builder.addRoute("::", 0)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                builder.setMetered(false)
+                builder.allowFamily(android.system.OsConstants.AF_INET)
+                builder.allowFamily(android.system.OsConstants.AF_INET6)
+            }
+        }
+        runCatching { builder.addDisallowedApplication(packageName) }
+        val fd = runCatching { builder.establish() }.getOrElse { e ->
+            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            return
+        } ?: run {
+            fatal("VpnService.establish() вернул null")
+            return
+        }
+        tun = fd
+        onTunUp()
+        if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return
+        if (stopping) return
+        val rc = runCatching {
+            dev.framecraft.app.tor.HevTunnel.nativeStart(
+                dev.framecraft.app.tor.HevTunnel.config(BaseEngine.PORT, BASE_MTU),
+                fd.fd,
+            )
+        }.getOrElse {
+            fatal("hev не запустился: ${it.message}")
+            return
+        }
+        if (rc != 0) {
+            fatal("hev вернул код $rc")
+            return
+        }
+        hevOn = true
+        CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = BASE_MTU)
+        updateNotification("Base подключён")
+        startTorStats()
+        startBaseWatchdog()
+    }
+
+    private fun startBaseWatchdog() {
+        watchdog?.interrupt()
+        watchdog = thread(name = "framecraft-base-watch", isDaemon = true) {
+            var lastOk = System.currentTimeMillis()
+            while (!stopping && hevOn) {
+                if (!sleepQuietly(5000)) return@thread
+                if (stopping || !hevOn) break
+                val ok = BaseEngine.isRunning() && BaseEngine.waitSocks(800)
+                if (ok) {
+                    lastOk = System.currentTimeMillis()
+                    continue
+                }
+                if (System.currentTimeMillis() - lastOk > 20_000) {
+                    CoreController.log("[base] SOCKS не отвечает — переподключение")
+                    scheduleReconnect("Base SOCKS не отвечает")
+                    break
+                }
+            }
+        }
+    }
+
+    private fun startTor(p: Profile, cfg: dev.framecraft.app.data.AppConfig) {        torProfile = p
+        thread(name = "framecraft-tor", isDaemon = true) {
+            CoreController.markConnecting("Tor", "tor")
+            Telemetry.reset()
+            if (stopping) return@thread
+            val res = dev.framecraft.app.tor.TorRouter.connect(this, cfg, p) {
+                if (stopping) throw dev.framecraft.app.tor.TorRouter.Cancelled()
+                openTorTun(p, cfg)
+            }
+            res.onFailure { e ->
+                if (e !is dev.framecraft.app.tor.TorRouter.Cancelled && !stopping) {
+                    fatal("Tor: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun openTorTun(p: Profile, cfg: dev.framecraft.app.data.AppConfig) {
+        if (tun != null || stopping) return
+        val builder = Builder()
+            .setSession("FrameCraft Tor")
+            .setMtu(TOR_MTU)
+            .addAddress("198.18.0.1", 32)
+            .addRoute("0.0.0.0", 0)
+            .addDnsServer("198.18.0.2")
+        runCatching {
+            builder.addAddress("fc00::1", 128)
+            builder.addRoute("::", 0)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                builder.setMetered(false)
+                builder.allowFamily(android.system.OsConstants.AF_INET)
+                builder.allowFamily(android.system.OsConstants.AF_INET6)
+            }
+        }
+        runCatching { builder.addDisallowedApplication(packageName) }
+        val fd = runCatching { builder.establish() }.getOrElse { e ->
+            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            return
+        } ?: run {
+            fatal("VpnService.establish() вернул null")
+            return
+        }
+        tun = fd
+        onTunUp()
+        hevOn = false
+        if (!dev.framecraft.app.tor.HevTunnel.available) {
+            fatal("libhev-tunnel-jni.so не собрана")
+            return
+        }
+        if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return
+        if (stopping) return
+        val rc = runCatching {
+            dev.framecraft.app.tor.HevTunnel.nativeStart(
+                dev.framecraft.app.tor.HevTunnel.config(dev.framecraft.app.tor.TorEngine.socksPort, TOR_MTU),
+                fd.fd,
+            )
+        }.getOrElse {
+            fatal("hev не запустился: ${it.message}")
+            return
+        }
+        if (rc != 0) {
+            fatal("hev вернул код $rc")
+            return
+        }
+        hevOn = true
+        CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = TOR_MTU)
+        updateNotification("Tor подключён")
+        startTorWatchdog()
+        startTorStats()
+        if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
+            ProbeRunner.runTor(dev.framecraft.app.tor.TorEngine.socksPort)
+        }
+    }
+
+    private fun startTorStats() {
+        thread(name = "framecraft-tor-stats", isDaemon = true) {
+            while (!stopping && hevOn) {
+                if (!sleepQuietly(2000)) return@thread
+                val stats = runCatching { dev.framecraft.app.tor.HevTunnel.nativeGetStats() }.getOrNull()
+                    ?: continue
+                if (stats.size >= 4) Telemetry.onTorBytes(stats[1], stats[3])
+            }
+        }
+    }
+
+    private fun startTorWatchdog() {
+        watchdog?.interrupt()
+        watchdog = thread(name = "framecraft-tor-watch", isDaemon = true) {
+            var lastProbe = 0L
+            while (!stopping && hevOn) {
+                if (!sleepQuietly(10_000)) return@thread
+                if (stopping || !hevOn) break
+                if (!dev.framecraft.app.tor.HevTunnel.available) break
+                val alive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }
+                    .getOrElse { e ->
+                        CoreController.log("[ERR] hev nativeIsRunning: ${e.message ?: e.javaClass.simpleName}")
+                        false
+                    }
+                if (!alive) {
+                    reconnectTor("туннель остановлен")
+                    break
+                }
+                val now = System.currentTimeMillis()
+                if (now - lastProbe > 30_000) {
+                    lastProbe = now
+                    if (networkDown && dev.framecraft.app.tor.TorEngine.probe() != null) {
+                        reconnectTor("SOCKS не отвечает")
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun reconnectTor(reason: String) {
+        if (stopping || reconnecting) return
+        reconnecting = true
+        CoreController.log("[tor] переподключение: $reason")
+        hevOn = false
+        runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
+        runCatching { dev.framecraft.app.tor.TorRouter.stop() }
+        runCatching { dev.framecraft.app.tor.TorEngine.hardStop(this) }
+        runCatching { tun?.close() }
+        tun = null
+        thread(name = "framecraft-tor-reconnect", isDaemon = true) {
+            try {
+                val cfg = FrameCraftStore(this).load()
+                val p = torProfileFor(cfg) ?: torProfile ?: return@thread
+                torProfile = p
+                CoreController.markConnecting("Tor", "tor")
+                val res = dev.framecraft.app.tor.TorRouter.connect(this, cfg, p) {
+                    if (stopping) throw dev.framecraft.app.tor.TorRouter.Cancelled()
+                    openTorTun(p, cfg)
+                }
+                res.onFailure { e ->
+                    if (e !is dev.framecraft.app.tor.TorRouter.Cancelled && !stopping) fatal("Tor: ${e.message}")
+                }
+            } finally {
+                reconnecting = false
+            }
+        }
+    }
+
+    private fun registerNetworkCallback() {
+        if (netCallback != null) return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                if (stopping || isVpnNetwork(network)) return
+                if (network != defaultNetwork) return
+                val fallback = physicalNetwork()
+                defaultNetwork = fallback
+                runCatching { setUnderlyingNetworks(fallback?.let { arrayOf(it) }) }
+                if (fallback != null) return
+                if (!networkDown) CoreController.log("[net] сеть пропала — жду восстановления")
+                networkDown = true
+            }
+
+            override fun onAvailable(network: Network) {
+                if (stopping || isVpnNetwork(network)) return
+                defaultNetwork = network
+                runCatching { setUnderlyingNetworks(arrayOf(network)) }
+                val wasDown = networkDown
+                networkDown = false
+                if (!wasDown) return
+                thread(name = "framecraft-net-restore", isDaemon = true) {
+                    if (!sleepQuietly(4000)) return@thread
+                    if (stopping) return@thread
+                    if (hevOn) {
+                        if (dev.framecraft.app.tor.TorEngine.probe() != null) reconnectTor("сеть вернулась")
+                    } else if (CoreController.isRunning()) {
+                        scheduleReconnect("сеть вернулась")
+                    }
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }
+        netCallback = cb
+    }
+
+    private fun openTun(p: Profile, ip: String, dns: String, mtu: Int, blockIPv6: Boolean) {
+        if (tun != null || stopping) return
+        val builder = Builder()
+            .setSession("FrameCraft")
+            .setMtu(mtu.coerceIn(576, 1500))
+            .addAddress(ip, 32)
+
+        val cidrs = BypassRoutes.parseCidrs(p.split.cidrs)
+        if (cidrs.isEmpty()) {
+            builder.addRoute("0.0.0.0", 0)
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            builder.addRoute("0.0.0.0", 0)
+            cidrs.forEach { c ->
+                runCatching {
+                    builder.excludeRoute(IpPrefix(InetAddress.getByName(c.toAddressString()), c.prefix))
+                }
+            }
+        } else {
+            val allowed = BypassRoutes.allowedRoutesExcluding(cidrs)
+            allowed.forEach { c ->
+                runCatching { builder.addRoute(c.toAddressString(), c.prefix) }
+            }
+        }
+
+        if (blockIPv6) {
+            runCatching {
+                builder.addAddress("fd00:77::2", 128)
+                builder.addRoute("::", 0)
+            }
+        }
+
+        val dnsList = dns.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            .ifEmpty { p.dns.ifEmpty { listOf("1.1.1.1", "1.0.0.1") } }
+        dnsList.forEach { runCatching { builder.addDnsServer(it) } }
+
+        when (p.split.mode) {
+            "include" -> {
+                val targets = p.split.packages.filter { it != packageName }
+                if (targets.isEmpty()) {
+                    runCatching { builder.addDisallowedApplication(packageName) }
+                } else {
+                    targets.forEach { runCatching { builder.addAllowedApplication(it) } }
+                }
+            }
+            "exclude" -> {
+                runCatching { builder.addDisallowedApplication(packageName) }
+                p.split.packages.filter { it != packageName }.forEach {
+                    runCatching { builder.addDisallowedApplication(it) }
+                }
+            }
+            else -> {
+                runCatching { builder.addDisallowedApplication(packageName) }
+            }
+        }
+
+        val fd = runCatching { builder.establish() }.getOrElse { e ->
+            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            return
+        } ?: run {
+            fatal("VpnService.establish() вернул null")
+            return
+        }
+        tun = fd
+        onTunUp()
+        bridge = TunBridge(fd, 9000).also { it.start() }
+        CoreController.setTunReady(ip)
+        updateNotification("Подключено · $ip")
+    }
+
+    private fun openWgTun(p: Profile, b64: String) {
+        if (tun != null || stopping) return
+        val ini = runCatching {
+            String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), Charsets.UTF_8)
+        }.getOrElse {
+            fatal("WGCONF не декодируется")
+            return
+        }
+        val wg = WgConfig.parse(ini)
+        if (wg.address.isBlank()) {
+            fatal("WGCONF без адреса")
+            return
+        }
+        val blockIPv6 = FrameCraftStore(this).load().settings.blockIPv6
+        val builder = Builder()
+            .setSession("FrameCraft")
+            .setMtu(wg.mtu.coerceIn(576, 1500))
+        var hasV6 = false
+        for (addr in wg.addresses) {
+            val ip = addr.substringBefore("/")
+            val v6 = ip.contains(":")
+            val prefix = addr.substringAfter("/", if (v6) "128" else "32").toIntOrNull() ?: if (v6) 128 else 32
+            runCatching { builder.addAddress(ip, prefix) }.onSuccess { if (v6) hasV6 = true }
+        }
+        if (hasV6) {
+            builder.addRoute("::", 0)
+        } else if (blockIPv6) {
+            runCatching {
+                builder.addAddress("fd00:77::2", 128)
+                builder.addRoute("::", 0)
+            }
+        }
+        builder.addRoute("0.0.0.0", 0)
+        val dnsList = wg.dns.ifEmpty { p.dns.ifEmpty { listOf("1.1.1.1", "1.0.0.1") } }
+        dnsList.forEach { runCatching { builder.addDnsServer(it) } }
+        runCatching { builder.addDisallowedApplication(packageName) }
+
+        val fd = runCatching { builder.establish() }.getOrElse { e ->
+            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            return
+        } ?: run {
+            fatal("VpnService.establish() вернул null")
+            return
+        }
+        tun = fd
+        onTunUp()
+        if (!CoreController.serveTunFd(CoreController.tunSockPath(this), fd)) {
+            fatal("TUN-fd не дошёл до ядра")
+            return
+        }
+        CoreController.setTunReady(wg.address)
+        CoreController.log("[OK] WireGuard поднят · ${wg.address}")
+        updateNotification("Подключено · ${wg.address}")
+    }
+
+    private fun stopTunnel(preserveError: Boolean) {
+        stopping = true
+        closeBlocker()
+        releaseLocks()
+        watchdog?.interrupt()
+        watchdog = null
+        if (hevOn) {
+            hevOn = false
+            runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
+        }
+        BaseEngine.stop()
+        bridge?.stop()
+        bridge = null
+        CoreController.onWgConf = null
+        runCatching { dev.framecraft.app.tor.TorRouter.stop() }
+        runCatching { dev.framecraft.app.tor.TorEngine.stop(this) }
+        runCatching { tun?.close() }
+        tun = null
+        ProbeRunner.reset()
+        CoreController.stop(preserveError = preserveError)
+    }
+
+    override fun onRevoke() {
+        blocking = false
+        closeBlocker()
+        stopTunnel(preserveError = false)
+        stopSelf()
+    }
+
+    private fun startBlocker(): Boolean {
+        if (VpnService.prepare(this) != null) return false
+        closeBlocker()
+        val builder = Builder()
+            .setSession("FrameCraft kill switch")
+            .setMtu(1280)
+            .addAddress("10.111.0.2", 32)
+            .addRoute("0.0.0.0", 0)
+        runCatching {
+            builder.addAddress("fd00:111::2", 128)
+            builder.addRoute("::", 0)
+        }
+        runCatching { builder.addDisallowedApplication(packageName) }
+        val fd = runCatching { builder.establish() }.getOrNull() ?: return false
+        blockerTun = fd
+        blocking = true
+        releaseLocks()
+        val notif = blockerNotification()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            @Suppress("DEPRECATION")
+            startForeground(NOTIF_ID, notif)
+        }
+        CoreController.log("[killswitch] интернет заблокирован без соединения")
+        return true
+    }
+
+    private fun closeBlocker() {
+        val fd = blockerTun ?: return
+        blockerTun = null
+        runCatching { fd.close() }
+    }
+
+    private fun blockerNotification(): Notification {
+        val pi = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val unlock = PendingIntent.getService(
+            this, 2, Intent(this, FrameCraftVpnService::class.java).setAction(ACTION_UNBLOCK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setContentTitle("FrameCraft")
+            .setContentText("Интернет заблокирован: соединение выключено")
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentIntent(pi)
+            .addAction(Notification.Action.Builder(null, "Отключить блокировку", unlock).build())
+            .setOngoing(true)
+            .build()
+    }
+
+    override fun onDestroy() {
+        netCallback?.let { cb ->
+            runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
+        }
+        netCallback = null
+        idleReceiver?.let { r -> runCatching { unregisterReceiver(r) } }
+        idleReceiver = null
+        blocking = false
+        closeBlocker()
+        stopTunnel(preserveError = CoreController.state.value.error.isNotBlank())
+        super.onDestroy()
+    }
+
+    private fun fatal(msg: String) {
+        CoreController.log("FATAL: $msg")
+        updateNotification("Ошибка: $msg")
+        if (userStopped || appSettings?.keepConnected != true) {
+            stopTunnel(preserveError = true)
+            if (appSettings?.killSwitch == true && startBlocker()) return
+            stopSelf()
+            return
+        }
+        stopTunnel(preserveError = true)
+        scheduleReconnect(msg)
+    }
+
+    private fun scheduleReconnect(reason: String) {
+        if (userStopped || reconnectThread?.isAlive == true) return
+        val maxMs = (appSettings?.reconnectMaxBackoffSeconds ?: 60) * 1000L
+        val shift = reconnectAttempt.coerceAtMost(6)
+        var delay = (1000L shl shift).coerceAtMost(maxMs)
+        delay = (delay * (0.8 + Math.random() * 0.4)).toLong().coerceIn(500L, maxMs)
+        reconnectAttempt++
+        reconnectThread = thread(name = "framecraft-reconnect", isDaemon = true) {
+            updateNotification("Переподключение через ${delay / 1000} с")
+            if (!sleepQuietly(delay)) return@thread
+            if (userStopped) return@thread
+            CoreController.log("[lifecycle] переподключение: $reason")
+            stopping = false
+            runCatching {
+                ContextCompat.startForegroundService(
+                    this@FrameCraftVpnService,
+                    Intent(this@FrameCraftVpnService, FrameCraftVpnService::class.java).setAction(ACTION_START),
+                )
+            }
+        }
+    }
+
+    private fun acquireLocks(s: AppSettings) {
+        releaseLocks()
+        if (s.wakeLockEnabled) {
+            runCatching {
+                val pm = getSystemService(PowerManager::class.java)
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "framecraft:tunnel").apply {
+                    setReferenceCounted(false)
+                    acquire(10 * 60 * 1000L)
+                }
+            }
+        }
+        if (s.wifiLockEnabled) {
+            runCatching {
+                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "framecraft:wifi").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
+            }
+        }
+        lockRenew = thread(name = "framecraft-lock-renew", isDaemon = true) {
+            while (!stopping && !userStopped) {
+                if (!sleepQuietly(9 * 60 * 1000L)) return@thread
+                if (wakeLock?.isHeld == true) runCatching { wakeLock?.acquire(10 * 60 * 1000L) }
+            }
+        }
+    }
+
+    private fun onTunUp() {
+        reconnectAttempt = 0
+        val n = defaultNetwork ?: physicalNetwork()
+        if (n != null) {
+            defaultNetwork = n
+            runCatching { setUnderlyingNetworks(arrayOf(n)) }
+        }
+    }
+
+    private fun isVpnNetwork(network: Network): Boolean = runCatching {
+        getSystemService(ConnectivityManager::class.java)
+            ?.getNetworkCapabilities(network)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }.getOrDefault(false)
+
+    private fun physicalNetwork(): Network? = runCatching {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return null
+        val active = cm.activeNetwork
+        if (active != null && !isVpnNetwork(active)) return active
+        cm.allNetworks.firstOrNull { n ->
+            val c = cm.getNetworkCapabilities(n)
+            c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && !isVpnNetwork(n)
+        }
+    }.getOrNull()
+
+    private fun releaseLocks() {
+        lockRenew?.interrupt()
+        lockRenew = null
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
+        runCatching { if (wifiLock?.isHeld == true) wifiLock?.release() }
+        wifiLock = null
+    }
+
+    private fun registerIdleReceiver() {
+        if (idleReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (stopping || userStopped) return
+                if (!CoreController.isRunning() && !hevOn) return
+                val pm = getSystemService(PowerManager::class.java)
+                if (pm?.isDeviceIdleMode == false) {
+                    if (!CoreController.isRunning()) scheduleReconnect("выход из Doze")
+                    else CoreController.feedLine("PROBE")
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
+        idleReceiver = receiver
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (userStopped || appSettings?.keepConnected != true) {
+            stopTunnel(preserveError = false)
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    private fun sleepQuietly(ms: Long): Boolean = try {
+        Thread.sleep(ms)
+        true
+    } catch (_: InterruptedException) {
+        false
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val ch = NotificationChannel(CHANNEL, "FrameCraft", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        }
+    }
+
+    private fun notification(text: String): Notification {
+        val pi = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, FrameCraftVpnService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setContentTitle("FrameCraft")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentIntent(pi)
+            .addAction(Notification.Action.Builder(null, "Стоп", stop).build())
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun updateNotification(text: String) {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.notify(NOTIF_ID, notification(text))
+    }
+
+    companion object {
+        const val ACTION_START = "dev.framecraft.app.START"
+        const val ACTION_STOP = "dev.framecraft.app.STOP"
+        const val ACTION_UNBLOCK = "dev.framecraft.app.UNBLOCK"
+        private const val TOR_MTU = 8500
+        private const val BASE_MTU = 1500
+        private const val DELAY_FD_LISTEN_MS = 5000L
+        private const val CHANNEL = "framecraft_vpn"
+        private const val NOTIF_ID = 42
+    }
+}

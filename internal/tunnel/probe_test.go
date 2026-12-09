@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unitt/unitt/internal/config"
-	"github.com/unitt/unitt/internal/wire"
+	"github.com/framecraft/framecraft/internal/config"
+	"github.com/framecraft/framecraft/internal/wire"
 )
 
 func TestProbeBytesClamp(t *testing.T) {

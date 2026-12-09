@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unitt/unitt/internal/obfs"
-	"github.com/unitt/unitt/internal/tunnel"
-	"github.com/unitt/unitt/internal/wire"
-	"github.com/unitt/unitt/internal/wrtc"
+	"github.com/framecraft/framecraft/internal/obfs"
+	"github.com/framecraft/framecraft/internal/tunnel"
+	"github.com/framecraft/framecraft/internal/wire"
+	"github.com/framecraft/framecraft/internal/wrtc"
 )
 
 type UDPListener struct {
@@ -99,11 +99,8 @@ func (l *UDPListener) Run(ctx context.Context) error {
 		if !plain {
 			var w *obfs.Session
 			if read != nil {
-				// Reuse the same key material with a fresh SSRC and sequence space.
 				cfg := read.Config()
 				cfg.SSRC = 0
-				// Сервер объявляет пару «голос + видео»: клиент переключится
-				// только если умеет, старые клиенты остаются на 12 байтах.
 				cfg.Announce = true
 				w, _ = obfs.New(cfg)
 			}
@@ -130,7 +127,6 @@ func (l *UDPListener) Run(ctx context.Context) error {
 	}
 }
 
-// identify returns plain=true for raw frames, or an obfs session.
 func (l *UDPListener) identify(pkt []byte) (bool, []byte, *obfs.Session, error) {
 	if len(pkt) >= wire.HeaderLen && pkt[0] == wire.Magic0 && pkt[1] == wire.Magic1 {
 		return true, pkt, nil, nil
@@ -145,8 +141,8 @@ func (l *UDPListener) identify(pkt []byte) (bool, []byte, *obfs.Session, error) 
 	srtp := pkt[0]&0x10 != 0
 	for _, pw := range passwords {
 		if srtp {
-			key := obfs.DeriveSRTP(pw, obfs.SaltUnitt)
-			s, err := obfs.New(obfs.Config{Key: obfs.DeriveKey(pw, obfs.SaltUnitt), SRTPKey: key, Mode: obfs.ModeSRTP, Compat: l.compat})
+			key := obfs.DeriveSRTP(pw, obfs.SaltFrameCraft)
+			s, err := obfs.New(obfs.Config{Key: obfs.DeriveKey(pw, obfs.SaltFrameCraft), SRTPKey: key, Mode: obfs.ModeSRTP, Compat: l.compat})
 			if err == nil {
 				if p, err := s.Unwrap(pkt); err == nil {
 					return false, p, s, nil
@@ -184,8 +180,6 @@ func isPlainHandshake(pkt []byte) bool {
 		strings.HasPrefix(msg, "DISCONNECT_RAW:")
 }
 
-// uniqueSalts оставлена для совместимости конфигов: сервер теперь всегда
-// перебирает все соли семейств (см. obfs.AllSalts).
 func uniqueSalts(compat bool) []string {
 	return obfs.AllSalts
 }
@@ -218,7 +212,6 @@ func (p *peer) Recv(ctx context.Context) ([]byte, error) {
 			}
 			out, err := p.read.Unwrap(item.data)
 			if err != nil {
-				// Ignore stray/corrupt UDP packets instead of killing an active session.
 				if errors.Is(err, obfs.ErrAuth) || errors.Is(err, obfs.ErrShort) {
 					continue
 				}
@@ -238,7 +231,6 @@ func (p *peer) Close() error {
 	return nil
 }
 
-// TCPListener handles length-prefixed wire frames for carrier=direct transport=tcp.
 type TCPListener struct {
 	ln      net.Listener
 	handler *tunnel.Server
@@ -266,7 +258,6 @@ func (t *TCPListener) Run(ctx context.Context) error {
 			return err
 		}
 		go func() {
-			// Первая строка решает: SDP: → WebRTC-хендшейк, иначе wire-поток.
 			br := bufio.NewReader(c)
 			_ = c.SetReadDeadline(time.Now().Add(30 * time.Second))
 			line, err := br.ReadString('\n')
@@ -306,7 +297,6 @@ type tcpPeer struct {
 	writeMu sync.Mutex
 }
 
-// bufferedConn отдаёт сначала уже прочитанную первую строку, затем остальное.
 type bufferedConn struct {
 	net.Conn
 	Reader *bufio.Reader

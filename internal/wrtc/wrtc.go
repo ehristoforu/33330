@@ -1,13 +1,3 @@
-// Package wrtc implements a WebRTC DataChannel carrier (client + server).
-//
-// Pure Go (pion), no NDK. Signaling is a single SDP offer/answer exchange over
-// TCP to the server's listen address: "SDP:<base64>\n". Media is ICE/UDP with
-// host candidates — the same reachability as direct UDP. DTLS-SCTP gives a
-// standard WebRTC-shaped encrypted flow.
-//
-// Android note: interface enumeration (NETLINK_ROUTE) is denied on some ROMs,
-// so ICE uses a zero stdnet.Net plus 1:1-NAT host candidates derived from the
-// signaling path instead of enumerated interfaces.
 package wrtc
 
 import (
@@ -28,13 +18,12 @@ import (
 )
 
 const (
-	dcLabel     = "unitt"
+	dcLabel     = "framecraft"
 	sdpPrefix   = "SDP:"
 	maxSDPLen   = 1 << 20
 	openTimeout = 25 * time.Second
 )
 
-// Channel is a carrier.Channel over one ordered reliable DataChannel.
 type Channel struct {
 	dc     *webrtc.DataChannel
 	pc     *webrtc.PeerConnection
@@ -46,19 +35,12 @@ type Channel struct {
 
 func newAPI(localIPs ...string) (*webrtc.API, error) {
 	se := webrtc.SettingEngine{}
-	// Нулевой Net + статический список адресов: без перечисления интерфейсов
-	// (NETLINK_ROUTE denied на части прошивок). Адреса — loopback и исходящий
-	// IP сигнального маршрута через getsockname (пакетов не отправляет).
 	se.SetNet(&staticNet{Net: new(stdnet.Net), addrs: localIPs})
-	// mDNS-кандидаты (.local) на мобильных сетях бесполезны и шумят.
 	se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
-	// Loopback-кандидаты нужны для тестов и локальных сетапов.
 	se.SetIncludeLoopbackCandidate(true)
 	return webrtc.NewAPI(webrtc.WithSettingEngine(se)), nil
 }
 
-// staticNet отдаёт ICE фиксированный набор адресов вместо перечисления
-// интерфейсов через netlink.
 type staticNet struct {
 	*stdnet.Net
 	addrs []string
@@ -86,8 +68,6 @@ func (n *staticNet) Interfaces() ([]*transport.Interface, error) {
 	return out, nil
 }
 
-// localOutboundIP возвращает локальный IP для маршрута к addr без отправки
-// пакетов и без перечисления интерфейсов.
 func localOutboundIP(addr *net.UDPAddr) string {
 	c, err := net.DialUDP("udp", nil, addr)
 	if err != nil {
@@ -132,7 +112,6 @@ func (c *Channel) waitOpen(ctx context.Context) error {
 	}
 }
 
-// Send transmits one packet (tunnel frames are ≤64KB, SCTP handles them).
 func (c *Channel) Send(ctx context.Context, p []byte) error {
 	if len(p) > 65531 {
 		return errors.New("wrtc: payload too large")
@@ -149,7 +128,6 @@ func (c *Channel) Send(ctx context.Context, p []byte) error {
 	return c.dc.Send(p)
 }
 
-// Recv returns the next packet.
 func (c *Channel) Recv(ctx context.Context) ([]byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -164,7 +142,6 @@ func (c *Channel) Recv(ctx context.Context) ([]byte, error) {
 	}
 }
 
-// Close terminates the PeerConnection.
 func (c *Channel) Close() error {
 	c.once.Do(func() { close(c.closed) })
 	if c.pc != nil {
@@ -207,7 +184,6 @@ func offerLocal(ctx context.Context, pc *webrtc.PeerConnection) (webrtc.SessionD
 	return *pc.LocalDescription(), nil
 }
 
-// Dial performs TCP signaling to signalAddr (host:port) and returns an open channel.
 func Dial(ctx context.Context, signalAddr string, timeout time.Duration) (*Channel, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -277,8 +253,6 @@ func Dial(ctx context.Context, signalAddr string, timeout time.Duration) (*Chann
 	return ch, nil
 }
 
-// Accept serves one TCP signaling connection: reads the offer, answers it,
-// and returns the open data channel. The conn is closed before return.
 func Accept(ctx context.Context, conn net.Conn) (*Channel, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -360,7 +334,6 @@ func Accept(ctx context.Context, conn net.Conn) (*Channel, error) {
 	}
 }
 
-// IsOffer reports whether the first client line is a WebRTC signaling offer.
 func IsOffer(line string) bool { return strings.HasPrefix(line, sdpPrefix) }
 
 func clip(s string, n int) string {

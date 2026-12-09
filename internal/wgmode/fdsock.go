@@ -11,11 +11,6 @@ import (
 	"time"
 )
 
-// ReceiveFD слушает unix-сокет и получает один TUN-fd через SCM_RIGHTS.
-//
-// Как в qWDTT (go_client/tun_fd.go): Go-ядро — сервер, Android — клиент.
-// Раньше было наоборот — Android слушал, ядро дозванивалось, и первая попытка
-// почти всегда получала connection refused (гонка с establish()).
 func ReceiveFD(ctx context.Context, sockPath string, timeout time.Duration) (*os.File, error) {
 	name := sockPath
 	if !strings.HasPrefix(name, "@") {
@@ -27,8 +22,6 @@ func ReceiveFD(ctx context.Context, sockPath string, timeout time.Duration) (*os
 		return nil, fmt.Errorf("wgmode: tun sock listen: %w", err)
 	}
 	defer ln.Close()
-	// Приём по коротким окнам: отмена контекста должна освобождать сокет
-	// сразу, иначе следующий запуск получит «address already in use».
 	end := time.Now().Add(timeout)
 	var uc *net.UnixConn
 	for {

@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         maven { url = uri("https://raw.githubusercontent.com/guardianproject/gpmaven/master") }
     }
 }
-rootProject.name = "Unitt"
+rootProject.name = "FrameCraft"
 include(":app")

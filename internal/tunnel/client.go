@@ -1,4 +1,3 @@
-// Package tunnel implements the Unitt client session and server handler.
 package tunnel
 
 import (
@@ -14,9 +13,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/unitt/unitt/internal/carrier"
-	"github.com/unitt/unitt/internal/config"
-	"github.com/unitt/unitt/internal/wire"
+	"github.com/framecraft/framecraft/internal/carrier"
+	"github.com/framecraft/framecraft/internal/config"
+	"github.com/framecraft/framecraft/internal/wire"
 )
 
 func randIntn(n int) int {
@@ -35,11 +34,10 @@ func randRead(b []byte) {
 }
 
 type Conf struct {
-	IP   string   `json:"ip"`
-	DNS  []string `json:"dns"`
-	MTU  int      `json:"mtu"`
-	Mode string   `json:"mode"`
-	// Capabilities — что умеет сервер. Сейчас: "probe".
+	IP           string   `json:"ip"`
+	DNS          []string `json:"dns"`
+	MTU          int      `json:"mtu"`
+	Mode         string   `json:"mode"`
 	Capabilities []string `json:"capabilities,omitempty"`
 }
 
@@ -54,7 +52,7 @@ type Client struct {
 	DeviceID string
 	Channel  carrier.Channel
 	Conf     Conf
-	raw      bool // сторонний (qWDTT) сервер: сырые IP-пакеты без wire-фреймов
+	raw      bool
 
 	seq     atomic.Uint32
 	asm     *wire.Assembler
@@ -83,7 +81,6 @@ func NewClient(p config.Profile, deviceID string) *Client {
 	}
 }
 
-// SetKeepAlive задаёт интервал keepalive; 0 — прежний qWDTT-рандом 8–16 с.
 func (c *Client) SetKeepAlive(d time.Duration) {
 	if d > 0 && d < 5*time.Second {
 		d = 5 * time.Second
@@ -94,24 +91,15 @@ func (c *Client) SetKeepAlive(d time.Duration) {
 	c.keepAlive = d
 }
 
-// Connect performs AUTH and waits for CONF.
-//
-// Как в qWDTT: первый пакет — plaintext "GETCONF_RAW:device|password"
-// (сторонний raw-сервер разбирает именно текст и иначе молча закрывает
-// соединение). Если сервер наш wire-протокол, он тоже отвечает на этот
-// запрос (RAWCONF) — режим остаётся сырым. Wire-AUTH досылаем только на
-// повторных попытках, как запасной путь.
 func (c *Client) Connect(ctx context.Context) error {
 	if c.Channel == nil {
 		return errors.New("tunnel: no channel")
 	}
-	auth := fmt.Sprintf("AUTH:%s|%s|unitt/1", c.DeviceID, c.Profile.Server.Password)
+	auth := fmt.Sprintf("AUTH:%s|%s|framecraft/1", c.DeviceID, c.Profile.Server.Password)
 	rawHello := fmt.Sprintf("GETCONF_RAW:%s|%s", c.DeviceID, c.Profile.Server.Password)
 	if err := c.sendRaw(ctx, []byte(rawHello)); err != nil {
 		return err
 	}
-	// Сырой хендшейк — только если wire молчит (сторонний сервер):
-	// иначе наш сервер ответит RAWCONF раньше CONF и будет гонка режимов.
 	authCtx, authCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer authCancel()
 
@@ -137,7 +125,7 @@ func (c *Client) Connect(ctx context.Context) error {
 	retryTick := time.NewTicker(2 * time.Second)
 	defer retryTick.Stop()
 	var attempt uint32 = 1
-	var got int // любых ответов от сервера за время AUTH
+	var got int
 	for {
 		select {
 		case <-authCtx.Done():
@@ -145,26 +133,24 @@ func (c *Client) Connect(ctx context.Context) error {
 				return ctx.Err()
 			}
 			if got == 0 {
-				return errors.New("tunnel: auth timeout (server silent — is unitt-server running, port open, password match?)")
+				return errors.New("tunnel: auth timeout (server silent — is framecraft-server running, port open, password match?)")
 			}
 			return fmt.Errorf("tunnel: auth timeout (%d stray replies, no CONF/DENIED)", got)
 		case <-retryTick.C:
 			attempt++
 			_ = c.sendControl(authCtx, auth, attempt)
-			// Первый тик — через 2с: wire уже должен был ответить.
 			_ = c.sendRaw(authCtx, []byte(rawHello))
 		case msg := <-recvCh:
 			if msg.err != nil {
 				if errors.Is(msg.err, context.DeadlineExceeded) && ctx.Err() == nil {
 					if got == 0 {
-						return errors.New("tunnel: auth timeout (server silent — is unitt-server running, port open, password match?)")
+						return errors.New("tunnel: auth timeout (server silent — is framecraft-server running, port open, password match?)")
 					}
 					return fmt.Errorf("tunnel: auth timeout (%d stray replies, no CONF/DENIED)", got)
 				}
 				return msg.err
 			}
 			got++
-			// Сырые ответы стороннего (qWDTT) сервера — без wire-фрейма.
 			if s := string(msg.pkt); strings.HasPrefix(s, "RAWCONF:") {
 				parts := strings.Split(strings.TrimPrefix(s, "RAWCONF:"), "|")
 				if len(parts) != 3 {
@@ -180,7 +166,7 @@ func (c *Client) Connect(ctx context.Context) error {
 					c.Conf.MTU = 1280
 				}
 				if c.Conf.IP == "" {
-					continue // NOCONF-подобное: сервер IP ещё не назначил
+					continue
 				}
 				c.raw = true
 				if pr, ok := c.Channel.(interface {
@@ -208,8 +194,6 @@ func (c *Client) Connect(ctx context.Context) error {
 				if c.Conf.MTU == 0 {
 					c.Conf.MTU = 1280
 				}
-				// Авторизуем все воркеры wire-сессией: иначе probe и часть
-				// данных уходят на потоки без сессии.
 				if pr, ok := c.Channel.(interface {
 					Prime(context.Context, []byte) error
 				}); ok {
@@ -228,7 +212,6 @@ func (c *Client) Connect(ctx context.Context) error {
 	}
 }
 
-// Run pumps packets until ctx is done or an error occurs.
 func (c *Client) Run(ctx context.Context, io PacketIO) error {
 	errCh := make(chan error, 2)
 	go func() {
@@ -257,7 +240,6 @@ func (c *Client) uplink(ctx context.Context, io PacketIO) error {
 			continue
 		}
 		if c.raw {
-			// Сторонний сервер ждёт сырые IP-пакеты без фреймов.
 			if err := c.sendRaw(ctx, buf[:n]); err != nil {
 				return err
 			}
@@ -293,8 +275,6 @@ func (c *Client) downlink(ctx context.Context, io PacketIO) error {
 			return err
 		}
 		if c.raw {
-			// Сырой режим: 0xFF — keepalive-pong, "UN" — probe-кадр,
-			// остальное — IP-пакеты напрямую в TUN.
 			if len(pkt) >= 2 && pkt[0] == wire.Magic0 && pkt[1] == wire.Magic1 {
 				if f, err := wire.Parse(pkt); err == nil {
 					c.deliverProbe(f)
@@ -346,7 +326,6 @@ func (c *Client) keepalive(ctx context.Context) {
 		case <-time.After(d):
 		}
 		if c.raw {
-			// Сырой keepalive qWDTT: 0xFF + 25..44 байта.
 			n := 25 + randIntn(20)
 			pkt := make([]byte, n)
 			for i := range pkt {

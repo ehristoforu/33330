@@ -6,11 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unitt/unitt/internal/carrier"
-	"github.com/unitt/unitt/internal/config"
+	"github.com/framecraft/framecraft/internal/carrier"
+	"github.com/framecraft/framecraft/internal/config"
 )
 
-// chanConn is an in-memory carrier.Channel pair.
 type chanConn struct {
 	in  chan []byte
 	out chan []byte
@@ -84,9 +83,8 @@ func TestPipelineHandshakeAndBidirectionalPackets(t *testing.T) {
 	}
 	go func() { _ = client.Run(ctx, clientTun) }()
 
-	// Uplink: client TUN -> server TUN.
 	up := ipPacket("1.1.1.1")
-	copy(up[12:16], net.ParseIP("10.77.0.2").To4()) // raw-сервер проверяет source IP
+	copy(up[12:16], net.ParseIP("10.77.0.2").To4())
 	clientTun.In <- up
 	select {
 	case got := <-serverTun.Out:
@@ -97,7 +95,6 @@ func TestPipelineHandshakeAndBidirectionalPackets(t *testing.T) {
 		t.Fatal("server did not receive uplink packet")
 	}
 
-	// Downlink: server TUN -> client TUN.
 	down := ipPacket("10.77.0.2")
 	serverTun.In <- down
 	select {

@@ -11,7 +11,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/unitt/unitt/internal/turn"
+	"github.com/framecraft/framecraft/internal/turn"
 )
 
 const (
@@ -52,7 +52,7 @@ func (OK) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error)
 	form.Set("st.call.ft", "CALL_AUDIO")
 	form.Set("st.cmd", "anonymJoinCall")
 	form.Set("st.location", "landing_anonym")
-	form.Set("st.call.anonymName", sanitizeName(inv.Nickname, "Unitt"))
+	form.Set("st.call.anonymName", sanitizeName(inv.Nickname, "FrameCraft"))
 	req, _ = http.NewRequestWithContext(ctx, http.MethodPost, "https://ok.ru/dk", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", browserUA)
@@ -80,7 +80,6 @@ func (OK) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error)
 	return turn.Credentials{}, ErrNoTURN
 }
 
-// okAnonymLogin returns a session key for the OK Calls API.
 func okAnonymLogin(ctx context.Context, sessionData map[string]any) (string, error) {
 	return okAnonymLoginWithKey(ctx, okBase, okAppKey, sessionData)
 }
@@ -135,7 +134,6 @@ func okJoinConversationAt(ctx context.Context, endpoint, sessionKey, joinLink st
 	q.Set("application_key", okAppKey)
 	q.Set("session_key", sessionKey)
 	var out map[string]any
-	// Как VkApiJoin в examples: параметры формой в теле POST, а не в URL.
 	if err := postFormJSON(ctx, endpoint, q, &out); err != nil {
 		return turn.Credentials{}, err
 	}
@@ -183,8 +181,6 @@ func postFormWithOrigin(ctx context.Context, rawurl string, form url.Values, ori
 	}
 	req.Header.Set("User-Agent", browserUA)
 	req.Header.Set("Accept", "application/json")
-	// Как референсы (VkApiJoin, MRTT): Origin/Referer обязательны. У VK/OK это
-	// https://vk.ru, у MAX — https://web.max.ru.
 	if origin == "" {
 		origin = "https://vk.ru"
 	}

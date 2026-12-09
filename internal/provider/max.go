@@ -10,8 +10,8 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/framecraft/framecraft/internal/turn"
 	"github.com/gorilla/websocket"
-	"github.com/unitt/unitt/internal/turn"
 )
 
 const (
@@ -22,12 +22,6 @@ const (
 	maxAppVer   = "26.10.3"
 )
 
-// MAX едет на том же Calls-бэкенде, что и VK. Отличия (см. MRTT rust-client/max_calls.rs):
-//  1. application_key CNHIJPLGDIHBABABA;
-//  2. call_token получается через WS wss://ws-api.oneme.ru (INIT opcode 6 → LOGIN 19 → 158),
-//     а НЕ из пользовательского токена напрямую;
-//  3. звонок создаётся внутри группы через vchat.startConversation с payload.chat_id;
-//  4. Origin https://web.max.ru.
 type MAX struct{}
 
 func (MAX) Name() string { return "max" }
@@ -73,8 +67,6 @@ func (MAX) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error
 	startForm.Set("application_key", maxAPIKey)
 	startForm.Set("session_key", sessionKey)
 	var start map[string]any
-	// startConversation у MAX часто отвечает VCHAT_DETAILED_ERROR, но TURN
-	// выдаёт getConversationParams по локальному conversationId.
 	_ = postFormWithOrigin(ctx, maxCallsAPI, startForm, maxOrigin, &start)
 	if s := conversationID(start); s != "" {
 		convID = s
@@ -102,8 +94,6 @@ func (MAX) Credentials(ctx context.Context, inv Invite) (turn.Credentials, error
 	return turn.Credentials{}, fmt.Errorf("max: no turn in response: %s", clip(fmt.Sprint(params), 300))
 }
 
-// maxCallTokenViaWS повторяет oneme-хендшейк из MRTT: INIT(6) → LOGIN(19) → 158,
-// в ответе 158 лежит payload.token — call_token для auth.anonymLogin.
 func maxCallTokenViaWS(ctx context.Context, accessToken, deviceID string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

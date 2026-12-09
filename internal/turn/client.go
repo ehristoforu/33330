@@ -1,5 +1,3 @@
-// Package turn wraps pion/turn (the same battle-tested client used by qWDTT)
-// behind Unitt's small carrier interface.
 package turn
 
 import (
@@ -28,7 +26,7 @@ type Credentials struct {
 }
 
 type Options struct {
-	Transport string // udp|tcp|tls
+	Transport string
 	FrontSNI  string
 	Timeout   time.Duration
 }
@@ -39,8 +37,6 @@ func (n *nullLoggerFactory) NewLogger(scope string) logging.LeveledLogger {
 	return &logLogger{prefix: scope}
 }
 
-// Debug включает подробный лог pion/turn: видно, доходят ли данные пира
-// и какие ошибки глотает клиент.
 var Debug atomic.Bool
 
 type logLogger struct{ prefix string }
@@ -84,7 +80,6 @@ type connectedUDPConn struct{ *net.UDPConn }
 
 func (c *connectedUDPConn) WriteTo(p []byte, _ net.Addr) (int, error) { return c.Write(p) }
 
-// Dial connects to the first usable TURN URL.
 func Dial(ctx context.Context, creds Credentials, opt Options) (*Client, error) {
 	if len(creds.URLs) == 0 {
 		return nil, errors.New("turn: no urls")
@@ -161,10 +156,7 @@ func dialOne(ctx context.Context, creds Credentials, raw string, opt Options) (*
 		Realm:                  creds.Realm,
 		RequestedAddressFamily: family,
 		LoggerFactory:          &nullLoggerFactory{},
-		// Как в qWDTT: дефолтный Net перечисляет интерфейсы через
-		// NETLINK_ROUTE — на части прошивок это denied для приложений.
-		// Нулевой stdnet.Net умеет всё нужное UDP-клиенту без перечисления.
-		Net: new(stdnet.Net),
+		Net:                    new(stdnet.Net),
 	})
 	if err != nil {
 		closer.Close()
@@ -181,7 +173,6 @@ func dialOne(ctx context.Context, creds Credentials, raw string, opt Options) (*
 	return &Client{tc: tc, turnAddr: host}, nil
 }
 
-// Allocate asks for a relay address.
 func (c *Client) Allocate(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -229,8 +220,6 @@ func (c *Client) Bind(ctx context.Context, peer *net.UDPAddr) error {
 	if c.relay == nil {
 		return errors.New("turn: not allocated")
 	}
-	// pion создаёт permission и сам при первом WriteTo; явный вызов —
-	// для строгих relay. Allocation и permissions pion обновляет сам.
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -269,8 +258,6 @@ func (c *Client) ReadPacket(ctx context.Context) ([]byte, error) {
 		err error
 		buf []byte
 	}
-	// Дедлайн на сокет, иначе горутина ReadFrom переживает ctx и потом
-	// съедает чужую датаграмму: сначала handshake, потом весь поток.
 	if dl, ok := ctx.Deadline(); ok {
 		_ = c.relay.SetReadDeadline(dl)
 	} else {
@@ -354,7 +341,6 @@ func splitTarget(raw, transport string) (host, tr string, useTLS bool, err error
 	return hostPart, tr, useTLS, nil
 }
 
-// ParseURL is exported for provider normalisation.
 func ParseURL(raw string) (scheme, host string, port int, transport string, err error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {

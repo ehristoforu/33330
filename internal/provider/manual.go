@@ -5,10 +5,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/unitt/unitt/internal/turn"
+	"github.com/framecraft/framecraft/internal/turn"
 )
 
-// Manual returns user-supplied TURN endpoints.
 type Manual struct{}
 
 func (Manual) Name() string { return "manual" }

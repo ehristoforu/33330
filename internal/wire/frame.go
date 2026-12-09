@@ -1,15 +1,3 @@
-// Package wire defines the Unitt frame format and fragmentation.
-//
-// Header layout (big endian):
-//
-//	0..1  magic "UN"
-//	2     version (1)
-//	3     type (1 data, 2 control, 3 ping, 4 pong)
-//	4..7  seq
-//	8     fragment index
-//	9     fragment total
-//	10..11 payload length
-//	12..  payload
 package wire
 
 import (
@@ -32,9 +20,7 @@ const (
 	TypeControl = 2
 	TypePing    = 3
 	TypePong    = 4
-	// TypeProbe carries bulk payload for speed probes. It is sent only in
-	// response to an explicit PROBE request; старые клиенты его не получают.
-	TypeProbe = 5
+	TypeProbe   = 5
 
 	MaxPayload   = 1200
 	MaxPacket    = 2048
@@ -111,7 +97,6 @@ func Parse(b []byte) (Frame, error) {
 	return f, nil
 }
 
-// WriteStream writes a length-prefixed frame for stream transports.
 func WriteStream(w io.Writer, f Frame) error {
 	b, err := f.Marshal()
 	if err != nil {
@@ -142,8 +127,6 @@ func ReadStream(r io.Reader) (Frame, error) {
 	return Parse(b)
 }
 
-// Split fragments a payload. A single-frame packet is still a fragment with
-// FragIndex=0, FragTotal=1.
 func Split(seq uint32, typ uint8, payload []byte, max int) ([]Frame, error) {
 	if max <= 0 || max > MaxPacket {
 		max = MaxPayload
@@ -175,8 +158,6 @@ func Split(seq uint32, typ uint8, payload []byte, max int) ([]Frame, error) {
 	return out, nil
 }
 
-// Assembler reassembles fragmented frames. It is safe for concurrent use and
-// drops stale entries after timeout.
 type Assembler struct {
 	mu      sync.Mutex
 	parts   map[uint32]*partial
@@ -197,8 +178,6 @@ func NewAssembler() *Assembler {
 	return &Assembler{parts: make(map[uint32]*partial), timeout: 300 * time.Millisecond, stride: MaxPayload}
 }
 
-// NewAssemblerSize is used when the encoder fragments with a non-default
-// payload size. Both peers must agree on the stride.
 func NewAssemblerSize(stride int) *Assembler {
 	if stride <= 0 || stride > MaxPacket {
 		stride = MaxPayload
@@ -232,7 +211,6 @@ func (a *Assembler) Add(f Frame) ([]byte, bool) {
 	}
 	p.seen[f.FragIndex] = true
 	p.got++
-	// Fragment sizes are fixed except the last; grow as needed.
 	off := int(f.FragIndex) * a.stride
 	need := off + len(f.Payload)
 	if need > len(p.buf) {

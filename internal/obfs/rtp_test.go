@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-// Расширения и пара потоков перенесены из qWDTT 1.5.x: старый сервер видит
-// обычный 12-байтный заголовок, новый отвечает 24-байтным и разрешает
-// разделить трафик на «голос» и «видео».
-
 func pair(t *testing.T) (client, server *Session) {
 	t.Helper()
 	key := DeriveKey("pw", SaltWDTT)
@@ -87,12 +83,10 @@ func TestPaddingOnlyOnSmallPackets(t *testing.T) {
 	if _, err := c.Wrap(make([]byte, PadPayloadLimit+10)); err != nil {
 		t.Fatal(err)
 	}
-	// Крупный пакет: паддинга нет, бит P снят.
 	big, _ := c.Wrap(make([]byte, PadPayloadLimit+10))
 	if big[0]&0x20 != 0 {
 		t.Fatal("у крупного пакета выставлен бит паддинга")
 	}
-	// Мелкий: паддинг может быть, но бит P стоит только вместе с хвостом.
 	small, _ := c.Wrap(make([]byte, 20))
 	if small[0]&0x20 != 0 && small[len(small)-1] == 0 {
 		t.Fatal("бит P без длины хвоста")
@@ -129,7 +123,6 @@ func TestReplayRejectsDuplicatesAndStrangers(t *testing.T) {
 	if s.replay.Accept(key, pkt) {
 		t.Fatal("повтор принят")
 	}
-	// Чужой второй SSRC — не пара к первому.
 	other := append([]byte(nil), pkt...)
 	binary.BigEndian.PutUint32(other[8:12], 0xdeadbeef)
 	if s.replay.Accept(key, other) {
@@ -175,7 +168,6 @@ func TestDualSplitsAudioAndVideo(t *testing.T) {
 	}
 }
 
-// Без объявления сервера unified-клиент остаётся на одном потоке.
 func TestUnifiedNeedsAnnouncement(t *testing.T) {
 	key := DeriveKey("pw", SaltWDTT)
 	c, _ := New(Config{Key: key, Mode: ModeUnified, Unified: true})
@@ -194,8 +186,6 @@ func TestUnifiedNeedsAnnouncement(t *testing.T) {
 	}
 }
 
-// Полный цикл переговоров: клиент предлагает расширения, сервер объявляет
-// пару потоков, обе стороны переключаются сами.
 func TestClientServerNegotiation(t *testing.T) {
 	key := DeriveKey("pw", SaltWDTT)
 	cw, _ := New(Config{Key: key, Mode: ModeUnified, Unified: true})

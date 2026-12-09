@@ -6,18 +6,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unitt/unitt/internal/turn"
+	"github.com/framecraft/framecraft/internal/turn"
 )
 
 func teamsTempStore(t *testing.T) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "teams.json")
-	t.Setenv("UNITT_TEAMS_CACHE", p)
+	t.Setenv("FRAMECRAFT_TEAMS_CACHE", p)
 	return p
 }
 
-// Креды живут почти весь срок, но запись, оставшаяся «на проверке» с прошлого
-// запуска, ни одного потока не подняла — её выбрасываем.
 func TestTeamsStorePendingLifecycle(t *testing.T) {
 	path := teamsTempStore(t)
 	now := time.Now()
@@ -28,7 +26,6 @@ func TestTeamsStorePendingLifecycle(t *testing.T) {
 		t.Fatalf("файл кэша: err=%v mode=%v", err, fi.Mode().Perm())
 	}
 
-	// Пометка «на проверке» не снята — значит креды не подтверждены.
 	if _, _, ok := teamsFromStore(now); ok {
 		t.Fatal("непроверенные креды приняты")
 	}
@@ -36,14 +33,12 @@ func TestTeamsStorePendingLifecycle(t *testing.T) {
 		t.Fatal("непроверенная запись не удалена")
 	}
 
-	// Свежая запись: берём, ставим пометку, подтверждаем.
 	saveTeamsToStore(creds, now.Add(8*time.Hour))
 	ConfirmTeams()
 	got, expires, ok := teamsFromStore(now)
 	if !ok || got.Username != "u" || expires.Before(now.Add(7*time.Hour)) {
 		t.Fatalf("креды не взяты: ok=%v expires=%v", ok, expires)
 	}
-	// Повторное чтение в том же процессе: запись снова на проверке.
 	if _, _, ok := teamsFromStore(now); ok {
 		t.Fatal("запись выдана дважды без подтверждения")
 	}

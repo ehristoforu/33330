@@ -12,12 +12,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/unitt/unitt/internal/turn"
+	"github.com/framecraft/framecraft/internal/turn"
 )
 
-// Jitsi obtains ICE servers through XEP-0215 over BOSH. Public deployments
-// often refuse anonymous TURN, in which case the manual TURN fields in the
-// profile are used.
 type Jitsi struct{}
 
 func (Jitsi) Name() string { return "jitsi" }
@@ -38,7 +35,6 @@ func (Jitsi) Credentials(ctx context.Context, inv Invite) (turn.Credentials, err
 	if err != nil {
 		return turn.Credentials{}, err
 	}
-	// Some deployments embed ICE config in the room page. Try it first.
 	if c, err := jitsiFromPage(ctx, host, roomName); err == nil {
 		return c, nil
 	}
@@ -192,7 +188,7 @@ func (b *boshConn) login(ctx context.Context) error {
 	if _, err := b.post(ctx, `<restart xmlns='urn:ietf:params:xml:ns:xmpp-sasl'/>`); err != nil {
 		return err
 	}
-	if _, err := b.post(ctx, `<iq type='set' id='bind1'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'><resource>unitt</resource></bind></iq>`); err != nil {
+	if _, err := b.post(ctx, `<iq type='set' id='bind1'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'><resource>framecraft</resource></bind></iq>`); err != nil {
 		return err
 	}
 	return nil

@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/unitt/unitt/internal/config"
+	"github.com/framecraft/framecraft/internal/config"
 )
 
 func TestAdminRateLimitsFailedAuth(t *testing.T) {

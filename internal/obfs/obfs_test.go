@@ -7,7 +7,7 @@ import (
 )
 
 func TestChachaRoundTrip(t *testing.T) {
-	key := DeriveKey("pw", SaltUnitt)
+	key := DeriveKey("pw", SaltFrameCraft)
 	a, err := New(Config{Key: key, Mode: ModeChacha})
 	if err != nil {
 		t.Fatal(err)
@@ -33,9 +33,9 @@ func TestChachaRoundTrip(t *testing.T) {
 }
 
 func TestSRTPRoundTrip(t *testing.T) {
-	key := DeriveSRTP("pw", SaltUnitt)
-	a, _ := New(Config{Key: DeriveKey("pw", SaltUnitt), SRTPKey: key, Mode: ModeSRTP, Padding: true})
-	b, _ := New(Config{Key: DeriveKey("pw", SaltUnitt), SRTPKey: key, Mode: ModeSRTP})
+	key := DeriveSRTP("pw", SaltFrameCraft)
+	a, _ := New(Config{Key: DeriveKey("pw", SaltFrameCraft), SRTPKey: key, Mode: ModeSRTP, Padding: true})
+	b, _ := New(Config{Key: DeriveKey("pw", SaltFrameCraft), SRTPKey: key, Mode: ModeSRTP})
 	msg := []byte("hello srtp")
 	pkt, err := a.Wrap(msg)
 	if err != nil {
@@ -51,7 +51,7 @@ func TestSRTPRoundTrip(t *testing.T) {
 }
 
 func TestRejectsTampered(t *testing.T) {
-	key := DeriveKey("pw", SaltUnitt)
+	key := DeriveKey("pw", SaltFrameCraft)
 	a, _ := New(Config{Key: key, Mode: ModeChacha})
 	b, _ := New(Config{Key: key, Mode: ModeChacha})
 	pkt, _ := a.Wrap([]byte("data"))
@@ -61,15 +61,12 @@ func TestRejectsTampered(t *testing.T) {
 	}
 }
 
-// TestDeriveKeyFamilies — wire-совместимость с examples: одна и та же
-// конструкция HKDF-SHA256(salt, password, "rtp-obfs/chacha20poly1305").
-// Вектор csqtt сверен с known_wire_vector из csqtt/rust-client/wrap.rs.
 func TestDeriveKeyFamilies(t *testing.T) {
 	vectors := map[string]string{
-		SaltWDTT:  "b9bc153300260e729af6479b31b181284261199ea2644c94f4571fd4d3cd8bc7",
-		SaltMRTT:  "ff7286eb2ed5e87ff493691f7bf5773152f21000778afec88cd02eac8d635c95",
-		SaltCSQTT: "aa77380e1203f9e02b705efd192b19020c011619af3d70b03e70c13658e373f4",
-		SaltUnitt: "00b5e4814616eaf2c3446a4daf38b97b4ff1c131fbda7f829211d38c89f37976",
+		SaltWDTT:       "b9bc153300260e729af6479b31b181284261199ea2644c94f4571fd4d3cd8bc7",
+		SaltMRTT:       "ff7286eb2ed5e87ff493691f7bf5773152f21000778afec88cd02eac8d635c95",
+		SaltCSQTT:      "aa77380e1203f9e02b705efd192b19020c011619af3d70b03e70c13658e373f4",
+		SaltFrameCraft: "2a107d6914f87e3e5e48d4651f28b8aa5302a16d122aaad80991a28418164a8f",
 	}
 	for salt, want := range vectors {
 		got := hex.EncodeToString(DeriveKey("test-password", salt))

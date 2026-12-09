@@ -29,6 +29,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: recursive
 
       - name: Validate version
         env:
@@ -61,7 +62,7 @@ jobs:
           "$SDKM" "ndk;29.0.14206865"
       - name: Build server binaries
         env:
-          UNITT_VERSION: ${{ inputs.version }}
+          FRAMECRAFT_VERSION: ${{ inputs.version }}
         run: ./scripts/build-server.sh
 
       - name: Build Android core
@@ -70,15 +71,15 @@ jobs:
       - name: Decode signing keystore
         if: env.HAS_KEYSTORE == '1'
         run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/unitt.keystore"
-          echo "UNITT_KEYSTORE=$RUNNER_TEMP/unitt.keystore" >> "$GITHUB_ENV"
-          echo "UNITT_KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
-          echo "UNITT_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
-          echo "UNITT_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/framecraft.keystore"
+          echo "FRAMECRAFT_KEYSTORE=$RUNNER_TEMP/framecraft.keystore" >> "$GITHUB_ENV"
+          echo "FRAMECRAFT_KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+          echo "FRAMECRAFT_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+          echo "FRAMECRAFT_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
 
       - name: Build release APK
         env:
-          UNITT_VERSION: ${{ inputs.version }}
+          FRAMECRAFT_VERSION: ${{ inputs.version }}
         working-directory: android
         run: |
           if [[ "$HAS_KEYSTORE" == "1" ]]; then
@@ -93,12 +94,12 @@ jobs:
         run: |
           mkdir -p out
           if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
-            cp android/app/build/outputs/apk/release/app-release.apk out/unitt.apk
+            cp android/app/build/outputs/apk/release/app-release.apk out/framecraft-$VERSION.apk
           else
-            cp android/app/build/outputs/apk/debug/app-debug.apk out/unitt.apk
+            cp android/app/build/outputs/apk/debug/app-debug.apk out/framecraft-$VERSION.apk
           fi
-          cp dist/unitt-server-linux-amd64 out/
-          cp dist/unitt-server-linux-arm64 out/
+          cp dist/framecraft-server-linux-amd64 out/
+          cp dist/framecraft-server-linux-arm64 out/
           cp deploy/install.sh out/
           printf '%s\n' "$VERSION" > out/VERSION
           (cd out && sha256sum * > SHA256SUMS)
@@ -111,6 +112,6 @@ jobs:
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           notes=$(printf '%b' "$NOTES")
-          args=(release create "v$VERSION" --title "Unitt $VERSION" --notes "$notes")
+          args=(release create "v$VERSION" --title "$VERSION" --notes "$notes")
           [[ "$PRERELEASE" == "true" ]] && args+=(--prerelease)
-          gh "${args[@]}" out/unitt.apk out/unitt-server-linux-amd64 out/unitt-server-linux-arm64 out/install.sh out/SHA256SUMS out/VERSION
+          gh "${args[@]}" out/framecraft-$VERSION.apk out/framecraft-server-linux-amd64 out/framecraft-server-linux-arm64 out/install.sh out/SHA256SUMS out/VERSION

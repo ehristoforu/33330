@@ -1,9 +1,5 @@
 package provider
 
-// Кэш кредов VK Teams на диске: ядро перезапускается при каждом
-// переподключении, и без него каждый раз регистрировались бы новые гости.
-// Файл лежит в HOME приложения (его выставляет Android), права 0600.
-
 import (
 	"encoding/json"
 	"os"
@@ -11,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unitt/unitt/internal/turn"
+	"github.com/framecraft/framecraft/internal/turn"
 )
 
 type teamsStored struct {
@@ -29,7 +25,7 @@ var (
 )
 
 func teamsCachePath() string {
-	if p := os.Getenv("UNITT_TEAMS_CACHE"); p != "" {
+	if p := os.Getenv("FRAMECRAFT_TEAMS_CACHE"); p != "" {
 		return p
 	}
 	home, err := os.UserHomeDir()
@@ -84,9 +80,6 @@ func writeTeamsStored(e teamsStored) {
 	_ = os.Rename(name, path)
 }
 
-// teamsFromStore берёт креды с диска, если до конца срока больше teamsReuseMinLeft.
-// Запись, оставшаяся «на проверке» с прошлого запуска, ни одного потока не
-// подняла — её выбрасываем и регистрируем нового гостя.
 func teamsFromStore(now time.Time) (turn.Credentials, time.Time, bool) {
 	teamsStoreMu.Lock()
 	defer teamsStoreMu.Unlock()
@@ -118,7 +111,6 @@ func saveTeamsToStore(creds turn.Credentials, expires time.Time) {
 	teamsStorePk = true
 }
 
-// ConfirmTeams снимает пометку «на проверке»: на этих кредах поднялся канал.
 func ConfirmTeams() {
 	teamsStoreMu.Lock()
 	defer teamsStoreMu.Unlock()

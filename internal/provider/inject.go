@@ -7,11 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unitt/unitt/internal/turn"
+	"github.com/framecraft/framecraft/internal/turn"
 )
-
-// Injected TURN credentials (VK_AUTH_REQUIRED → TURN_CREDS контур, как в qWDTT:
-// ядро просит, приложение добывает через WebView/API и отдаёт обратно в stdin).
 
 type injectedCreds struct {
 	Username  string
@@ -29,7 +26,6 @@ const injectedTTL = 9 * time.Minute
 
 func injectKey(link string) string { return strings.TrimSpace(link) }
 
-// InjectTurnCreds stores credentials pushed from the app. Empty fields reject.
 func InjectTurnCreds(link, user, pass string, urls []string) {
 	link = injectKey(link)
 	if link == "" || user == "" || pass == "" || len(urls) == 0 {
@@ -50,8 +46,6 @@ func injectedGet(link string) (turn.Credentials, bool) {
 	return turn.Credentials{Username: c.Username, Password: c.Password, URLs: c.URLs}, true
 }
 
-// HandleStdinLine принимает строки протокола приложения:
-// TURN_CREDS|<link>|<base64 {"u","p","urls"}>, TURN_CREDS|error:...
 func HandleStdinLine(line string) {
 	line = strings.TrimSpace(line)
 	if !strings.HasPrefix(line, "TURN_CREDS|") {

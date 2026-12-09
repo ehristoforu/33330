@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: actions/setup-go@v5
         with:
@@ -35,9 +37,9 @@ jobs:
 
       - name: Build server, core, installer
         run: |
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/unitt-server ./cmd/unitt-server
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/framecraft-server ./cmd/framecraft-server
           CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -buildmode=pie -trimpath \
-            -ldflags="-s -w -checklinkname=0" -o /tmp/libunitt.so ./cmd/unitt-core
+            -ldflags="-s -w -checklinkname=0" -o /tmp/libframecraft.so ./cmd/framecraft-core
           bash -n deploy/install.sh
 
   android:
@@ -48,6 +50,8 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: actions/setup-go@v5
         with:
@@ -77,6 +81,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: unitt-debug-apk
+          name: framecraft-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

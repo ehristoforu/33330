@@ -16,7 +16,6 @@ import (
 	"golang.zx2c4.com/wireguard/tun"
 )
 
-// fdTun wraps an already-open TUN file (passed from the app) as tun.Device.
 type fdTun struct {
 	f    *os.File
 	mtu  int
@@ -26,7 +25,7 @@ type fdTun struct {
 }
 
 func newFdTun(f *os.File, mtu int) *fdTun {
-	return &fdTun{f: f, mtu: mtu, name: "unitt", ev: make(chan tun.Event, 4)}
+	return &fdTun{f: f, mtu: mtu, name: "framecraft", ev: make(chan tun.Event, 4)}
 }
 
 func (t *fdTun) File() *os.File { return t.f }
@@ -52,9 +51,6 @@ func (t *fdTun) Events() <-chan tun.Event { return t.ev }
 func (t *fdTun) Close() error             { return t.f.Close() }
 func (t *fdTun) BatchSize() int           { return 1 }
 
-// RunDevice brings up an in-core WireGuard device on tunFile and serves it
-// until ctx ends. ini is the server-issued config; its Endpoint points at
-// local UDP relay, which balances datagrams across the DTLS worker group.
 func RunDevice(ctx context.Context, relay *Relay, tunFile *os.File, ini string, logf func(string, ...any)) error {
 	cfg, err := ParseWGConfig(ini)
 	if err != nil {
@@ -67,8 +63,6 @@ func RunDevice(ctx context.Context, relay *Relay, tunFile *os.File, ini string, 
 	return runDevice(ctx, relay, newFdTun(tunFile, mtu), cfg, logf)
 }
 
-// runDevice поднимает WG-устройство на произвольном tun.Device (TUN из
-// Android или in-memory в тесте).
 func runDevice(ctx context.Context, relay *Relay, tunDev tun.Device, cfg WGConfig, logf func(string, ...any)) error {
 	relayAddr := relay.Addr()
 	tunDev = &logTun{Device: tunDev}
@@ -109,8 +103,6 @@ func runDevice(ctx context.Context, relay *Relay, tunDev tun.Device, cfg WGConfi
 	return nil
 }
 
-// logTun логирует первые входящие пакеты из туннеля: протокол и адреса
-// показывают, что именно возвращает внешний сервер (DNS, TCP, ICMP).
 type logTun struct {
 	tun.Device
 	mu sync.Mutex
@@ -137,8 +129,6 @@ func (l *logTun) Write(bufs [][]byte, offset int) (int, error) {
 	return l.Device.Write(bufs, offset)
 }
 
-// deviceStats печатает состояние сессии WireGuard, только когда оно меняется.
-// По нему видно: handshake прошёл (hs>0) и идёт ли реальный трафик (tx/rx).
 func deviceStats(ctx context.Context, dev *device.Device) {
 	var last string
 	t := time.NewTicker(10 * time.Second)
@@ -184,8 +174,6 @@ func keepaliveInterval(n int) int {
 	return n
 }
 
-// keyToHex converts a base64 WireGuard key from the ini into the hex form
-// wireguard-go expects in UAPI.
 func keyToHex(s string) (string, error) {
 	raw, err := base64.StdEncoding.DecodeString(stringsNoSpace(s))
 	if err != nil {
@@ -197,7 +185,6 @@ func keyToHex(s string) (string, error) {
 	return hex.EncodeToString(raw), nil
 }
 
-// EncodeWGConf packs the ini for the WGCONF| line.
 func EncodeWGConf(ini string) string {
 	return base64.StdEncoding.EncodeToString([]byte(ini))
 }

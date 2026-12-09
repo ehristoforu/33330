@@ -8,11 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unitt/unitt/internal/wire"
+	"github.com/framecraft/framecraft/internal/wire"
 )
 
-// ProbeResult — итог проверки после подключения. Supported=false означает,
-// что сервер не понимает probe (сторонний qWDTT), и цифры показывать нельзя.
 type ProbeResult struct {
 	Supported bool
 	Inet      bool
@@ -41,8 +39,6 @@ func (c *Client) deliverProbe(f wire.Frame) {
 	}
 }
 
-// Probe проверяет туннель: ping, exit IP/страну, скорость вниз и вверх.
-// Запросы идут по тому же каналу, что и данные, — это реальный тракт VPN.
 func (c *Client) Probe(ctx context.Context, downBytes, upBytes int64) ProbeResult {
 	if downBytes <= 0 {
 		downBytes = 2 << 20
@@ -80,8 +76,6 @@ func (c *Client) Probe(ctx context.Context, downBytes, upBytes int64) ProbeResul
 		}
 	}
 	if !ping {
-		// Отличаем «сервер не понимает probe» (тишина) от «сервер ответил
-		// ошибкой»: во втором случае обновление сервера не поможет.
 		if serverErr != "" {
 			res.Err = "server:" + serverErr
 		} else {
@@ -104,8 +98,6 @@ func (c *Client) Probe(ctx context.Context, downBytes, upBytes int64) ProbeResul
 			}
 		}
 	}
-	// Интернет считаем рабочим только если сервер реально сходил наружу
-	// (geo). Ping доказывает лишь доступность самого сервера.
 	res.Inet = res.IP != ""
 
 	c.probeDown.Store(0)

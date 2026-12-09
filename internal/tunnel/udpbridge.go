@@ -7,9 +7,6 @@ import (
 	"syscall"
 )
 
-// UDPBridge lets the Android VpnService pump IP packets to the Go core without
-// SCM_RIGHTS. The Kotlin side owns the TUN fd and forwards raw packets over
-// loopback UDP.
 type UDPBridge struct {
 	conn *net.UDPConn
 	mu   sync.RWMutex
@@ -17,9 +14,6 @@ type UDPBridge struct {
 }
 
 func ListenUDPBridge(addr string) (*UDPBridge, error) {
-	// SO_REUSEADDR, как в qWDTT (go_client/listen.go): после смены режима
-	// старый процесс/сокет ещё держит 9000, и без флага мост падает с
-	// "address already in use".
 	lconf := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
 		var serr error
 		if err := c.Control(func(fd uintptr) {

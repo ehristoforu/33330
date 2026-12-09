@@ -9,7 +9,6 @@ import (
 	"strings"
 )
 
-// SetupNAT configures forwarding and masquerading for the tunnel subnet.
 func SetupNAT(tunName, subnet string) error {
 	_, ipnet, err := net.ParseCIDR(subnet)
 	if err != nil {
@@ -18,7 +17,6 @@ func SetupNAT(tunName, subnet string) error {
 	gw := nextIP(ipnet.IP, 1)
 	ones, _ := ipnet.Mask.Size()
 	if err := run("ip", "addr", "add", fmt.Sprintf("%s/%d", gw, ones), "dev", tunName); err != nil {
-		// EEXIST is fine on restart.
 		if !strings.Contains(err.Error(), "File exists") {
 			return err
 		}

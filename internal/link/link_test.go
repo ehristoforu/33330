@@ -5,7 +5,7 @@ import (
 	"compress/flate"
 	"testing"
 
-	"github.com/unitt/unitt/internal/config"
+	"github.com/framecraft/framecraft/internal/config"
 )
 
 func TestRoundTrip(t *testing.T) {
@@ -92,7 +92,6 @@ func TestOpenFluxVyandex(t *testing.T) {
 	}
 }
 
-// qWDTT пишет provider=teams; у нас это vk-teams и без ссылки на звонок.
 func TestQwDTTTeamsProvider(t *testing.T) {
 	p, err := Decode("qwdtt://config?name=Teams&peer=1.2.3.4:56000&pass=x&provider=teams")
 	if err != nil {

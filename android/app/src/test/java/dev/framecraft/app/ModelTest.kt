@@ -1,0 +1,158 @@
+package dev.framecraft.app
+
+import dev.framecraft.app.data.AppConfig
+import dev.framecraft.app.data.Profile
+import dev.framecraft.app.data.Server
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ModelTest {
+    @Test
+    fun profileRoundTripKeepsAuthMode() {
+        val p = Profile(
+            id = "p1",
+            name = "Test",
+            server = Server("1.2.3.4", 56000, 56001, "secret"),
+            provider = "vk",
+            authMode = "hashes",
+            invite = "abc",
+        )
+        val back = Profile.fromJson(JSONObject(p.toJson().toString()))
+        assertEquals("p1", back.id)
+        assertEquals("hashes", back.authMode)
+        assertEquals("abc", back.invite)
+        assertEquals("1.2.3.4", back.server.host)
+    }
+
+    @Test
+    fun legacyProviderDefaultsToHashes() {
+        val o = JSONObject()
+            .put("provider", "vk-anon")
+            .put("server", JSONObject().put("host", "h").put("port", 56000))
+        val p = Profile.fromJson(o)
+        assertEquals("hashes", p.authMode)
+    }
+
+    @Test
+    fun migrationMovesProfileBridgesToSet() {
+        val o = JSONObject()
+            .put("version", 2)
+            .put("profiles", org.json.JSONArray().put(
+                JSONObject()
+                    .put("id", "p1")
+                    .put("name", "Bridge profile")
+                    .put("torBridges", "webtunnel [2001:db8::1]:443 ABC url=https://x.example/")
+                    .put("server", JSONObject().put("host", "h")),
+            ))
+        val cfg = AppConfig.fromJson(o)
+        assertEquals(1, cfg.bridgeSets.size)
+        val set = cfg.bridgeSets[0]
+        assertEquals("profile", set.source)
+        assertEquals(1, set.bridges.size)
+        assertEquals(set.id, cfg.profiles[0].torBridgeSetId)
+    }
+
+    @Test
+    fun migrationMovesLegacyBridgesToCustomSet() {
+        val o = JSONObject()
+            .put("version", 2)
+            .put("settings", JSONObject()
+                .put("torBridges", "snowflake 192.0.2.4:80 ice=stun:x:3478")
+                .put("torTransport", "custom"))
+        val cfg = AppConfig.fromJson(o)
+        assertEquals(1, cfg.bridgeSets.size)
+        val set = cfg.bridgeSets[0]
+        assertEquals("legacy", set.source)
+        assertEquals(set.id, cfg.settings.torCustomBridgeSetId)
+        assertEquals("snowflake 192.0.2.4:80 ice=stun:x:3478", set.bridges[0])
+    }
+
+    @Test
+    fun autoCacheRoundTrip() {
+        val cfg = AppConfig(
+            autoBridges = dev.framecraft.app.data.AutoBridgeCache(
+                bridges = listOf("webtunnel [2001:db8::1]:443 ABC url=https://x/"),
+                fetchedAtMs = 123L,
+                source = "moat",
+                lastAliveCount = 1,
+            ),
+        )
+        val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
+        assertEquals(1, back.autoBridges.bridges.size)
+        assertEquals("moat", back.autoBridges.source)
+        assertEquals(123L, back.autoBridges.fetchedAtMs)
+    }
+
+    @Test
+    fun v4SplitsOwnBridgeSetsIntoGroupedProfiles() {
+        val o = JSONObject()
+            .put("version", 3)
+            .put("bridgeSets", org.json.JSONArray()
+                .put(JSONObject()
+                    .put("id", "s1")
+                    .put("name", "Мои мосты")
+                    .put("source", "manual")
+                    .put("bridges", org.json.JSONArray()
+                        .put("obfs4 1.2.3.4:443 FP cert=abc")
+                        .put("snowflake 5.6.7.8:80 ice=stun:x:3478")))
+                .put(JSONObject()
+                    .put("id", "s2")
+                    .put("name", "Из профиля")
+                    .put("source", "profile")
+                    .put("profileId", "p1")
+                    .put("bridges", org.json.JSONArray().put("meek 1.1.1.1:443 url=https://x"))))
+        val cfg = AppConfig.fromJson(o)
+        assertEquals(4, cfg.version)
+        val bridges = cfg.profiles.filter { it.carrier == "tor" }
+        assertEquals(2, bridges.size)
+        assertTrue(bridges.all { it.torBridgeGroup == "Мои мосты" })
+        assertEquals("obfs4 1.2.3.4:443 FP cert=abc", bridges[0].torBridges)
+        assertEquals("custom", bridges[0].torTransport)
+        assertTrue(bridges[0].name.contains("obfs4"))
+        assertTrue(bridges[0].name.contains("1.2.3.4:443"))
+    }
+
+    @Test
+    fun v4MigrationIsIdempotentAndSkipsProfileSets() {
+        val sets = org.json.JSONArray().put(
+            JSONObject()
+                .put("id", "s1")
+                .put("name", "Мои мосты")
+                .put("source", "imported")
+                .put("bridges", org.json.JSONArray().put("obfs4 1.2.3.4:443 cert=x")),
+        )
+        val first = AppConfig.fromJson(JSONObject().put("version", 3).put("bridgeSets", sets))
+        assertEquals(1, first.profiles.size)
+        val second = AppConfig.fromJson(JSONObject(first.toJson().toString()))
+        assertEquals(1, second.profiles.size)
+        assertEquals("Мои мосты", second.profiles[0].torBridgeGroup)
+    }
+
+    @Test
+    fun bridgeGroupRoundTrip() {
+        val p = Profile(name = "g · obfs4 · 1.2.3.4:443", carrier = "tor", torBridges = "obfs4 1.2.3.4:443", torBridgeGroup = "g")
+        val back = Profile.fromJson(JSONObject(p.toJson().toString()))
+        assertEquals("g", back.torBridgeGroup)
+        assertEquals("obfs4 1.2.3.4:443", back.torBridges)
+    }
+
+    @Test
+    fun lifecycleSettingsDefaultOn() {
+        val cfg = AppConfig.fromJson(JSONObject().put("version", 3))
+        assertTrue(cfg.settings.keepConnected)
+        assertTrue(cfg.settings.wakeLockEnabled)
+        assertTrue(cfg.settings.autoProbeAfterConnect)
+        assertEquals(60, cfg.settings.reconnectMaxBackoffSeconds)
+    }
+
+    @Test
+    fun appConfigRoundTrip() {
+        val cfg = AppConfig(profiles = listOf(Profile(id = "a", name = "A", authMode = "account")))
+        val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
+        assertEquals(1, back.profiles.size)
+        assertEquals("account", back.profiles[0].authMode)
+        assertTrue(back.profiles[0].dns.isNotEmpty())
+    }
+}

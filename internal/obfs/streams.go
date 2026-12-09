@@ -1,9 +1,5 @@
 package obfs
 
-// Состояние RTP-потока: расширения заголовка, пара «голос + видео» и окно
-// защиты от повторов. Перенесено из эталона qWDTT 1.5.x, где эти поля
-// проверены на живом сервере.
-
 import (
 	"crypto/hmac"
 	"crypto/rand"
@@ -32,8 +28,6 @@ const (
 	MaxFrameRun            = 1 << 16
 )
 
-// ErrRekey — временные метки исчерпаны, поток нужно пересоздать: повтор
-// nonce недопустим.
 var ErrRekey = errors.New("obfs: RTP timestamp exhausted, reconnect required")
 
 type replayStream struct {
@@ -42,14 +36,11 @@ type replayStream struct {
 	seen    map[[12]byte]uint64
 }
 
-// Replay — окно по номерам пакетов на каждый SSRC. Метки времени идут по
-// медиачасам, поэтому по ним окно на высокой скорости переполнялось.
 type Replay struct {
 	mu      sync.Mutex
 	streams []*replayStream
 }
 
-// Accept проверяет кадр целиком: SSRC, номер пакета и отсутствие повтора.
 func (w *Replay) Accept(key, wire []byte) bool {
 	if len(wire) < HeaderLen {
 		return false
@@ -67,7 +58,6 @@ func (w *Replay) Accept(key, wire []byte) bool {
 	return s.accept(nonce, seq)
 }
 
-// Paired — пришёл второй поток пары (аудио и видео).
 func (w *Replay) Paired() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -80,7 +70,6 @@ func (w *Replay) stream(key []byte, ssrc uint32, seq uint16) *replayStream {
 			return s
 		}
 	}
-	// Второй поток допустим только если его SSRC — пара к первому.
 	switch len(w.streams) {
 	case 0:
 	case 1:
@@ -128,8 +117,6 @@ func (s *replayStream) accept(nonce [12]byte, seq uint16) bool {
 	return true
 }
 
-// PartnerSSRC выводит SSRC второго потока из ключа сессии: сервер по паре
-// узнаёт «свой» второй поток и отбрасывает чужие.
 func PartnerSSRC(key []byte, ssrc uint32) uint32 {
 	mac := hmac.New(sha256.New, key)
 	var b [4]byte
@@ -152,7 +139,6 @@ type videoStream struct {
 	last    int64
 }
 
-// State — состояние записи потока: счётчики, расширения, пара потоков.
 type State struct {
 	mu       sync.Mutex
 	initSeq  uint16
@@ -190,8 +176,6 @@ func NewState() (*State, error) {
 	}, nil
 }
 
-// OfferExtension помечает первые пакеты битом marker: так мы сообщаем, что
-// умеем расширения. Старый сервер бит игнорирует.
 func (s *State) OfferExtension() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -200,16 +184,12 @@ func (s *State) OfferExtension() {
 	}
 }
 
-// AnnounceDual — сервер заявил, что пара потоков поддержана; пометка уйдёт,
-// когда клиент перейдёт на расширения.
 func (s *State) AnnounceDual() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.announce = true
 }
 
-// EnableExtension переключает запись на 24-байтный заголовок с временем по
-// медиачасам. Вызывается только когда собеседник ответил расширением.
 func (s *State) EnableExtension() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -232,7 +212,6 @@ func (s *State) ExtensionEnabled() bool {
 	return s.ext
 }
 
-// EnableDual разрешает второй поток (видео) с SSRC, выведенным из ключа.
 func (s *State) EnableDual(key []byte, ssrc uint32) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -253,7 +232,6 @@ func (s *State) DualEnabled() bool {
 	return s.dual
 }
 
-// Fields — поля RTP-заголовка для одного пакета.
 type Fields struct {
 	SSRC   uint32
 	PT     uint8
@@ -267,7 +245,6 @@ type Fields struct {
 	TWCC   uint16
 }
 
-// Next готовит поля заголовка для пакета длиной payloadLen.
 func (s *State) Next(cfg *Config, payloadLen int) (Fields, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -361,7 +338,6 @@ func absSendTime(t time.Time) uint32 {
 	return uint32(uint64(t.Unix())<<18|frac) & 0xffffff
 }
 
-// Shape решает, сколько байт паддинга добавить, и ставит marker у видео.
 func Shape(cfg *Config, f *Fields, payloadLen int) (int, error) {
 	if !f.Dual && (cfg.PaddingMax <= 0 || payloadLen >= PadPayloadLimit) {
 		return 0, nil
@@ -397,8 +373,6 @@ const (
 	HeaderLenLegacy = 12
 )
 
-// PutHeader пишет RTP-заголовок, при необходимости с расширениями
-// RFC 8285 (abs-send-time и transport-wide-cc, как у браузерного WebRTC).
 func PutHeader(out []byte, f Fields, padded bool) int {
 	out[0] = 0x80
 	if padded {
@@ -424,7 +398,6 @@ func PutHeader(out []byte, f Fields, padded bool) int {
 	return HeaderLenFull
 }
 
-// HeaderLength — реальная длина заголовка в принятом кадре.
 func HeaderLength(wire []byte) (int, error) {
 	if wire[0]&0x10 == 0 {
 		return HeaderLenLegacy, nil
@@ -435,17 +408,14 @@ func HeaderLength(wire []byte) (int, error) {
 	return HeaderLenLegacy + 4 + 4*int(binary.BigEndian.Uint16(wire[14:16])), nil
 }
 
-// HasExtension — собеседник прислал кадр с расширениями.
 func HasExtension(wire []byte) bool {
 	return len(wire) > 0 && wire[0]&0x10 != 0
 }
 
-// PeerAcceptsDual — собеседник подтвердил пару потоков (расширение + marker).
 func PeerAcceptsDual(wire []byte) bool {
 	return len(wire) > 1 && wire[0]&0x10 != 0 && wire[1]&0x80 != 0
 }
 
-// PeerWantsExtension — собеседник умеет расширения или просит их marker-битом.
 func PeerWantsExtension(wire []byte) bool {
 	return len(wire) > 1 && (wire[0]&0x10 != 0 || wire[1]&0x80 != 0)
 }

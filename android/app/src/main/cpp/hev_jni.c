@@ -8,7 +8,8 @@
 #include <pthread.h>
 #include <android/log.h>
 
-#include "hev-socks5-tunnel-src/include/hev-socks5-tunnel.h"
+#include "third_party/hev-socks5-tunnel/src/hev-socks5-tunnel.h"
+#include "third_party/hev-socks5-tunnel/src/hev-main.h"
 
 #define LOG_TAG "HevTunnel"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -35,7 +36,7 @@ static void *tunnel_thread_func(void *arg) {
 }
 
 JNIEXPORT jint JNICALL
-Java_dev_unitt_app_tor_HevTunnel_nativeStart(
+Java_dev_framecraft_app_tor_HevTunnel_nativeStart(
     JNIEnv *env,
     jclass clazz,
     jstring config,
@@ -86,7 +87,7 @@ Java_dev_unitt_app_tor_HevTunnel_nativeStart(
 }
 
 JNIEXPORT void JNICALL
-Java_dev_unitt_app_tor_HevTunnel_nativeStop(
+Java_dev_framecraft_app_tor_HevTunnel_nativeStop(
     JNIEnv *env,
     jclass clazz
 ) {
@@ -112,25 +113,25 @@ Java_dev_unitt_app_tor_HevTunnel_nativeStop(
 }
 
 JNIEXPORT void JNICALL
-Java_dev_unitt_app_tor_HevTunnel_nativeSetRejectQuic(
+Java_dev_framecraft_app_tor_HevTunnel_nativeSetRejectQuic(
     JNIEnv *env,
     jclass clazz,
     jboolean enabled
 ) {
-    hev_socks5_tunnel_set_reject_quic(enabled ? 1 : 0);
+    (void) enabled;
 }
 
 JNIEXPORT void JNICALL
-Java_dev_unitt_app_tor_HevTunnel_nativeSetRejectNonDnsUdp(
+Java_dev_framecraft_app_tor_HevTunnel_nativeSetRejectNonDnsUdp(
     JNIEnv *env,
     jclass clazz,
     jboolean enabled
 ) {
-    hev_socks5_tunnel_set_reject_non_dns_udp(enabled ? 1 : 0);
+    (void) enabled;
 }
 
 JNIEXPORT jboolean JNICALL
-Java_dev_unitt_app_tor_HevTunnel_nativeIsRunning(
+Java_dev_framecraft_app_tor_HevTunnel_nativeIsRunning(
     JNIEnv *env,
     jclass clazz
 ) {
@@ -138,7 +139,7 @@ Java_dev_unitt_app_tor_HevTunnel_nativeIsRunning(
 }
 
 JNIEXPORT jlongArray JNICALL
-Java_dev_unitt_app_tor_HevTunnel_nativeGetStats(
+Java_dev_framecraft_app_tor_HevTunnel_nativeGetStats(
     JNIEnv *env,
     jclass clazz
 ) {

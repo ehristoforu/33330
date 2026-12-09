@@ -1,0 +1,311 @@
+package dev.framecraft.app.ui
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.framecraft.app.AppViewModel
+import dev.framecraft.app.data.Profile
+import dev.framecraft.app.ui.components.AppBackdrop
+import dev.framecraft.app.ui.components.AppTopBar
+import dev.framecraft.app.ui.components.NavItem
+import dev.framecraft.app.ui.components.ProxyNavigationBar
+import dev.framecraft.app.ui.screens.AddImportDialog
+import dev.framecraft.app.ui.screens.BaseTab
+import dev.framecraft.app.ui.screens.DiagnosticsDialog
+import dev.framecraft.app.ui.screens.ExceptionsTab
+import dev.framecraft.app.ui.screens.ExportProfileDialog
+import dev.framecraft.app.ui.screens.LogsTab
+import dev.framecraft.app.ui.screens.ProfileEditorDialog
+import dev.framecraft.app.ui.rememberHaptics
+import dev.framecraft.app.ui.screens.ProfilesTab
+import dev.framecraft.app.ui.screens.ServersTab
+import dev.framecraft.app.ui.screens.SettingsDialog
+import dev.framecraft.app.ui.screens.TorTab
+import dev.framecraft.app.ui.screens.TunnelTab
+import kotlin.math.abs
+
+private val allNavItems = listOf(
+    NavItem(0, "Соединение", Icons.Outlined.VpnKey),
+    NavItem(1, "Серверы", Icons.Outlined.Cloud),
+    NavItem(2, "Профили", Icons.Outlined.Folder),
+    NavItem(3, "Исключения", Icons.Outlined.FilterList),
+    NavItem(4, "Логи", Icons.Outlined.Terminal),
+)
+
+@Composable
+fun FrameCraftApp(
+    vm: AppViewModel,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onVkLogin: () -> Unit = {},
+    onMaxLogin: () -> Unit = {},
+) {
+    val cfg by vm.cfg.collectAsStateWithLifecycle()
+    val core by vm.core.collectAsStateWithLifecycle()
+    val torRouter by vm.torRouter.collectAsStateWithLifecycle()
+    val torProgress by vm.torProgress.collectAsStateWithLifecycle()
+    val telemetry by vm.telemetry.collectAsStateWithLifecycle()
+    val probe by vm.probes.collectAsStateWithLifecycle()
+    val unreadErrors by vm.unreadErrors.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    val snack = remember { SnackbarHostState() }
+    val density = LocalDensity.current
+    val haptics = rememberHaptics(cfg.settings.hapticsEnabled)
+
+    val isAdmin = cfg.settings.interfaceRole != "user"
+    val isBase = cfg.settings.netMode == "base"
+    val activeNavItems = remember(isAdmin, isBase) {
+        allNavItems.filter { (isAdmin || it.id != 1) && (!isBase || it.id != 2) }
+    }
+
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var dragTargetIndex by remember { mutableIntStateOf(-1) }
+    var dragProgress by remember { mutableFloatStateOf(0f) }
+
+    var showImport by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showDiagnostics by remember { mutableStateOf(false) }
+    var editProfile by remember { mutableStateOf<Profile?>(null) }
+    var exportProfile by remember { mutableStateOf<Profile?>(null) }
+
+    LaunchedEffect(message) {
+        message?.let {
+            snack.showSnackbar(it)
+            vm.clearMessage()
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 4) vm.clearUnreadErrors()
+    }
+
+    LaunchedEffect(activeNavItems, selectedTab) {
+        if (activeNavItems.none { it.id == selectedTab }) {
+            selectedTab = activeNavItems.firstOrNull()?.id ?: 0
+        }
+    }
+
+    val safeBottomInset = with(density) { WindowInsets.safeDrawing.getBottom(density).toDp() }
+    val navOverlayReserve = safeBottomInset + 96.dp
+
+    fun handleConnect() {
+        if (cfg.settings.autoSwitchToLogs) {
+            selectedTab = 4
+        }
+        onConnect()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AppBackdrop(modifier = Modifier.matchParentSize())
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+            containerColor = Color.Transparent,
+            topBar = {
+                AppTopBar(
+                    netMode = cfg.settings.netMode,
+                    running = core.running || core.connected,
+                    core = core,
+                    tor = torRouter,
+                    torProgress = torProgress,
+                    speedBps = telemetry.downBps.toFloat(),
+                    probe = probe,
+                    onModeChange = { mode ->
+                        if (mode != cfg.settings.netMode) {
+                            haptics.tick()
+                            vm.setNetMode(mode)
+                        }
+                    },
+                    onOpenSettings = { showSettings = true },
+                    onOpenLogs = { selectedTab = 4 },
+                )
+            },
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snack,
+                    modifier = Modifier.padding(bottom = navOverlayReserve),
+                )
+            },
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .pointerInput(selectedTab, activeNavItems) {
+                        var totalDrag = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                totalDrag = 0f
+                                dragTargetIndex = -1
+                                dragProgress = 0f
+                            },
+                            onDragCancel = {
+                                dragTargetIndex = -1
+                                dragProgress = 0f
+                            },
+                            onDragEnd = {
+                                if (dragTargetIndex in activeNavItems.indices && dragProgress >= 0.45f) {
+                                    selectedTab = activeNavItems[dragTargetIndex].id
+                                }
+                                dragTargetIndex = -1
+                                dragProgress = 0f
+                            },
+                        ) { change, dragAmount ->
+                            change.consume()
+                            totalDrag += dragAmount
+                            if (abs(totalDrag) < 16f) {
+                                dragTargetIndex = -1
+                                dragProgress = 0f
+                                return@detectHorizontalDragGestures
+                            }
+                            val currentIdx = activeNavItems.indexOfFirst { it.id == selectedTab }
+                            val candidate = if (totalDrag < 0f) currentIdx + 1 else currentIdx - 1
+                            if (candidate !in activeNavItems.indices) {
+                                dragTargetIndex = -1
+                                dragProgress = 0f
+                                return@detectHorizontalDragGestures
+                            }
+                            dragTargetIndex = candidate
+                            dragProgress = (abs(totalDrag) / 180f).coerceIn(0f, 1f)
+                        }
+                    },
+            ) {
+                Crossfade(
+                    targetState = selectedTab,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = navOverlayReserve),
+                    label = "framecraft_tab",
+                ) { tab ->
+                    androidx.compose.material3.Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = Color.Transparent,
+                        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
+                    ) {
+                    when (tab) {
+                        0 -> if (isBase) {
+                            BaseTab(
+                                vm = vm,
+                                onConnect = ::handleConnect,
+                                onDisconnect = onDisconnect,
+                            )
+                        } else if (cfg.settings.netMode == "tor") {
+                            TorTab(
+                                vm = vm,
+                                onConnect = ::handleConnect,
+                                onDisconnect = onDisconnect,
+                                onOpenGroups = { selectedTab = 2 },
+                            )
+                        } else {
+                            TunnelTab(
+                                vm = vm,
+                                onConnect = ::handleConnect,
+                                onDisconnect = onDisconnect,
+                                onAddLink = { showImport = true },
+                                onEditProfile = { editProfile = it },
+                                onOpenProfiles = { selectedTab = 2 },
+                                onVkLogin = onVkLogin,
+                                onMaxLogin = onMaxLogin,
+                            )
+                        }
+                        1 -> ServersTab(vm = vm)
+                        2 -> ProfilesTab(
+                            vm = vm,
+                            onAddLink = { showImport = true },
+                            onCreateNew = { editProfile = Profile(name = "Новый профиль") },
+                            onEdit = { editProfile = it },
+                            onExport = { exportProfile = it },
+                            onApplied = { selectedTab = 0 },
+                        )
+                        3 -> ExceptionsTab(vm = vm)
+                        else -> LogsTab(vm = vm, onOpenDiagnostics = { showDiagnostics = true })
+                    }
+                    }
+                }
+
+                ProxyNavigationBar(
+                    navItems = activeNavItems,
+                    selectedTab = selectedTab,
+                    dragTargetIndex = dragTargetIndex,
+                    dragProgress = dragProgress,
+                    unreadErrors = unreadErrors,
+                    tunnelRunning = core.connected,
+                    onTabSelected = { visualIdx ->
+                        val tabId = activeNavItems.getOrNull(visualIdx)?.id ?: return@ProxyNavigationBar
+                        if (selectedTab != tabId) {
+                            haptics.tick()
+                            selectedTab = tabId
+                        }
+                        dragTargetIndex = -1
+                        dragProgress = 0f
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        }
+    }
+
+    if (showImport) {
+        AddImportDialog(vm = vm, onDismiss = { showImport = false })
+    }
+    if (showSettings) {
+        SettingsDialog(
+            vm = vm,
+            onVkLogin = onVkLogin,
+            onMaxLogin = onMaxLogin,
+            onDismiss = { showSettings = false },
+        )
+    }
+    if (showDiagnostics) {
+        DiagnosticsDialog(vm = vm, onDismiss = { showDiagnostics = false })
+    }
+    editProfile?.let { p ->
+        ProfileEditorDialog(
+            vm = vm,
+            initial = p,
+            onDismiss = { editProfile = null },
+            onVkLogin = {
+                vm.saveProfile(p); vm.setActive(p.id); onVkLogin(); editProfile = null
+            },
+            onMaxLogin = {
+                vm.saveProfile(p); vm.setActive(p.id); onMaxLogin(); editProfile = null
+            },
+        )
+    }
+    exportProfile?.let { p ->
+        ExportProfileDialog(vm = vm, profile = p, onDismiss = { exportProfile = null })
+    }
+}

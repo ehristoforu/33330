@@ -94,7 +94,7 @@ func (m *stunMsg) addXorAddr(t uint16, ip []byte, port int) {
 	}
 	v := make([]byte, 8)
 	v[0] = 0x00
-	v[1] = 0x01 // IPv4 family
+	v[1] = 0x01
 	binary.BigEndian.PutUint16(v[2:4], uint16(port)^uint16(magicCookie>>16))
 	var cookie [4]byte
 	binary.BigEndian.PutUint32(cookie[:], magicCookie)
@@ -118,19 +118,16 @@ func (m *stunMsg) marshal(key []byte) []byte {
 	for _, a := range m.Attrs {
 		body = appendAttr(body, a.Type, a.Value)
 	}
-	// Message integrity is added last (before fingerprint).
 	if key != nil {
 		body = appendAttr(body, attrIntegrity, make([]byte, 20))
 	}
 	if key != nil {
-		// Length must include the integrity attribute.
 		hdr := makeHeader(m.Type, len(body), m.TxID)
 		mac := hmac.New(sha1.New, key)
 		mac.Write(hdr)
 		mac.Write(body[:len(body)-20])
 		copy(body[len(body)-20:], mac.Sum(nil))
 	}
-	// Fingerprint is optional; include it when integrity is present.
 	body = appendAttr(body, attrFingerprint, make([]byte, 4))
 	hdr := makeHeader(m.Type, len(body), m.TxID)
 	crc := crc32.ChecksumIEEE(append(hdr, body[:len(body)-8]...)) ^ 0x5354554e
@@ -193,7 +190,6 @@ func (m *stunMsg) verify(key []byte) bool {
 	if !ok || len(v) != 20 {
 		return false
 	}
-	// Rebuild without fingerprint, with the received integrity value zeroed.
 	body := make([]byte, 0, len(m.Raw))
 	for _, a := range m.Attrs {
 		if a.Type == attrFingerprint {
@@ -201,7 +197,6 @@ func (m *stunMsg) verify(key []byte) bool {
 		}
 		body = appendAttr(body, a.Type, a.Value)
 	}
-	// body currently includes the real integrity; zero it.
 	off := 0
 	for off+4 <= len(body) {
 		t := binary.BigEndian.Uint16(body[off : off+2])
@@ -227,8 +222,6 @@ func errorCode(m *stunMsg) (int, string) {
 	if !ok || len(v) < 4 {
 		return 0, ""
 	}
-	// STUN error code is class*100 + number (e.g. class=4, number=1 => 401),
-	// not a bit field. The old shift produced 1025 and broke 401/438 handling.
 	code := int(v[2]&0x07)*100 + int(v[3])
 	msg := string(v[4:])
 	return code, msg

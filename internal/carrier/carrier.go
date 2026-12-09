@@ -1,4 +1,3 @@
-// Package carrier connects the Unitt frame layer to a concrete byte channel.
 package carrier
 
 import (
@@ -13,14 +12,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/unitt/unitt/internal/config"
-	"github.com/unitt/unitt/internal/obfs"
-	"github.com/unitt/unitt/internal/provider"
-	"github.com/unitt/unitt/internal/turn"
-	"github.com/unitt/unitt/internal/wrtc"
+	"github.com/framecraft/framecraft/internal/config"
+	"github.com/framecraft/framecraft/internal/obfs"
+	"github.com/framecraft/framecraft/internal/provider"
+	"github.com/framecraft/framecraft/internal/turn"
+	"github.com/framecraft/framecraft/internal/wrtc"
 )
 
-// Channel carries already framed messages.
 type Channel interface {
 	Send(ctx context.Context, p []byte) error
 	Recv(ctx context.Context) ([]byte, error)
@@ -35,7 +33,6 @@ type Options struct {
 func Dial(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
 	ch, err := dial(ctx, p, opt)
 	if err == nil && p.Provider == config.ProviderVKTeams {
-		// Канал на этих кредах поднялся — снимаем пометку «на проверке».
 		provider.ConfirmTeams()
 	}
 	return ch, err
@@ -62,8 +59,6 @@ func dial(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
 	}
 }
 
-// dialWebRTC поднимает DataChannel поверх TCP-сигналинга к серверу.
-// Шифрование даёт DTLS-SCTP, пароль проверяется обычным AUTH выше.
 func dialWebRTC(ctx context.Context, p config.Profile) (Channel, error) {
 	host := net.JoinHostPort(p.Server.Host, strconv.Itoa(p.Server.Port))
 	return wrtc.Dial(ctx, host, 20*time.Second)
@@ -73,8 +68,6 @@ func dialDirect(ctx context.Context, p config.Profile) (Channel, error) {
 	host := net.JoinHostPort(p.Server.Host, strconv.Itoa(PeerPort(p)))
 	transport := strings.ToLower(p.Transport)
 	if transport == "tls" && (p.Obfs == "" || p.Obfs == "none" || p.Server.Password == "") {
-		// Серверного TLS-терминатора нет (и у qWDTT его нет для direct):
-		// без obfs+пароля AUTH ушёл бы открытым текстом. Требуем шифрование.
 		return nil, errors.New("carrier: transport=tls needs obfs + connection password (or use tcp)")
 	}
 	if transport == "tcp" || transport == "tls" {
@@ -218,13 +211,10 @@ type turnChannel struct {
 }
 
 func newObfsPair(p config.Profile) (*obfs.Session, *obfs.Session, error) {
-	// Соль из профиля (по умолчанию WDTT) — единый знаменатель со всеми
-	// examples (qWDTT/MRTT/CSQTT/turnplus): их серверы знают только свою.
-	// Наш сервер принимает все соли, старые клиенты продолжают работать.
 	key := obfs.DeriveKey(p.Server.Password, obfs.SaltFor(p.WrapSalt))
 	var srtp []byte
 	if p.Obfs == obfs.ModeSRTP {
-		srtp = obfs.DeriveSRTP(p.Server.Password, obfs.SaltUnitt)
+		srtp = obfs.DeriveSRTP(p.Server.Password, obfs.SaltFrameCraft)
 	}
 	unified := strings.EqualFold(p.Obfs, obfs.ModeUnified)
 	w, err := obfs.New(obfs.Config{Key: key, SRTPKey: srtp, Mode: firstMode(p.Obfs), Unified: unified})
@@ -235,14 +225,11 @@ func newObfsPair(p config.Profile) (*obfs.Session, *obfs.Session, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	// Клиент сообщает о расширениях marker-битом; собеседник отвечает, и
-	// запись переключается сама (Link).
 	w.OfferExtension()
 	r.Link(w)
 	return w, r, nil
 }
 
-// prepareTURN получает TURN-креды провайдера и peer-адрес сервера.
 func prepareTURN(ctx context.Context, p config.Profile, opt Options) (turn.Credentials, *net.UDPAddr, provider.Invite, error) {
 	var creds turn.Credentials
 	reg := opt.Providers
@@ -286,8 +273,6 @@ func prepareTURN(ctx context.Context, p config.Profile, opt Options) (turn.Crede
 	return creds, peer, inv, nil
 }
 
-// DialWorker поднимает один дополнительный TURN-канал с теми же кредами.
-// Используется wg-режимом для группы DTLS-потоков.
 func DialWorker(ctx context.Context, p config.Profile, opt Options) (Channel, error) {
 	creds, peer, inv, err := prepareTURN(ctx, p, opt)
 	if err != nil {
@@ -305,8 +290,6 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 	if err != nil {
 		return nil, err
 	}
-	// qWDTT-группа воркеров: первый канал нужен сразу (auth не ждёт),
-	// остальные дозаводятся в фоне и подключаются к диспетчеру.
 	n := PlannedWorkers(p)
 	if p.Mode != config.ModeRaw || n <= 1 {
 		return first, nil
@@ -318,8 +301,6 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 			if wctx.Err() != nil {
 				return
 			}
-			// Стаггеринг аллокаций, как allocateGate в qWDTT: не выжигать
-			// квоту VK пачкой одновременных Allocate.
 			time.Sleep(200 * time.Millisecond)
 			c, err := openTURNWorker(wctx, p, creds, peer, inv, 0)
 			if err != nil {
@@ -331,9 +312,6 @@ func dialTURN(ctx context.Context, p config.Profile, opt Options) (Channel, erro
 	return m, nil
 }
 
-// plannedWorkers — сколько потоков открывать. VK даёт аккаунту квоту около
-// 10 аллокаций на ссылку; qWDTT по умолчанию держит 8 на ссылку. Для анонимных
-// хешей оставляем запрошенное число.
 func PlannedWorkers(p config.Profile) int {
 	n := p.Workers
 	if n < 1 {
@@ -344,8 +322,6 @@ func PlannedWorkers(p config.Profile) int {
 		if hashes < 1 {
 			hashes = 1
 		}
-		// VK нестабильно даёт 8 аллокаций на креды звонка; 4 оставляют запас,
-		// иначе первый же запуск после смены режима ловит 486.
 		if max := 4 * hashes; n > max {
 			n = max
 		}
@@ -362,13 +338,10 @@ func splitInvites(s string) []string {
 	})
 }
 
-// openTURNWorker поднимает один TURN-канал: Dial → Allocate → Bind peer.
 func openTURNWorker(ctx context.Context, p config.Profile, creds turn.Credentials, peer *net.UDPAddr, inv provider.Invite, quotaAttempts int) (*turnChannel, error) {
 	for attempt := 0; ; attempt++ {
 		tc, lastErr := allocateTURN(ctx, p, creds, peer, inv)
 		if tc == nil {
-			// 486 Quota — у VK ещё живы аллокации прошлой сессии. qWDTT
-			// ждёт с нарастающей паузой, а не падает сразу.
 			if !isQuotaErr(lastErr) || attempt >= quotaAttempts {
 				return nil, lastErr
 			}
@@ -393,9 +366,7 @@ func isQuotaErr(err error) bool {
 	return strings.Contains(s, "quota") || strings.Contains(err.Error(), "486")
 }
 
-// allocateTURN пробует все TURN URL/транспорты и возвращает готовый клиент.
 func allocateTURN(ctx context.Context, p config.Profile, creds turn.Credentials, peer *net.UDPAddr, inv provider.Invite) (*turn.Client, error) {
-	// Как в qWDTT: если UDP до TURN-relay душится оператором, пробуем TCP.
 	transports := []string{p.Transport}
 	if t := strings.ToLower(strings.TrimSpace(p.Transport)); t == "" || t == "udp" {
 		transports = append(transports, "tcp")
@@ -458,8 +429,6 @@ func finishTURNWorker(p config.Profile, tc *turn.Client, peer *net.UDPAddr) (*tu
 	return &turnChannel{client: tc, peer: peer, wrap: w, unwrap: r, done: done}, nil
 }
 
-// chunkSize — сколько пакетов подряд гнать через один воркер до переключения.
-// Мельче для мелких пакетов, крупнее для больших: меньше reorder на relay.
 func chunkSize(n int) int {
 	switch {
 	case n > 1100:
@@ -485,8 +454,6 @@ type recvMsg struct {
 	err error
 }
 
-// multiChannel — диспетчер qWDTT-типа: отправка chunk-affinity по воркерам,
-// приём fan-in, счётчики по каждому потоку.
 type multiChannel struct {
 	mu        sync.Mutex
 	workers   []Channel
@@ -609,8 +576,6 @@ func (m *multiChannel) Recv(ctx context.Context) ([]byte, error) {
 	}
 }
 
-// Prime рассылает AUTH остальным воркерам после RAWCONF, чтобы сервер
-// зарегистрировал их в raw-роутере (первый пакет каждого потока).
 func (m *multiChannel) Prime(ctx context.Context, auth []byte) error {
 	m.mu.Lock()
 	m.prime = append([]byte(nil), auth...)
@@ -693,9 +658,6 @@ func (t *turnChannel) Close() error {
 	return t.client.Close()
 }
 
-// peerPort — порт пира: для сырого режима и direct берём rawPort, если задан
-// (у qWDTT raw живёт на отдельном порту, по умолчанию 56003), иначе основной.
-// PeerPort is exported for logging/diagnostics.
 func PeerPort(p config.Profile) int {
 	if p.Server.RawPort != 0 && (p.Mode == config.ModeRaw || p.Carrier == config.CarrierDirect) {
 		return p.Server.RawPort

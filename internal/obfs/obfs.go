@@ -1,14 +1,3 @@
-// Package obfs implements the RTP-shaped obfuscation layer.
-//
-// Two modes:
-//
-//	rtp-chacha  ChaCha20-Poly1305, 12-byte RTP header; with the extension
-//	            negotiation it grows to 24 bytes with RFC 8285 extensions
-//	            and can split traffic into an audio + video pair
-//	rtp-srtp    AES-128-CTR + HMAC-SHA1-80 with a 24-byte RTP/extension header
-//
-// The key is derived from the connection password. The server may accept both
-// the Unitt and the WDTT HKDF salts for migration.
 package obfs
 
 import (
@@ -42,12 +31,12 @@ const (
 	PTAudio = 111
 	PTVideo = 96
 
-	SaltUnitt = "UNITT-WRAP-v1"
-	SaltWDTT  = "WDTT-WRAP-v1"
-	SaltMRTT  = "MRTT-WRAP-v1"
-	SaltCSQTT = "CSQTT-WRAP-v1"
-	KeyInfo   = "rtp-obfs/chacha20poly1305"
-	SrtpInfo  = "rtp-obfs/srtp"
+	SaltFrameCraft = "FRAMECRAFT-WRAP-v1"
+	SaltWDTT       = "WDTT-WRAP-v1"
+	SaltMRTT       = "MRTT-WRAP-v1"
+	SaltCSQTT      = "CSQTT-WRAP-v1"
+	KeyInfo        = "rtp-obfs/chacha20poly1305"
+	SrtpInfo       = "rtp-obfs/srtp"
 )
 
 var (
@@ -56,28 +45,24 @@ var (
 	ErrMode  = errors.New("obfs: unknown mode")
 )
 
-// AllSalts — все семейства wire-совместимых клиентов. Сервер перебирает их
-// при identify (порядок: сначала самые распространённые).
-var AllSalts = []string{SaltWDTT, SaltMRTT, SaltCSQTT, SaltUnitt}
+var AllSalts = []string{SaltWDTT, SaltMRTT, SaltCSQTT, SaltFrameCraft}
 
-// SaltFor отображает имя соли из профиля в байты. Пусто = WDTT по умолчанию.
 func SaltFor(name string) string {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "mrtt":
 		return SaltMRTT
 	case "csqtt":
 		return SaltCSQTT
-	case "unitt":
-		return SaltUnitt
+	case "framecraft":
+		return SaltFrameCraft
 	default:
 		return SaltWDTT
 	}
 }
 
-// DeriveKey returns a 32-byte key. salt is one of SaltUnitt/SaltWDTT/SaltMRTT/SaltCSQTT.
 func DeriveKey(password, salt string) []byte {
 	if salt == "" {
-		salt = SaltUnitt
+		salt = SaltFrameCraft
 	}
 	r := hkdf.New(sha256.New, []byte(password), []byte(salt), []byte(KeyInfo))
 	key := make([]byte, 32)
@@ -85,10 +70,9 @@ func DeriveKey(password, salt string) []byte {
 	return key
 }
 
-// DeriveSRTP returns a 32-byte key for AES-CTR + HMAC.
 func DeriveSRTP(password, salt string) []byte {
 	if salt == "" {
-		salt = SaltUnitt
+		salt = SaltFrameCraft
 	}
 	r := hkdf.New(sha256.New, []byte(password), []byte(salt), []byte(SrtpInfo))
 	key := make([]byte, 32)
@@ -105,12 +89,11 @@ type Config struct {
 	Video      bool
 	Padding    bool
 	PaddingMax int
-	Compat     bool // accept WDTT salt/header on the server
-	Unified    bool // voice + video streams when the peer supports them
-	Announce   bool // server side: announce the dual mode
+	Compat     bool
+	Unified    bool
+	Announce   bool
 }
 
-// Session is one direction of an obfuscated flow.
 type Session struct {
 	cfg   Config
 	aead  cipher.AEAD
@@ -130,8 +113,6 @@ type Session struct {
 	writer    *Session
 }
 
-// Config returns a copy of the session configuration (including the resolved
-// SSRC and payload type).
 func (s *Session) Config() Config { return s.cfg }
 
 func New(cfg Config) (*Session, error) {
@@ -195,43 +176,34 @@ func New(cfg Config) (*Session, error) {
 	return s, nil
 }
 
-// OfferExtension — клиент сообщает битом marker, что умеет расширения.
 func (s *Session) OfferExtension() {
 	if s.state != nil {
 		s.state.OfferExtension()
 	}
 }
 
-// AnnounceDual — сервер разрешает пару «голос + видео», когда клиент
-// перейдёт на расширения.
 func (s *Session) AnnounceDual() {
 	if s.state != nil {
 		s.state.AnnounceDual()
 	}
 }
 
-// EnableExtension — переключить запись на 24-байтный заголовок.
 func (s *Session) EnableExtension() {
 	if s.state != nil {
 		s.state.EnableExtension()
 	}
 }
 
-// EnableDual — включить второй (видео) поток с SSRC, выведенным из ключа.
 func (s *Session) EnableDual() bool {
 	if s.state == nil {
 		return false
 	}
-	// Клиент разделяет потоки только в режиме «голос + видео»; сервер
-	// объявляет поддержку всегда, иначе старые клиенты не заметят разницы.
 	if !s.cfg.Unified && !s.cfg.Announce {
 		return false
 	}
 	return s.state.EnableDual(s.cfg.Key, s.cfg.SSRC)
 }
 
-// Link связывает приёмную сессию с записывающей: как только собеседник
-// подтвердил расширения или пару потоков, запись переключается сама.
 func (s *Session) Link(writer *Session) { s.writer = writer }
 
 func (s *Session) follow() {
@@ -251,21 +223,18 @@ func (s *Session) DualEnabled() bool {
 	return s.state != nil && s.state.DualEnabled()
 }
 
-// PeerExtension — собеседник прислал кадр с расширениями.
 func (s *Session) PeerExtension() bool {
 	s.peerMutex.Lock()
 	defer s.peerMutex.Unlock()
 	return s.peerExt
 }
 
-// PeerDual — собеседник подтвердил пару потоков.
 func (s *Session) PeerDual() bool {
 	s.peerMutex.Lock()
 	defer s.peerMutex.Unlock()
 	return s.peerDual
 }
 
-// Wrap encrypts one payload and returns an RTP-shaped datagram.
 func (s *Session) Wrap(payload []byte) ([]byte, error) {
 	if s.cfg.Mode == ModeSRTP {
 		return s.wrapSRTP(payload)
@@ -297,7 +266,6 @@ func (s *Session) Wrap(payload []byte) ([]byte, error) {
 	return out, nil
 }
 
-// Unwrap decrypts a datagram and returns the payload.
 func (s *Session) Unwrap(pkt []byte) ([]byte, error) {
 	if s.cfg.Mode == ModeSRTP {
 		return s.unwrapSRTP(pkt)
@@ -314,8 +282,6 @@ func (s *Session) Unwrap(pkt []byte) ([]byte, error) {
 	ssrc := binary.BigEndian.Uint32(pkt[8:12])
 	nonce := buildNonce(ssrc, seq, ts)
 
-	// Хвост: новый формат — длина в последнем байте (включая его самого);
-	// старые кадры Unitt писали на 1 меньше, их тоже принимаем.
 	tails := []int{0}
 	if pkt[0]&0x20 != 0 {
 		tails = []int{padLen(pkt), padLen(pkt) + 1}
@@ -356,7 +322,6 @@ func (s *Session) notePeer(pkt []byte) {
 	s.peerMutex.Unlock()
 }
 
-// ApplyPeer включает на записывающей стороне то, что подтвердил собеседник.
 func (s *Session) ApplyPeer() (ext, dual bool) {
 	peerExt, peerDual := s.PeerExtension(), s.PeerDual()
 	if s.state == nil {
@@ -441,8 +406,6 @@ func (s *Session) unwrapSRTP(pkt []byte) ([]byte, error) {
 	return nil, ErrAuth
 }
 
-// padLen возвращает значение последнего байта кадра — длину хвоста в
-// байтах (включая сам байт-длину), как в qWDTT.
 func padLen(pkt []byte) int {
 	if len(pkt) == 0 || pkt[0]&0x20 == 0 {
 		return 0
@@ -469,7 +432,6 @@ func randomInt(max int) int {
 	return int(b[0]) % (max + 1)
 }
 
-// LooksLikeRTP is the server accept filter.
 func LooksLikeRTP(pkt []byte, compat bool) bool {
 	if len(pkt) < HeaderLen+TagLen || pkt[0]>>6 != 2 {
 		return false
@@ -487,8 +449,7 @@ func LooksLikeRTP(pkt []byte, compat bool) bool {
 	return true
 }
 
-// KeyID is the stable password identifier used by diagnostics and admin.
 func KeyID(password string) string {
-	h := sha256.Sum256([]byte("UNITT-WRAP-ID-v1\x00" + password))
+	h := sha256.Sum256([]byte("FRAMECRAFT-WRAP-ID-v1\x00" + password))
 	return fmt.Sprintf("%x", h[:8])
 }

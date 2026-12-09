@@ -15,11 +15,9 @@ import (
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
 
-	"github.com/unitt/unitt/internal/tunnel"
+	"github.com/framecraft/framecraft/internal/tunnel"
 )
 
-// wgServer поднимает userspace WireGuard, чьи пакеты приходят из DTLS-сессий
-// (bind ниже), а не из сетевого сокета — как в qWDTT.
 type wgServer struct {
 	dev       *device.Device
 	tun       *tunnel.LinuxTun
@@ -73,7 +71,6 @@ func (w *wgServer) Close() {
 	w.tun.Close()
 }
 
-// ConfigurePeer создаёт ключ и WG-конфиг для устройства и отдаёт клиентский ini.
 func (w *wgServer) ConfigurePeer(deviceID, dns string) (string, error) {
 	w.mu.Lock()
 	ip := w.deviceIPs[deviceID]
@@ -159,7 +156,6 @@ func (t *tunAdapter) Close() error {
 	return nil
 }
 
-// dtlsBind реализует conn.Bind поверх DTLS-сессий.
 type dtlsBind struct {
 	in     chan inPacket
 	closed chan struct{}

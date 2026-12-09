@@ -9,15 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unitt/unitt/internal/turn"
+	"github.com/framecraft/framecraft/internal/turn"
 )
 
 func itoa(v int64) string { return strconv.FormatInt(v, 10) }
 
 func turnCredentialsZero() turn.Credentials { return turn.Credentials{} }
 
-// fakeTeams отвечает как живой сервис и проверяет, что токен каждого шага
-// доходит до следующего.
 func fakeTeams(t *testing.T, serverNow time.Time, lastReply string) func() teamsPost {
 	t.Helper()
 	return func() teamsPost {
@@ -100,7 +98,6 @@ func TestMintTeamsCredentials(t *testing.T) {
 	if len(creds.URLs) != 2 || creds.URLs[1] != "turns:turn.example.com:443" {
 		t.Fatalf("urls = %v", creds.URLs)
 	}
-	// Срок — из username и заголовка Date, с запасом 10 минут.
 	left := creds.expireAt.Sub(now.Add(-time.Minute))
 	if left < 5*time.Hour || left > 7*time.Hour {
 		t.Fatalf("expiry left = %v", left)
@@ -155,7 +152,6 @@ func TestTeamsExpiryFallback(t *testing.T) {
 	if d := got.Sub(now); d <= 0 || d > teamsLifetime {
 		t.Fatalf("fallback = %v", d)
 	}
-	// Срок в прошлом — тоже fallback.
 	got = teamsExpiry(itoa(now.Add(-time.Hour).Unix())+":u", "", now)
 	if d := got.Sub(now); d <= 0 {
 		t.Fatalf("прошлый срок дал %v", d)

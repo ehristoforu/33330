@@ -11,12 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unitt/unitt/internal/wire"
+	"github.com/framecraft/framecraft/internal/wire"
 )
-
-// Probe-подпротокол: клиент явно просит ping/geo/скорость, сервер отвечает
-// только ему. Кадры TypeProbe не отправляются без запроса, поэтому старые
-// клиенты их никогда не видят.
 
 const probeMaxBytes = 8 << 20
 

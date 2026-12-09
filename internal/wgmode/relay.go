@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// relayChunkSize — сколько пакетов подряд в один DTLS-воркер до переключения.
-// Как в qWDTT: крупные пакеты держим дольше, мелкие (ACK) переключаем быстро.
 func relayChunkSize(n int) int {
 	switch {
 	case n > 1100:
@@ -35,8 +33,6 @@ type relayWorker struct {
 	alive atomic.Bool
 }
 
-// Relay — локальный UDP-мост между WireGuard-устройством и группой DTLS-
-// потоков: chunk-affinity отправка, fan-in приём, статистика по потокам.
 type Relay struct {
 	lc      *net.UDPConn
 	addr    string
@@ -56,7 +52,6 @@ type Relay struct {
 	firstDown atomic.Bool
 }
 
-// NewRelay биндит локальный UDP-порт (SO_REUSEADDR, как в qWDTT).
 func NewRelay(ctx context.Context, addr string, planned int) (*Relay, error) {
 	lconf := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
 		var serr error
@@ -86,7 +81,6 @@ func NewRelay(ctx context.Context, addr string, planned int) (*Relay, error) {
 
 func (r *Relay) Addr() string { return r.addr }
 
-// Add подключает ещё один DTLS-воркер и запускает его приём/keepalive.
 func (r *Relay) Add(c net.Conn) {
 	w := &relayWorker{conn: c}
 	w.alive.Store(true)

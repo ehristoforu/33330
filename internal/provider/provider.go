@@ -1,5 +1,3 @@
-// Package provider turns an invite (call link, room, account token) into TURN
-// credentials.
 package provider
 
 import (
@@ -10,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/unitt/unitt/internal/turn"
+	"github.com/framecraft/framecraft/internal/turn"
 )
 
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
@@ -30,10 +28,9 @@ type Invite struct {
 	JitsiRoom string
 	DeviceID  string
 	Nickname  string
-	// Manual TURN fallback.
-	TurnURLs []string
-	TurnUser string
-	TurnPass string
+	TurnURLs  []string
+	TurnUser  string
+	TurnPass  string
 }
 
 type Provider interface {
@@ -80,7 +77,6 @@ func do(req *http.Request) (*http.Response, error) {
 	return httpClient.Do(req)
 }
 
-// ParseTurn extracts credentials from the many shapes returned by providers.
 func ParseTurn(v any) (turn.Credentials, error) {
 	switch x := v.(type) {
 	case []any:

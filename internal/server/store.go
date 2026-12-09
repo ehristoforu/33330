@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unitt/unitt/internal/config"
-	"github.com/unitt/unitt/internal/tunnel"
+	"github.com/framecraft/framecraft/internal/config"
+	"github.com/framecraft/framecraft/internal/tunnel"
 )
 
 type Store struct {
@@ -20,7 +20,7 @@ type Store struct {
 	subnet *net.IPNet
 	byPass map[string]*config.Access
 	byID   map[string]*config.Access
-	usedIP map[string]string // ip -> accessID/deviceID
+	usedIP map[string]string
 	dirty  bool
 	stop   chan struct{}
 	debug  func(string, ...any)
@@ -270,7 +270,6 @@ func (s *Store) Remove(id string) error {
 }
 
 func (s *Store) saveLocked() error {
-	// Caller holds the write lock; marshal a snapshot without re-locking.
 	var list []config.Access
 	for _, a := range s.byID {
 		list = append(list, *a)

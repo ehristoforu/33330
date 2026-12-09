@@ -1,5 +1,3 @@
-// Package dnsfix installs a DNS resolver that works in a standalone Go binary
-// on Android, where /etc/resolv.conf may point at [::1]:53.
 package dnsfix
 
 import (
@@ -17,8 +15,6 @@ var publicDNS = []string{
 	"9.9.9.9:53",
 }
 
-// Install sets net.DefaultResolver to a resolver that tries the given servers
-// first and then public resolvers. Servers may be host, host:port or IPv6.
 func Install(servers []string) {
 	list := normalize(servers)
 	list = append(list, publicDNS...)

@@ -3,10 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val unittKeystore = System.getenv("UNITT_KEYSTORE")
+val framecraftKeystore = System.getenv("FRAMECRAFT_KEYSTORE")
 
 android {
-    namespace = "dev.unitt.app"
+    namespace = "dev.framecraft.app"
     compileSdk = 35
     // hev-socks5-tunnel (C) собирается ndk-build вместе с приложением.
     ndkVersion = "29.0.14206865"
@@ -18,19 +18,19 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
-        if (unittKeystore != null) {
+        if (framecraftKeystore != null) {
             create("release") {
-                storeFile = file(unittKeystore)
-                storePassword = System.getenv("UNITT_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("UNITT_KEY_ALIAS")
-                keyPassword = System.getenv("UNITT_KEY_PASSWORD")
+                storeFile = file(framecraftKeystore)
+                storePassword = System.getenv("FRAMECRAFT_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("FRAMECRAFT_KEY_ALIAS")
+                keyPassword = System.getenv("FRAMECRAFT_KEY_PASSWORD")
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = if (unittKeystore != null) {
+            signingConfig = if (framecraftKeystore != null) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
@@ -40,14 +40,14 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.unitt.app"
+        applicationId = "dev.framecraft.app"
         minSdk = 28
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 8)
         versionName = run {
-            System.getenv("UNITT_VERSION")?.takeIf { it.isNotBlank() }
+            System.getenv("FRAMECRAFT_VERSION")?.takeIf { it.isNotBlank() }
                 ?: rootProject.file("../VERSION").takeIf { it.exists() }?.readText()?.trim()
-                ?: "0.2.0"
+                ?: "0.4.0"
         }
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -63,6 +63,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
+    }
+
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDirs("src/main/jniLibs", "src/main/tglibs")
+        }
     }
 
     packaging {
@@ -95,6 +101,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // Tor и pluggable transports (как в Orbot, GPL-3.0).
     implementation("info.guardianproject:tor-android:0.4.8.16")
+    implementation("net.java.dev.jna:jna:5.14.0@aar")
     implementation("com.netzarchitekten:IPtProxy:5.10.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     testImplementation("junit:junit:4.13.2")

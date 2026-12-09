@@ -13,6 +13,6 @@ for pair in "arm64-v8a arm64"; do
   # нужен -checklinkname=0, как в examples (scripts/build-go-lib.sh).
   CGO_ENABLED=0 GOOS=android GOARCH="$goarch" \
     go build -buildmode=pie -trimpath -ldflags="-s -w -checklinkname=0" \
-    -o "$OUT/$abi/libunitt.so" ./cmd/unitt-core
+    -o "$OUT/$abi/libframecraft.so" ./cmd/framecraft-core
 done
 echo "done: $OUT"

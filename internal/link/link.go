@@ -1,5 +1,3 @@
-// Package link encodes and decodes unitt:// profiles, and imports the link
-// formats used by the projects Unitt grew out of.
 package link
 
 import (
@@ -20,16 +18,16 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/unitt/unitt/internal/config"
-	"github.com/unitt/unitt/internal/obfs"
+	"github.com/framecraft/framecraft/internal/config"
+	"github.com/framecraft/framecraft/internal/obfs"
 )
 
 var ErrNotLink = errors.New("link: not recognized")
 
 const (
-	prefixV1     = "unitt://v1/"
-	prefixConfig = "unitt://config?"
-	prefixShort  = "unitt://connect?"
+	prefixV1     = "fctt://v1/"
+	prefixConfig = "fctt://config?"
+	prefixShort  = "fctt://connect?"
 )
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
@@ -37,8 +35,6 @@ func unb64(s string) ([]byte, error) {
 	return base64.RawURLEncoding.DecodeString(strings.TrimSpace(s))
 }
 
-// Encode produces the canonical compact link. If passphrase is non-empty the
-// payload is encrypted.
 func Encode(p config.Profile, passphrase string) (string, error) {
 	p.Defaults()
 	b, err := json.Marshal(p)
@@ -65,13 +61,12 @@ func Encode(p config.Profile, passphrase string) (string, error) {
 	return prefixV1 + b64(z.Bytes()), nil
 }
 
-// Decode parses any supported link into a Unitt profile.
 func Decode(raw string) (config.Profile, error) {
 	raw = strings.TrimSpace(raw)
 	low := strings.ToLower(raw)
 	switch {
-	case strings.HasPrefix(low, "unitt://"):
-		return parseUnitt(raw)
+	case strings.HasPrefix(low, "fctt://"):
+		return parseFrameCraft(raw)
 	case strings.HasPrefix(low, "qwdtt:"):
 		return fromQWDTT(raw)
 	case strings.HasPrefix(low, "wdtt://"):
@@ -96,7 +91,7 @@ func Decode(raw string) (config.Profile, error) {
 	return config.Profile{}, ErrNotLink
 }
 
-func parseUnitt(raw string) (config.Profile, error) {
+func parseFrameCraft(raw string) (config.Profile, error) {
 	var p config.Profile
 	low := strings.ToLower(raw)
 	if strings.HasPrefix(low, prefixConfig) || strings.HasPrefix(low, prefixShort) {
@@ -114,7 +109,6 @@ func parseUnitt(raw string) (config.Profile, error) {
 		if p.Provider == "" {
 			p.Provider = config.ProviderVK
 		}
-		// qWDTT называет VK Teams просто "teams".
 		if strings.EqualFold(p.Provider, "teams") {
 			p.Provider = config.ProviderVKTeams
 		}
@@ -149,7 +143,6 @@ func parseUnitt(raw string) (config.Profile, error) {
 		}
 		return p, errors.New("link: passphrase required")
 	}
-	// Deflate, then plain JSON as a fallback.
 	if r := flate.NewReader(bytes.NewReader(blob)); r != nil {
 		if plain, err := io.ReadAll(io.LimitReader(r, 1<<20)); err == nil && json.Valid(plain) {
 			return p, json.Unmarshal(plain, &p)
@@ -158,7 +151,6 @@ func parseUnitt(raw string) (config.Profile, error) {
 	return p, json.Unmarshal(blob, &p)
 }
 
-// DecodePass decrypts an encrypted unitt link.
 func DecodePass(raw, passphrase string) (config.Profile, error) {
 	var p config.Profile
 	if !strings.HasPrefix(strings.ToLower(raw), prefixV1) {
@@ -202,13 +194,9 @@ func fromQWDTT(raw string) (config.Profile, error) {
 	host, port := splitPeer(peer, 56000)
 	p.Server = config.Server{Host: host, Port: port, RawPort: atoi(q.Get("raw"), 56003), Password: first(q.Get("pass"), q.Get("password"))}
 	p.Carrier = config.CarrierTurn
-	// VK отключил анонимные звонки 02.12.2026: qWDTT-ссылки открываются
-	// аккаунтом, а хеш из ссылки остаётся приглашением в звонок.
 	p.Provider = config.ProviderVK
 	p.AuthMode = "account"
 	p.Invite = first(q.Get("hashes"), q.Get("vkHashes"))
-	// qWDTT умеет VK Teams гостем. Ключ из ссылки не выкидываем: способ
-	// получения кредов пользователь может сменить, ключ остаётся.
 	if strings.EqualFold(q.Get("provider"), "teams") {
 		p.Provider = config.ProviderVKTeams
 		p.AuthMode = "guest"
@@ -279,7 +267,6 @@ func fromEncryptedQuery(raw, prefix, seed, salt string) (config.Profile, error) 
 	if err != nil {
 		return p, err
 	}
-	// The Android implementations use a 12-byte deterministic HMAC nonce.
 	nonce := make([]byte, gcm.NonceSize())
 	if len(blob) < len(nonce) {
 		return p, errors.New("link: short")
@@ -326,7 +313,6 @@ func fromEncryptedQuery(raw, prefix, seed, salt string) (config.Profile, error) 
 func fromOlcrtc(raw string) (config.Profile, error) {
 	var p config.Profile
 	body := raw[len("olcrtc://"):]
-	// Provider?Transport@Room#Key$Mimo
 	provider, rest, _ := strings.Cut(body, "?")
 	transport, rest, _ := strings.Cut(rest, "@")
 	room, key, _ := strings.Cut(rest, "#")
@@ -477,7 +463,6 @@ func str(v any) string {
 	return fmt.Sprint(v)
 }
 
-// pbkdf2Key is a local implementation to keep the Go version requirement low.
 func pbkdf2Key(password, salt []byte, iter, keyLen int) []byte {
 	prf := hmac.New(sha256.New, password)
 	hashLen := prf.Size()

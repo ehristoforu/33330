@@ -1,0 +1,205 @@
+package dev.unitt.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.unitt.app.AppViewModel
+import dev.unitt.app.base.BaseStrategies
+import dev.unitt.app.ui.components.AppSectionCard
+import dev.unitt.app.ui.rememberHaptics
+
+@Composable
+fun BaseTab(
+    vm: AppViewModel,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    val cfg by vm.cfg.collectAsStateWithLifecycle()
+    val core by vm.core.collectAsStateWithLifecycle()
+    val s = cfg.settings
+    val ctx = LocalContext.current
+    val haptics = rememberHaptics(s.hapticsEnabled)
+    val strategies = remember(ctx) { BaseStrategies.load(ctx) }
+    var custom by remember {
+        mutableStateOf(
+            if (s.baseStrategy.startsWith("cmd:")) s.baseStrategy.removePrefix("cmd:")
+            else BaseStrategies.commandFor(ctx, s.baseStrategy).orEmpty(),
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Base",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Локальный SOCKS5 для маршрутизации трафика",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (core.running) {
+                OutlinedButton(onClick = {
+                    haptics.tick()
+                    onDisconnect()
+                }) { Text(if (core.connected) "Остановить" else "Отменить") }
+            } else {
+                Button(onClick = {
+                    haptics.tick()
+                    onConnect()
+                }) { Text("Запустить") }
+            }
+        }
+
+        AppSectionCard(title = "Подбор стратегии") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Авто", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "По очереди запускает стратегии и проверяет ${s.baseProbeHost}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = s.baseAuto,
+                    enabled = !core.running,
+                    onCheckedChange = { v ->
+                        haptics.tick()
+                        vm.updateSettings { it.copy(baseAuto = v) }
+                    },
+                )
+            }
+            OutlinedTextField(
+                value = if (s.baseAuto) "" else custom,
+                onValueChange = {
+                    custom = it
+                    vm.updateSettings { st -> st.copy(baseStrategy = "cmd:$it", baseAuto = false) }
+                },
+                enabled = !core.running && !s.baseAuto,
+                label = { Text("Своя команда") },
+                placeholder = { Text("-s1+h -d3+s ...") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+        }
+
+        BaseTelegramCard(vm)
+
+        AppSectionCard(title = "Стратегии (${strategies.size})") {
+            if (strategies.isEmpty()) {
+                Text(
+                    "Список стратегий не найден в assets/base",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            strategies.forEach { st ->
+                val selected = !s.baseAuto && s.baseStrategy == st.id
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectable(selected) {
+                            if (core.running) return@selectable
+                            haptics.tick()
+                            vm.updateSettings { x -> x.copy(baseStrategy = st.id, baseAuto = false) }
+                        }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RadioButton(
+                        selected = selected,
+                        enabled = !core.running,
+                        onClick = {
+                            haptics.tick()
+                            vm.updateSettings { x -> x.copy(baseStrategy = st.id, baseAuto = false) }
+                        },
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            st.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (st.description.isNotBlank()) {
+                            Text(
+                                st.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
+                        if (st.tags.isNotEmpty()) {
+                            Text(
+                                st.tags.joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    if (core.connected) "Подключено · 127.0.0.1:1080" else "Не подключено",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (core.error.isNotBlank()) {
+                    Text(
+                        core.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Text(
+                    "Трафик идёт в TUN и через hev-socks5-tunnel уходит в локальный движок; " +
+                        "стратегия маскирует TLS/QUIC-пакеты. Профили и TURN не используются.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

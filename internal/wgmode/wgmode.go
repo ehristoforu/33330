@@ -1,7 +1,3 @@
-// Package wgmode implements the qWDTT classic client path: DTLS handshake over
-// the TURN carrier, GETCONF request, then a local UDP relay (127.0.0.1:9000)
-// that the WireGuard device talks to — the same layout as qWDTT: the WG stack
-// is a real UDP peer, and the relay pumps its packets through DTLS.
 package wgmode
 
 import (
@@ -21,14 +17,11 @@ import (
 	"github.com/pion/dtls/v3"
 	"github.com/pion/dtls/v3/pkg/crypto/selfsign"
 
-	"github.com/unitt/unitt/internal/carrier"
+	"github.com/framecraft/framecraft/internal/carrier"
 )
 
-// LocalPort is the fixed loopback port the WG stack talks to, like qWDTT.
 const LocalPort = "9000"
 
-// dtlsConfig repeats the qWDTT client exactly: self-signed client cert,
-// EMS-required, single cipher suite, no SNI, MTU 1100, 500ms flight retry.
 func dtlsConfig(cert tls.Certificate) *dtls.Config {
 	return &dtls.Config{
 		Certificates:          []tls.Certificate{cert},
@@ -41,10 +34,9 @@ func dtlsConfig(cert tls.Certificate) *dtls.Config {
 	}
 }
 
-// chanConn adapts a carrier.Channel to net.PacketConn for the DTLS client.
 type chanConn struct {
 	ch       carrier.Channel
-	rdl      atomic.Int64 // unixnano, 0 = none
+	rdl      atomic.Int64
 	wmu      chan struct{}
 	closed   chan struct{}
 	closedFn func()
@@ -70,7 +62,6 @@ func randIntn(n int) int {
 
 func randRead(b []byte) { _, _ = rand.Read(b) }
 
-// Read implements net.Conn. DTLS needs datagram boundaries; carriers preserve them.
 func (c *chanConn) Read(b []byte) (int, error) {
 	var ctx context.Context = context.Background()
 	if dl := c.rdl.Load(); dl != 0 {
@@ -126,13 +117,11 @@ func (c *chanConn) Close() error {
 func (c *chanConn) LocalAddr() net.Addr  { return c.fakeAddr }
 func (c *chanConn) RemoteAddr() net.Addr { return c.fakeAddr }
 
-// ReadFrom implements net.PacketConn for dtls.Client.
 func (c *chanConn) ReadFrom(b []byte) (int, net.Addr, error) {
 	n, err := c.Read(b)
 	return n, c.fakeAddr, err
 }
 
-// WriteTo implements net.PacketConn for dtls.Client.
 func (c *chanConn) WriteTo(b []byte, _ net.Addr) (int, error) {
 	n, err := c.Write(b)
 	return n, err
@@ -152,7 +141,6 @@ func deadlineUnix(t time.Time) int64 {
 	return t.UnixNano()
 }
 
-// dialDTLS поднимает DTLS поверх carrier-канала с параметрами qWDTT.
 func dialDTLS(ctx context.Context, ch carrier.Channel) (net.Conn, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -191,7 +179,6 @@ func dialDTLS(ctx context.Context, ch carrier.Channel) (net.Conn, error) {
 	}
 }
 
-// tunnelConn закрывает и DTLS, и лежащий под ним carrier-канал.
 type tunnelConn struct {
 	net.Conn
 	ch   carrier.Channel
@@ -203,8 +190,6 @@ func (t *tunnelConn) Close() error {
 	return t.Conn.Close()
 }
 
-// FetchConfig runs the DTLS handshake over ch and requests the WG config.
-// Returns the ini text and the live DTLS conn (for proxy/device + keepalive).
 func FetchConfig(ctx context.Context, ch carrier.Channel, deviceID, password string) (string, net.Conn, error) {
 	dc, err := dialDTLS(ctx, ch)
 	if err != nil {
@@ -241,8 +226,6 @@ func FetchConfig(ctx context.Context, ch carrier.Channel, deviceID, password str
 	}
 }
 
-// AuthOnly подключает дополнительный DTLS-поток к уже авторизованному
-// устройству (сервер ждёт AUTH, затем первый WG-пакет).
 func AuthOnly(ctx context.Context, ch carrier.Channel, deviceID, password string) (net.Conn, error) {
 	dc, err := dialDTLS(ctx, ch)
 	if err != nil {
@@ -271,7 +254,6 @@ func denReason(resp string) string {
 	}
 }
 
-// WGConfig is the parsed client ini from the server.
 type WGConfig struct {
 	PrivateKey string
 	Address    string
@@ -319,7 +301,6 @@ func ParseWGConfig(ini string) (WGConfig, error) {
 		case "peer/endpoint":
 			set(&c.Endpoint)
 		case "peer/persistentkeepalive":
-			// Диапазон "25-35" в ini — берём нижнюю границу.
 			low := v
 			if i := strings.IndexByte(low, '-'); i > 0 {
 				low = low[:i]
@@ -338,8 +319,6 @@ func ParseWGConfig(ini string) (WGConfig, error) {
 	return c, nil
 }
 
-// Keepalive sends 0xFF-prefixed random packets like the qWDTT client; the
-// server answers with a 1-byte 0xFF pong.
 func Keepalive(ctx context.Context, dtlsConn net.Conn) {
 	for {
 		select {
@@ -358,12 +337,7 @@ func Keepalive(ctx context.Context, dtlsConn net.Conn) {
 	}
 }
 
-// ProxyLocal bridges the DTLS conn and a loopback UDP socket (desktop mode).
-// Packets arriving from the server go to local; local packets go to the server.
 func ProxyLocal(ctx context.Context, dtlsConn net.Conn, listenAddr string) error {
-	// SO_REUSEADDR, как в qWDTT: после режима raw порт 9000 может ещё держать
-	// предыдущий процесс, и без этого relay не поднимается — WG «подключён»,
-	// но трафика нет.
 	lconf := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
 		var serr error
 		if err := c.Control(func(fd uintptr) {
@@ -420,13 +394,13 @@ func ProxyLocal(ctx context.Context, dtlsConn net.Conn, listenAddr string) error
 			n, err := dtlsConn.Read(buf)
 			if err != nil {
 				if ne, ok := err.(net.Error); ok && ne.Timeout() {
-					continue // idle, не смерть туннеля
+					continue
 				}
 				errCh <- err
 				return
 			}
 			if n == 1 && buf[0] == 0xFF {
-				continue // keepalive pong
+				continue
 			}
 			dst := peer.Load()
 			if dst == nil {
@@ -447,7 +421,6 @@ func ProxyLocal(ctx context.Context, dtlsConn net.Conn, listenAddr string) error
 	}
 }
 
-// SelfSignedServerCert issues a throwaway cert for tests.
 func SelfSignedServerCert() (tls.Certificate, error) { return selfsign.GenerateSelfSigned() }
 
 func clip(s string, n int) string {
