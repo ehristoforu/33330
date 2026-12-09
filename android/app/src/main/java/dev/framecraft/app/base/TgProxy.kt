@@ -1,10 +1,10 @@
-package dev.unitt.app.base
+package dev.framecraft.app.base
 
 import android.content.Context
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
-import dev.unitt.app.data.AppSettings
+import dev.framecraft.app.data.AppSettings
 import java.security.SecureRandom
 
 interface TgProxyLibrary : Library {

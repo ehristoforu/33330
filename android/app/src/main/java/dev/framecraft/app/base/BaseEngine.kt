@@ -1,4 +1,4 @@
-package dev.unitt.app.base
+package dev.framecraft.app.base
 
 import android.content.Context
 import javax.net.ssl.SSLSocket

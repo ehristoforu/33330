@@ -1,4 +1,4 @@
-package dev.unitt.app.ui.screens
+package dev.framecraft.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,10 +28,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.unitt.app.AppViewModel
-import dev.unitt.app.base.BaseStrategies
-import dev.unitt.app.ui.components.AppSectionCard
-import dev.unitt.app.ui.rememberHaptics
+import dev.framecraft.app.AppViewModel
+import dev.framecraft.app.base.BaseStrategies
+import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.rememberHaptics
 
 @Composable
 fun BaseTab(

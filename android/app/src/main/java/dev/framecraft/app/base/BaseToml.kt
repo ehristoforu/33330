@@ -1,4 +1,4 @@
-package dev.unitt.app.base
+package dev.framecraft.app.base
 
 object BaseToml {
     fun parse(text: String): Map<String, Any> {

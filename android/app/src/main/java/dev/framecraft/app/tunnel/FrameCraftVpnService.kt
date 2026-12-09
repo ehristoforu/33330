@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import dev.framecraft.app.MainActivity
 import dev.framecraft.app.base.BaseEngine
 import dev.framecraft.app.base.DesyncProxy
+import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.FrameCraftStore
@@ -175,6 +176,7 @@ class FrameCraftVpnService : VpnService() {
                 BaseEngine.waitSocks()
             if (!started) {
                 BaseEngine.stop()
+                if (TgProxy.running) TgProxy.stop()
                 val alternatives = dev.framecraft.app.base.BaseStrategies.candidates(this)
                     .filter { it.id != strategy.id }
                     .take(3)
@@ -188,11 +190,19 @@ class FrameCraftVpnService : VpnService() {
                         break
                     }
                     BaseEngine.stop()
+                if (TgProxy.running) TgProxy.stop()
                 }
             }
             if (!started) {
                 fatal("движок не запустился")
                 return@thread
+            }
+            if (s.tgProxyEnabled && TgProxy.available) {
+                val secret = TgProxy.ensureSecret(s) { v ->
+                    FrameCraftStore(this).updateSettings { it.copy(tgProxySecret = v) }
+                }
+                val rc = TgProxy.start(this, s, secret)
+                CoreController.log("[base] Telegram WS: код $rc")
             }
             openBaseTun()
         }
@@ -211,6 +221,7 @@ class FrameCraftVpnService : VpnService() {
         if (BaseEngine.start(this, strategy, strategy.sni.ifBlank { probeHost }) != 0) return false
         val ok = BaseEngine.waitSocks(2500) && BaseEngine.probe(probeHost, 4000)
         BaseEngine.stop()
+                if (TgProxy.running) TgProxy.stop()
         return ok
     }
 
@@ -603,6 +614,7 @@ class FrameCraftVpnService : VpnService() {
             runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
         }
         BaseEngine.stop()
+                if (TgProxy.running) TgProxy.stop()
         bridge?.stop()
         bridge = null
         CoreController.onWgConf = null
