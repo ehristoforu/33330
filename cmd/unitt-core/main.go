@@ -72,6 +72,7 @@ var (
 	probeFlag  = flag.Bool("probe", true, "probe the tunnel after connect (ping, geo, speed)")
 	probeAuto  = flag.Bool("probe-auto", true, "run the first probe automatically after connect")
 	genKey     = flag.Bool("genkey", false, "generate a WireGuard keypair and exit")
+	warpReg    = flag.Bool("warp-register", false, "register a Cloudflare WARP device and print the ini")
 )
 
 // probeReq приходит из stdin-команды PROBE, когда пользователь просит
@@ -89,6 +90,15 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Printf("WGKEY|%s|%s\n", priv, pub)
+		return
+	}
+	if *warpReg {
+		ini, err := wgmode.RegisterWarp(context.Background())
+		if err != nil {
+			fmt.Printf("ERR|warp-register: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("WGWARP|%s\n", wgmode.EncodeWGConf(ini))
 		return
 	}
 	if *showLink {

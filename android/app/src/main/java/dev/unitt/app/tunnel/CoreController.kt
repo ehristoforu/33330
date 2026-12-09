@@ -195,6 +195,15 @@ object CoreController {
         parts[1] to parts[2]
     }.getOrNull()
 
+    fun registerWarp(ctx: Context): String? = runCatching {
+        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libunitt.so")
+        val proc = ProcessBuilder(bin.absolutePath, "-warp-register").redirectErrorStream(true).start()
+        val line = proc.inputStream.bufferedReader().readLine().orEmpty()
+        proc.waitFor()
+        if (!line.startsWith("WGWARP|")) return null
+        String(android.util.Base64.decode(line.substringAfter("WGWARP|").trim(), android.util.Base64.DEFAULT))
+    }.getOrNull()
+
     fun buildCoreArgs(
         ctx: Context,
         p: Profile,

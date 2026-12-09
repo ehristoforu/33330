@@ -867,6 +867,19 @@ fun ProfileEditorDialog(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) { Text("Случайные H1-H4 / S1-S4 (продублировать на сервере)") }
+                            OutlinedButton(
+                                onClick = {
+                                    val ini = CoreController.registerWarp(ctx)
+                                    if (ini == null) {
+                                        Toast.makeText(ctx, "Регистрация WARP не удалась (нет сети или CF недоступен)", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        p = p.copy(warp = ini)
+                                        Toast.makeText(ctx, "WARP-ключ создан", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Регистрация WARP (Cloudflare, свой ключ)") }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
                                     onClick = { p = p.copy(warp = WarpPresets.publicWarp) },
