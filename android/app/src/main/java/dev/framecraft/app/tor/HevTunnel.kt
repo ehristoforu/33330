@@ -1,11 +1,53 @@
 package dev.framecraft.app.tor
 
+import android.content.Context
+import android.util.Log
+import java.io.File
+
 object HevTunnel {
-    val available: Boolean = try {
-        System.loadLibrary("hev-tunnel-jni")
-        true
-    } catch (_: Throwable) {
-        false
+    private const val TAG = "HevTunnel"
+    private val names = listOf("hev_tunnel_jni", "hev-tunnel-jni")
+
+    @Volatile var available: Boolean = false
+        private set
+
+    @Volatile var loadError: String = ""
+        private set
+
+    @Synchronized
+    fun ensure(context: Context) {
+        if (available || loadError.startsWith("loaded")) return
+        val errors = mutableListOf<String>()
+        runCatching { System.loadLibrary("hev-socks5-tunnel") }
+            .onFailure { errors += "core: ${it.javaClass.simpleName}: ${it.message}" }
+        for (name in names) {
+            runCatching { System.loadLibrary(name) }
+                .onSuccess {
+                    available = true
+                    loadError = "loaded:$name"
+                    Log.i(TAG, "loaded $name")
+                    return
+                }
+                .onFailure { errors += "$name: ${it.javaClass.simpleName}: ${it.message}" }
+        }
+        val dir = context.applicationInfo.nativeLibraryDir
+        for (name in names) {
+            val file = File(dir, "lib$name.so")
+            if (!file.exists()) {
+                errors += "${file.name}: отсутствует в $dir"
+                continue
+            }
+            runCatching { System.load(file.absolutePath) }
+                .onSuccess {
+                    available = true
+                    loadError = "loaded:${file.absolutePath}"
+                    Log.i(TAG, "loaded ${file.absolutePath}")
+                    return
+                }
+                .onFailure { errors += "${file.absolutePath}: ${it.javaClass.simpleName}: ${it.message}" }
+        }
+        loadError = errors.joinToString(" | ")
+        Log.e(TAG, "load failed: $loadError")
     }
 
     external fun nativeStart(config: String, tunFd: Int): Int

@@ -2,6 +2,7 @@ package dev.framecraft.app
 
 import android.app.Application
 import android.util.Log
+import dev.framecraft.app.tor.HevTunnel
 import dev.framecraft.app.tunnel.CoreController
 import java.io.File
 import java.text.SimpleDateFormat
@@ -11,6 +12,7 @@ import java.util.Locale
 class FrameCraftApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        HevTunnel.ensure(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {

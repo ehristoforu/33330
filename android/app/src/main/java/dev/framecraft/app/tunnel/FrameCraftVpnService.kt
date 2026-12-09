@@ -351,7 +351,7 @@ class FrameCraftVpnService : VpnService() {
         onTunUp()
         hevOn = false
         if (!dev.framecraft.app.tor.HevTunnel.available) {
-            fatal("libhev-tunnel-jni.so не собрана")
+            fatal("hev-tunnel: ${dev.framecraft.app.tor.HevTunnel.loadError.ifBlank { "библиотека не загружена" }}")
             return
         }
         if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return

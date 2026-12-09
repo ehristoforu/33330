@@ -6,7 +6,7 @@ include $(MY_LOCAL_PATH)/third_party/hev-socks5-tunnel/Android.mk
 LOCAL_PATH := $(MY_LOCAL_PATH)
 include $(CLEAR_VARS)
 
-LOCAL_MODULE := hev-tunnel-jni
+LOCAL_MODULE := hev_tunnel_jni
 LOCAL_SRC_FILES := hev_jni.c
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/third_party/hev-socks5-tunnel/src $(LOCAL_PATH)/third_party/hev-socks5-tunnel/src/misc $(LOCAL_PATH)/third_party/hev-socks5-tunnel/src/core/include
 LOCAL_SHARED_LIBRARIES := hev-socks5-tunnel
