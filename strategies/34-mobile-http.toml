@@ -1,0 +1,17 @@
+[[strategy]]
+id = "mobile-http"
+name = "Мобильный HTTP"
+description = "Host split и изменение регистра для HTTP на мобильных операторах."
+tags = ["mobile", "http"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 72
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "--host-cache",
+  "-Kh",
+  "-V80",
+  "-Mh",
+  "-s1+h",
+]

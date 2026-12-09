@@ -1,0 +1,19 @@
+[[strategy]]
+id = "mobile-discord"
+name = "Мобильный Discord"
+description = "UDP-фейк Discord для звонков и медиа."
+tags = ["mobile", "discord", "udp"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 71
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "--host-cache",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+]

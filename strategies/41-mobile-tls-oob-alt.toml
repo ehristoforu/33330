@@ -1,0 +1,20 @@
+[[strategy]]
+id = "mobile-tls-oob-alt"
+name = "Мобильный TLS OOB alt"
+description = "OOB и disorder без привязки к домену."
+tags = ["mobile", "tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 83
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "--host-cache",
+  "-Kt",
+  "-o1",
+  "-r1+sl",
+  "-d0+sl",
+  "--disorder-ttl",
+  "2",
+  "-At,s",
+]

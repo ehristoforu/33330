@@ -1,0 +1,19 @@
+[[strategy]]
+id = "mobile-tls-tlsrec"
+name = "Мобильный TLS record"
+description = "TLS record split без списка доменов."
+tags = ["mobile", "tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 84
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "--host-cache",
+  "-Kt",
+  "-r1+sl",
+  "-s0+sd",
+  "-s3+sd",
+  "-s-1+se",
+  "-At,s",
+]

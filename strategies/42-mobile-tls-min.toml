@@ -1,0 +1,16 @@
+[[strategy]]
+id = "mobile-tls-min"
+name = "Мобильный TLS minimum"
+description = "Минимальный disorder и split, если остальное режут."
+tags = ["mobile", "tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 82
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "--host-cache",
+  "-Kt",
+  "-d1",
+  "-s3+s",
+]

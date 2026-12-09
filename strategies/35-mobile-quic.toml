@@ -1,0 +1,23 @@
+[[strategy]]
+id = "mobile-quic"
+name = "Мобильный QUIC"
+description = "QUIC-фейк google2 с upgrade и паддингом."
+tags = ["mobile", "quic"]
+protocol = "tls"
+sni = "www.google.com"
+weight = 70
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "--host-cache",
+  "-Kq",
+  "--udp-ttl",
+  "0",
+  "--quic-rand",
+  "-l",
+  "{blob:quic_google2}",
+  "-a4",
+  "--quic-upgrade",
+  "--udp-pad",
+  "32:1200:1300",
+]
