@@ -74,9 +74,6 @@ import dev.unitt.app.AppViewModel
 import dev.unitt.app.BuildConfig
 import dev.unitt.app.data.Profile
 import dev.unitt.app.data.ProfileCompat
-import dev.unitt.app.data.WarpConf
-import dev.unitt.app.tunnel.CoreController
-import dev.unitt.app.data.WarpPresets
 import dev.unitt.app.ui.components.ProtocolChip
 import dev.unitt.app.ui.components.QrCodeDialog
 import dev.unitt.app.ui.components.SegmentedModeSwitch
@@ -658,7 +655,6 @@ fun ProfileEditorDialog(
         return
     }
     var p by remember { mutableStateOf(initial) }
-    val ctx = LocalContext.current
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val globalVk = cfg.settings.vkAccountToken.isNotBlank()
     val globalMax = cfg.settings.maxAccountToken.isNotBlank()
@@ -762,151 +758,6 @@ fun ProfileEditorDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             ProtocolChip("Сырой IP (raw)", p.mode == "raw", modifier = Modifier.weight(1f)) { p = p.copy(mode = "raw") }
                             ProtocolChip("WireGuard", p.mode == "wg", modifier = Modifier.weight(1f)) { p = p.copy(mode = "wg") }
-                            ProtocolChip("WARP", p.mode == "warp", modifier = Modifier.weight(1f)) {
-                                p = p.copy(mode = "warp", warp = p.warp.ifBlank { WarpPresets.publicWarp })
-                            }
-                        }
-                        if (p.mode == "warp") {
-                            val endpoint = ProfileCompat.warpEndpoint(p.warp)
-                            val version = WarpConf.versionOf(p.warp)
-                            var epMenu by remember { mutableStateOf(false) }
-                            var protoMenu by remember { mutableStateOf(false) }
-                            var dnsMenu by remember { mutableStateOf(false) }
-                            var i1Menu by remember { mutableStateOf(false) }
-                            var i1Type by remember { mutableStateOf("Auto") }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    OutlinedButton(onClick = { protoMenu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                                        Text(WarpConf.versions.firstOrNull { it.first == version }?.second ?: version)
-                                    }
-                                    DropdownMenu(protoMenu, { protoMenu = false }) {
-                                        WarpConf.versions.forEach { (v, label) ->
-                                            DropdownMenuItem(text = { Text(label) }, onClick = {
-                                                p = p.copy(warp = WarpConf.build(p.warp, v, i1Type))
-                                                protoMenu = false
-                                            })
-                                        }
-                                    }
-                                }
-                                if (version != "wg") {
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        OutlinedButton(onClick = { i1Menu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                                            Text("I1: $i1Type")
-                                        }
-                                        DropdownMenu(i1Menu, { i1Menu = false }) {
-                                            WarpConf.i1Types.forEach { t ->
-                                                DropdownMenuItem(text = { Text(t) }, onClick = {
-                                                    i1Type = t
-                                                    p = p.copy(warp = WarpConf.build(p.warp, version, t))
-                                                    i1Menu = false
-                                                })
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            Box {
-                                OutlinedButton(onClick = { epMenu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Text(endpoint.ifBlank { "Выбрать точку входа (Endpoint)" })
-                                }
-                                DropdownMenu(epMenu, { epMenu = false }) {
-                                    WarpConf.endpoints.forEach { (label, host) ->
-                                        DropdownMenuItem(text = { Text("$label · $host") }, onClick = {
-                                            p = p.copy(warp = ProfileCompat.withEndpoint(p.warp.ifBlank { WarpPresets.publicWarp }, host))
-                                            epMenu = false
-                                        })
-                                    }
-                                }
-                            }
-                            Box {
-                                OutlinedButton(onClick = { dnsMenu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Text("DNS из списка")
-                                }
-                                DropdownMenu(dnsMenu, { dnsMenu = false }) {
-                                    WarpConf.dnsPresets.forEach { (label, servers) ->
-                                        DropdownMenuItem(text = { Text(label) }, onClick = {
-                                            p = p.copy(warp = ProfileCompat.withDns(p.warp.ifBlank { WarpPresets.publicWarp }, servers))
-                                            dnsMenu = false
-                                        })
-                                    }
-                                }
-                            }
-                            Text(
-                                if (endpoint.isBlank()) {
-                                    "WARP: вставьте ini WireGuard — Endpoint станет адресом пира TURN."
-                                } else {
-                                    "Пир TURN из конфига: $endpoint"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            OutlinedTextField(
-                                p.warp,
-                                { p = p.copy(warp = it) },
-                                label = { Text("WireGuard ini (публичный WARP или свой)") },
-                                minLines = 6,
-                                maxLines = 12,
-                                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                ProtocolChip(
-                                    "Без мусора",
-                                    ProfileCompat.withJunk(p.warp, null, 0, 0) == p.warp,
-                                    modifier = Modifier.weight(1f),
-                                ) { p = p.copy(warp = ProfileCompat.withJunk(p.warp, null, 0, 0)) }
-                                ProtocolChip("AWG 16/40/70", p.warp.contains("Jc = 16"), modifier = Modifier.weight(1f)) {
-                                    p = p.copy(warp = ProfileCompat.withJunk(p.warp, 16, 40, 70))
-                                }
-                                ProtocolChip("AWG 6/10/50", p.warp.contains("Jc = 6"), modifier = Modifier.weight(1f)) {
-                                    p = p.copy(warp = ProfileCompat.withJunk(p.warp, 6, 10, 50))
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = { p = p.copy(warp = WarpConf.randomHeaders(p.warp)) },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Случайные H1-H4 / S1-S4 (продублировать на сервере)") }
-                            OutlinedButton(
-                                onClick = {
-                                    val ini = CoreController.registerWarp(ctx)
-                                    if (ini == null) {
-                                        Toast.makeText(ctx, "Регистрация WARP не удалась (нет сети или CF недоступен)", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        p = p.copy(warp = ini)
-                                        Toast.makeText(ctx, "WARP-ключ создан", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Регистрация WARP (Cloudflare, свой ключ)") }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(
-                                    onClick = { p = p.copy(warp = WarpPresets.publicWarp) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) { Text("Публичный WARP") }
-                                OutlinedButton(
-                                    onClick = { p = p.copy(warp = "") },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) { Text("Очистить") }
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val pair = CoreController.generateWgKey(ctx)
-                                    if (pair == null) {
-                                        Toast.makeText(ctx, "Не удалось сгенерировать ключ", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        p = p.copy(warp = ProfileCompat.withPrivateKey(p.warp, pair.first))
-                                        val clip = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clip.setPrimaryClip(ClipData.newPlainText("WARP PublicKey", pair.second))
-                                        Toast.makeText(ctx, "PublicKey скопирован: ${pair.second}", Toast.LENGTH_LONG).show()
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Новый ключ (PublicKey в буфер)") }
                         }
                     } else {
                         Text(

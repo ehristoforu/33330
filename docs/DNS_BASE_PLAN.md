@@ -1,19 +1,4 @@
-# План: WARP, DNS-режим, BASE
-
-## Сделано (0.2.9)
-
-WARP — отдельный верхний режим `Turn | WARP | Tor`.
-
-- Ядро: `amneziawg-go v3.1` вместо plain wireguard-go; режимы `wg`, `awg 1.5`,
-  `awg 2.0`, `awg 3.0`, `awg 3.1`.
-- Параметры из `[Interface]`: `Jc/Jmin/Jmax`, `S1..S4`, `H1..H4`, `I1..I5`,
-  `ContentPaddingAddition`, `RandomTrailers`, `DisableCookies`,
-  `RekeyAfterTime/RekeyTimeout/RejectAfterTime/KeepaliveTimeout/MaxHandshakeAttempts`,
-  `HeaderProtectionKey`. Диапазоны (`100-120`, `25-35`) и `on/off` поддерживаются.
-- I1-генераторы: Auto/DNS/SIP/STUN/TLS/QUIC/static (`<b 0x…>`).
-- IPv6-адрес и `AllowedIPs` (`::/0`) из ini.
-- Списки из `examples/warp-data`: точки входа (13) и DNS (15).
-- Логи: `STAGE|wg|dev`, `STAGE|wg|relay`, `wgmode: awg params …`.
+# План: DNS-режим и BASE
 
 ## DNS-режим (не реализован)
 

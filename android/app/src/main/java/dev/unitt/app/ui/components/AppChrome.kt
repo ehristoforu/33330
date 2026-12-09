@@ -138,8 +138,7 @@ fun StatusStrip(
         "Tor · $t" + if (tor.bridgeCount > 0) " (${tor.bridgeCount})" else ""
     } else {
         val carrier = core.activeCarrier.ifBlank { "turn" }.uppercase()
-        val prefix = if (netMode == "warp") "WARP · " else ""
-        prefix + "Turn · " + carrier
+        "Turn · $carrier"
     }
 
     val stateText = when {

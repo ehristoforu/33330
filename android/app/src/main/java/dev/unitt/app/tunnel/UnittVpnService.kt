@@ -95,10 +95,10 @@ class UnittVpnService : VpnService() {
             startTor(tp, cfg)
             return START_STICKY
         }
-        val vpnProfiles = dev.unitt.app.data.profilesForMode(cfg.profiles, cfg.settings.netMode)
+        val vpnProfiles = cfg.profiles.filter { it.isVpnProfile() }
         val p = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
         if (p == null) {
-            fatal(if (cfg.settings.netMode == "warp") "нет WARP-профиля" else "нет активного профиля")
+            fatal("нет активного профиля")
             return START_NOT_STICKY
         }
         if (p.carrier == "tor") {
@@ -108,7 +108,7 @@ class UnittVpnService : VpnService() {
         CoreController.start(this, p, 9000) { ip, dns, mtu ->
             openTun(p, ip, dns, mtu, cfg.settings.blockIPv6)
         }
-        if ((p.mode == "wg" || p.mode == "warp") && (p.carrier == "turn" || p.carrier == "direct")) {
+        if (p.mode == "wg" && (p.carrier == "turn" || p.carrier == "direct")) {
             CoreController.onWgConf = { b64 -> openWgTun(p, b64) }
         }
         thread(name = "unitt-core-watch", isDaemon = true) {
@@ -134,7 +134,7 @@ class UnittVpnService : VpnService() {
                 torExit = cfg.settings.torExit,
             )
         } else {
-            val vpn = dev.unitt.app.data.profilesForMode(cfg.profiles, cfg.settings.netMode)
+            val vpn = cfg.profiles.filter { it.isVpnProfile() }
             vpn.firstOrNull { it.id == cfg.activeId } ?: vpn.firstOrNull()
         }
     }

@@ -239,20 +239,7 @@ fun UnittApp(
                         2 -> ProfilesTab(
                             vm = vm,
                             onAddLink = { showImport = true },
-                            onCreateNew = {
-                                editProfile = if (cfg.settings.netMode == "warp") {
-                                    Profile(
-                                        name = "WARP",
-                                        mode = "warp",
-                                        carrier = "turn",
-                                        provider = "vk-teams",
-                                        authMode = "guest",
-                                        warp = dev.unitt.app.data.WarpPresets.publicWarp,
-                                    )
-                                } else {
-                                    Profile(name = "Новый профиль")
-                                }
-                            },
+                            onCreateNew = { editProfile = Profile(name = "Новый профиль") },
                             onEdit = { editProfile = it },
                             onExport = { exportProfile = it },
                             onApplied = { selectedTab = 0 },

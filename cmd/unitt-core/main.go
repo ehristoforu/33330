@@ -9,10 +9,8 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -43,7 +41,6 @@ var (
 	vkToken    = flag.String("vk-token", "", "VK access token")
 	maxToken   = flag.String("max-token", "", "MAX account token")
 	maxGroup   = flag.String("max-group", "", "MAX group id")
-	warpConfig = flag.String("warp-config", "", "WireGuard ini for mode=warp (Endpoint = TURN peer)")
 	jitsiRoom  = flag.String("jitsi-room", "", "Jitsi host/room")
 	deviceID   = flag.String("device-id", "", "stable device id")
 	obfsMode   = flag.String("obfs", "rtp-chacha", "rtp-chacha|rtp-srtp")
@@ -71,8 +68,6 @@ var (
 	keepAlive  = flag.Int("keepalive", 0, "keepalive interval seconds (0 = qWDTT 8-16s)")
 	probeFlag  = flag.Bool("probe", true, "probe the tunnel after connect (ping, geo, speed)")
 	probeAuto  = flag.Bool("probe-auto", true, "run the first probe automatically after connect")
-	genKey     = flag.Bool("genkey", false, "generate a WireGuard keypair and exit")
-	warpReg    = flag.Bool("warp-register", false, "register a Cloudflare WARP device and print the ini")
 )
 
 // probeReq приходит из stdin-команды PROBE, когда пользователь просит
@@ -83,24 +78,6 @@ func main() {
 	flag.Parse()
 	log.SetFlags(0)
 	turn.Debug.Store(*logLevel == "debug")
-	if *genKey {
-		priv, pub, err := wgmode.GenerateKeyPair()
-		if err != nil {
-			fmt.Printf("ERR|genkey: %v\n", err)
-			os.Exit(1)
-		}
-		fmt.Printf("WGKEY|%s|%s\n", priv, pub)
-		return
-	}
-	if *warpReg {
-		ini, err := wgmode.RegisterWarp(context.Background())
-		if err != nil {
-			fmt.Printf("ERR|warp-register: %v\n", err)
-			os.Exit(1)
-		}
-		fmt.Printf("WGWARP|%s\n", wgmode.EncodeWGConf(ini))
-		return
-	}
 	if *showLink {
 		p := profileFromFlags()
 		s, err := link.Encode(p, "")
@@ -122,17 +99,6 @@ func main() {
 		p.MAXToken = os.Getenv("UNITT_MAX_TOKEN")
 	}
 	p.Defaults()
-	if *warpConfig != "" {
-		p.Warp = *warpConfig
-	}
-	if p.Mode == config.ModeWarp {
-		host, port, err := warpPeer(p.Warp)
-		if err != nil {
-			fmt.Printf("ERR|warp: %v\n", err)
-			os.Exit(1)
-		}
-		p.Server.Host, p.Server.Port = host, port
-	}
 	fmt.Printf("STAGE|workers|%d\n", p.Workers)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -159,10 +125,6 @@ func main() {
 	defer ch.Close()
 	if p.Mode == "wg" {
 		runWGMode(ctx, p, ch)
-		return
-	}
-	if p.Mode == config.ModeWarp {
-		runWarpMode(ctx, p, ch)
 		return
 	}
 	fmt.Println("STAGE|auth|sending AUTH")
@@ -242,51 +204,6 @@ func runWGMode(ctx context.Context, p config.Profile, ch carrier.Channel) {
 		return
 	}
 	<-ctx.Done()
-}
-
-// runWarpMode гоняет WireGuard по публичному конфигу через TURN-канал.
-// Сервер WARP не понимает GETCONF, поэтому конфиг берётся локально, а
-// Endpoint из него становится пиром TURN.
-func runWarpMode(ctx context.Context, p config.Profile, ch carrier.Channel) {
-	fmt.Println("STAGE|auth|warp local config")
-	fmt.Printf("WGCONF|%s\n", wgmode.EncodeWGConf(p.Warp))
-	relay, err := wgmode.NewRelay(ctx, "127.0.0.1:"+wgmode.LocalPort, 1)
-	if err != nil {
-		fmt.Printf("ERR|relay: %v\n", err)
-		os.Exit(1)
-	}
-	defer relay.Close()
-	relay.AddRaw(wgmode.ConnForChannel(ch))
-	if *tunSock != "" {
-		f, err := wgmode.ReceiveFD(ctx, *tunSock, 60*time.Second)
-		if err != nil {
-			fmt.Printf("ERR|tunfd: %v\n", err)
-			os.Exit(1)
-		}
-		if err := wgmode.RunDevice(ctx, relay, f, p.Warp, log.Printf); err != nil && ctx.Err() == nil {
-			fmt.Printf("ERR|run: %v\n", err)
-			os.Exit(1)
-		}
-		return
-	}
-	<-ctx.Done()
-}
-
-// warpPeer достаёт host:port из [Peer] Endpoint.
-func warpPeer(ini string) (string, int, error) {
-	cfg, err := wgmode.ParseWGConfig(ini)
-	if err != nil {
-		return "", 0, err
-	}
-	host, portText, err := net.SplitHostPort(cfg.Endpoint)
-	if err != nil {
-		return "", 0, fmt.Errorf("Endpoint: %w", err)
-	}
-	port, err := strconv.Atoi(portText)
-	if err != nil || port <= 0 {
-		return "", 0, fmt.Errorf("Endpoint port: %q", portText)
-	}
-	return host, port, nil
 }
 
 // addWGWorkers дозаводит DTLS-потоки и подключает их к relay. Каждый шлёт
@@ -389,7 +306,6 @@ func profileFromFlags() config.Profile {
 			Endpoint: *s3Endpoint, Region: *s3Region, Bucket: *s3Bucket,
 			Prefix: *s3Prefix, AccessKey: *s3Access, SecretKey: *s3Secret,
 		},
-		Warp: *warpConfig,
 	}
 	p.Defaults()
 	return p

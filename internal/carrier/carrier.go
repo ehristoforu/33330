@@ -433,14 +433,10 @@ func allocateTURN(ctx context.Context, p config.Profile, creds turn.Credentials,
 }
 
 func finishTURNWorker(p config.Profile, tc *turn.Client, peer *net.UDPAddr) (*turnChannel, error) {
-	var w, r *obfs.Session
-	if p.Mode != config.ModeWarp {
-		var err error
-		w, r, err = newObfsPair(p)
-		if err != nil {
-			tc.Close()
-			return nil, err
-		}
+	w, r, err := newObfsPair(p)
+	if err != nil {
+		tc.Close()
+		return nil, err
 	}
 	done := make(chan struct{})
 	go func() {
@@ -664,9 +660,6 @@ func (m *multiChannel) Close() error {
 }
 
 func (t *turnChannel) Send(ctx context.Context, p []byte) error {
-	if t.wrap == nil {
-		return t.client.WriteTo(p, t.peer)
-	}
 	b, err := t.wrap.Wrap(p)
 	if err != nil {
 		return err
@@ -679,9 +672,6 @@ func (t *turnChannel) Recv(ctx context.Context) ([]byte, error) {
 		p, err := t.client.ReadPacket(ctx)
 		if err != nil {
 			return nil, err
-		}
-		if t.unwrap == nil {
-			return p, nil
 		}
 		out, err := t.unwrap.Unwrap(p)
 		if err != nil {

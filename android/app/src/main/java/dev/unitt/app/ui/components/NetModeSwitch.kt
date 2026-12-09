@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** Верхний переключатель режима: TURN, WARP или Tor. */
+/** Верхний переключатель режима: TURN-туннель или Tor. Профили не меняются. */
 @Composable
 fun NetModeSwitch(
     mode: String,
@@ -18,11 +18,8 @@ fun NetModeSwitch(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ProtocolChip("Turn", mode != "tor" && mode != "warp", modifier = Modifier.weight(1f)) {
+        ProtocolChip("Turn", mode != "tor", modifier = Modifier.weight(1f)) {
             if (enabled) onChange("tunnel")
-        }
-        ProtocolChip("WARP", mode == "warp", modifier = Modifier.weight(1f)) {
-            if (enabled) onChange("warp")
         }
         ProtocolChip("Tor", mode == "tor", modifier = Modifier.weight(1f)) {
             if (enabled) onChange("tor")

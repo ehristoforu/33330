@@ -53,9 +53,6 @@ type chanConn struct {
 	recv     atomic.Uint64
 }
 
-// ConnForChannel отдаёт net.Conn поверх carrier-канала (для relay в mode=warp).
-func ConnForChannel(ch carrier.Channel) net.Conn { return newChanConn(ch) }
-
 func newChanConn(ch carrier.Channel) *chanConn {
 	return &chanConn{ch: ch, wmu: make(chan struct{}, 1), closed: make(chan struct{}), fakeAddr: &net.UDPAddr{}}
 }
@@ -284,36 +281,6 @@ type WGConfig struct {
 	AllowedIPs string
 	Endpoint   string
 	Keepalive  int
-	// Awg — параметры AmneziaWG как есть, ключ → значение из [Interface].
-	Awg map[string]string
-}
-
-// awgKeys — имя в ini (без 「_」 и регистра) → UAPI-ключ AmneziaWG.
-var awgKeys = map[string]string{
-	"jc": "jc", "jmin": "jmin", "jmax": "jmax",
-	"s1": "s1", "s2": "s2", "s3": "s3", "s4": "s4",
-	"h1": "h1", "h2": "h2", "h3": "h3", "h4": "h4",
-	"i1": "i1", "i2": "i2", "i3": "i3", "i4": "i4", "i5": "i5",
-	"contentpaddingaddition": "content_padding_addition",
-	"randomtrailers":         "random_trailers",
-	"disablecookies":         "disable_cookies",
-	"headerprotectionkey":    "header_protection_key",
-	"rekeyaftertime":         "rekey_after_time",
-	"rekeytimeout":           "rekey_timeout",
-	"rejectaftertime":        "reject_after_time",
-	"keepalivetimeout":       "keepalive_timeout",
-	"maxhandshakeattempts":   "max_handshake_attempts",
-}
-
-// awgValue приводит on/off к виду, который ждёт UAPI.
-func awgValue(v string) string {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "on", "true", "yes":
-		return "true"
-	case "off", "false", "no":
-		return "false"
-	}
-	return v
 }
 
 func ParseWGConfig(ini string) (WGConfig, error) {
@@ -345,15 +312,6 @@ func ParseWGConfig(ini string) (WGConfig, error) {
 			if n, err := strconv.Atoi(v); err == nil {
 				c.MTU = n
 			}
-		default:
-			awk := strings.ReplaceAll(k, "_", "")
-			awk = strings.ReplaceAll(awk, "-", "")
-			if uapi, ok := awgKeys[awk]; ok && strings.HasPrefix(section, "interface") {
-				if c.Awg == nil {
-					c.Awg = make(map[string]string)
-				}
-				c.Awg[uapi] = awgValue(v)
-			}
 		case "peer/publickey":
 			set(&c.PeerPublic)
 		case "peer/allowedips":
@@ -361,7 +319,7 @@ func ParseWGConfig(ini string) (WGConfig, error) {
 		case "peer/endpoint":
 			set(&c.Endpoint)
 		case "peer/persistentkeepalive":
-			// AWG 3.x допускает диапазон "25-35" — берём нижнюю границу.
+			// Диапазон "25-35" в ini — берём нижнюю границу.
 			low := v
 			if i := strings.IndexByte(low, '-'); i > 0 {
 				low = low[:i]

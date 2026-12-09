@@ -13,7 +13,6 @@ import dev.unitt.app.data.ProfileCompat
 import dev.unitt.app.data.Server
 import dev.unitt.app.data.UnittStore
 import dev.unitt.app.data.isVpnProfile
-import dev.unitt.app.data.isWarpProfile
 import dev.unitt.app.deploy.AccessEntry
 import dev.unitt.app.deploy.DeployResult
 import dev.unitt.app.deploy.ServerAdminClient
@@ -245,11 +244,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun autoPickBestProfile() {
-        val c = _cfg.value
-        val list = dev.unitt.app.data.profilesForMode(c.profiles, c.settings.netMode).filter {
-            if (it.isWarpProfile()) dev.unitt.app.data.ProfileCompat.warpEndpoint(it.warp).isNotBlank()
-            else it.server.host.isNotBlank()
-        }
+        val list = _cfg.value.profiles.filter { it.isVpnProfile() && it.server.host.isNotBlank() }
         if (list.isEmpty()) {
             notify("Нет профилей с сервером для пинга")
             return
@@ -276,11 +271,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun autoPickBestThenStart(onReady: () -> Unit) {
-        val c = _cfg.value
-        val list = dev.unitt.app.data.profilesForMode(c.profiles, c.settings.netMode).filter {
-            if (it.isWarpProfile()) dev.unitt.app.data.ProfileCompat.warpEndpoint(it.warp).isNotBlank()
-            else it.server.host.isNotBlank()
-        }
+        val list = _cfg.value.profiles.filter { it.isVpnProfile() && it.server.host.isNotBlank() }
         if (list.isEmpty()) {
             onReady()
             return

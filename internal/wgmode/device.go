@@ -2,21 +2,18 @@ package wgmode
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"net"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
-	"github.com/amnezia-vpn/amneziawg-go/v3/device"
-	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
-	"golang.org/x/crypto/curve25519"
+	"golang.zx2c4.com/wireguard/conn"
+	"golang.zx2c4.com/wireguard/device"
+	"golang.zx2c4.com/wireguard/tun"
 )
 
 // fdTun wraps an already-open TUN file (passed from the app) as tun.Device.
@@ -91,15 +88,9 @@ func runDevice(ctx context.Context, relay *Relay, tunDev tun.Device, cfg WGConfi
 	if strings.Contains(cfg.Address, ":") || strings.Contains(cfg.AllowedIPs, "::") {
 		allowed += "allowed_ip=::/0\n"
 	}
-	// Параметры AmneziaWG — ключи устройства, они должны идти до public_key,
-	// иначе UAPI разбирает их как ключи пира.
-	ipc := fmt.Sprintf("private_key=%s\n", priv)
-	for k, v := range cfg.Awg {
-		ipc += k + "=" + v + "\n"
-	}
-	ipc += fmt.Sprintf(
-		"public_key=%s\n%sendpoint=%s\npersistent_keepalive_interval=%d\n",
-		pub, allowed, relayAddr, keepaliveInterval(cfg.Keepalive),
+	ipc := fmt.Sprintf(
+		"private_key=%s\npublic_key=%s\n%sendpoint=%s\npersistent_keepalive_interval=%d\n",
+		priv, pub, allowed, relayAddr, keepaliveInterval(cfg.Keepalive),
 	)
 	if err := dev.IpcSet(ipc); err != nil {
 		dev.Close()
@@ -111,14 +102,6 @@ func runDevice(ctx context.Context, relay *Relay, tunDev tun.Device, cfg WGConfi
 	}
 	if logf != nil {
 		logf("wgmode: device up ip=%s relay=%s", cfg.Address, relayAddr)
-		if len(cfg.Awg) > 0 {
-			names := make([]string, 0, len(cfg.Awg))
-			for k := range cfg.Awg {
-				names = append(names, k)
-			}
-			sort.Strings(names)
-			logf("wgmode: awg params %s", strings.Join(names, ","))
-		}
 	}
 	go deviceStats(ctx, dev)
 	<-ctx.Done()
@@ -212,23 +195,6 @@ func keyToHex(s string) (string, error) {
 		return "", fmt.Errorf("key must be 32 bytes, got %d", len(raw))
 	}
 	return hex.EncodeToString(raw), nil
-}
-
-// GenerateKeyPair возвращает base64 private/public ключи WireGuard.
-func GenerateKeyPair() (string, string, error) {
-	priv := make([]byte, 32)
-	if _, err := rand.Read(priv); err != nil {
-		return "", "", err
-	}
-	priv[0] &= 248
-	priv[31] &= 127
-	priv[31] |= 64
-	pub, err := curve25519.X25519(priv, curve25519.Basepoint)
-	if err != nil {
-		return "", "", err
-	}
-	enc := base64.StdEncoding
-	return enc.EncodeToString(priv), enc.EncodeToString(pub), nil
 }
 
 // EncodeWGConf packs the ini for the WGCONF| line.
