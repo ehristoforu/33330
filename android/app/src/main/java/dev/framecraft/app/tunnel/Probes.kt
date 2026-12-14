@@ -76,15 +76,29 @@ object ProbeRunner {
         _state.value = ProbeState()
     }
 
+    private val probeAttempt = java.util.concurrent.atomic.AtomicInteger(0)
+
     fun runTor(socksPort: Int) {
-        if (socksPort <= 0 || _state.value.running) return
+        if (socksPort <= 0) {
+            _state.value = ProbeState(
+                running = false,
+                error = "Tor ещё не подключён",
+                updatedAtMs = System.currentTimeMillis(),
+            )
+            return
+        }
+        val attempt = probeAttempt.incrementAndGet()
         _state.value = ProbeState(running = true)
         Thread({
             val client = OkHttpClient.Builder()
                 .proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort)))
-                .connectTimeout(12, TimeUnit.SECONDS)
-                .readTimeout(25, TimeUnit.SECONDS)
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(12, TimeUnit.SECONDS)
+                .callTimeout(15, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(false)
                 .build()
+            val deadline = System.currentTimeMillis() + 45_000L
+            var error = ""
             try {
                 val probe = Request.Builder().url("http://cp.cloudflare.com/generate_204").build()
                 val start = System.currentTimeMillis()
@@ -94,47 +108,43 @@ object ProbeRunner {
                 }
                 val ping = System.currentTimeMillis() - start
 
-                val best = testServers.minByOrNull { s ->
-                    runCatching { latency(client, s.second) }.getOrDefault(Long.MAX_VALUE)
-                }
                 val trace = httpGet(client, "https://www.cloudflare.com/cdn-cgi/trace")
                 val f = fields(trace.replace('\n', '|'))
-                _state.value = _state.value.copy(
-                    running = true,
-                    internet = true,
-                    pingMs = ping,
-                    exitIp = f["ip"].orEmpty(),
-                    exitCountry = f["loc"].orEmpty().uppercase(),
-                    bestTestServer = best?.first.orEmpty(),
-                    updatedAtMs = System.currentTimeMillis(),
-                )
-
-                val speedStart = System.currentTimeMillis()
-                val bytes = download(client, "https://speed.cloudflare.com/__down?bytes=2000000", 4L shl 20)
-                val sec = (System.currentTimeMillis() - speedStart).coerceAtLeast(1) / 1000.0
-                _state.value = _state.value.copy(
-                    running = false,
-                    downMbps = if (bytes > 0) bytes * 8 / sec / 1e6 else null,
-                    updatedAtMs = System.currentTimeMillis(),
-                )
-            } catch (e: Exception) {
-                _state.value = _state.value.copy(
-                    running = false,
-                    error = e.message ?: "probe failed",
-                    updatedAtMs = System.currentTimeMillis(),
-                )
+                if (attempt == probeAttempt.get()) {
+                    _state.value = _state.value.copy(
+                        running = true,
+                        internet = true,
+                        pingMs = ping,
+                        exitIp = f["ip"].orEmpty(),
+                        exitCountry = f["loc"].orEmpty().uppercase(),
+                        updatedAtMs = System.currentTimeMillis(),
+                    )
+                }
+                if (System.currentTimeMillis() < deadline) {
+                    val speedStart = System.currentTimeMillis()
+                    val bytes = download(client, "https://speed.cloudflare.com/__down?bytes=2000000", 4L shl 20, 12_000L)
+                    val sec = (System.currentTimeMillis() - speedStart).coerceAtLeast(1) / 1000.0
+                    if (attempt == probeAttempt.get()) {
+                        _state.value = _state.value.copy(
+                            downMbps = if (bytes > 0) bytes * 8 / sec / 1e6 else null,
+                            updatedAtMs = System.currentTimeMillis(),
+                        )
+                    }
+                }
+            } catch (e: Throwable) {
+                error = e.message ?: e.javaClass.simpleName
             } finally {
-                client.dispatcher.executorService.shutdown()
-                client.connectionPool.evictAll()
+                runCatching { client.dispatcher.executorService.shutdown() }
+                runCatching { client.connectionPool.evictAll() }
+                if (attempt == probeAttempt.get()) {
+                    _state.value = _state.value.copy(
+                        running = false,
+                        error = if (error.isNotBlank()) error else _state.value.error,
+                        updatedAtMs = System.currentTimeMillis(),
+                    )
+                }
             }
         }, "framecraft-probe-tor").apply { isDaemon = true }.start()
-    }
-
-    private fun latency(client: OkHttpClient, url: String): Long {
-        val req = Request.Builder().url(url).build()
-        val t = System.currentTimeMillis()
-        client.newCall(req).execute().use { it.body?.bytes() }
-        return System.currentTimeMillis() - t
     }
 
     private fun httpGet(client: OkHttpClient, url: String): String {
@@ -142,21 +152,34 @@ object ProbeRunner {
         return client.newCall(req).execute().use { it.body?.string().orEmpty() }
     }
 
-    private fun download(client: OkHttpClient, url: String, limit: Long): Long {
+    private fun download(client: OkHttpClient, url: String, limit: Long, maxMs: Long): Long {
         val req = Request.Builder().url(url).build()
         var total = 0L
         val started = System.currentTimeMillis()
-        client.newCall(req).execute().use { resp ->
-            val body = resp.body ?: return 0L
-            val buf = ByteArray(64 * 1024)
-            body.byteStream().use { input ->
-                while (total < limit) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    total += n
-                    if (System.currentTimeMillis() - started > 25_000) break
+        val call = client.newCall(req)
+        val watchdog = java.util.Timer(true).apply {
+            schedule(object : java.util.TimerTask() {
+                override fun run() {
+                    if (System.currentTimeMillis() - started > maxMs) runCatching { call.cancel() }
+                }
+            }, maxMs + 200)
+        }
+        try {
+            call.execute().use { resp ->
+                val body = resp.body ?: return 0L
+                val buf = ByteArray(64 * 1024)
+                body.byteStream().use { input ->
+                    while (total < limit) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (System.currentTimeMillis() - started > maxMs) break
+                    }
                 }
             }
+        } catch (_: Throwable) {
+        } finally {
+            watchdog.cancel()
         }
         return total
     }

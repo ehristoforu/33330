@@ -13,6 +13,7 @@ import android.net.ConnectivityManager
 import android.net.IpPrefix
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -41,6 +42,8 @@ class FrameCraftVpnService : VpnService() {
     private var watchdog: Thread? = null
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     private var defaultNetwork: Network? = null
+    private var lastNetKey = ""
+    @Volatile private var netGen = 0
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var lockRenew: Thread? = null
@@ -454,37 +457,95 @@ class FrameCraftVpnService : VpnService() {
         if (netCallback != null) return
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onLost(network: Network) {
-                if (stopping || isVpnNetwork(network)) return
-                if (network != defaultNetwork) return
-                val fallback = physicalNetwork()
-                defaultNetwork = fallback
-                runCatching { setUnderlyingNetworks(fallback?.let { arrayOf(it) }) }
-                if (fallback != null) return
-                if (!networkDown) CoreController.log("[net] сеть пропала — жду восстановления")
-                networkDown = true
+            override fun onAvailable(network: Network) {
+                if (stopping || userStopped || isVpnNetwork(network)) return
+                runCatching { refreshNetwork() }
             }
 
-            override fun onAvailable(network: Network) {
-                if (stopping || isVpnNetwork(network)) return
-                defaultNetwork = network
-                runCatching { setUnderlyingNetworks(arrayOf(network)) }
-                val wasDown = networkDown
-                networkDown = false
-                if (!wasDown) return
-                thread(name = "framecraft-net-restore", isDaemon = true) {
-                    if (!sleepQuietly(4000)) return@thread
-                    if (stopping) return@thread
-                    if (hevOn) {
-                        if (dev.framecraft.app.tor.TorEngine.probe() != null) reconnectTor("сеть вернулась")
-                    } else if (CoreController.isRunning()) {
-                        scheduleReconnect("сеть вернулась")
-                    }
-                }
+            override fun onLost(network: Network) {
+                if (stopping || userStopped || isVpnNetwork(network)) return
+                runCatching { refreshNetwork() }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (stopping || userStopped || isVpnNetwork(network)) return
+                runCatching { refreshNetwork() }
             }
         }
-        runCatching { cm.registerDefaultNetworkCallback(cb) }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        runCatching { cm.registerNetworkCallback(request, cb) }
         netCallback = cb
+    }
+
+    private fun transportKey(network: Network?): String {
+        if (network == null) return ""
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return "${network.hashCode()}:0"
+        val c = cm.getNetworkCapabilities(network) ?: return "${network.hashCode()}:0"
+        val t = when {
+            c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> 4
+            c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> 3
+            c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> 2
+            else -> 1
+        }
+        return "${network.hashCode()}:$t"
+    }
+
+    private fun refreshNetwork() {
+        val best = physicalNetwork()
+        if (best == null) {
+            if (defaultNetwork != null) {
+                defaultNetwork = null
+                lastNetKey = ""
+                runCatching { setUnderlyingNetworks(null) }
+            }
+            if (!networkDown) {
+                networkDown = true
+                CoreController.log("[net] сеть пропала — жду восстановления")
+            }
+            return
+        }
+        val key = transportKey(best)
+        val wasDown = networkDown
+        val prev = lastNetKey
+        defaultNetwork = best
+        lastNetKey = key
+        runCatching { setUnderlyingNetworks(arrayOf(best)) }
+        networkDown = false
+        if (prev.isNotEmpty() && prev == key && !wasDown) return
+        if (prev.isEmpty() && !wasDown) return
+        val reason = when {
+            prev.isEmpty() || wasDown -> "сеть вернулась"
+            prev.substringAfter(':') != key.substringAfter(':') -> "смена сети Wi-Fi/мобильная"
+            else -> "сеть изменилась"
+        }
+        CoreController.log("[net] $reason")
+        scheduleNetworkSettle(reason)
+    }
+
+    private fun scheduleNetworkSettle(reason: String) {
+        val gen = ++netGen
+        thread(name = "framecraft-net-settle", isDaemon = true) {
+            if (!sleepQuietly(1500)) return@thread
+            if (stopping || userStopped || gen != netGen) return@thread
+            runCatching { handleNetworkSettle(reason) }
+        }
+    }
+
+    private fun handleNetworkSettle(reason: String) {
+        val s = appSettings ?: FrameCraftStore(this).load().settings
+        val torMode = s.netMode == "tor" || torProfile?.carrier == "tor"
+        if (torMode) {
+            if (hevOn) {
+                if (dev.framecraft.app.tor.TorEngine.probe() != null) reconnectTor("сеть: $reason")
+            } else if (!reconnecting && reconnectThread?.isAlive != true) {
+                scheduleReconnect("сеть: $reason", fast = true)
+            }
+            return
+        }
+        if (s.netMode == "base") return
+        if (CoreController.isRunning()) scheduleReconnect("сеть: $reason", fast = true)
     }
 
     private fun applyRouting(builder: Builder, split: dev.framecraft.app.data.SplitTunnel) {
@@ -725,13 +786,24 @@ class FrameCraftVpnService : VpnService() {
         scheduleReconnect(msg)
     }
 
-    private fun scheduleReconnect(reason: String) {
-        if (userStopped || reconnectThread?.isAlive == true) return
+    private fun scheduleReconnect(reason: String, fast: Boolean = false) {
+        if (userStopped) return
+        if (reconnectThread?.isAlive == true) {
+            if (!fast) return
+            reconnectThread?.interrupt()
+            reconnectThread = null
+        }
         val maxMs = (appSettings?.reconnectMaxBackoffSeconds ?: 60) * 1000L
-        val shift = reconnectAttempt.coerceAtMost(6)
-        var delay = (1000L shl shift).coerceAtMost(maxMs)
-        delay = (delay * (0.8 + Math.random() * 0.4)).toLong().coerceIn(500L, maxMs)
-        reconnectAttempt++
+        var delay: Long
+        if (fast) {
+            reconnectAttempt = 0
+            delay = 500L
+        } else {
+            val shift = reconnectAttempt.coerceAtMost(6)
+            delay = (1000L shl shift).coerceAtMost(maxMs)
+            delay = (delay * (0.8 + Math.random() * 0.4)).toLong().coerceIn(500L, maxMs)
+            reconnectAttempt++
+        }
         reconnectThread = thread(name = "framecraft-reconnect", isDaemon = true) {
             updateNotification("Переподключение через ${delay / 1000} с")
             if (!sleepQuietly(delay)) return@thread
@@ -780,6 +852,7 @@ class FrameCraftVpnService : VpnService() {
         val n = defaultNetwork ?: physicalNetwork()
         if (n != null) {
             defaultNetwork = n
+            lastNetKey = transportKey(n)
             runCatching { setUnderlyingNetworks(arrayOf(n)) }
         }
     }
@@ -793,10 +866,23 @@ class FrameCraftVpnService : VpnService() {
     private fun physicalNetwork(): Network? = runCatching {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return null
         val active = cm.activeNetwork
-        if (active != null && !isVpnNetwork(active)) return active
-        cm.allNetworks.firstOrNull { n ->
+        if (active != null && !isVpnNetwork(active)) {
+            val c = cm.getNetworkCapabilities(active)
+            if (c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return active
+        }
+        cm.allNetworks.filter { n ->
             val c = cm.getNetworkCapabilities(n)
-            c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && !isVpnNetwork(n)
+            c != null && !isVpnNetwork(n) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.maxByOrNull { n ->
+            val c = cm.getNetworkCapabilities(n)
+            var score = 0
+            if (c?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true) score += 100
+            when {
+                c?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> score += 40
+                c?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> score += 30
+                c?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> score += 20
+            }
+            score
         }
     }.getOrNull()
 
