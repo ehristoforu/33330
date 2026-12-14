@@ -32,10 +32,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
+import dev.framecraft.app.CrashGuard
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.ui.components.AppBackdrop
 import dev.framecraft.app.ui.components.AppTopBar
@@ -81,6 +83,7 @@ fun FrameCraftApp(
     val unreadErrors by vm.unreadErrors.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
+    val context = LocalContext.current
     val density = LocalDensity.current
     val haptics = rememberHaptics(cfg.settings.hapticsEnabled)
 
@@ -104,6 +107,20 @@ fun FrameCraftApp(
         message?.let {
             snack.showSnackbar(it)
             vm.clearMessage()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        CrashGuard.takePending(context)?.let {
+            snack.showSnackbar("Приложение восстановлено после сбоя: $it")
+        }
+    }
+
+    val crash by CrashGuard.notice.collectAsStateWithLifecycle()
+    LaunchedEffect(crash) {
+        crash?.let {
+            snack.showSnackbar("Ошибка устранена: ${it.message}")
+            CrashGuard.dismiss()
         }
     }
 

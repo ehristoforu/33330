@@ -7,6 +7,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,7 @@ import java.io.File
 fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
     val context = LocalContext.current
     val logs by vm.logs.collectAsStateWithLifecycle()
+    val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
     val lastFatalError by vm.lastFatalError.collectAsStateWithLifecycle()
     val pipeline by vm.pipeline.collectAsStateWithLifecycle()
@@ -133,8 +135,13 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
+                val modeLabel = when (cfg.settings.netMode) {
+                    "base" -> "Base"
+                    "tor" -> "Tor"
+                    else -> "Turn"
+                }
                 Text(
-                    "${logs.size} событий · повторов $repeats · ошибок $errors",
+                    "$modeLabel · ${logs.size} событий · повторов $repeats · ошибок $errors",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -229,7 +236,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf("Все", "Ошибки", "Внимание", "Инфо").forEachIndexed { index, label ->
+            listOf("Все", "Ошибки", "Важно", "События").forEachIndexed { index, label ->
                 ProtocolChip(label, filter == index, modifier = Modifier.weight(1f)) { filter = index }
             }
         }
@@ -251,7 +258,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                 ) {
                     Text(
                         text = if (logs.isEmpty()) {
-                            "Событий пока нет.\nНажмите «Подключить» на вкладке «Turn»."
+                            "Событий пока нет.\nЗапустите нужный режим — события появятся здесь."
                         } else {
                             "Ничего не найдено"
                         },
@@ -276,7 +283,13 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                             LogSeverity.INFO -> colors.onSurface
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("FrameCraft Log", entry.message))
+                                    Toast.makeText(context, "Строка скопирована", Toast.LENGTH_SHORT).show()
+                                },
                             verticalAlignment = Alignment.Top,
                         ) {
                             Box(
