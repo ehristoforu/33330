@@ -316,7 +316,11 @@ fun TorTab(
                     .clickable { showMasking = !showMasking },
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Маскировка Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        (if (showMasking) "▾ " else "▸ ") + "Маскировка Tor",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                     Text(
                         if (s.torMasking) "Padding, IAT-мусор и строгие порты" else "Выключена",
                         style = MaterialTheme.typography.bodySmall,
@@ -330,9 +334,6 @@ fun TorTab(
                         vm.updateSettings { it.copy(torMasking = v) }
                     },
                 )
-            }
-            OutlinedButton(onClick = { showMasking = !showMasking }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (showMasking) "Скрыть параметры" else "Параметры маскировки")
             }
             if (showMasking) {
                 Text(
