@@ -281,6 +281,18 @@ data class AppSettings(
     val tgProxyPort80: Boolean = false,
     val tgProxyWorkers: String = "",
     val tgProxyCfDomain: String = "",
+    val tgProxyTls: Boolean = true,
+    val tgProxySplit: Boolean = true,
+    val tgProxyPadding: Boolean = true,
+    val tgProxySplitAll: Boolean = true,
+    val tgProxyFingerprint: String = "auto",
+    val tgProxyFlowseal: Boolean = true,
+    val tgProxyTcpNoDelay: Boolean = true,
+    val tgProxyMediaGateway: Int = 0,
+    val tgProxySafeMedia: Boolean = true,
+    val tgProxyCdnStripe: Boolean = true,
+    val tgProxyPowerSave: Boolean = true,
+    val tgProxyBufferKb: Int = 256,
     val routing: SplitTunnel = SplitTunnel(),
 )
 
@@ -381,6 +393,18 @@ data class AppConfig(
             put("tgProxyPort80", settings.tgProxyPort80)
             put("tgProxyWorkers", settings.tgProxyWorkers)
             put("tgProxyCfDomain", settings.tgProxyCfDomain)
+            put("tgProxyTls", settings.tgProxyTls)
+            put("tgProxySplit", settings.tgProxySplit)
+            put("tgProxyPadding", settings.tgProxyPadding)
+            put("tgProxySplitAll", settings.tgProxySplitAll)
+            put("tgProxyFingerprint", settings.tgProxyFingerprint)
+            put("tgProxyFlowseal", settings.tgProxyFlowseal)
+            put("tgProxyTcpNoDelay", settings.tgProxyTcpNoDelay)
+            put("tgProxyMediaGateway", settings.tgProxyMediaGateway)
+            put("tgProxySafeMedia", settings.tgProxySafeMedia)
+            put("tgProxyCdnStripe", settings.tgProxyCdnStripe)
+            put("tgProxyPowerSave", settings.tgProxyPowerSave)
+            put("tgProxyBufferKb", settings.tgProxyBufferKb)
             put("routing", settings.routing.toJson())
         })
         put("profiles", JSONArray().apply { profiles.forEach { put(it.toJson()) } })
@@ -489,6 +513,18 @@ data class AppConfig(
                     tgProxyPort80 = s.optBoolean("tgProxyPort80", false),
                     tgProxyWorkers = s.optString("tgProxyWorkers"),
                     tgProxyCfDomain = s.optString("tgProxyCfDomain"),
+                    tgProxyTls = s.optBoolean("tgProxyTls", true),
+                    tgProxySplit = s.optBoolean("tgProxySplit", true),
+                    tgProxyPadding = s.optBoolean("tgProxyPadding", true),
+                    tgProxySplitAll = s.optBoolean("tgProxySplitAll", true),
+                    tgProxyFingerprint = s.optString("tgProxyFingerprint", "auto"),
+                    tgProxyFlowseal = s.optBoolean("tgProxyFlowseal", true),
+                    tgProxyTcpNoDelay = s.optBoolean("tgProxyTcpNoDelay", true),
+                    tgProxyMediaGateway = s.optInt("tgProxyMediaGateway", 0).coerceIn(0, 2),
+                    tgProxySafeMedia = s.optBoolean("tgProxySafeMedia", true),
+                    tgProxyCdnStripe = s.optBoolean("tgProxyCdnStripe", true),
+                    tgProxyPowerSave = s.optBoolean("tgProxyPowerSave", true),
+                    tgProxyBufferKb = s.optInt("tgProxyBufferKb", 256).coerceIn(64, 2048),
                     routing = routing,
                 ),
                 profiles = migratedProfiles,

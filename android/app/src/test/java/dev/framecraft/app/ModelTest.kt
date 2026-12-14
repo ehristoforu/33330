@@ -177,6 +177,28 @@ class ModelTest {
     }
 
     @Test
+    fun tgProxyAdvancedSettingsRoundTrip() {
+        val cfg = AppConfig(
+            settings = dev.framecraft.app.data.AppSettings(
+                tgProxyTls = false,
+                tgProxyPadding = false,
+                tgProxyFingerprint = "firefox",
+                tgProxyMediaGateway = 2,
+                tgProxyBufferKb = 512,
+                tgProxyPowerSave = false,
+            ),
+        )
+        val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
+        val s = back.settings
+        assertEquals(false, s.tgProxyTls)
+        assertEquals(false, s.tgProxyPadding)
+        assertEquals("firefox", s.tgProxyFingerprint)
+        assertEquals(2, s.tgProxyMediaGateway)
+        assertEquals(512, s.tgProxyBufferKb)
+        assertEquals(false, s.tgProxyPowerSave)
+    }
+
+    @Test
     fun appConfigRoundTrip() {
         val cfg = AppConfig(profiles = listOf(Profile(id = "a", name = "A", authMode = "account")))
         val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))

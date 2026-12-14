@@ -504,6 +504,7 @@ class FrameCraftVpnService : VpnService() {
             if (!networkDown) {
                 networkDown = true
                 CoreController.log("[net] сеть пропала — жду восстановления")
+                runCatching { TgProxy.onNetworkChanged() }
             }
             return
         }
@@ -522,6 +523,7 @@ class FrameCraftVpnService : VpnService() {
             else -> "сеть изменилась"
         }
         CoreController.log("[net] $reason")
+        runCatching { TgProxy.onNetworkChanged() }
         scheduleNetworkSettle(reason)
     }
 
@@ -900,6 +902,11 @@ class FrameCraftVpnService : VpnService() {
         if (idleReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
+                val action = intent.action
+                if (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_SCREEN_OFF) {
+                    runCatching { TgProxy.onScreenState(action == Intent.ACTION_SCREEN_ON) }
+                    return
+                }
                 if (stopping || userStopped) return
                 if (!CoreController.isRunning() && !hevOn) return
                 val pm = getSystemService(PowerManager::class.java)
@@ -912,6 +919,8 @@ class FrameCraftVpnService : VpnService() {
         val filter = IntentFilter().apply {
             addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
         }
         runCatching {
             ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)

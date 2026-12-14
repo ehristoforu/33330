@@ -24,18 +24,11 @@ hev-task-system (MIT).
 
 `android/app/src/main/tglibs/arm64-v8a/libmirrlyengine.so` — движок
 [Mirrly-TG-Proxy](https://github.com/joycecurcirt539-dot/Mirrly-TG-Proxy)
-(GPL-3.0). Используется C-API `StartProxy`/`StopProxy`, TLS ClientHello
-split, рандомизация записей, профили отпечатков и CF/Anycast fallback.
+(GPL-3.0), единственный движок Telegram WS-прокси. Используется C-API:
+`StartProxy`/`StopProxy`, TLS split ClientHello и всех доменов, padding
+записей, профили отпечатков, Flowseal per-DC Anycast, медиа-шлюз,
+CDN-полоса, буферы сокетов, сброс сокетов при смене сети и QoS экрана.
 Полный текст лицензии — `android/app/src/main/rust/mirrly/LICENSE`.
-
-## Telegram WS-прокси (Flowseal/ByeBye)
-
-`android/app/src/main/rust/tgwsproxy` — исходники
-[Flowseal/tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) и
-[amurcanov/tg-ws-proxy-android](https://github.com/amurcanov/tg-ws-proxy-android)
-(GPL-3.0). Предсобранная библиотека `libtgwsproxy.so` (arm64-v8a) взята из
-того же открытого проекта. Исходники приложены для соблюдения GPL-3.0;
-сборка: `cargo ndk -t arm64-v8a -o ../../tglibs build --release`.
 
 ## Tor
 

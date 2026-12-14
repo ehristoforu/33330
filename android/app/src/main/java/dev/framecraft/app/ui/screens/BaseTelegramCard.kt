@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -84,8 +85,9 @@ fun BaseTelegramCard(vm: AppViewModel) {
             )
         }
         if (!TgProxy.available) {
+            val err = runCatching { dev.framecraft.app.base.MirrlyEngine.lastStartError() }.getOrNull().orEmpty()
             Text(
-                "libtgwsproxy.so недоступна для этого ABI",
+                "Движок mirrlyengine недоступен${if (err.isNotBlank()) ": $err" else ""}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -116,9 +118,9 @@ fun BaseTelegramCard(vm: AppViewModel) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Cloudflare fallback", style = MaterialTheme.typography.bodyMedium)
+                Text("Cloudflare / Flowseal Anycast", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Прокси через CF и порт 80, если прямое WS не проходит",
+                    "Вкл — CF Worker или Flowseal Anycast; выкл — прямое WS к DC",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -144,6 +146,63 @@ fun BaseTelegramCard(vm: AppViewModel) {
                 onCheckedChange = { v -> vm.updateSettings { it.copy(tgProxyPort80 = v) } },
             )
         }
+        Text("DPI-маскировка", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        TgSwitch("TLS-обёртка", "WSS вместо WS", s.tgProxyTls, !running) { v ->
+            vm.updateSettings { it.copy(tgProxyTls = v) }
+        }
+        TgSwitch("Split ClientHello", "Режет TLS hello на части против DPI", s.tgProxySplit, !running) { v ->
+            vm.updateSettings { it.copy(tgProxySplit = v) }
+        }
+        TgSwitch("Мусор в записях", "Случайный padding TLS-записей", s.tgProxyPadding, !running) { v ->
+            vm.updateSettings { it.copy(tgProxyPadding = v) }
+        }
+        TgSwitch("Split всех доменов", "Сегментация для любых SNI, не только Telegram", s.tgProxySplitAll, !running) { v ->
+            vm.updateSettings { it.copy(tgProxySplitAll = v) }
+        }
+        TgSwitch("Flowseal per-DC", "Резервные Anycast-домены по DC", s.tgProxyFlowseal, !running) { v ->
+            vm.updateSettings { it.copy(tgProxyFlowseal = v) }
+        }
+        TgSwitch("TCP NoDelay", "Отключить алгоритм Нагла", s.tgProxyTcpNoDelay, !running) { v ->
+            vm.updateSettings { it.copy(tgProxyTcpNoDelay = v) }
+        }
+        TgSwitch("Безопасное медиа", "Аккуратный handshake для звонков и медиа", s.tgProxySafeMedia, !running) { v ->
+            vm.updateSettings { it.copy(tgProxySafeMedia = v) }
+        }
+        TgSwitch("CDN-полоса", "Разносить медиа по CDN-маршрутам", s.tgProxyCdnStripe, !running) { v ->
+            vm.updateSettings { it.copy(tgProxyCdnStripe = v) }
+        }
+        TgSwitch("Энергосбережение", "Троттлинг дозвонов при слабой сети", s.tgProxyPowerSave, !running) { v ->
+            vm.updateSettings { it.copy(tgProxyPowerSave = v) }
+        }
+        Text("Медиа-шлюз", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(0 to "Авто", 1 to "Flowseal 220", 2 to "Passthrough").forEach { (id, label) ->
+                ProtocolChip(label, s.tgProxyMediaGateway == id, enabled = !running, modifier = Modifier.weight(1f)) {
+                    haptics.tick()
+                    vm.updateSettings { it.copy(tgProxyMediaGateway = id) }
+                }
+            }
+        }
+        Text("Профиль TLS-отпечатка", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("auto", "chrome155", "firefox", "safari").forEach { fp ->
+                ProtocolChip(fp, s.tgProxyFingerprint == fp, enabled = !running, modifier = Modifier.weight(1f)) {
+                    haptics.tick()
+                    vm.updateSettings { it.copy(tgProxyFingerprint = fp) }
+                }
+            }
+        }
+        OutlinedTextField(
+            value = s.tgProxyBufferKb.toString(),
+            onValueChange = { v ->
+                val kb = v.filter { it.isDigit() }.toIntOrNull() ?: return@OutlinedTextField
+                if (kb in 64..2048) vm.updateSettings { it.copy(tgProxyBufferKb = kb) }
+            },
+            enabled = !running,
+            label = { Text("Буфер сокета, КБ (64–2048)") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+        )
         OutlinedTextField(
             value = s.tgProxyWorkers,
             onValueChange = { v -> vm.updateSettings { it.copy(tgProxyWorkers = v) } },
@@ -171,5 +230,22 @@ fun BaseTelegramCard(vm: AppViewModel) {
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
+    }
+}
+
+@Composable
+private fun TgSwitch(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
     }
 }
