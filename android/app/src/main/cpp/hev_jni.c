@@ -11,6 +11,12 @@
 #include "third_party/hev-socks5-tunnel/src/hev-socks5-tunnel.h"
 #include "third_party/hev-socks5-tunnel/src/hev-main.h"
 
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
+    (void) vm;
+    (void) reserved;
+    return JNI_VERSION_1_6;
+}
+
 #define LOG_TAG "HevTunnel"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)

@@ -18,8 +18,6 @@ object HevTunnel {
     fun ensure(context: Context) {
         if (available || loadError.startsWith("loaded")) return
         val errors = mutableListOf<String>()
-        runCatching { System.loadLibrary("hev-socks5-tunnel") }
-            .onFailure { errors += "core: ${it.javaClass.simpleName}: ${it.message}" }
         for (name in names) {
             runCatching { System.loadLibrary(name) }
                 .onSuccess {
