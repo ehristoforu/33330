@@ -129,7 +129,7 @@ object TorEngine {
         CoreController.log("[tor] SOCKS $socksAddr готов")
     }
 
-    fun probe(): String? = TorBoot.probe(socksPort)
+    fun probe(timeoutMs: Int = 20_000): String? = TorBoot.probe(socksPort, timeoutMs)
 
     internal fun sharedController(ctx: Context): Controller? = controllerOnce(ctx)
 

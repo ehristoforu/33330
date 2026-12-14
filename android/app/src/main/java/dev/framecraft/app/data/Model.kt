@@ -258,10 +258,10 @@ data class AppSettings(
     val torAutoTtlHours: Int = 48,
     val torAutoStallSeconds: Int = 30,
     val torAutoTestBeforeUse: Boolean = true,
-    val torAutoFailoverOrder: String = "auto,snowflake,obfs4,meek,direct",
+    val torAutoFailoverOrder: String = "auto,custom,snowflake-amp,snowflake,obfs4,meek,direct",
     val torExplicitFailover: Boolean = false,
     val torCustomFailoverSets: Boolean = false,
-    val torAutoSource: String = "moat", // moat|igareck|scriptzteam
+    val torAutoSource: String = "moat", // moat|repo
     val keepConnected: Boolean = true,
     val wakeLockEnabled: Boolean = true,
     val wifiLockEnabled: Boolean = true,
@@ -463,10 +463,13 @@ data class AppConfig(
                     torAutoTtlHours = s.optInt("torAutoTtlHours", 48).coerceIn(1, 720),
                     torAutoStallSeconds = s.optInt("torAutoStallSeconds", 30).coerceIn(10, 300),
                     torAutoTestBeforeUse = s.optBoolean("torAutoTestBeforeUse", true),
-                    torAutoFailoverOrder = s.optString("torAutoFailoverOrder", "auto,snowflake,obfs4,meek,direct"),
+                    torAutoFailoverOrder = s.optString("torAutoFailoverOrder", "auto,custom,snowflake-amp,snowflake,obfs4,meek,direct"),
                     torExplicitFailover = s.optBoolean("torExplicitFailover", false),
                     torCustomFailoverSets = s.optBoolean("torCustomFailoverSets", false),
-                    torAutoSource = s.optString("torAutoSource", "moat"),
+                    torAutoSource = when (s.optString("torAutoSource", "moat")) {
+                        "igareck", "scriptzteam", "repo" -> "repo"
+                        else -> "moat"
+                    },
                     keepConnected = s.optBoolean("keepConnected", true),
                     wakeLockEnabled = s.optBoolean("wakeLockEnabled", true),
                     wifiLockEnabled = s.optBoolean("wifiLockEnabled", true),

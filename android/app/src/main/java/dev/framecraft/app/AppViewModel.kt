@@ -401,7 +401,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             torAutoFailoverOrder = failoverOrder ?: s.torAutoFailoverOrder,
             torExplicitFailover = explicitFailover ?: s.torExplicitFailover,
             torCustomFailoverSets = customFailoverSets ?: s.torCustomFailoverSets,
-            torAutoSource = source ?: s.torAutoSource,
+            torAutoSource = source?.let { dev.framecraft.app.tor.TorBridges.normalizeSource(it) } ?: s.torAutoSource,
         )
     }
 

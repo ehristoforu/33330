@@ -22,13 +22,17 @@ class TorSourceTest {
 
     @Test
     fun sourceSettingRoundTrip() {
-        val cfg = AppConfig(settings = dev.framecraft.app.data.AppSettings(torAutoSource = TorBridges.SRC_SCRIPTZTEAM))
+        val cfg = AppConfig(settings = dev.framecraft.app.data.AppSettings(torAutoSource = TorBridges.SRC_REPO))
         val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
-        assertEquals(TorBridges.SRC_SCRIPTZTEAM, back.settings.torAutoSource)
+        assertEquals(TorBridges.SRC_REPO, back.settings.torAutoSource)
     }
 
     @Test
     fun autoSourceIdsAreStable() {
-        assertEquals(listOf("moat", "igareck", "scriptzteam"), TorBridges.AUTO_SOURCES.map { it.first })
+        assertEquals(listOf("moat", "repo"), TorBridges.AUTO_SOURCES.map { it.first })
+        assertEquals("repo", TorBridges.normalizeSource("igareck"))
+        assertEquals("repo", TorBridges.normalizeSource("scriptzteam"))
+        assertEquals("moat", TorBridges.normalizeSource("unknown"))
+        assertEquals(2, TorBridges.REPO_URLS.size)
     }
 }

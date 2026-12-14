@@ -31,6 +31,7 @@ object TorRouter {
 
     @Volatile private var cancelled = false
     private var connectedAt = 0L
+    private var lastGoodKey = ""
 
     fun onProgress(pct: Int) {
         _state.value = _state.value.copy(progress = pct, phase = Phase.BOOTSTRAPPING)
@@ -50,6 +51,7 @@ object TorRouter {
         cancelled = true
         TorEngine.cancel()
         connectedAt = 0L
+        lastGoodKey = ""
         _state.value = State()
     }
 
@@ -69,8 +71,10 @@ object TorRouter {
             active = ensureAutoCache(ctx, cfg)
         }
 
-        val specs = candidates(ctx, active, profile)
-        if (specs.isEmpty()) throw IllegalStateException("нет доступных транспортов")
+        val baseSpecs = candidates(ctx, active, profile)
+        if (baseSpecs.isEmpty()) throw IllegalStateException("нет доступных транспортов")
+        val specs = if (lastGoodKey.isBlank()) baseSpecs else
+            baseSpecs.sortedBy { if (specKey(it) == lastGoodKey) 0 else 1 }
         _state.value = State(
             phase = Phase.STARTING,
             attempts = specs.size,
@@ -94,6 +98,7 @@ object TorRouter {
             val stall = if (attempt < specs.size) active.settings.torAutoStallSeconds else 0
             val res = TorEngine.start(ctx, profile, active, stall, spec)
             if (res.isSuccess) {
+                lastGoodKey = specKey(spec)
                 onReady()
                 markConnected()
                 CoreController.log("[tor] подключено · ${spec.label} · мостов ${spec.bridges.size}")
@@ -106,9 +111,13 @@ object TorRouter {
             _state.value = _state.value.copy(lastError = lastError)
             TorEngine.hardStop(ctx)
         }
+        lastGoodKey = ""
         _state.value = _state.value.copy(phase = Phase.FAILED, message = lastError)
         throw IllegalStateException(lastError)
     }
+
+    private fun specKey(spec: TorSpec): String =
+        "${spec.mode.id}:${spec.pluginKey}:${spec.bridges.firstOrNull().orEmpty()}"
 
     private fun ensureAutoCache(ctx: Context, cfg: AppConfig): AppConfig {
         val cache = cfg.autoBridges
@@ -121,6 +130,7 @@ object TorRouter {
             ctx,
             cfg.settings.torAutoCount,
             cfg.settings.torAutoTestBeforeUse,
+            cfg.settings.torAutoSource,
         ).getOrNull()
 
         if (fetched == null || fetched.bridges.isEmpty()) {

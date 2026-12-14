@@ -70,12 +70,12 @@ object TorBoot {
         throw IllegalStateException("Tor не принимает SOCKS через 180 с" + logTail())
     }
 
-    fun probe(port: Int = TorEngine.socksPort): String? {
+    fun probe(port: Int = TorEngine.socksPort, timeoutMs: Int = 20_000): String? {
         var s: Socket? = null
         return try {
             s = Socket()
             s.connect(java.net.InetSocketAddress("127.0.0.1", port), 5000)
-            s.soTimeout = 20000
+            s.soTimeout = timeoutMs
             val out = s.getOutputStream()
             val inp = s.getInputStream()
             out.write(byteArrayOf(5, 1, 0))

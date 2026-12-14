@@ -11,6 +11,7 @@ object TorBridges {
     const val PAGE = "https://bridges.torproject.org/bridges/ru?transport=webtunnel"
 
     const val SRC_MOAT = "moat"
+    const val SRC_REPO = "repo"
     const val SRC_IGARECK = "igareck"
     const val SRC_SCRIPTZTEAM = "scriptzteam"
     const val IGARECK_URL =
@@ -18,11 +19,17 @@ object TorBridges {
     const val SCRIPTZTEAM_URL =
         "https://raw.githubusercontent.com/scriptzteam/Tor-Bridges-Collector-v2/refs/heads/main/bridges/webtunnel_72h.txt"
 
+    val REPO_URLS = listOf(IGARECK_URL, SCRIPTZTEAM_URL)
+
     val AUTO_SOURCES = listOf(
         SRC_MOAT to "Moat",
-        SRC_IGARECK to "IGARECK",
-        SRC_SCRIPTZTEAM to "Collector",
+        SRC_REPO to "РЕПО",
     )
+
+    fun normalizeSource(source: String): String = when (source.lowercase().trim()) {
+        SRC_REPO, SRC_IGARECK, SRC_SCRIPTZTEAM -> SRC_REPO
+        else -> SRC_MOAT
+    }
 
     const val AMP_BROKER = "https://snowflake-broker.torproject.net/"
     const val AMP_CACHE = "https://cdn.ampproject.org/"
@@ -166,17 +173,17 @@ object TorBridges {
         source: String = SRC_MOAT,
     ): Result<AutoFetch> = runCatching {
         val candidates = LinkedHashSet<String>()
-        var origin = source
-        when (source) {
-            SRC_IGARECK -> fetchWebtunnel(IGARECK_URL).onSuccess {
-                if (it.isNotEmpty()) { candidates += it; origin = SRC_IGARECK }
+        var origin = normalizeSource(source)
+        if (origin == SRC_REPO) {
+            for (url in REPO_URLS) {
+                runCatching { fetchWebtunnel(url) }.getOrNull()?.let { lines ->
+                    if (lines.isNotEmpty()) candidates += lines
+                }
             }
-            SRC_SCRIPTZTEAM -> fetchWebtunnel(SCRIPTZTEAM_URL).onSuccess {
-                if (it.isNotEmpty()) { candidates += it; origin = SRC_SCRIPTZTEAM }
-            }
+            if (candidates.isEmpty()) origin = SRC_MOAT
         }
         if (candidates.isEmpty()) {
-            Moat.fetch(ctx).onSuccess { if (it.isNotEmpty()) { candidates += it; origin = "moat" } }
+            Moat.fetch(ctx).onSuccess { if (it.isNotEmpty()) { candidates += it; origin = SRC_MOAT } }
         }
         if (candidates.isEmpty()) {
             fetchPage().onSuccess { if (it.isNotEmpty()) { candidates += it; origin = "page" } }

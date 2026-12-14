@@ -154,12 +154,9 @@ fun TorTab(
                     modifier = Modifier.weight(1f),
                 ) { choose(t) }
             }
-            ProtocolChip("Direct", transport == TorTransport.DIRECT, modifier = Modifier.weight(1f)) {
-                choose(TorTransport.DIRECT)
-            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(TorTransport.SNOWFLAKE, TorTransport.SNOWFLAKE_AMP, TorTransport.OBFS4, TorTransport.MEEK)
+            listOf(TorTransport.SNOWFLAKE_AMP, TorTransport.SNOWFLAKE, TorTransport.OBFS4, TorTransport.MEEK)
                 .forEach { t ->
                     ProtocolChip(
                         TorTransport.label(t),
@@ -167,6 +164,11 @@ fun TorTab(
                         modifier = Modifier.weight(1f),
                     ) { choose(t) }
                 }
+        }
+        Row(modifier = Modifier.fillMaxWidth()) {
+            ProtocolChip("Direct", transport == TorTransport.DIRECT, modifier = Modifier.weight(1f)) {
+                choose(TorTransport.DIRECT)
+            }
         }
 
         if (transport == TorTransport.AUTO) {
@@ -306,7 +308,7 @@ fun TorTab(
         }
 
         Text(
-            "Авто берёт мосты у Moat и оставляет только отвечающие. Свои мосты — выбранный набор из «Профилей». Snowflake и AMP используют встроенный список Orbot.",
+            "Авто берёт мосты у Moat или сразу из всех РЕПО и оставляет только отвечающие. Свои мосты — выбранный набор из «Профилей». Snowflake, AMP, obfs4 и meek используют встроенный список Orbot.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -122,7 +122,7 @@ class FrameCraftVpnService : VpnService() {
             CoreController.onWgConf = { b64 -> openWgTun(p, b64) }
         }
         thread(name = "framecraft-core-watch", isDaemon = true) {
-            while (!stopping && CoreController.isRunning()) { if (!sleepQuietly(400)) return@thread }
+            while (!stopping && CoreController.isRunning()) { if (!sleepQuietly(1000)) return@thread }
             if (!stopping) {
                 val err = CoreController.state.value.error.ifBlank { "ядро остановилось" }
                 fatal(err)
@@ -291,14 +291,14 @@ class FrameCraftVpnService : VpnService() {
         watchdog = thread(name = "framecraft-base-watch", isDaemon = true) {
             var lastOk = System.currentTimeMillis()
             while (!stopping && hevOn) {
-                if (!sleepQuietly(5000)) return@thread
+                if (!sleepQuietly(8000)) return@thread
                 if (stopping || !hevOn) break
                 val ok = BaseEngine.isRunning() && BaseEngine.waitSocks(800)
                 if (ok) {
                     lastOk = System.currentTimeMillis()
                     continue
                 }
-                if (System.currentTimeMillis() - lastOk > 20_000) {
+                if (System.currentTimeMillis() - lastOk > 25_000) {
                     CoreController.log("[base] SOCKS не отвечает — переподключение")
                     scheduleReconnect("Base SOCKS не отвечает")
                     break
@@ -387,7 +387,7 @@ class FrameCraftVpnService : VpnService() {
     private fun startTorStats() {
         thread(name = "framecraft-tor-stats", isDaemon = true) {
             while (!stopping && hevOn) {
-                if (!sleepQuietly(2000)) return@thread
+                if (!sleepQuietly(4000)) return@thread
                 val stats = runCatching { dev.framecraft.app.tor.HevTunnel.nativeGetStats() }.getOrNull()
                     ?: continue
                 if (stats.size >= 4) Telemetry.onTorBytes(stats[1], stats[3])
@@ -398,9 +398,9 @@ class FrameCraftVpnService : VpnService() {
     private fun startTorWatchdog() {
         watchdog?.interrupt()
         watchdog = thread(name = "framecraft-tor-watch", isDaemon = true) {
-            var lastProbe = 0L
+            var lastProbe = System.currentTimeMillis()
             while (!stopping && hevOn) {
-                if (!sleepQuietly(10_000)) return@thread
+                if (!sleepQuietly(15_000)) return@thread
                 if (stopping || !hevOn) break
                 if (!dev.framecraft.app.tor.HevTunnel.available) break
                 val alive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }
@@ -412,11 +412,12 @@ class FrameCraftVpnService : VpnService() {
                     reconnectTor("туннель остановлен")
                     break
                 }
+                if (networkDown) continue
                 val now = System.currentTimeMillis()
-                if (now - lastProbe > 30_000) {
+                if (now - lastProbe > 45_000) {
                     lastProbe = now
-                    if (networkDown && dev.framecraft.app.tor.TorEngine.probe() != null) {
-                        reconnectTor("SOCKS не отвечает")
+                    if (dev.framecraft.app.tor.TorEngine.probe(8000) != null) {
+                        reconnectTor("Tor не отвечает")
                         break
                     }
                 }
