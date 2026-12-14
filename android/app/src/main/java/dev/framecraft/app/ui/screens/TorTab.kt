@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,6 +63,7 @@ fun TorTab(
     var busy by remember { mutableStateOf(false) }
     var showAutoSettings by remember { mutableStateOf(false) }
     var showExitPicker by remember { mutableStateOf(false) }
+    var showMasking by remember { mutableStateOf(false) }
 
     fun saveAuto(fetched: TorBridges.AutoFetch) {
         vm.saveAutoBridges(
@@ -169,39 +171,6 @@ fun TorTab(
             ProtocolChip("Direct", transport == TorTransport.DIRECT, modifier = Modifier.weight(1f)) {
                 choose(TorTransport.DIRECT)
             }
-        }
-
-        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Маскировка Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Padding добавляет случайный «мусор» в соединения против анализа трафика. IAT-режим включает обфускацию таймингов для obfs4-мостов.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TorSwitchRow(
-                title = "Padding соединений",
-                subtitle = "ConnectionPadding 1",
-                checked = s.torPadding,
-                onChange = { v -> vm.updateSettings { it.copy(torPadding = v) } },
-            )
-            TorSwitchRow(
-                title = "Экономить padding",
-                subtitle = "ReducedConnectionPadding: меньше трафика",
-                checked = s.torReducedPadding,
-                onChange = { v -> vm.updateSettings { it.copy(torReducedPadding = v) } },
-            )
-            TorSwitchRow(
-                title = "Только порты 80/443",
-                subtitle = "FascistFirewall: строгие порты для сетей с блокировками",
-                checked = s.torFirewallPorts,
-                onChange = { v -> vm.updateSettings { it.copy(torFirewallPorts = v) } },
-            )
-            TorSwitchRow(
-                title = "obfs4 IAT-мусор",
-                subtitle = "iat-mode=2: случайные задержки и вставки",
-                checked = s.torIatJunk,
-                onChange = { v -> vm.updateSettings { it.copy(torIatJunk = v) } },
-            )
         }
 
         if (transport == TorTransport.AUTO) {
@@ -339,6 +308,69 @@ fun TorTab(
             )
         }
 
+        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showMasking = !showMasking },
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Маскировка Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (s.torMasking) "Padding, IAT-мусор и строгие порты" else "Выключена",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = s.torMasking,
+                    onCheckedChange = { v ->
+                        haptics.tick()
+                        vm.updateSettings { it.copy(torMasking = v) }
+                    },
+                )
+            }
+            OutlinedButton(onClick = { showMasking = !showMasking }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (showMasking) "Скрыть параметры" else "Параметры маскировки")
+            }
+            if (showMasking) {
+                Text(
+                    "Padding добавляет случайный «мусор» в соединения против анализа трафика. IAT-режим включает обфускацию таймингов для obfs4-мостов.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TorSwitchRow(
+                    title = "Padding соединений",
+                    subtitle = "ConnectionPadding 1",
+                    checked = s.torPadding,
+                    enabled = s.torMasking,
+                    onChange = { v -> vm.updateSettings { it.copy(torPadding = v) } },
+                )
+                TorSwitchRow(
+                    title = "Экономить padding",
+                    subtitle = "ReducedConnectionPadding: меньше трафика",
+                    checked = s.torReducedPadding,
+                    enabled = s.torMasking,
+                    onChange = { v -> vm.updateSettings { it.copy(torReducedPadding = v) } },
+                )
+                TorSwitchRow(
+                    title = "Только порты 80/443",
+                    subtitle = "FascistFirewall: строгие порты для сетей с блокировками",
+                    checked = s.torFirewallPorts,
+                    enabled = s.torMasking,
+                    onChange = { v -> vm.updateSettings { it.copy(torFirewallPorts = v) } },
+                )
+                TorSwitchRow(
+                    title = "obfs4 IAT-мусор",
+                    subtitle = "iat-mode=2: случайные задержки и вставки",
+                    checked = s.torIatJunk,
+                    enabled = s.torMasking,
+                    onChange = { v -> vm.updateSettings { it.copy(torIatJunk = v) } },
+                )
+            }
+        }
+
         Text(
             "Авто берёт мосты у Moat или сразу из всех РЕПО и оставляет только отвечающие. Свои мосты — выбранный набор из «Профилей». Snowflake, AMP, obfs4 и meek используют встроенный список Orbot.",
             style = MaterialTheme.typography.bodySmall,
@@ -424,6 +456,7 @@ private fun TorSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -431,6 +464,6 @@ private fun TorSwitchRow(
             Text(title, style = MaterialTheme.typography.bodyMedium)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
     }
 }

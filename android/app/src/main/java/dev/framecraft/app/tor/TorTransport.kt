@@ -76,7 +76,7 @@ object TorPlanner {
     }
 
     private fun tune(cfg: AppConfig, spec: TorSpec): TorSpec =
-        if (cfg.settings.torIatJunk && spec.bridges.isNotEmpty()) {
+        if (cfg.settings.torMasking && cfg.settings.torIatJunk && spec.bridges.isNotEmpty()) {
             spec.copy(bridges = TorBridges.applyIat(spec.bridges, 2))
         } else spec
 

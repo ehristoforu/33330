@@ -262,6 +262,7 @@ data class AppSettings(
     val torExplicitFailover: Boolean = false,
     val torCustomFailoverSets: Boolean = false,
     val torAutoSource: String = "moat", // moat|repo
+    val torMasking: Boolean = true,
     val torPadding: Boolean = true,
     val torReducedPadding: Boolean = false,
     val torFirewallPorts: Boolean = false,
@@ -378,6 +379,7 @@ data class AppConfig(
             put("torExplicitFailover", settings.torExplicitFailover)
             put("torCustomFailoverSets", settings.torCustomFailoverSets)
             put("torAutoSource", settings.torAutoSource)
+            put("torMasking", settings.torMasking)
             put("torPadding", settings.torPadding)
             put("torReducedPadding", settings.torReducedPadding)
             put("torFirewallPorts", settings.torFirewallPorts)
@@ -502,6 +504,7 @@ data class AppConfig(
                         "igareck", "scriptzteam", "repo" -> "repo"
                         else -> "moat"
                     },
+                    torMasking = s.optBoolean("torMasking", true),
                     torPadding = s.optBoolean("torPadding", true),
                     torReducedPadding = s.optBoolean("torReducedPadding", false),
                     torFirewallPorts = s.optBoolean("torFirewallPorts", false),

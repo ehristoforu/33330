@@ -80,10 +80,34 @@ object BaseStrategies {
     fun saveUser(context: Context, text: String): Int {
         val parsed = parse(text)
         if (parsed.isEmpty()) return 0
-        File(context.filesDir, USER_FILE).writeText(text)
+        val file = File(context.filesDir, USER_FILE)
+        val existing = if (file.isFile) runCatching { parse(file.readText()) }.getOrDefault(emptyList()) else emptyList()
+        val ids = parsed.map { it.id }.toSet()
+        val merged = existing.filterNot { it.id in ids } + parsed
+        file.writeText(merged.joinToString("\n\n") { formatToml(it) } + "\n")
         reload()
         return parsed.size
     }
+
+    fun formatToml(s: BaseStrategy): String = buildString {
+        appendLine("[[strategy]]")
+        appendLine("id = \"${escape(s.id)}\"")
+        appendLine("name = \"${escape(s.label)}\"")
+        if (s.description.isNotBlank()) appendLine("description = \"${escape(s.description)}\"")
+        if (s.tags.isNotEmpty()) appendLine("tags = [${s.tags.joinToString(", ") { "\"${escape(it)}\"" }}]")
+        appendLine("protocol = \"${escape(s.protocol)}\"")
+        if (s.sni.isNotBlank()) appendLine("sni = \"${escape(s.sni)}\"")
+        if (s.domains.isNotEmpty()) appendLine("domains = [${s.domains.joinToString(", ") { "\"${escape(it)}\"" }}]")
+        if (s.ports.isNotEmpty()) appendLine("ports = [${s.ports.joinToString(", ")}]")
+        appendLine("weight = ${s.weight}")
+        appendLine("enabled = ${s.enabled}")
+        appendLine("args = [")
+        s.args.forEach { appendLine("  \"${escape(it)}\",") }
+        appendLine("]")
+    }
+
+    private fun escape(value: String): String =
+        value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ")
 
     fun userFile(context: Context): File = File(context.filesDir, USER_FILE)
 

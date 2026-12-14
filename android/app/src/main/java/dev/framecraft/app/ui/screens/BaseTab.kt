@@ -56,6 +56,8 @@ fun BaseTab(
     var status by remember { mutableStateOf("") }
     var smartRunning by remember { mutableStateOf(false) }
     var smartLog by remember { mutableStateOf("") }
+    var showPicker by remember { mutableStateOf(false) }
+    var showCreate by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val wifi = remember { BaseSmartPicker.isWifi(ctx) }
     val netLabel = BaseSmartPicker.networkLabel(wifi)
@@ -191,6 +193,8 @@ fun BaseTab(
         BaseTelegramCard(vm)
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val currentId = BaseSmartPicker.storedId(s, wifi)
+            val current = strategies.firstOrNull { it.id == currentId }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Стратегии (${strategies.size})",
@@ -198,68 +202,43 @@ fun BaseTab(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedButton(onClick = { importer.launch(arrayOf("text/*", "application/toml", "application/octet-stream")) }) {
-                    Text("Импорт TOML")
+                OutlinedButton(
+                    enabled = !core.running,
+                    onClick = {
+                        haptics.tick()
+                        showPicker = true
+                    },
+                ) { Text("Выбрать") }
+            }
+            if (current != null) {
+                Text(current.label, style = MaterialTheme.typography.bodyMedium)
+                if (current.description.isNotBlank()) {
+                    Text(
+                        current.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                    )
                 }
+                if (current.tags.isNotEmpty()) {
+                    Text(
+                        current.tags.joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            } else {
+                Text(
+                    if (strategies.isEmpty()) "Стратегии не найдены" else "Стратегия не выбрана — откроется список",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (strategies.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedButton(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Добавить свою стратегию")
             }
             if (status.isNotBlank()) {
                 Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (strategies.isEmpty()) {
-                Text(
-                    "Список стратегий не найден в assets/base",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            strategies.forEach { st ->
-                val selected = !s.baseAuto && BaseSmartPicker.storedId(s, wifi) == st.id
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(selected) {
-                            if (core.running) return@selectable
-                            haptics.tick()
-                            vm.updateSettings { x ->
-                                BaseSmartPicker.withStrategy(x, wifi, st.id).copy(baseStrategy = st.id, baseAuto = false)
-                            }
-                        }
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    RadioButton(
-                        selected = selected,
-                        enabled = !core.running,
-                        onClick = {
-                            haptics.tick()
-                            vm.updateSettings { x ->
-                                BaseSmartPicker.withStrategy(x, wifi, st.id).copy(baseStrategy = st.id, baseAuto = false)
-                            }
-                        },
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            st.label,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        if (st.description.isNotBlank()) {
-                            Text(
-                                st.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                            )
-                        }
-                        if (st.tags.isNotEmpty()) {
-                            Text(
-                                st.tags.joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
             }
         }
 
@@ -288,6 +267,40 @@ fun BaseTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        if (showPicker) {
+            StrategyPickerDialog(
+                strategies = strategies,
+                selectedId = BaseSmartPicker.storedId(s, wifi),
+                onPick = { st ->
+                    if (!core.running) {
+                        haptics.tick()
+                        vm.updateSettings { x ->
+                            BaseSmartPicker.withStrategy(x, wifi, st.id).copy(baseStrategy = st.id, baseAuto = false)
+                        }
+                        custom = st.command
+                    }
+                    showPicker = false
+                },
+                onDismiss = { showPicker = false },
+            )
+        }
+        if (showCreate) {
+            StrategyCreateDialog(
+                onDismiss = { showCreate = false },
+                onCreate = { text ->
+                    val n = runCatching { BaseStrategies.saveUser(ctx, text) }.getOrDefault(0)
+                    if (n > 0) {
+                        strategies = BaseStrategies.load(ctx)
+                        status = "Добавлено стратегий: $n"
+                    }
+                    n > 0
+                },
+                onPickFile = {
+                    showCreate = false
+                    importer.launch(arrayOf("text/*", "application/toml", "application/octet-stream"))
+                },
+            )
         }
     }
 }
