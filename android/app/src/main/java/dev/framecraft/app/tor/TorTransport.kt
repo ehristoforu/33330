@@ -62,15 +62,23 @@ object TorPlanner {
         return specFor(ctx, cfg, p, mode)
     }
 
-    fun specFor(ctx: Context, cfg: AppConfig, p: Profile, mode: TorTransport): TorSpec = when (mode) {
-        TorTransport.AUTO -> autoSpec(ctx, cfg)
-        TorTransport.CUSTOM -> customSpec(cfg, p)
-        TorTransport.SNOWFLAKE -> snowflakeSpec(ctx)
-        TorTransport.SNOWFLAKE_AMP -> snowflakeAmpSpec(ctx)
-        TorTransport.OBFS4 -> builtinSpec(ctx, TorTransport.OBFS4, BuiltinBridges.obfs4(ctx), IPtProxy.Obfs4, "obfs4")
-        TorTransport.MEEK -> builtinSpec(ctx, TorTransport.MEEK, BuiltinBridges.meek(ctx), IPtProxy.MeekLite, "meek_lite")
-        TorTransport.DIRECT -> TorSpec(TorTransport.DIRECT, null, "", emptyList(), false, "direct")
+    fun specFor(ctx: Context, cfg: AppConfig, p: Profile, mode: TorTransport): TorSpec {
+        val spec = when (mode) {
+            TorTransport.AUTO -> autoSpec(ctx, cfg)
+            TorTransport.CUSTOM -> customSpec(cfg, p)
+            TorTransport.SNOWFLAKE -> snowflakeSpec(ctx)
+            TorTransport.SNOWFLAKE_AMP -> snowflakeAmpSpec(ctx)
+            TorTransport.OBFS4 -> builtinSpec(ctx, TorTransport.OBFS4, BuiltinBridges.obfs4(ctx), IPtProxy.Obfs4, "obfs4")
+            TorTransport.MEEK -> builtinSpec(ctx, TorTransport.MEEK, BuiltinBridges.meek(ctx), IPtProxy.MeekLite, "meek_lite")
+            TorTransport.DIRECT -> TorSpec(TorTransport.DIRECT, null, "", emptyList(), false, "direct")
+        }
+        return tune(cfg, spec)
     }
+
+    private fun tune(cfg: AppConfig, spec: TorSpec): TorSpec =
+        if (cfg.settings.torIatJunk && spec.bridges.isNotEmpty()) {
+            spec.copy(bridges = TorBridges.applyIat(spec.bridges, 2))
+        } else spec
 
     private fun autoSpec(ctx: Context, cfg: AppConfig): TorSpec {
         val bridges = cfg.autoBridges.bridges.filter { TorBridges.kindOf(it) != null }
@@ -94,7 +102,7 @@ object TorPlanner {
         if (grouped.isEmpty()) throw IllegalStateException("нет поддержанных мостов")
         return grouped.map { (kind, lines) ->
             val plugin = pluginForKind(kind)
-            TorSpec(TorTransport.CUSTOM, plugin, pluginKeyFor(plugin), lines, false, source)
+            tune(cfg, TorSpec(TorTransport.CUSTOM, plugin, pluginKeyFor(plugin), lines, false, source))
         }
     }
 

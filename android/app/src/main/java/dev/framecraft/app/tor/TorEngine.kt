@@ -56,7 +56,7 @@ object TorEngine {
         resetAddrs()
         val s = spec ?: TorPlanner.build(ctx, cfg, p)
         CoreController.log("[tor] попытка: ${s.label} · мостов ${s.bridges.size} · ${s.source}")
-        startAttempt(ctx, s, p, stallTimeoutSec)
+        startAttempt(ctx, s, p, cfg, stallTimeoutSec)
     }
 
     private fun resetAddrs() {
@@ -86,7 +86,7 @@ object TorEngine {
         resetAddrs()
     }
 
-    private fun startAttempt(ctx: Context, spec: TorSpec, p: Profile, stallTimeoutSec: Int) {
+    private fun startAttempt(ctx: Context, spec: TorSpec, p: Profile, cfg: AppConfig, stallTimeoutSec: Int) {
         var ptPort = 0
         val plugin = spec.plugin
         if (plugin != null) {
@@ -110,7 +110,7 @@ object TorEngine {
             CoreController.log("[tor] транспорт ${spec.pluginKey} на 127.0.0.1:$ptPort")
         }
 
-        TorSpecWriter.writeTorrc(ctx, spec, p, ptPort)
+        TorSpecWriter.writeTorrc(ctx, spec, p, ptPort, cfg.settings)
         bindTor(ctx)
         val svc = torService ?: throw IllegalStateException("TorService недоступен")
         TorBoot.waitSocks(svc, ::checkCancel) { addr, port ->

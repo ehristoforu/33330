@@ -2,6 +2,7 @@ package dev.framecraft.app.tor
 
 import IPtProxy.Controller
 import android.content.Context
+import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.tunnel.CoreController
 import org.torproject.jni.TorService
@@ -29,7 +30,7 @@ object TorSpecWriter {
         )
     }
 
-    fun writeTorrc(ctx: Context, spec: TorSpec, p: Profile, ptPort: Int) {
+    fun writeTorrc(ctx: Context, spec: TorSpec, p: Profile, ptPort: Int, s: AppSettings) {
         val torrc = buildString {
             appendLine("AvoidDiskWrites 1")
             appendLine("SocksPort auto")
@@ -39,6 +40,9 @@ object TorSpecWriter {
             appendLine("VirtualAddrNetwork 10.192.0.0/10")
             appendLine("AutomapHostsOnResolve 1")
             appendLine("CircuitPadding 1")
+            appendLine("ConnectionPadding ${if (s.torPadding) 1 else 0}")
+            if (s.torReducedPadding) appendLine("ReducedConnectionPadding 1")
+            if (s.torFirewallPorts) appendLine("FascistFirewall 1")
             appendLine("DormantClientTimeout 10 minutes")
             appendLine("DormantCanceledByStartup 1")
             appendLine("DisableNetwork 0")

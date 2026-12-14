@@ -28,6 +28,19 @@ class TorSourceTest {
     }
 
     @Test
+    fun iatJunkRewritesOnlyObfs4() {
+        val lines = listOf(
+            "obfs4 1.2.3.4:443 FP cert=abc iat-mode=0",
+            "obfs4 5.6.7.8:443 FP cert=def",
+            "webtunnel [2001:db8::1]:443 FP url=https://a.example/",
+        )
+        val out = TorBridges.applyIat(lines, 2)
+        assertEquals("obfs4 1.2.3.4:443 FP cert=abc iat-mode=2", out[0])
+        assertEquals("obfs4 5.6.7.8:443 FP cert=def iat-mode=2", out[1])
+        assertEquals(lines[2], out[2])
+    }
+
+    @Test
     fun autoSourceIdsAreStable() {
         assertEquals(listOf("moat", "repo"), TorBridges.AUTO_SOURCES.map { it.first })
         assertEquals("repo", TorBridges.normalizeSource("igareck"))

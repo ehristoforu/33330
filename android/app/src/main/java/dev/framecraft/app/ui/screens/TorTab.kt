@@ -171,6 +171,39 @@ fun TorTab(
             }
         }
 
+        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Маскировка Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Padding добавляет случайный «мусор» в соединения против анализа трафика. IAT-режим включает обфускацию таймингов для obfs4-мостов.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TorSwitchRow(
+                title = "Padding соединений",
+                subtitle = "ConnectionPadding 1",
+                checked = s.torPadding,
+                onChange = { v -> vm.updateSettings { it.copy(torPadding = v) } },
+            )
+            TorSwitchRow(
+                title = "Экономить padding",
+                subtitle = "ReducedConnectionPadding: меньше трафика",
+                checked = s.torReducedPadding,
+                onChange = { v -> vm.updateSettings { it.copy(torReducedPadding = v) } },
+            )
+            TorSwitchRow(
+                title = "Только порты 80/443",
+                subtitle = "FascistFirewall: строгие порты для сетей с блокировками",
+                checked = s.torFirewallPorts,
+                onChange = { v -> vm.updateSettings { it.copy(torFirewallPorts = v) } },
+            )
+            TorSwitchRow(
+                title = "obfs4 IAT-мусор",
+                subtitle = "iat-mode=2: случайные задержки и вставки",
+                checked = s.torIatJunk,
+                onChange = { v -> vm.updateSettings { it.copy(torIatJunk = v) } },
+            )
+        }
+
         if (transport == TorTransport.AUTO) {
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Авто", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -179,8 +212,7 @@ fun TorTab(
                         "Мосты ещё не получены · источник: ${TorBridges.AUTO_SOURCES.firstOrNull { it.first == s.torAutoSource }?.second ?: "Moat"}"
                     } else {
                         val src = when (auto.source) {
-                            TorBridges.SRC_IGARECK -> "IGARECK"
-                            TorBridges.SRC_SCRIPTZTEAM -> "Collector"
+                            TorBridges.SRC_IGARECK, TorBridges.SRC_SCRIPTZTEAM, TorBridges.SRC_REPO -> "РЕПО"
                             "webview" -> "браузер"
                             "page" -> "сайт"
                             else -> "Moat"
@@ -384,5 +416,21 @@ private fun AutoSettings(vm: AppViewModel) {
                 modifier = Modifier.weight(1f),
             ) { Text(if (s.torExplicitFailover) "Фейловер: вкл" else "Фейловер: выкл") }
         }
+    }
+}
+
+@Composable
+private fun TorSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

@@ -132,6 +132,13 @@ object TorBridges {
         }
     }
 
+    fun applyIat(lines: List<String>, mode: Int): List<String> =
+        lines.map { line ->
+            if (kindOf(line) != "obfs4") return@map line
+            val clean = line.trim().replace(Regex("\\s+iat-mode=\\d+"), "")
+            "$clean iat-mode=${mode.coerceIn(0, 2)}"
+        }
+
     fun bridgeLines(text: String): List<String> =
         text.lineSequence().map { it.trim() }.filter { kindOf(it) != null }.toList()
 

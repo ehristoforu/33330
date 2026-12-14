@@ -262,6 +262,10 @@ data class AppSettings(
     val torExplicitFailover: Boolean = false,
     val torCustomFailoverSets: Boolean = false,
     val torAutoSource: String = "moat", // moat|repo
+    val torPadding: Boolean = true,
+    val torReducedPadding: Boolean = false,
+    val torFirewallPorts: Boolean = false,
+    val torIatJunk: Boolean = false,
     val keepConnected: Boolean = true,
     val wakeLockEnabled: Boolean = true,
     val wifiLockEnabled: Boolean = true,
@@ -374,6 +378,10 @@ data class AppConfig(
             put("torExplicitFailover", settings.torExplicitFailover)
             put("torCustomFailoverSets", settings.torCustomFailoverSets)
             put("torAutoSource", settings.torAutoSource)
+            put("torPadding", settings.torPadding)
+            put("torReducedPadding", settings.torReducedPadding)
+            put("torFirewallPorts", settings.torFirewallPorts)
+            put("torIatJunk", settings.torIatJunk)
             put("keepConnected", settings.keepConnected)
             put("wakeLockEnabled", settings.wakeLockEnabled)
             put("wifiLockEnabled", settings.wifiLockEnabled)
@@ -494,6 +502,10 @@ data class AppConfig(
                         "igareck", "scriptzteam", "repo" -> "repo"
                         else -> "moat"
                     },
+                    torPadding = s.optBoolean("torPadding", true),
+                    torReducedPadding = s.optBoolean("torReducedPadding", false),
+                    torFirewallPorts = s.optBoolean("torFirewallPorts", false),
+                    torIatJunk = s.optBoolean("torIatJunk", false),
                     keepConnected = s.optBoolean("keepConnected", true),
                     wakeLockEnabled = s.optBoolean("wakeLockEnabled", true),
                     wifiLockEnabled = s.optBoolean("wifiLockEnabled", true),
