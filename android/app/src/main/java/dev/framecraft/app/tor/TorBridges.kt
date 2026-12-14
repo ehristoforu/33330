@@ -176,7 +176,7 @@ object TorBridges {
         var origin = normalizeSource(source)
         if (origin == SRC_REPO) {
             for (url in REPO_URLS) {
-                runCatching { fetchWebtunnel(url) }.getOrNull()?.let { lines ->
+                fetchWebtunnel(url).getOrNull()?.let { lines ->
                     if (lines.isNotEmpty()) candidates += lines
                 }
             }
