@@ -63,7 +63,8 @@ object NativeCarrierRegistry {
         require(socksPort in 1..65535 && udpPort in 1..65535) { "Некорректный локальный порт" }
         val kind = kindFor(profile.protocol, profile.method) ?: error("Протокол ${profile.protocol} не поддерживается native carrier")
         val o = when (kind) {
-            CarrierKind.OPENFLUX, CarrierKind.OPENFLUXKEY -> openfluxConfig(profile)
+            CarrierKind.OPENFLUX -> openfluxConfig(profile)
+            CarrierKind.OPENFLUXKEY -> openfluxKeyConfig(profile)
             CarrierKind.OLCRTC -> olcrtcConfig(profile, deviceId)
             CarrierKind.CSQTT -> csqttConfig(profile, udpPort, dns, deviceId, systemDns)
             CarrierKind.MRTT -> mrttConfig(profile, udpPort, dns, deviceId, systemDns)
@@ -97,6 +98,30 @@ object NativeCarrierRegistry {
         val secret = o.optString("secret")
         if (negotiate) require(secret.length >= 16) { "OpenFlux: secret короче 16 символов" }
         o.remove("type"); o.remove("name"); o.remove("tag")
+        return o
+    }
+
+    private fun openfluxKeyConfig(profile: Profile): JSONObject {
+        val o = saved(profile) ?: error("Профиль OpenFlux Key должен быть импортирован из ссылки openflux://import")
+        o.remove("type"); o.remove("name"); o.remove("tag")
+        val transport = o.optString("transport").ifBlank { "yandex" }.lowercase()
+        o.put("transport", transport)
+        require(transport in setOf("yandex", "volga", "max", "boards", "mailru", "mts", "telemost", "cupsonline", "avito", "yandex_multistream")) {
+            "OpenFlux Key: неизвестный транспорт"
+        }
+        if (transport == "max") {
+            require(o.optString("max_token").isNotBlank() && o.optLong("max_uid") != 0L) { "OpenFlux Key: для MAX нужны токен и ID" }
+            o.remove("doc_url"); o.remove("doc_urls")
+        } else {
+            o.remove("max_token"); o.remove("max_uid")
+            val docs = o.optJSONArray("doc_urls")
+            if (transport != "yandex_multistream" && o.optString("doc_url").isBlank() && docs != null && docs.length() == 1) {
+                o.put("doc_url", docs.optString(0).trim())
+            }
+        }
+        if (o.optBoolean("e2e_encryption") && o.optString("key_token").isBlank()) {
+            error("OpenFlux Key: для сквозного шифрования нужен key_token")
+        }
         return o
     }
 
@@ -191,7 +216,8 @@ object NativeCarrierRegistry {
         saved(profile)?.let { src ->
             src.optString("csqtt_version").takeIf { it.isNotBlank() }?.let { o.put("csqtt_version", it) }
             src.optString("turn_transport").takeIf { it.isNotBlank() }?.let { o.put("turn_transport", it) }
-            src.optString("srtp_mode").takeIf { it.isNotBlank() }?.let { o.put("srtp_mode", it) }
+            src.optString("srtp_mode").takeIf { it.isNotBlank() }?.let { o.put("native_srtp", it) }
+            src.optString("native_srtp").takeIf { it.isNotBlank() }?.let { o.put("native_srtp", it) }
             src.optString("fingerprint").takeIf { it.isNotBlank() }?.let { o.put("fingerprint", it) }
             src.optString("client_ids").takeIf { it.isNotBlank() }?.let { o.put("client_ids", it) }
             src.optString("hash_source").takeIf { it.isNotBlank() }?.let { o.put("hash_source", it) }
@@ -222,7 +248,7 @@ object NativeCarrierRegistry {
         o.put("client_port", 9000)
         o.put("diag_key", "")
         o.put("turn_transport", "udp")
-        o.put("srtp_mode", "auto")
+        o.put("native_srtp", "auto")
         o.put("custom_turn_ips", "")
         o.put("device_id", deviceId)
         o.put("listen", "127.0.0.1:$udpPort")
@@ -235,7 +261,8 @@ object NativeCarrierRegistry {
             src.optString("server_access").takeIf { it.isNotBlank() }?.let { o.put("server_access", it) }
             src.optString("binding").takeIf { it.isNotBlank() }?.let { o.put("binding", it) }
             src.optString("turn_transport").takeIf { it.isNotBlank() }?.let { o.put("turn_transport", it) }
-            src.optString("srtp_mode").takeIf { it.isNotBlank() }?.let { o.put("srtp_mode", it) }
+            src.optString("srtp_mode").takeIf { it.isNotBlank() }?.let { o.put("native_srtp", it) }
+            src.optString("native_srtp").takeIf { it.isNotBlank() }?.let { o.put("native_srtp", it) }
             if (src.has("use_server")) o.put("use_server", src.optBoolean("use_server", true))
         }
         return o
@@ -244,22 +271,43 @@ object NativeCarrierRegistry {
     private fun freeturnConfig(profile: Profile, udpPort: Int, credentials: CarrierBridgeCredentials): JSONObject {
         val rawCfg = saved(profile)
         if (rawCfg != null && rawCfg.has("core")) return rawCfg
-        val links = splitHashes(profile.invite).map { "https://vk.com/call/join/$it" }
-        val direct = profile.provider == "manual"
-        require(direct || links.isNotEmpty()) { "FreeTurn: добавьте ссылку на звонок VK" }
+        val src = rawCfg ?: JSONObject()
+        val host = src.optString("server").ifBlank { profile.server.host }
+        val port = src.optInt("server_port", 0).takeIf { it > 0 } ?: profile.server.port
+        require(host.isNotBlank()) { "FreeTurn: не задан сервер" }
+        val provider = src.optString("provider").ifBlank { if (profile.provider == "manual") "direct" else "vk" }
+        val rawLinks = src.optString("links").ifBlank { profile.invite }
+        val links = rawLinks.split('\n', ',').map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { if (it.startsWith("https://")) it else "https://vk.com/call/join/${it.substringAfterLast("join/")}" }
+            .distinct()
+        require(provider == "direct" || links.isNotEmpty()) { "FreeTurn: добавьте ссылку на звонок VK" }
+        val threads = src.optInt("threads", 12).takeIf { it > 0 } ?: 12
+        val tcp = src.optString("tunnel_mode").ifBlank { "udp" } == "tcp"
+        val wg = src.optString("wg_config")
+        val tunnel = !tcp && wg.isNotEmpty()
         val core = JSONObject().apply {
-            put("peer", "${profile.server.host}:${profile.server.port}")
-            put("clientId", "")
+            put("peer", "$host:$port")
+            put("clientId", src.optString("client_id"))
             put("subUrl", "")
-            put("provider", if (direct) "direct" else "vk")
+            put("provider", provider)
             put("routes", false)
-            put("turn", JSONObject().put("n", if (direct) 1 else 12).put("transport", "tcp").put("host", "").put("port", ""))
-            put("proxy", JSONObject().put("mode", "udp").put("listen", "127.0.0.1:$udpPort"))
-            put("vk", JSONObject().put("links", JSONArray(links)).put("streamsPerCred", 12).put("platform", "mobile"))
-            put("obf", JSONObject().put("profile", "none").put("key", "").put("timingMs", 0))
-            put("dns", JSONObject().put("mode", "auto").put("servers", JSONArray()).put("mtu", 1280))
+            put("turn", JSONObject()
+                .put("n", if (provider == "direct") 1 else threads)
+                .put("transport", src.optString("relay_transport").ifBlank { "tcp" })
+                .put("host", src.optString("turn_host"))
+                .put("port", ""))
+            put("proxy", JSONObject().put("mode", src.optString("tunnel_mode").ifBlank { "udp" }).put("listen", "127.0.0.1:$udpPort"))
+            put("vk", JSONObject().put("links", JSONArray(links)).put("streamsPerCred", src.optInt("streams_per_cred", 12).takeIf { it > 0 } ?: 12).put("platform", "mobile"))
+            put("obf", JSONObject()
+                .put("profile", src.optString("obf_profile").ifBlank { "none" })
+                .put("key", if (src.optString("obf_profile", "none") == "none") "" else src.optString("obf_key"))
+                .put("timingMs", if (src.optString("obf_profile", "none") == "none") 0 else src.optInt("obf_timing")))
+            put("dns", JSONObject()
+                .put("mode", src.optString("dns_mode").ifBlank { "auto" })
+                .put("servers", JSONArray(src.optString("dns_servers").split(',').map { it.trim() }.filter { it.isNotEmpty() })))
             put("log", JSONObject().put("debug", false))
-            put("tunnel", JSONObject().put("mode", "none").put("config", "").put("mtu", 1280))
+            put("tunnel", JSONObject().put("mode", if (tunnel) "awg" else "none").put("config", if (tunnel) wg else "").put("mtu", 1280))
         }
         return JSONObject()
             .put("core", core)
