@@ -62,8 +62,8 @@ object CarrierManager {
         currentKind = kind
         socksPort = tcpPort
         credentials = creds
-        val ready = SocksProbe.waitReady(tcpPort, creds.username, creds.password, 90_000L) { cp.isAlive }
-        if (!ready || !cp.isAlive) {
+        val ready = SocksProbe.waitReady(tcpPort, creds.username, creds.password, 90_000L) { cp.isAlive() }
+        if (!ready || !cp.isAlive()) {
             val reason = cp.lastError.ifBlank { "SOCKS5 не поднялся за 90 с" }
             cp.stop()
             process = null
