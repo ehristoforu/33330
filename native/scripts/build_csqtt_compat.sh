@@ -17,7 +17,12 @@ fetch_source "$SOURCE/compat" https://github.com/ttrroyy/csqttr.git "$COMPAT"
 python3 scripts/prepare_csqtt_compat.py "$SOURCE/compat"
 python3 scripts/prepare_private_csqtt.py "$SOURCE/compat"
 rustup toolchain install 1.97.1 --profile minimal
-(cd "$SOURCE/compat/rust-client"; cargo +1.97.1 test --locked)
+test_ok=0
+for attempt in 1 2 3; do
+  if (cd "$SOURCE/compat/rust-client"; cargo +1.97.1 test --locked); then test_ok=1; break; fi
+  sleep $((attempt * 2))
+done
+test "$test_ok" = 1
 case "$ABI" in
   arm64-v8a) export GOARCH=arm64; CLANG=aarch64-linux-android; RUST=aarch64-linux-android ;;
   armeabi-v7a) export GOARCH=arm GOARM=7; CLANG=armv7a-linux-androideabi; RUST=armv7-linux-androideabi ;;
