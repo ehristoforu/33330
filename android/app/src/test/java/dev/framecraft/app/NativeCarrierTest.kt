@@ -44,14 +44,12 @@ class NativeCarrierTest {
 
     @Test
     fun processConfigSizeLimit() {
-        val res = runCatching {
-            dev.framecraft.app.carrier.CarrierProcess.start(
-                java.io.File("/nonexistent"),
-                CarrierKind.OPENFLUX,
-                "x".repeat(70_000),
-                java.io.File("/tmp/framecraft-carrier-test"),
-            )
-        }
+        val res = dev.framecraft.app.carrier.CarrierProcess.start(
+            java.io.File("/nonexistent"),
+            CarrierKind.OPENFLUX,
+            "x".repeat(70_000),
+            java.io.File("/tmp/framecraft-carrier-test"),
+        )
         assertTrue(res.isFailure)
     }
 
