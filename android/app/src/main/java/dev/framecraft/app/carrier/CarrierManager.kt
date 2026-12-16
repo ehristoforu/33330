@@ -52,8 +52,11 @@ object CarrierManager {
             systemDns = dns,
         )
         _state.value = CarrierState(protocol = kind.protocol, socksPort = tcpPort, message = "Запуск ${kind.protocol}")
-        val logs = ArrayDeque<String>()
-        val cp = CarrierProcess.start(binary, kind, config, dir).getOrElse { e ->
+        fun appLog(line: String) {
+            runCatching { dev.framecraft.app.tunnel.CoreController.log(line) }
+        }
+        appLog("[carrier] ${kind.protocol}: запуск ${kind.executable}")
+        val cp = CarrierProcess.start(binary, kind, config, dir, onLog = { line -> if (line.isNotBlank()) appLog("[${kind.protocol}] $line") }).getOrElse { e ->
             _state.value = _state.value.copy(error = e.message ?: "Ошибка запуска", message = "")
             throw e
         }
@@ -68,6 +71,7 @@ object CarrierManager {
             cp.stop()
             process = null
             _state.value = CarrierState(protocol = kind.protocol, error = reason, message = "Ошибка ${kind.protocol}")
+            appLog("[carrier] ${kind.protocol}: ошибка — $reason")
             error(reason)
         }
         _state.value = CarrierState(
@@ -76,6 +80,7 @@ object CarrierManager {
             socksPort = tcpPort,
             message = "${kind.protocol} готов",
         )
+        appLog("[carrier] ${kind.protocol}: SOCKS5 готов на 127.0.0.1:$tcpPort")
         tcpPort
     }.onFailure { e ->
         _state.value = _state.value.copy(running = false, error = e.message ?: "Ошибка", message = "")

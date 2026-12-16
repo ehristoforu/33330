@@ -7,15 +7,15 @@ import java.io.File
 import java.util.UUID
 
 enum class CarrierKind(val protocol: String, val executable: String, val configFlag: String, val minimumApi: Int, val tcpOnly: Boolean = false) {
-    OPENFLUX("openflux", "libopenflux.so", "--rawline-config", 24),
-    OPENFLUXKEY("openfluxkey", "libopenfluxkey.so", "--rawline-config", 24),
-    OLCRTC("olcrtc", "libolcrtc.so", "--rawline-config", 24, tcpOnly = true),
+    OPENFLUX("openflux", "libopenflux.so", "--framecraft-config", 24),
+    OPENFLUXKEY("openfluxkey", "libopenfluxkey.so", "--framecraft-config", 24),
+    OLCRTC("olcrtc", "libolcrtc.so", "--framecraft-config", 24, tcpOnly = true),
     CSQTT("csqtt", "libqwdtt.so", "-csqtt-config", 26),
     MRTT("mrtt", "libmrtt.so", "-config", 26),
     QWDTT("qwdtt", "libqwdtt.so", "-config", 24),
     WDTTPLUS("wdttplus", "libwdttplus.so", "", 24),
-    FREETURN("freeturn", "libfreeturn.so", "--rawline-config", 24),
-    FREETURN_TCP("freeturn-tcp", "libfreeturn.so", "--rawline-config", 24, tcpOnly = true),
+    FREETURN("freeturn", "libfreeturn.so", "--framecraft-config", 24),
+    FREETURN_TCP("freeturn-tcp", "libfreeturn.so", "--framecraft-config", 24, tcpOnly = true),
 }
 
 data class CarrierBridgeCredentials(val username: String, val password: String) {

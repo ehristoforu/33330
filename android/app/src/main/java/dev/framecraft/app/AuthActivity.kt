@@ -30,7 +30,7 @@ class AuthActivity : Activity() {
     private var mode = "vk"
     private var done = false
     private var desktopUA = false
-    private var useOAuth = true
+    private var useOAuth = false
     private var loginAttempt = 0
     private var checkingToken = false
     private var lastTokenAttempt = 0L

@@ -68,8 +68,8 @@ jobs:
       - name: Build Android core
         run: ./scripts/build-core-android.sh
 
-      - name: Fetch pinned native carriers
-        run: ./scripts/fetch-native-carriers.sh
+      - name: Build native carriers from pinned sources
+        run: ./scripts/build-native-carriers.sh
 
       - name: Decode signing keystore
         if: env.HAS_KEYSTORE == '1'

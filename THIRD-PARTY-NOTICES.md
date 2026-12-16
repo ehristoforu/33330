@@ -44,12 +44,6 @@ CDN-полоса, буферы сокетов, сброс сокетов при 
 При проектировании универсального клиента и протоколов использовались
 открытые примеры из каталога `examples`:
 
-- [RawlineMobile](https://github.com/ttrroyy/RawlineMobile) — универсальный
-  Android-клиент (GPL-3.0), форк ThroneForAndroid; использован как ориентир
-  по архитектуре профилей, импорту ссылок и набору протоколов (MRTT, qWDTT,
-  CSQTT, WDTT Plus, FreeTurn, olcRTC, OpenFlux, DNS-туннели, S3 Bypass).
-  Код проекта не копируется; сторонние клиенты протоколов сохраняют
-  собственные лицензии и атрибуцию.
 - [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) (GPL-3.0) —
   спецификация и эталон протокола OpenFlux.
 - [csqtt](https://github.com/amurcanov/csqtt) и MRTT (PolyForm Noncommercial
@@ -60,20 +54,19 @@ CDN-полоса, буферы сокетов, сброс сокетов при 
   [turnplus-client](https://github.com/ttrroyy/turnplus-client) — форматы
   ссылок, TURN-провайдеры и параметры VK/MAX.
 
-## Native protocol carriers (RawlineMobile APK)
+## Native protocol carriers
 
-Бинарники протоколов `libopenflux.so`, `libopenfluxkey.so`, `libolcrtc.so`,
-`libqwdtt.so` (qWDTT/CSQTT), `libmrtt.so`, `libwdttplus.so`,
-`libfreeturn.so` (arm64-v8a) извлекаются скриптом
-`scripts/fetch-native-carriers.sh` из закреплённого релиза
-[RawlineMobile 1.2.5](https://github.com/ttrroyy/RawlineMobile/releases/tag/rawline-1.2.5)
-с проверкой SHA-256 (`transport-sources.lock.json`). Механизм запуска
-(carrier-процесс → loopback SOCKS5) повторяет RawlineMobile (GPL-3.0);
-лицензии и SOURCES самих клиентов лежат в
-`android/app/src/main/assets/carrier-licenses/` и распространяются на
-своих условиях (GPL-3.0, PolyForm Noncommercial 1.0.0 и др.). Исходники
-оригинальных проектов: OpenFlux, olcRTC, CSQTT (© 2026 amurcanov), MRTT,
-WDTT Plus, FreeTurn, qWDTT.
+Бинарники протоколов OpenFlux, OpenFlux Key, olcRTC, qWDTT/CSQTT, MRTT,
+WDTT Plus и FreeTurn (arm64-v8a) собираются из исходников оригинальных
+проектов закреплённых версий (`native-carriers.lock.json`) скриптом
+`scripts/build-native-carriers.sh` с NDK. Обёртки запуска (локальный
+SOCKS5-мост) находятся в `native/carriers/`. Лицензии клиентов
+распространяются на своих условиях (GPL-3.0, PolyForm Noncommercial 1.0.0
+и др.) и упаковываются в APK в `assets/carrier-licenses/`.
+Источники: OpenFlux (p1neappleXpress/OpenFlux), olcRTC
+(ghostlane-project/olcrtc), CSQTT (amurcanov/csqtt), MRTT, WDTT-Plus
+(Ivan4537/WDTT-Plus), free-turn-proxy (hackdiaz-dev), VayDNS, MasterDnsVPN,
+Fedarisha/Xray-core-fedarisha.
 
 ## Go
 

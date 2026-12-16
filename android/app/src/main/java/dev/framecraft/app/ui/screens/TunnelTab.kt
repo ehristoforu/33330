@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
+import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.isTunnelProfile
 import dev.framecraft.app.tunnel.CoreController
@@ -199,14 +200,20 @@ fun TunnelTab(
                 }
             }
 
+            val nativeProtocol = active != null && NativeCarrierRegistry.isNativeProtocol(active.protocol)
             if (active != null) {
                 Text(
                     text = buildString {
-                        append(active.server.host.ifBlank { "сервер не задан" })
-                        append(" · ключ: ")
-                        append(if (active.invite.isBlank()) "нет" else "задан")
-                        append(" · пароль: ")
-                        append(if (active.server.password.isBlank()) "нет" else "задан")
+                        if (nativeProtocol) {
+                            append("Протокол: ").append(active.protocol).append(" · метод: ").append(active.method)
+                            append(" · сервер: ").append(active.server.host.ifBlank { "из конфигурации ссылки" })
+                            append(" · конфиг: ").append(if (active.carrierConfig.isBlank()) "нет" else "задан")
+                            if (active.invite.isNotBlank()) append(" · ключи: заданы")
+                        } else {
+                            append(active.server.host.ifBlank { "сервер не задан" })
+                            append(" · ключ: ").append(if (active.invite.isBlank()) "нет" else "задан")
+                            append(" · пароль: ").append(if (active.server.password.isBlank()) "нет" else "задан")
+                        }
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -214,7 +221,13 @@ fun TunnelTab(
                 )
             }
 
-            val secretsMissing = active == null || active.server.host.isBlank() || active.server.password.isBlank()
+            val secretsMissing = active == null || if (nativeProtocol) {
+                when (active.protocol) {
+                    "openflux", "openfluxkey", "olcrtc", "freeturn" -> active.carrierConfig.isBlank()
+                    else -> active.server.host.isBlank() || active.server.password.isBlank() ||
+                        (active.protocol in setOf("csqtt", "qwdtt", "wdttplus") && active.invite.isBlank() && active.vkAccessToken.isBlank())
+                }
+            } else active.server.host.isBlank() || active.server.password.isBlank()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -247,7 +260,7 @@ fun TunnelTab(
                             else -> onConnect()
                         }
                     },
-                    enabled = (active != null && active.server.host.isNotBlank() && !tunnelConnecting) ||
+                    enabled = (active != null && !secretsMissing && !tunnelConnecting) ||
                         tunnelRunning || (tunnelConnecting && connectCancelArmed),
                     modifier = Modifier.weight(1f).height(56.dp),
                     shape = RoundedCornerShape(18.dp),

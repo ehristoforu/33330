@@ -1,0 +1,15 @@
+{
+  "abi": "arm64-v8a",
+  "sources": {
+    "qwdtt_bridge": "https://github.com/ttrroyy/qThrone.git@4470a1f1848c3b02812335d38b99ab79b8f2fde6",
+    "wdttplus": "https://github.com/Ivan4537/WDTT-Plus.git@f706ccd373685bbde20cae33b2b7f400e8335ecc",
+    "olcrtc": "https://github.com/ghostlane-project/olcrtc.git@00189effcb03c7a3ca1f5a8d0dc46b8f64283b7e",
+    "openflux": "https://github.com/p1neappleXpress/OpenFlux.git@f492a1a33b7581ad8f88118f97e0b866adda3cdc",
+    "csqtt": "https://github.com/amurcanov/csqtt.git@71712b07dbabe16fa43f5a248dc69e1ab9f3a270",
+    "mrtt": "https://github.com/ttrroyy/MRTT.git@29b236efc7180387ea4e12c1c639ccf8fd5a7528",
+    "freeturn": "https://github.com/hackdiaz-dev/free-turn-proxy.git@f254ba7ba83985fd30452254fc314df9b096dac9",
+    "vaydns": "https://github.com/net2share/vaydns.git@a0ff70110d5e96686ab8f4c8e1c44cd09be07a75",
+    "masterdns": "https://github.com/masterking32/MasterDnsVPN.git@7198b45b86c7def2e226e41bcca3eca8ca2ea502",
+    "fedARISHA": "https://github.com/Fedarisha/Xray-core-fedarisha.git@a04f4c09972b2aa7d6255197732c1c20e3fdc8a1"
+  }
+}

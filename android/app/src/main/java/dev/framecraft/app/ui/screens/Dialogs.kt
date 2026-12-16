@@ -710,6 +710,13 @@ fun ProfileEditorDialog(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Протокол: ${p.protocol} · метод: ${p.method} · " +
+                        (if (p.carrierConfig.isNotBlank()) "конфигурация ссылки сохранена" else "конфигурация из полей профиля"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
                 Column(
                     modifier = Modifier
