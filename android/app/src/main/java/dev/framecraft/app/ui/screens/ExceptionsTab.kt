@@ -7,7 +7,13 @@ import android.content.pm.ApplicationInfo
 import android.graphics.drawable.Drawable
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -206,46 +213,47 @@ fun ExceptionsTab(vm: AppViewModel) {
             onSelect = { pane = it },
         )
 
-        AppSectionCard(
-            contentPadding = PaddingValues(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        fun togglePreset(preset: dev.framecraft.app.data.RoutingPreset) {
+            val cur = SplitTunnel(mode, selectedApps.toList(), cidrs, domains)
+            if (RoutingPresets.contains(cur, preset)) {
+                val next = RoutingPresets.without(cur, preset)
+                mode = if (next.packages.isEmpty() && next.cidrs.isEmpty() && next.domains.isEmpty()) "off" else next.mode
+                selectedApps = next.packages.toSet()
+                cidrs = next.cidrs
+                domains = next.domains
+                persist(mode, next.packages.toSet(), next.cidrs, next.domains)
+            } else {
+                applyPreset(preset)
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Пресеты РФ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
-                "Выбранное пойдёт напрямую, минуя туннель. Правила объединяются с ручными.",
-                style = MaterialTheme.typography.bodySmall,
+                "Пресеты РФ",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            RoutingPresets.presets.chunked(2).forEach { row ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { preset ->
-                        val on = RoutingPresets.contains(SplitTunnel(mode, selectedApps.toList(), cidrs, domains), preset)
-                        ProtocolChip(preset.name, on, modifier = Modifier.weight(1f)) {
-                            if (on) {
-                                val next = RoutingPresets.without(SplitTunnel(mode, selectedApps.toList(), cidrs, domains), preset)
-                                mode = if (next.packages.isEmpty() && next.cidrs.isEmpty() && next.domains.isEmpty()) "off" else next.mode
-                                selectedApps = next.packages.toSet()
-                                cidrs = next.cidrs
-                                domains = next.domains
-                                persist(mode, next.packages.toSet(), next.cidrs, next.domains)
-                            } else {
-                                applyPreset(preset)
-                            }
-                        }
-                    }
-                    repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+            RoutingPresets.presets.forEach { preset ->
+                val on = RoutingPresets.contains(SplitTunnel(mode, selectedApps.toList(), cidrs, domains), preset)
+                ProtocolChip(preset.name, on) { togglePreset(preset) }
             }
         }
 
         if (pane == "apps") {
-            AppSectionCard(
-                contentPadding = PaddingValues(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     ProtocolChip("Весь трафик", mode == "off", modifier = Modifier.weight(1f)) {
                         mode = "off"; persist(nextMode = "off")
@@ -257,29 +265,42 @@ fun ExceptionsTab(vm: AppViewModel) {
                         mode = "exclude"; persist(nextMode = "exclude")
                     }
                 }
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    placeholder = { Text("Поиск приложений") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    trailingIcon = {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(6.dp))
+                        Box(modifier = Modifier.weight(1f).padding(vertical = 7.dp)) {
+                            if (search.isEmpty()) {
+                                Text("Поиск приложений", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            BasicTextField(
+                                value = search,
+                                onValueChange = { search = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         if (search.isNotEmpty()) {
-                            IconButton(onClick = { search = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Очистить")
+                            IconButton(onClick = { search = "" }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Filled.Close, contentDescription = "Очистить", modifier = Modifier.size(16.dp))
                             }
                         }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "Все приложения: ${apps.size} · выбрано ${selectedApps.size}",
+                        "Всего ${apps.size} · выбрано ${selectedApps.size}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
@@ -292,15 +313,19 @@ fun ExceptionsTab(vm: AppViewModel) {
                                 selectedApps = emptySet()
                                 persist(nextApps = emptySet())
                             },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            modifier = Modifier.height(28.dp),
                         ) { Text("Снять", style = MaterialTheme.typography.labelSmall) }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Системные", style = MaterialTheme.typography.labelSmall)
-                        Switch(
-                            checked = showSystem,
-                            onCheckedChange = { showSystem = it },
-                            modifier = Modifier.padding(start = 4.dp),
+                    TextButton(
+                        onClick = { showSystem = !showSystem },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        modifier = Modifier.height(28.dp),
+                    ) {
+                        Text(
+                            "Системные: ${if (showSystem) "вкл" else "выкл"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (showSystem) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -321,12 +346,13 @@ fun ExceptionsTab(vm: AppViewModel) {
 
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    contentPadding = PaddingValues(bottom = 6.dp),
                 ) {
                     items(filtered, key = { it.packageName }) { item ->
                         val checked = selectedApps.contains(item.packageName)
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -337,41 +363,44 @@ fun ExceptionsTab(vm: AppViewModel) {
                                 },
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (item.icon != null) {
                                     Image(
                                         bitmap = item.icon,
                                         contentDescription = null,
-                                        modifier = Modifier.size(32.dp),
+                                        modifier = Modifier.size(28.dp),
                                     )
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(7.dp))
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = item.label,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = item.packageName,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = {
-                                        val next = if (checked) selectedApps - item.packageName else selectedApps + item.packageName
-                                        selectedApps = next
-                                        persist(nextApps = next)
-                                    },
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .background(if (checked) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, CircleShape)
+                                        .border(1.5.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (checked) {
+                                        Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                                    }
+                                }
                             }
                         }
                     }
@@ -379,8 +408,8 @@ fun ExceptionsTab(vm: AppViewModel) {
             }
         } else if (pane == "domains") {
             AppSectionCard(
-                contentPadding = PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("Домены мимо туннеля", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
@@ -476,8 +505,8 @@ fun ExceptionsTab(vm: AppViewModel) {
             }
         } else {
             AppSectionCard(
-                contentPadding = PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("IPv4-подсети мимо туннеля", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
