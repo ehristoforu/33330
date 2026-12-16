@@ -24,6 +24,8 @@ import dev.framecraft.app.MainActivity
 import dev.framecraft.app.base.BaseEngine
 import dev.framecraft.app.base.DesyncProxy
 import dev.framecraft.app.base.TgProxy
+import dev.framecraft.app.carrier.CarrierManager
+import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.FrameCraftStore
@@ -113,6 +115,10 @@ class FrameCraftVpnService : VpnService() {
         }
         if (p.carrier == "tor") {
             startTor(p, cfg)
+            return START_STICKY
+        }
+        if (NativeCarrierRegistry.isNativeProtocol(p.protocol)) {
+            startNativeCarrier(p, cfg)
             return START_STICKY
         }
         CoreController.start(this, p, 9000) { ip, dns, mtu ->
@@ -381,6 +387,102 @@ class FrameCraftVpnService : VpnService() {
         startTorStats()
         if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
             ProbeRunner.runTor(dev.framecraft.app.tor.TorEngine.socksPort)
+        }
+    }
+
+    private fun startNativeCarrier(p: Profile, cfg: dev.framecraft.app.data.AppConfig) {
+        thread(name = "framecraft-carrier", isDaemon = true) {
+            CoreController.markConnecting("${p.protocol} ${p.name}", p.protocol)
+            Telemetry.reset()
+            if (stopping) return@thread
+            dev.framecraft.app.tor.HevTunnel.ensure(this)
+            if (!dev.framecraft.app.tor.HevTunnel.available) {
+                fatal("hev-tunnel: ${dev.framecraft.app.tor.HevTunnel.loadError.ifBlank { "библиотека не загружена" }}")
+                return@thread
+            }
+            val dns = dev.framecraft.app.network.FrameCraftNetworkHelper.dnsServers(this)
+                .ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
+            val res = CarrierManager.start(this, p, dns)
+            if (stopping) {
+                CarrierManager.stop()
+                return@thread
+            }
+            res.onFailure { e ->
+                fatal("${p.protocol}: ${e.message ?: "не удалось запустить carrier"}")
+                return@thread
+            }
+            val socksPort = res.getOrNull() ?: return@thread
+            openNativeTun(p, cfg, socksPort)
+            if (stopping) return@thread
+            thread(name = "framecraft-carrier-watch", isDaemon = true) {
+                while (!stopping && CarrierManager.isRunning() && hevOn) {
+                    if (!sleepQuietly(3000)) return@thread
+                }
+                if (!stopping) {
+                    val err = CarrierManager.state.value.error.ifBlank { "carrier ${p.protocol} остановился" }
+                    CarrierManager.markDead(err)
+                    fatal(err)
+                }
+            }
+        }
+    }
+
+    private fun openNativeTun(p: Profile, cfg: dev.framecraft.app.data.AppConfig, socksPort: Int) {
+        if (tun != null || stopping) return
+        val mtu = p.mtu.takeIf { it in 1280..1500 } ?: 1280
+        val builder = Builder()
+            .setSession("FrameCraft ${p.protocol}")
+            .setMtu(mtu)
+            .addAddress("198.18.0.1", 32)
+            .addDnsServer("198.18.0.2")
+        runCatching {
+            builder.addAddress("fc00::1", 128)
+            builder.addRoute("::", 0)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                builder.setMetered(false)
+                builder.allowFamily(android.system.OsConstants.AF_INET)
+                builder.allowFamily(android.system.OsConstants.AF_INET6)
+            }
+        }
+        val routing = appSettings?.routing ?: dev.framecraft.app.data.SplitTunnel()
+        applyRouting(builder, routing)
+        applyRoutingPackages(builder, routing)
+        val fd = runCatching { builder.establish() }.getOrElse { e ->
+            CarrierManager.stop()
+            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            return
+        } ?: run {
+            CarrierManager.stop()
+            fatal("VpnService.establish() вернул null")
+            return
+        }
+        tun = fd
+        onTunUp()
+        hevOn = false
+        if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return
+        if (stopping) return
+        val rc = runCatching {
+            dev.framecraft.app.tor.HevTunnel.nativeStart(
+                dev.framecraft.app.tor.HevTunnel.config(socksPort, mtu),
+                fd.fd,
+            )
+        }.getOrElse {
+            CarrierManager.stop()
+            fatal("hev не запустился: ${it.message}")
+            return
+        }
+        if (rc != 0) {
+            CarrierManager.stop()
+            fatal("hev вернул код $rc")
+            return
+        }
+        hevOn = true
+        CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
+        updateNotification("${p.protocol} подключён")
+        if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
+            ProbeRunner.runTor(socksPort)
         }
     }
 
@@ -697,6 +799,7 @@ class FrameCraftVpnService : VpnService() {
         CoreController.onWgConf = null
         runCatching { dev.framecraft.app.tor.TorRouter.stop() }
         runCatching { dev.framecraft.app.tor.TorEngine.stop(this) }
+        runCatching { CarrierManager.stop() }
         runCatching { tun?.close() }
         tun = null
         ProbeRunner.reset()

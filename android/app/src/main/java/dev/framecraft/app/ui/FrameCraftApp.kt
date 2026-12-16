@@ -94,6 +94,9 @@ fun FrameCraftApp(
     }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(activeNavItems) {
+        if (activeNavItems.none { it.id == selectedTab }) selectedTab = 0
+    }
     var dragTargetIndex by remember { mutableIntStateOf(-1) }
     var dragProgress by remember { mutableFloatStateOf(0f) }
 

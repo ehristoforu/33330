@@ -137,6 +137,7 @@ data class Profile(
     val invite: String = "",
     val protocol: String = "fctt",
     val method: String = "raw",
+    val carrierConfig: String = "",
     val mode: String = "raw",
     val obfs: String = "rtp-chacha",
     val wrapSalt: String = "",
@@ -165,6 +166,7 @@ data class Profile(
         put("carrier", carrier); put("provider", provider)
         put("authMode", authMode)
         put("invite", invite); put("protocol", protocol); put("method", method)
+        if (carrierConfig.isNotBlank()) put("carrierConfig", carrierConfig)
         put("mode", mode); put("obfs", obfs)
         put("wrapSalt", wrapSalt)
         put("workers", workers); put("transport", transport)
@@ -190,6 +192,7 @@ data class Profile(
             invite = o.optString("invite"),
             protocol = o.optString("protocol").ifBlank { "fctt" },
             method = o.optString("method").ifBlank { "raw" },
+            carrierConfig = o.optString("carrierConfig"),
             mode = o.optString("mode", "raw"),
             obfs = o.optString("obfs", "rtp-chacha"),
             wrapSalt = o.optString("wrapSalt"),

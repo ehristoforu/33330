@@ -65,6 +65,7 @@ type Profile struct {
 	Invite        string      `json:"invite,omitempty"`
 	Protocol      string      `json:"protocol,omitempty"`
 	Method        string      `json:"method,omitempty"`
+	CarrierConfig string      `json:"carrierConfig,omitempty"`
 	Mode          string      `json:"mode"`
 	Obfs          string      `json:"obfs,omitempty"`
 	WrapSalt      string      `json:"wrapSalt,omitempty"`

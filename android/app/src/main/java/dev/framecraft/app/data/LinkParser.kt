@@ -275,6 +275,7 @@ object LinkParser {
             authMode = "hashes",
             invite = o.optString("vk").ifBlank { o.optString("key") },
             obfs = if (o.optString("obfs").startsWith("rtpopus")) "rtp-chacha" else "rtp-chacha",
+            carrierConfig = JSONObject(o.toString()).apply { remove("name") }.toString(),
         )
     }
 
@@ -309,15 +310,32 @@ object LinkParser {
             protocol = if (salt == "mrtt") "mrtt" else if (salt == "csqtt") "csqtt" else "fctt",
             method = "raw",
             wrapSalt = salt,
+            vkAccessToken = params["vk_access_token"] ?: params["token"].orEmpty(),
+            maxToken = params["max_token"].orEmpty(),
+            carrierConfig = JSONObject(params).toString(),
         )
     }
 
     private fun fromOlcrtc(raw: String): Profile {
         val body = raw.removePrefix("olcrtc://")
         val provider = body.substringBefore('?')
-        val transport = body.substringAfter('?', "").substringBefore('@')
+        val spec = body.substringAfter('?', "").substringBefore('@')
+        val transport = spec.substringBefore('<')
+        val options = spec.substringAfter('<', "").substringBefore('>', "")
         val room = body.substringAfter('@', "").substringBefore('#')
         val key = body.substringAfter('#', "").substringBefore('$')
+        val cfg = JSONObject().apply {
+            put("type", "olcrtc")
+            put("provider", provider.lowercase())
+            put("transport", transport.lowercase())
+            put("room", room)
+            put("key", key)
+            if (options.isNotBlank()) put("options", JSONObject().apply {
+                options.split('&').filter { it.contains('=') }.forEach {
+                    put(URLDecoder.decode(it.substringBefore('='), "UTF-8").trim().lowercase(), URLDecoder.decode(it.substringAfter('='), "UTF-8").trim())
+                }
+            })
+        }
         return if (provider.contains("telemost", true)) {
             Profile(
                 name = "Telemost",
@@ -326,6 +344,7 @@ object LinkParser {
                 server = Server(password = key),
                 protocol = "olcrtc",
                 method = "turn",
+                carrierConfig = cfg.toString(),
             )
         } else {
             Profile(
@@ -337,6 +356,7 @@ object LinkParser {
                 server = Server(password = key),
                 protocol = "olcrtc",
                 method = "turn",
+                carrierConfig = cfg.toString(),
             )
         }
     }
@@ -345,11 +365,13 @@ object LinkParser {
         val blob = b64d(raw.substring("openflux://v1/".length))
         val plain = inflateAny(blob) ?: throw IllegalArgumentException("invalid openflux payload")
         val o = JSONObject(String(plain, Charsets.UTF_8))
+        val cfg = JSONObject(o.toString()).apply { remove("name"); remove("type"); remove("tag") }
         var p = Profile(
             name = o.optString("name", "OpenFlux"),
             server = Server(password = o.optString("secret")),
             protocol = "openflux",
             method = "raw",
+            carrierConfig = cfg.toString(),
         )
         val arr: JSONArray = o.optJSONArray("transports") ?: JSONArray()
         for (i in 0 until arr.length()) {

@@ -39,6 +39,42 @@ CDN-полоса, буферы сокетов, сброс сокетов при 
 - Параметры TUN и схема работы повторяют [Orbot](https://github.com/guardianproject/orbot-android)
   (GPL-3.0); наш код написан самостоятельно.
 
+## Ориентиры и примеры (в сборку не входят)
+
+При проектировании универсального клиента и протоколов использовались
+открытые примеры из каталога `examples`:
+
+- [RawlineMobile](https://github.com/ttrroyy/RawlineMobile) — универсальный
+  Android-клиент (GPL-3.0), форк ThroneForAndroid; использован как ориентир
+  по архитектуре профилей, импорту ссылок и набору протоколов (MRTT, qWDTT,
+  CSQTT, WDTT Plus, FreeTurn, olcRTC, OpenFlux, DNS-туннели, S3 Bypass).
+  Код проекта не копируется; сторонние клиенты протоколов сохраняют
+  собственные лицензии и атрибуцию.
+- [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) (GPL-3.0) —
+  спецификация и эталон протокола OpenFlux.
+- [csqtt](https://github.com/amurcanov/csqtt) и MRTT (PolyForm Noncommercial
+  1.0.0, © 2026 amurcanov) — совместимость форматов ссылок и протоколов с
+  сохранением обязательной атрибуции.
+- [olcRTC](https://github.com/openlibrecommunity/olcrtc), [WDTT Plus](https://github.com/Ivan4537/WDTT-Plus),
+  [turn-proxy-android](https://github.com/SpaceNeuroX/proxy-turn-vk-android),
+  [turnplus-client](https://github.com/ttrroyy/turnplus-client) — форматы
+  ссылок, TURN-провайдеры и параметры VK/MAX.
+
+## Native protocol carriers (RawlineMobile APK)
+
+Бинарники протоколов `libopenflux.so`, `libopenfluxkey.so`, `libolcrtc.so`,
+`libqwdtt.so` (qWDTT/CSQTT), `libmrtt.so`, `libwdttplus.so`,
+`libfreeturn.so` (arm64-v8a) извлекаются скриптом
+`scripts/fetch-native-carriers.sh` из закреплённого релиза
+[RawlineMobile 1.2.5](https://github.com/ttrroyy/RawlineMobile/releases/tag/rawline-1.2.5)
+с проверкой SHA-256 (`transport-sources.lock.json`). Механизм запуска
+(carrier-процесс → loopback SOCKS5) повторяет RawlineMobile (GPL-3.0);
+лицензии и SOURCES самих клиентов лежат в
+`android/app/src/main/assets/carrier-licenses/` и распространяются на
+своих условиях (GPL-3.0, PolyForm Noncommercial 1.0.0 и др.). Исходники
+оригинальных проектов: OpenFlux, olcRTC, CSQTT (© 2026 amurcanov), MRTT,
+WDTT Plus, FreeTurn, qWDTT.
+
 ## Go
 
 | Модуль | Лицензия |
@@ -63,7 +99,7 @@ CDN-полоса, буферы сокетов, сброс сокетов при 
 
 ## Лицензия проекта
 
-Собственный код FrameCraft — PolyForm Noncommercial 1.0.0 (`LICENSE`).
+Собственная лицензия проекта пока не указана — файл `LICENSE` удалён.
 Компоненты выше распространяются на своих условиях; для GPL-3.0
 компонентов (Telegram WS-прокси) действует GPL-3.0, исходники включены в
 репозиторий.

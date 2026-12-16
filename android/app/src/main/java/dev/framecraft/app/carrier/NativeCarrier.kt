@@ -1,0 +1,320 @@
+package dev.framecraft.app.carrier
+
+import dev.framecraft.app.data.Profile
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+enum class CarrierKind(val protocol: String, val executable: String, val configFlag: String, val minimumApi: Int, val tcpOnly: Boolean = false) {
+    OPENFLUX("openflux", "libopenflux.so", "--rawline-config", 24),
+    OPENFLUXKEY("openfluxkey", "libopenfluxkey.so", "--rawline-config", 24),
+    OLCRTC("olcrtc", "libolcrtc.so", "--rawline-config", 24, tcpOnly = true),
+    CSQTT("csqtt", "libqwdtt.so", "-csqtt-config", 26),
+    MRTT("mrtt", "libmrtt.so", "-config", 26),
+    QWDTT("qwdtt", "libqwdtt.so", "-config", 24),
+    WDTTPLUS("wdttplus", "libwdttplus.so", "", 24),
+    FREETURN("freeturn", "libfreeturn.so", "--rawline-config", 24),
+    FREETURN_TCP("freeturn-tcp", "libfreeturn.so", "--rawline-config", 24, tcpOnly = true),
+}
+
+data class CarrierBridgeCredentials(val username: String, val password: String) {
+    companion object {
+        fun fresh() = CarrierBridgeCredentials(UUID.randomUUID().toString(), UUID.randomUUID().toString())
+    }
+}
+
+object NativeCarrierRegistry {
+    val nativeProtocols: Set<String> = setOf("openflux", "openfluxkey", "olcrtc", "csqtt", "mrtt", "qwdtt", "wdttplus", "freeturn")
+
+    fun kindFor(protocol: String, method: String = ""): CarrierKind? {
+        val p = protocol.lowercase()
+        return when (p) {
+            "openflux" -> CarrierKind.OPENFLUX
+            "openfluxkey" -> CarrierKind.OPENFLUXKEY
+            "olcrtc" -> CarrierKind.OLCRTC
+            "csqtt" -> CarrierKind.CSQTT
+            "mrtt" -> CarrierKind.MRTT
+            "qwdtt" -> CarrierKind.QWDTT
+            "wdttplus", "wdtt-plus" -> CarrierKind.WDTTPLUS
+            "freeturn" -> if (method == "tcp") CarrierKind.FREETURN_TCP else CarrierKind.FREETURN
+            "fctt" -> if (method == "socks") CarrierKind.QWDTT else null
+            else -> null
+        }
+    }
+
+    fun isNativeProtocol(protocol: String): Boolean = kindFor(protocol) != null
+
+    fun executable(context: android.content.Context, kind: CarrierKind): File? {
+        val dir = File(context.applicationInfo.nativeLibraryDir)
+        val file = File(dir, kind.executable)
+        return file.takeIf { it.exists() && it.canExecute() }
+    }
+
+    fun buildConfig(
+        profile: Profile,
+        socksPort: Int,
+        udpPort: Int,
+        credentials: CarrierBridgeCredentials,
+        dns: List<String> = listOf("1.1.1.1", "8.8.8.8"),
+        deviceId: String = profile.id,
+        systemDns: List<String> = dns,
+    ): String {
+        require(socksPort in 1..65535 && udpPort in 1..65535) { "Некорректный локальный порт" }
+        val kind = kindFor(profile.protocol, profile.method) ?: error("Протокол ${profile.protocol} не поддерживается native carrier")
+        val o = when (kind) {
+            CarrierKind.OPENFLUX, CarrierKind.OPENFLUXKEY -> openfluxConfig(profile)
+            CarrierKind.OLCRTC -> olcrtcConfig(profile, deviceId)
+            CarrierKind.CSQTT -> csqttConfig(profile, udpPort, dns, deviceId, systemDns)
+            CarrierKind.MRTT -> mrttConfig(profile, udpPort, dns, deviceId, systemDns)
+            CarrierKind.QWDTT -> qwdttConfig(profile, udpPort, dns, deviceId, systemDns)
+            CarrierKind.FREETURN, CarrierKind.FREETURN_TCP -> freeturnConfig(profile, udpPort, credentials)
+            CarrierKind.WDTTPLUS -> wdttPlusConfig(profile, socksPort, udpPort, deviceId, credentials)
+        }
+        if (kind != CarrierKind.WDTTPLUS) {
+            o.put("socks", "127.0.0.1:$socksPort")
+            o.put("socks_user", credentials.username)
+            o.put("socks_pass", credentials.password)
+        }
+        return o.toString()
+    }
+
+    private fun baseConfig(profile: Profile, type: String): JSONObject {
+        require(profile.server.host.isNotBlank()) { "Не задан сервер" }
+        require(profile.server.password.isNotBlank()) { "Не задан пароль сервера" }
+        return JSONObject().put("type", type).put("tag", profile.name)
+    }
+
+    private fun saved(profile: Profile): JSONObject? =
+        profile.carrierConfig.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    private fun openfluxConfig(profile: Profile): JSONObject {
+        val o = saved(profile) ?: error("Профиль OpenFlux должен быть импортирован из ссылки openflux://")
+        val transports = o.optJSONArray("transports") ?: error("OpenFlux: нет transports")
+        require(transports.length() in 1..16) { "OpenFlux: недопустимое число транспортов" }
+        val negotiate = o.optBoolean("negotiate", false)
+        if (transports.length() > 1) require(negotiate) { "OpenFlux: несколько транспортов требуют negotiate" }
+        val secret = o.optString("secret")
+        if (negotiate) require(secret.length >= 16) { "OpenFlux: secret короче 16 символов" }
+        o.remove("type"); o.remove("name"); o.remove("tag")
+        return o
+    }
+
+    private fun olcrtcConfig(profile: Profile, deviceId: String): JSONObject {
+        val o = saved(profile) ?: JSONObject().apply {
+            put("type", "olcrtc")
+            put("provider", profile.provider.ifBlank { "jitsi" })
+            put("transport", "datachannel")
+            put("room", profile.room.url.ifBlank { profile.jitsiRoom })
+            put("key", profile.server.password)
+        }
+        o.put("type", "olcrtc")
+        if (!o.has("provider")) o.put("provider", "jitsi")
+        if (!o.has("transport")) o.put("transport", "datachannel")
+        if (!o.has("dns")) o.put("dns", "8.8.8.8:53")
+        if (!o.has("device_id")) o.put("device_id", deviceId)
+        if (o.optString("name").isBlank() && profile.name.isNotBlank()) o.put("name", profile.name)
+        require(o.optString("room").isNotBlank()) { "olcRTC: не задана комната" }
+        require(o.optString("key").matches(Regex("[0-9a-fA-F]{64}"))) { "olcRTC: ключ должен быть 64 hex-символа" }
+        return o
+    }
+
+    private fun qwdttConfig(profile: Profile, udpPort: Int, dns: List<String>, deviceId: String, systemDns: List<String>): JSONObject {
+        val o = baseConfig(profile, "qwdtt")
+        val rawMode = profile.mode != "wg"
+        val hashes = splitHashes(profile.invite)
+        o.put("server", profile.server.host)
+        o.put("server_port", profile.server.port)
+        o.put("peer", "${profile.server.host}:${if (rawMode) profile.server.rawPort else profile.server.port}")
+        o.put("password", profile.server.password)
+        o.put("hashes", JSONArray(hashes))
+        o.put("hash_source", "manual")
+        o.put("mode", if (rawMode) "raw" else "wg")
+        o.put("raw_port", profile.server.rawPort)
+        o.put("direct_port", 56002)
+        o.put("workers", normalizeWorkers(profile.workers, hashes.size.coerceAtLeast(1) * 27))
+        o.put("turn_tcp", true)
+        o.put("obfs", "audio")
+        o.put("go_dns", "yandex")
+        o.put("device_id", deviceId)
+        o.put("vk_anon_path", "vkcalls")
+        o.put("captcha_mode", "auto")
+        o.put("listen", "127.0.0.1:$udpPort")
+        o.put("diag_ports", "dtls=${profile.server.port},raw=${profile.server.rawPort},direct=56002")
+        o.put("network_dns", JSONArray(systemDns.ifEmpty { dns }))
+        saved(profile)?.let { src ->
+            src.optString("obfs").takeIf { it.isNotBlank() }?.let { o.put("obfs", it) }
+            src.optString("hash_source").takeIf { it.isNotBlank() }?.let { o.put("hash_source", it) }
+            src.optString("turn_transport").takeIf { it.isNotBlank() }?.let {
+                o.put("turn_tcp", it.lowercase() != "udp")
+                o.put("turn_transport", it)
+            }
+            (src.optInt("workers", 0)).takeIf { it > 0 }?.let { o.put("workers", normalizeWorkers(it, 108)) }
+        }
+        return o
+    }
+
+    private fun csqttConfig(profile: Profile, udpPort: Int, dns: List<String>, deviceId: String, systemDns: List<String>): JSONObject {
+        val o = baseConfig(profile, "csqtt")
+        val token = profile.vkAccessToken
+        val hashes = splitHashes(profile.invite).take(6)
+        val autoJs = token.isNotBlank()
+        require(autoJs || hashes.isNotEmpty()) { "CSQTT: добавьте хэши VK или войдите в аккаунт" }
+        require(hashes.all { it.length >= 16 }) { "CSQTT: некорректный хэш звонка" }
+        val workers = normalizeCsqttWorkers(profile.workers)
+        o.put("server", profile.server.host)
+        o.put("server_port", profile.server.port)
+        o.put("peer", "${profile.server.host}:${profile.server.port}")
+        o.put("password", profile.server.password)
+        o.put("hashes", JSONArray(hashes))
+        o.put("hash_source", if (autoJs) "auto_js" else "manual")
+        o.put("vk_anon_path", if (autoJs) "auto_js" else "vkcalls")
+        o.put("vk_access_token", token)
+        o.put("turn_transport", "udp")
+        o.put("turn_tcp", false)
+        o.put("srtp_mode", "auto")
+        o.put("fingerprint", "firefox")
+        o.put("client_ids", "8202606,6287487")
+        o.put("custom_turn_ips", "")
+        o.put("csqtt_version", "2.5.0")
+        o.put("obfs", "unified")
+        o.put("workers", workers)
+        o.put("device_id", deviceId)
+        o.put("captcha_mode", "auto")
+        o.put("diag_key", "")
+        o.put("generation", System.currentTimeMillis() / 1000)
+        o.put("salt", UUID.randomUUID().toString().replace("-", ""))
+        o.put("protocol_variant", "legacy")
+        o.put("backend", "csqtt")
+        o.put("listen", "127.0.0.1:$udpPort")
+        o.put("network_dns", JSONArray(systemDns.ifEmpty { dns }))
+        saved(profile)?.let { src ->
+            src.optString("csqtt_version").takeIf { it.isNotBlank() }?.let { o.put("csqtt_version", it) }
+            src.optString("turn_transport").takeIf { it.isNotBlank() }?.let { o.put("turn_transport", it) }
+            src.optString("srtp_mode").takeIf { it.isNotBlank() }?.let { o.put("srtp_mode", it) }
+            src.optString("fingerprint").takeIf { it.isNotBlank() }?.let { o.put("fingerprint", it) }
+            src.optString("client_ids").takeIf { it.isNotBlank() }?.let { o.put("client_ids", it) }
+            src.optString("hash_source").takeIf { it.isNotBlank() }?.let { o.put("hash_source", it) }
+            src.optString("vk_anon_path").takeIf { it.isNotBlank() }?.let { o.put("vk_anon_path", it) }
+            src.optString("obfs").takeIf { it.isNotBlank() }?.let { o.put("obfs", it) }
+            src.optString("vk_access_token").takeIf { it.isNotBlank() }?.let { o.put("vk_access_token", it) }
+            src.optString("protocol_variant").takeIf { it.isNotBlank() }?.let { o.put("protocol_variant", it) }
+        }
+        return o
+    }
+
+    private fun mrttConfig(profile: Profile, udpPort: Int, dns: List<String>, deviceId: String, systemDns: List<String>): JSONObject {
+        val o = baseConfig(profile, "mrtt")
+        val provider = when (profile.provider.lowercase()) {
+            "max" -> "max"
+            "vk-teams", "teams" -> "teams"
+            else -> "vk"
+        }
+        o.put("server", profile.server.host)
+        o.put("server_port", profile.server.port)
+        o.put("peer", "${profile.server.host}:${profile.server.port}")
+        o.put("password", profile.server.password)
+        o.put("provider", provider)
+        o.put("server_access", "")
+        o.put("binding", "")
+        o.put("use_server", true)
+        o.put("workers", profile.workers.coerceIn(1, 100))
+        o.put("client_port", 9000)
+        o.put("diag_key", "")
+        o.put("turn_transport", "udp")
+        o.put("srtp_mode", "auto")
+        o.put("custom_turn_ips", "")
+        o.put("device_id", deviceId)
+        o.put("listen", "127.0.0.1:$udpPort")
+        o.put("network_dns", JSONArray(systemDns.ifEmpty { dns }))
+        if (provider == "teams") o.put("teams", true)
+        else if (provider == "max" && profile.maxToken.isNotBlank()) o.put("max_token", profile.maxToken)
+        else if (provider == "vk" && profile.vkAccessToken.isNotBlank()) o.put("vk_token", profile.vkAccessToken)
+        saved(profile)?.let { src ->
+            src.optString("provider").takeIf { it.isNotBlank() }?.let { o.put("provider", it) }
+            src.optString("server_access").takeIf { it.isNotBlank() }?.let { o.put("server_access", it) }
+            src.optString("binding").takeIf { it.isNotBlank() }?.let { o.put("binding", it) }
+            src.optString("turn_transport").takeIf { it.isNotBlank() }?.let { o.put("turn_transport", it) }
+            src.optString("srtp_mode").takeIf { it.isNotBlank() }?.let { o.put("srtp_mode", it) }
+            if (src.has("use_server")) o.put("use_server", src.optBoolean("use_server", true))
+        }
+        return o
+    }
+
+    private fun freeturnConfig(profile: Profile, udpPort: Int, credentials: CarrierBridgeCredentials): JSONObject {
+        val rawCfg = saved(profile)
+        if (rawCfg != null && rawCfg.has("core")) return rawCfg
+        val links = splitHashes(profile.invite).map { "https://vk.com/call/join/$it" }
+        val direct = profile.provider == "manual"
+        require(direct || links.isNotEmpty()) { "FreeTurn: добавьте ссылку на звонок VK" }
+        val core = JSONObject().apply {
+            put("peer", "${profile.server.host}:${profile.server.port}")
+            put("clientId", "")
+            put("subUrl", "")
+            put("provider", if (direct) "direct" else "vk")
+            put("routes", false)
+            put("turn", JSONObject().put("n", if (direct) 1 else 12).put("transport", "tcp").put("host", "").put("port", ""))
+            put("proxy", JSONObject().put("mode", "udp").put("listen", "127.0.0.1:$udpPort"))
+            put("vk", JSONObject().put("links", JSONArray(links)).put("streamsPerCred", 12).put("platform", "mobile"))
+            put("obf", JSONObject().put("profile", "none").put("key", "").put("timingMs", 0))
+            put("dns", JSONObject().put("mode", "auto").put("servers", JSONArray()).put("mtu", 1280))
+            put("log", JSONObject().put("debug", false))
+            put("tunnel", JSONObject().put("mode", "none").put("config", "").put("mtu", 1280))
+        }
+        return JSONObject()
+            .put("core", core)
+            .put("state_dir", "")
+            .put("vk_token", profile.vkAccessToken)
+            .put("socks", "")
+            .put("socks_user", credentials.username)
+            .put("socks_pass", credentials.password)
+    }
+
+    private fun wdttPlusConfig(profile: Profile, socksPort: Int, udpPort: Int, deviceId: String, credentials: CarrierBridgeCredentials): JSONObject {
+        val hashes = splitHashes(profile.invite).take(4)
+        require(hashes.isNotEmpty()) { "WDTT Plus: добавьте хэши VK в профиль" }
+        val workers = normalizeWorkers(profile.workers, 108)
+        val args = JSONArray()
+            .put("-peer").put("${profile.server.host}:${profile.server.port}")
+            .put("-startup-config-stdin=true")
+            .put("-n").put(workers.toString())
+            .put("-listen").put("127.0.0.1:$udpPort")
+            .put("-transport-experiment").put("auto")
+            .put("-mode").put("socks5")
+            .put("-socks-listen").put("127.0.0.1:$socksPort")
+            .put("-socks-udp=true")
+            .put("-socks-auth=true")
+            .put("-fingerprint").put("firefox")
+            .put("-client-ids").put("8202606,6287487")
+            .put("-connection-udp-backoff=0")
+            .put("-device-id").put(deviceId)
+            .put("-config-first-start=true")
+            .put("-captcha-mode").put("auto")
+        return JSONObject().put("args", args).put("hashes", JSONArray(hashes)).put("masque_server_bootstrap", false).put("start", JSONObject()
+            .put("vk_hashes", hashes.joinToString(","))
+            .put("connection_password", profile.server.password)
+            .put("custom_vk_client_id", "")
+            .put("custom_vk_client_secret", "")
+            .put("socks_username", credentials.username)
+            .put("socks_password", credentials.password))
+    }
+
+    private fun splitHashes(raw: String): List<String> =
+        raw.split(Regex("[,;\\s]+")).map { it.trim().substringAfterLast("join/").substringBefore("?").substringBefore("#").trim('/') }
+            .filter { it.isNotEmpty() }.distinct()
+
+    private fun normalizeWorkers(requested: Int, max: Int): Int {
+        val maximum = (max / 9 * 9).takeIf { it >= 9 } ?: 9
+        val rounded = ((requested.coerceIn(9, 108) + 4) / 9) * 9
+        return rounded.coerceIn(9, maximum)
+    }
+
+    private fun normalizeCsqttWorkers(requested: Int): Int {
+        val n = requested.coerceIn(5, 100)
+        return if (n <= 5) 5 else (n / 10) * 10
+    }
+
+    fun redact(line: String): String = line
+        .replace(Regex("(access_token|vk_token|vk_access_token|max_token|password|pass|credential|secret|token|hashes)=([^&\\s]+)", RegexOption.IGNORE_CASE), "$1=<…>")
+        .replace(Regex("(Bearer\\s+)[A-Za-z0-9._-]+"), "$1<…>")
+}

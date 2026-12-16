@@ -75,6 +75,9 @@ jobs:
           ./scripts/build-server.sh
           ./scripts/build-core-android.sh
 
+      - name: Fetch pinned native carriers
+        run: ./scripts/fetch-native-carriers.sh
+
       - name: Tests and debug APK
         working-directory: android
         run: ./gradlew testDebugUnitTest assembleDebug --build-cache --parallel --stacktrace

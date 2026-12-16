@@ -1,11 +1,14 @@
 package dev.framecraft.app.data
 
+import dev.framecraft.app.carrier.NativeCarrierRegistry
+
 object ProfileCompat {
     fun supportsWg(carrier: String): Boolean = carrier == "turn" || carrier == "direct"
 
     fun supportsTransport(carrier: String): Boolean = supportsWg(carrier)
 
     fun sanitize(p: Profile): Profile {
+        if (NativeCarrierRegistry.isNativeProtocol(p.protocol)) return p
         var q = p
         if (q.mode != "raw" && q.mode != "wg") q = q.copy(mode = "raw")
         if ((q.provider == "vk" || q.provider == "vk-teams" || q.provider == "ok" ||
@@ -31,6 +34,19 @@ object ProfileCompat {
     fun blockers(p: Profile): List<String> {
         val out = mutableListOf<String>()
         if (p.carrier == "tor") return out
+        if (NativeCarrierRegistry.isNativeProtocol(p.protocol)) {
+            if ((p.protocol == "openflux" || p.protocol == "openfluxkey") && p.carrierConfig.isBlank()) {
+                out += "OpenFlux: импортируйте ссылку openflux://"
+            }
+            if (p.protocol == "olcrtc" && p.carrierConfig.isBlank()) out += "olcRTC: импортируйте ссылку olcrtc://"
+            if (p.protocol in setOf("mrtt", "csqtt", "qwdtt", "wdttplus", "freeturn") && p.server.host.isBlank()) {
+                out += "не задан сервер"
+            }
+            if (p.protocol in setOf("mrtt", "csqtt", "qwdtt", "wdttplus", "freeturn") && p.server.password.isBlank()) {
+                out += "не задан пароль"
+            }
+            return out
+        }
         if (p.server.host.isBlank()) out += "не задан сервер"
         if (p.carrier == "telemost") out += "Telemost не реализован"
         if (p.carrier == "s3" && (p.s3.endpoint.isBlank() || p.s3.bucket.isBlank())) {

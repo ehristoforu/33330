@@ -216,7 +216,7 @@ internal fun ProfileCard(
                     modifier = Modifier.widthIn(max = 160.dp),
                 )
             } else {
-                Pill(providerLabel(profile.provider), tone = colors.primary)
+                Pill(if (profile.protocol == "fctt") providerLabel(profile.provider) else "${profile.protocol} · ${profile.provider}", tone = colors.primary)
                 Pill(carrierLabel(profile.carrier), tone = colors.onSurfaceVariant)
                 if (profile.carrier == "turn" || profile.carrier == "direct") {
                     Pill("${profile.transport.uppercase()} · ${profile.obfs}", tone = colors.onSurfaceVariant)

@@ -32,3 +32,14 @@ local.properties
 # временные файлы
 *.tmp
 *.bak
+
+# native carriers extracted from pinned RawlineMobile release
+.cache/rawline/
+android/app/src/main/jniLibs/arm64-v8a/libopenflux.so
+android/app/src/main/jniLibs/arm64-v8a/libopenfluxkey.so
+android/app/src/main/jniLibs/arm64-v8a/libolcrtc.so
+android/app/src/main/jniLibs/arm64-v8a/libqwdtt.so
+android/app/src/main/jniLibs/arm64-v8a/libmrtt.so
+android/app/src/main/jniLibs/arm64-v8a/libwdttplus.so
+android/app/src/main/jniLibs/arm64-v8a/libfreeturn.so
+android/app/src/main/assets/carrier-licenses/
