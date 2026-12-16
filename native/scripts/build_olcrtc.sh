@@ -30,7 +30,8 @@ for ABI in "$@"; do
     go build -buildvcs=false -trimpath -buildmode=pie \
       -ldflags='-s -w -checklinkname=0 -linkmode=external -extldflags=-Wl,-z,max-page-size=16384' \
       -o "$OUT/libolcrtc.so" ./cmd/framecraft-olcrtc)
-  "$TOOLS/llvm-readelf" -h "$OUT/libolcrtc.so" | grep -q 'Type:.*DYN'
+  elf_header=$("$TOOLS/llvm-readelf" -h "$OUT/libolcrtc.so")
+  grep -q 'Type:.*DYN' <<<"$elf_header"
   { cat "$SOURCE/LICENSE"; printf '\n'; cat "$SOURCE/NOTICE"; } > "$OUT/OLCRTC-LICENSE"
   printf 'olcRTC %s\nAndroid ABI %s\n' "$OLC" "$ABI" > "$OUT/SOURCES.txt"
   (cd "$OUT"; sha256sum libolcrtc.so OLCRTC-LICENSE SOURCES.txt > SHA256SUMS)

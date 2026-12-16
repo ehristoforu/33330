@@ -32,7 +32,8 @@ FLAGS='-s -w -checklinkname=0 -linkmode=external -extldflags=-Wl,-z,max-page-siz
 (cd "$SOURCE/mrtt/go_client"; go build -buildvcs=false -trimpath -buildmode=pie -ldflags="$FLAGS" -o "$OUT/libmrtt.so" .)
 (cd "$SOURCE/mrtt/mdtt"; go build -buildvcs=false -mod=readonly -trimpath -buildmode=pie -ldflags="$FLAGS" -o "$OUT/libmdtt.so" ./cmd/client)
 for binary in "$OUT/libmrtt.so" "$OUT/libmdtt.so"; do
-  "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary" | grep -q 'Type:.*DYN'
+  elf_header=$("$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary")
+  grep -q 'Type:.*DYN' <<<"$elf_header"
 done
 cp "$SOURCE/mrtt/LICENSE" "$OUT/MRTT-LICENSE"
 printf 'MRTT %s\nFrameCraft %s\nAndroid ABI %s\n' "$MRTT" "$FRAMECRAFT" "$ABI" > "$OUT/SOURCES.txt"

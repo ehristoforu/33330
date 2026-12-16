@@ -1,13 +1,13 @@
 package obfs
 
 import (
+	"FrameCraftCore/internal/juicity"
+	"FrameCraftCore/internal/karing"
+	"FrameCraftCore/internal/ssr"
 	"context"
 	"errors"
 	"net"
 	"net/netip"
-	"FrameCraftCore/internal/ssr"
-	"FrameCraftCore/internal/juicity"
-	"FrameCraftCore/internal/karing"
 	"strings"
 	"sync"
 	"time"

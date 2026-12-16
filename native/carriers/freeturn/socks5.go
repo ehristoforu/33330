@@ -13,10 +13,10 @@ import (
 )
 
 type SOCKSProxy struct {
-	vn           *virtualNet
-	socksUser    string
-	socksPass    string
-	logf         func(string, ...any)
+	vn        *virtualNet
+	socksUser string
+	socksPass string
+	logf      func(string, ...any)
 }
 
 func (p *SOCKSProxy) handleSOCKS(c net.Conn) {
