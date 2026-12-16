@@ -2,11 +2,7 @@ package dev.framecraft.app.tunnel
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.net.InetSocketAddress
-import java.net.Proxy
-import java.util.concurrent.TimeUnit
+import java.io.IOException
 
 data class ProbeState(
     val running: Boolean = false,
@@ -26,12 +22,6 @@ data class ProbeState(
 object ProbeRunner {
     private val _state = MutableStateFlow(ProbeState())
     val state: StateFlow<ProbeState> = _state
-
-    private val testServers = listOf(
-        "cloudflare" to "https://cp.cloudflare.com/generate_204",
-        "cachefly" to "http://cachefly.cachefly.net/100k.txt",
-        "thinkbroadband" to "http://ipv4.download.thinkbroadband.com/5MB.zip",
-    )
 
     fun onCoreLine(line: String): Boolean {
         if (!line.startsWith("PROBE|")) return false
@@ -82,42 +72,40 @@ object ProbeRunner {
         if (socksPort <= 0) {
             _state.value = ProbeState(
                 running = false,
-                error = "Tor ещё не подключён",
+                error = "Туннель ещё не подключён",
                 updatedAtMs = System.currentTimeMillis(),
             )
             return
         }
-        java.net.Authenticator.setDefault(object : java.net.Authenticator() {
-            override fun getPasswordAuthentication(): java.net.PasswordAuthentication? {
-                if (socksUser.isEmpty() || requestorType != java.net.Authenticator.RequestorType.PROXY) return null
-                return java.net.PasswordAuthentication(socksUser, socksPass.toCharArray())
-            }
-        })
         val attempt = probeAttempt.incrementAndGet()
         _state.value = ProbeState(running = true)
         Thread({
-            val client = OkHttpClient.Builder()
-                .proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort)))
-                .connectTimeout(8, TimeUnit.SECONDS)
-                .readTimeout(12, TimeUnit.SECONDS)
-                .callTimeout(15, TimeUnit.SECONDS)
-                .retryOnConnectionFailure(false)
-                .build()
             val deadline = System.currentTimeMillis() + 45_000L
             var error = ""
             try {
-                val probe = Request.Builder().url("http://cp.cloudflare.com/generate_204").build()
                 val start = System.currentTimeMillis()
-                client.newCall(probe).execute().use { resp ->
-                    if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-                    resp.body?.bytes()
-                }
+                val probe = Socks5Wire.request(
+                    socksPort, socksUser, socksPass,
+                    "https://cp.cloudflare.com/generate_204",
+                    maxBody = 64,
+                    connectTimeoutMs = 8_000,
+                    readTimeoutMs = 12_000,
+                    totalTimeoutMs = 15_000,
+                )
+                if (probe.code !in 200..399) throw IOException("HTTP ${probe.code}")
                 val ping = System.currentTimeMillis() - start
-
-                val trace = httpGet(client, "https://www.cloudflare.com/cdn-cgi/trace")
-                val f = fields(trace.replace('\n', '|'))
+                val trace = Socks5Wire.request(
+                    socksPort, socksUser, socksPass,
+                    "https://www.cloudflare.com/cdn-cgi/trace",
+                    maxBody = 8192,
+                    connectTimeoutMs = 8_000,
+                    readTimeoutMs = 12_000,
+                    totalTimeoutMs = 15_000,
+                )
+                if (trace.code !in 200..299) throw IOException("HTTP ${trace.code}")
+                val f = fields(String(trace.body, Charsets.UTF_8).replace('\n', '|'))
                 if (attempt == probeAttempt.get()) {
-                    CoreController.log("[probe] интернет OK · ping ${ping} мс")
+                    CoreController.log("[probe] интернет OK · ping $ping мс")
                     _state.value = _state.value.copy(
                         running = true,
                         internet = true,
@@ -129,7 +117,16 @@ object ProbeRunner {
                 }
                 if (System.currentTimeMillis() < deadline) {
                     val speedStart = System.currentTimeMillis()
-                    val bytes = download(client, "https://speed.cloudflare.com/__down?bytes=2000000", 4L shl 20, 12_000L)
+                    val bytes = runCatching {
+                        Socks5Wire.request(
+                            socksPort, socksUser, socksPass,
+                            "https://speed.cloudflare.com/__down?bytes=2000000",
+                            maxBody = 4 shl 20,
+                            connectTimeoutMs = 8_000,
+                            readTimeoutMs = 12_000,
+                            totalTimeoutMs = 12_000,
+                        ).body.size.toLong()
+                    }.getOrDefault(0L)
                     val sec = (System.currentTimeMillis() - speedStart).coerceAtLeast(1) / 1000.0
                     if (attempt == probeAttempt.get()) {
                         _state.value = _state.value.copy(
@@ -142,8 +139,6 @@ object ProbeRunner {
                 error = e.message ?: e.javaClass.simpleName
                 CoreController.log("[probe] ошибка: $error")
             } finally {
-                runCatching { client.dispatcher.executorService.shutdown() }
-                runCatching { client.connectionPool.evictAll() }
                 if (attempt == probeAttempt.get()) {
                     _state.value = _state.value.copy(
                         running = false,
@@ -152,44 +147,7 @@ object ProbeRunner {
                     )
                 }
             }
-        }, "framecraft-probe-tor").apply { isDaemon = true }.start()
-    }
-
-    private fun httpGet(client: OkHttpClient, url: String): String {
-        val req = Request.Builder().url(url).build()
-        return client.newCall(req).execute().use { it.body?.string().orEmpty() }
-    }
-
-    private fun download(client: OkHttpClient, url: String, limit: Long, maxMs: Long): Long {
-        val req = Request.Builder().url(url).build()
-        var total = 0L
-        val started = System.currentTimeMillis()
-        val call = client.newCall(req)
-        val watchdog = java.util.Timer(true).apply {
-            schedule(object : java.util.TimerTask() {
-                override fun run() {
-                    if (System.currentTimeMillis() - started > maxMs) runCatching { call.cancel() }
-                }
-            }, maxMs + 200)
-        }
-        try {
-            call.execute().use { resp ->
-                val body = resp.body ?: return 0L
-                val buf = ByteArray(64 * 1024)
-                body.byteStream().use { input ->
-                    while (total < limit) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        total += n
-                        if (System.currentTimeMillis() - started > maxMs) break
-                    }
-                }
-            }
-        } catch (_: Throwable) {
-        } finally {
-            watchdog.cancel()
-        }
-        return total
+        }, "framecraft-probe-socks").apply { isDaemon = true }.start()
     }
 
     private fun fields(s: String): Map<String, String> =

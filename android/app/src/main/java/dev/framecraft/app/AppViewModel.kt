@@ -260,8 +260,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val tor = c.settings.netMode == "tor" || core.value.activeCarrier == "tor"
-        if (tor) dev.framecraft.app.tunnel.ProbeRunner.runTor(dev.framecraft.app.tor.TorEngine.socksPort)
-        else {
+        val nativePort = dev.framecraft.app.carrier.CarrierManager.currentSocksPort()
+        val activeNative = c.profiles.firstOrNull { it.id == c.activeId }
+            ?.let { dev.framecraft.app.carrier.NativeCarrierRegistry.isNativeProtocol(it.protocol) } == true
+        if (tor) {
+            dev.framecraft.app.tunnel.ProbeRunner.runTor(dev.framecraft.app.tor.TorEngine.socksPort)
+        } else if (dev.framecraft.app.carrier.CarrierManager.isRunning() && nativePort > 0) {
+            val creds = dev.framecraft.app.carrier.CarrierManager.currentCredentials()
+            dev.framecraft.app.tunnel.ProbeRunner.runTor(
+                nativePort,
+                creds?.username.orEmpty(),
+                creds?.password.orEmpty(),
+            )
+        } else if (activeNative) {
+            dev.framecraft.app.tunnel.ProbeRunner.runTor(0)
+        } else {
             dev.framecraft.app.tunnel.ProbeRunner.markRunning()
             dev.framecraft.app.tunnel.CoreController.feedLine("PROBE")
         }
