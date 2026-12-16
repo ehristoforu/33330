@@ -90,6 +90,7 @@ object SshDeployer {
             val adminTokenOut = Regex("FRAMECRAFT_ADMIN_TOKEN\\|([^\\s]+)").find(log)?.groupValues?.get(1).orEmpty()
             val ver = Regex("FRAMECRAFT_VERSION\\|([^\\s]+)").find(log)?.groupValues?.get(1).orEmpty()
             runCatching { exec(session, "rm -rf $staged") }
+            val errLine = Regex("FRAMECRAFT_ERROR\\|([^\\n]+)").find(log)?.groupValues?.get(1).orEmpty()
             return DeployResult(
                 ok = log.contains("FRAMECRAFT_OK"),
                 pin = sshPin,
@@ -97,7 +98,7 @@ object SshDeployer {
                 adminToken = adminTokenOut,
                 version = ver,
                 log = log,
-                error = if (log.contains("FRAMECRAFT_OK")) "" else "Установщик не завершился успешно",
+                error = if (log.contains("FRAMECRAFT_OK")) "" else errLine.ifBlank { "Установщик не завершился успешно" },
             )
         } catch (e: Exception) {
             return DeployResult(false, log = out.toString(), error = e.message ?: e.javaClass.simpleName)
@@ -105,6 +106,32 @@ object SshDeployer {
             runCatching { session?.disconnect() }
         }
     }
+
+    fun uninstall(ctx: Context, host: ManagedHost): DeployResult {
+        val out = StringBuilder()
+        var session: Session? = null
+        try {
+            session = openSession(host)
+            val staged = "/tmp/framecraft-uninstall-" + System.currentTimeMillis()
+            exec(session, "mkdir -p $staged && chmod 700 $staged")
+            val sftp = session.openChannel("sftp") as? ChannelSftp
+                ?: return DeployResult(false, error = "SSH: канал sftp недоступен")
+            sftp.connect(15000)
+            ctx.assets.open("install.sh").use { sftp.put(it, "$staged/install.sh") }
+            sftp.disconnect()
+            val log = exec(session, "cd $staged && chmod 700 install.sh && bash install.sh uninstall")
+            out.append(log)
+            runCatching { exec(session, "rm -rf $staged") }
+            val ok = log.contains("FRAMECRAFT_UNINSTALL_OK")
+            val errLine = Regex("FRAMECRAFT_ERROR\\|([^\\n]+)").find(log)?.groupValues?.get(1).orEmpty()
+            return DeployResult(ok = ok, log = log, error = if (ok) "" else errLine.ifBlank { "Удаление не завершилось успешно" })
+        } catch (e: Exception) {
+            return DeployResult(false, log = out.toString(), error = e.message ?: e.javaClass.simpleName)
+        } finally {
+            runCatching { session?.disconnect() }
+        }
+    }
+
 
     internal fun openSession(host: ManagedHost, sshPasswordOverride: String = ""): Session {
         val jsch = JSch()

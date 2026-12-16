@@ -285,6 +285,7 @@ private fun ServerOverviewScreen(
     val serverLogs by vm.serverLogs.collectAsStateWithLifecycle()
     var showLogs by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmUninstall by remember { mutableStateOf(false) }
 
     LaunchedEffect(host.id) {
         vm.refreshServerAdmin(host)
@@ -369,6 +370,19 @@ private fun ServerOverviewScreen(
         }
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { vm.restartServer(host) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) { Text("Перезапустить сервер") }
+                OutlinedButton(
+                    onClick = { confirmUninstall = true },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.weight(1f),
+                ) { Text("Удалить сервер") }
+            }
             OutlinedButton(
                 onClick = {
                     if (showLogs) { showLogs = false } else { showLogs = true; vm.loadServerLogs(host) }
@@ -432,6 +446,21 @@ private fun ServerOverviewScreen(
                 Text("Удалить сервер из списка")
             }
         }
+    }
+
+    if (confirmUninstall) {
+        AlertDialog(
+            onDismissRequest = { confirmUninstall = false },
+            title = { Text("Удалить сервер на VPS?") },
+            text = { Text("Будет остановлен сервис framecraft и удалён бинарник. Конфигурация в /etc/framecraft сохранится. Действие выполнится по SSH.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUninstall = false
+                    vm.uninstallServer(host, host.sshPassword) { }
+                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmUninstall = false }) { Text("Отмена") } },
+        )
     }
 
     if (confirmDelete) {
@@ -539,6 +568,11 @@ private fun AccessListScreen(
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         ) { Text("+30 дн.", style = MaterialTheme.typography.labelSmall) }
+                        OutlinedButton(
+                            onClick = { vm.resetServerDevices(host, item.id) },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) { Text("Сброс устройств", style = MaterialTheme.typography.labelSmall) }
                         IconButton(onClick = {
                             vm.generateServerLink(
                                 host = host,
@@ -564,7 +598,7 @@ private fun AccessListScreen(
         var maxDev by remember { mutableStateOf("0") }
         var protocol by remember { mutableStateOf("") }
         var method by remember { mutableStateOf("") }
-        val protocolOptions = listOf("", "fctt", "qwdtt", "csqtt", "olcrtc", "openflux", "mrtt")
+        val protocolOptions = listOf("", "fctt", "qwdtt", "csqtt", "mrtt", "olcrtc", "openflux", "openfluxkey", "wdttplus", "freeturn")
         val methodOptions = listOf("", "raw", "dtls", "wg", "socks", "ws", "turn", "s3", "webrtc", "probe")
         AlertDialog(
             onDismissRequest = { showCreate = false },

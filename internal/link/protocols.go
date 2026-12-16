@@ -12,6 +12,9 @@ var allProtocols = []string{
 	config.ProtocolCSQTT,
 	config.ProtocolOLCRTC,
 	config.ProtocolOpenFlux,
+	config.ProtocolOpenFluxK,
+	config.ProtocolWDTTPlus,
+	config.ProtocolFreeTurn,
 	config.ProtocolMRTT,
 }
 
@@ -39,12 +42,15 @@ var schemeProtocol = map[string]string{
 }
 
 var protocolDefaultMethod = map[string]string{
-	config.ProtocolFCTT:     config.MethodRaw,
-	config.ProtocolQWDTT:    config.MethodRaw,
-	config.ProtocolCSQTT:    config.MethodRaw,
-	config.ProtocolMRTT:     config.MethodRaw,
-	config.ProtocolOLCRTC:   config.MethodTurn,
-	config.ProtocolOpenFlux: config.MethodRaw,
+	config.ProtocolFCTT:      config.MethodRaw,
+	config.ProtocolQWDTT:     config.MethodRaw,
+	config.ProtocolCSQTT:     config.MethodRaw,
+	config.ProtocolMRTT:      config.MethodRaw,
+	config.ProtocolOLCRTC:    config.MethodTurn,
+	config.ProtocolOpenFlux:  config.MethodRaw,
+	config.ProtocolOpenFluxK: config.MethodRaw,
+	config.ProtocolWDTTPlus:  config.MethodRaw,
+	config.ProtocolFreeTurn:  config.MethodRaw,
 }
 
 func Protocols() []string { return append([]string(nil), allProtocols...) }

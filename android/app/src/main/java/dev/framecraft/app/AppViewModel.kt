@@ -648,6 +648,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun restartServer(host: ManagedHost) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val res = withContext(Dispatchers.IO) { ServerAdminClient.restartServer(host) }
+            _adminBusy.value = false
+            res.onSuccess {
+                _message.value = "Сервер перезапускается"
+                refreshServerAdmin(host)
+            }.onFailure { _message.value = "Перезапуск: ${it.message}" }
+        }
+    }
+
+    fun resetServerDevices(host: ManagedHost, id: String) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val res = withContext(Dispatchers.IO) { ServerAdminClient.resetDevices(host, id) }
+            _adminBusy.value = false
+            res.onSuccess {
+                _message.value = "Устройства ключа сброшены"
+                refreshServerAdmin(host)
+            }.onFailure { _message.value = "Сброс устройств: ${it.message}" }
+        }
+    }
+
+    fun uninstallServer(host: ManagedHost, sshPassword: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            _deployLog.value = "Удаление сервера ${host.host}…"
+            val res = withContext(Dispatchers.IO) {
+                runCatching { SshDeployer.uninstall(getApplication(), host.copy(sshPassword = sshPassword.ifBlank { host.sshPassword })) }
+            }
+            val r = res.getOrNull()
+            _deployLog.value = r?.log?.ifBlank { "Готово" } ?: "Ошибка: ${res.exceptionOrNull()?.message}"
+            val ok = r?.ok == true
+            if (ok) {
+                saveHost(host.copy(adminToken = "", adminPin = "", version = ""))
+                _message.value = "Сервер удалён"
+            } else {
+                _message.value = "Удаление не выполнено: ${r?.error ?: res.exceptionOrNull()?.message.orEmpty()}"
+            }
+            onDone(ok)
+        }
+    }
+
     fun loadServerLogs(host: ManagedHost) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) { ServerAdminClient.fetchLogs(host) }

@@ -121,11 +121,19 @@ object ServerAdminClient {
         disabled: Boolean? = null,
         addDays: Int = 0,
         maxDevices: Int? = null,
+        protocols: List<String>? = null,
+        methods: List<String>? = null,
+        upBytes: Long? = null,
+        downBytes: Long? = null,
     ): Result<Unit> = runCatching {
         val body = JSONObject().put("id", id)
         if (disabled != null) body.put("disabled", disabled)
         if (addDays > 0) body.put("addDays", addDays)
         if (maxDevices != null) body.put("maxDevices", maxDevices)
+        if (protocols != null) body.put("protocols", JSONArray(protocols))
+        if (methods != null) body.put("methods", JSONArray(methods))
+        if (upBytes != null) body.put("upBytes", upBytes)
+        if (downBytes != null) body.put("downBytes", downBytes)
         request(host, "POST", "/admin/access/update", body.toString())
         Unit
     }
@@ -167,6 +175,11 @@ object ServerAdminClient {
         }
         val obj = JSONObject(request(host, "GET", q, null))
         obj.optString("uri").ifBlank { error("Сервер не вернул ссылку") }
+    }
+
+    fun restartServer(host: ManagedHost): Result<Unit> = runCatching {
+        request(host, "POST", "/admin/restart", "{}")
+        Unit
     }
 
     fun fetchLogs(host: ManagedHost, limit: Int = 200, level: String = ""): Result<List<ServerLogEntry>> = runCatching {
