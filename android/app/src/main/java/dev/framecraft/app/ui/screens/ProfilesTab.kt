@@ -139,7 +139,7 @@ fun ProfilesTab(
                     AppSectionCard {
                         Text("Профилей пока нет", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            "Импортируйте ссылку fctt://, qwdtt://, wdtt://, freeturn://, mrtt://, openflux:// или создайте профиль вручную.",
+                            "Импортируйте fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn:// или ссылку TURN-протокола: Telemost, MAX, VK, OK, Jitsi.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

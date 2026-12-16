@@ -335,8 +335,8 @@ class AuthActivity : Activity() {
         lastTokenAttempt = now
         val cm = CookieManager.getInstance()
         val cookies = listOf(
-            "https://login.vk.ru/", "https://vk.ru/", "https://m.vk.ru/",
-            "https://login.vk.com/", "https://vk.com/", "https://m.vk.com/",
+            "https://login.vk.ru/", "https://vk.ru/", "https://m.vk.ru/", "https://id.vk.ru/",
+            "https://login.vk.com/", "https://vk.com/", "https://m.vk.com/", "https://id.vk.com/",
         ).mapNotNull { cm.getCookie(it) }.joinToString("; ")
         if (!cookies.contains("remixsid=")) return
         checkingToken = true
@@ -356,13 +356,20 @@ class AuthActivity : Activity() {
                     c.setRequestProperty("Origin", "https://$domain")
                     c.setRequestProperty("Referer", "https://$domain/")
                     c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-                    val body = "version=1&app_id=6287487&access_token="
+                    val body = "version=1&app_id=6287487"
                     c.outputStream.use { it.write(body.toByteArray()) }
-                    val text = c.inputStream.bufferedReader().readText()
-                    last = text.take(120)
-                    val o = org.json.JSONObject(text)
+                    val code = c.responseCode
+                    val stream = if (code in 200..299) c.inputStream else c.errorStream
+                    val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    last = text.take(160)
+                    val o = org.json.JSONObject(text.ifBlank { "{}" })
                     token = o.optJSONObject("data")?.optString("access_token").orEmpty()
                     if (token.isBlank()) token = o.optString("access_token")
+                    if (token.isBlank()) {
+                        val err = o.optJSONObject("error")
+                        val msg = err?.optString("error_msg").orEmpty().ifBlank { o.optString("error_msg") }
+                        if (msg.isNotBlank()) last = msg
+                    }
                     if (token.isNotBlank()) break
                 } catch (e: Exception) {
                     last = e.message.orEmpty()

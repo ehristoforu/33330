@@ -228,7 +228,7 @@ func (s *Store) Touch(accessID, deviceID string, up, down int64) {
 func (s *Store) Add(a *config.Access) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.byPass[a.Password] != nil || s.byID[a.ID] != nil {
+	if a.Password == "" || s.byPass[a.Password] != nil || s.byID[a.ID] != nil {
 		return errors.New("access already exists")
 	}
 	if a.Devices == nil {
@@ -247,7 +247,32 @@ func (s *Store) Update(id string, fn func(*config.Access)) error {
 	if a == nil {
 		return errors.New("not found")
 	}
+	oldPass := a.Password
 	fn(a)
+	if a.Password != oldPass {
+		if s.byPass[a.Password] != nil {
+			a.Password = oldPass
+			return errors.New("password already exists")
+		}
+		delete(s.byPass, oldPass)
+		s.byPass[a.Password] = a
+	}
+	s.dirty = true
+	return s.saveLocked()
+}
+
+func (s *Store) ResetDevices(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.byID[id]
+	if a == nil {
+		return errors.New("not found")
+	}
+	for devID, d := range a.Devices {
+		delete(s.usedIP, d.IP)
+		_ = devID
+	}
+	a.Devices = map[string]config.Device{}
 	s.dirty = true
 	return s.saveLocked()
 }

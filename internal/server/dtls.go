@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/framecraft/framecraft/internal/config"
 	"github.com/pion/dtls/v3"
 	"github.com/pion/dtls/v3/pkg/crypto/selfsign"
 )
@@ -124,6 +125,10 @@ func (l *DTLSListener) servePeer(ctx context.Context, p *dtlsPeerConn, id int) {
 	acc, _, err := l.store.Authenticate(password, deviceID)
 	if err != nil {
 		_, _ = dc.Write([]byte("DENIED:" + dtlsReason(err)))
+		return
+	}
+	if !AccessAllows(acc, config.ProtocolFCTT, config.MethodDTLS) {
+		_, _ = dc.Write([]byte("DENIED:protocol"))
 		return
 	}
 	if _, err = l.store.AssignDevice(acc, deviceID, ""); err != nil {

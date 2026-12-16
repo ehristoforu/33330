@@ -16,6 +16,7 @@ import dev.framecraft.app.data.isTunnelProfile
 import dev.framecraft.app.deploy.AccessEntry
 import dev.framecraft.app.deploy.DeployResult
 import dev.framecraft.app.deploy.ServerAdminClient
+import dev.framecraft.app.deploy.ServerLogEntry
 import dev.framecraft.app.deploy.ServerInfo
 import dev.framecraft.app.deploy.SshDeployer
 import dev.framecraft.app.network.FrameCraftNetworkHelper
@@ -73,6 +74,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _accessList = MutableStateFlow<List<AccessEntry>>(emptyList())
     val accessList: StateFlow<List<AccessEntry>> = _accessList
+
+    private val _serverLogs = MutableStateFlow<List<ServerLogEntry>>(emptyList())
+    val serverLogs: StateFlow<List<ServerLogEntry>> = _serverLogs
 
     private val _adminBusy = MutableStateFlow(false)
     val adminBusy: StateFlow<Boolean> = _adminBusy
@@ -549,11 +553,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun createServerAccess(host: ManagedHost, label: String, password: String, maxDevices: Int) {
+    fun createServerAccess(
+        host: ManagedHost,
+        label: String,
+        password: String,
+        maxDevices: Int,
+        protocols: List<String> = emptyList(),
+        methods: List<String> = emptyList(),
+    ) {
         viewModelScope.launch {
             _adminBusy.value = true
             val res = withContext(Dispatchers.IO) {
-                ServerAdminClient.createAccess(host, label, password, maxDevices)
+                ServerAdminClient.createAccess(host, label, password, maxDevices, protocols, methods)
             }
             res.onSuccess {
                 _message.value = "Доступ создан"
@@ -609,7 +620,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun generateServerLink(host: ManagedHost, entry: AccessEntry, onLink: (String) -> Unit) {
+    fun generateServerLink(
+        host: ManagedHost,
+        entry: AccessEntry,
+        protocol: String = "fctt",
+        method: String = "raw",
+        provider: String = "",
+        carrier: String = "",
+        mode: String = "",
+        onLink: (String) -> Unit,
+    ) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
                 ServerAdminClient.generateLink(
@@ -617,9 +637,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     password = entry.password,
                     name = entry.label.ifBlank { host.name.ifBlank { host.host } },
                     invite = active()?.invite.orEmpty(),
+                    protocol = protocol,
+                    method = method,
+                    provider = provider,
+                    carrier = carrier,
+                    mode = mode,
                 )
             }
             res.onSuccess(onLink).onFailure { _message.value = "Ошибка: ${it.message}" }
+        }
+    }
+
+    fun loadServerLogs(host: ManagedHost) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { ServerAdminClient.fetchLogs(host) }
+            res.onSuccess { _serverLogs.value = it }
+                .onFailure { _message.value = "Логи сервера: ${it.message}" }
         }
     }
 

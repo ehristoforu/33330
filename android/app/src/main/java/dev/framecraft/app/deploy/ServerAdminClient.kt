@@ -26,7 +26,15 @@ data class ServerInfo(
     val deviceCount: Int = 0,
     val publicHost: String = "",
     val tun: String = "",
+    val protocols: List<String> = emptyList(),
+    val methods: List<String> = emptyList(),
     val capabilities: List<String> = emptyList(),
+)
+
+data class ServerLogEntry(
+    val time: String = "",
+    val level: String = "",
+    val message: String = "",
 )
 
 data class AccessEntry(
@@ -39,6 +47,8 @@ data class AccessEntry(
     val deviceCount: Int,
     val upBytes: Long,
     val downBytes: Long,
+    val protocols: List<String> = emptyList(),
+    val methods: List<String> = emptyList(),
 )
 
 object ServerAdminClient {
@@ -60,6 +70,8 @@ object ServerAdminClient {
             deviceCount = obj.optInt("deviceCount"),
             publicHost = obj.optString("publicHost"),
             tun = obj.optString("tun"),
+            protocols = obj.stringList("protocols"),
+            methods = obj.stringList("methods"),
         )
     }
 
@@ -79,17 +91,27 @@ object ServerAdminClient {
                 deviceCount = devs?.length() ?: 0,
                 upBytes = a.optLong("upBytes"),
                 downBytes = a.optLong("downBytes"),
+                protocols = a.stringList("protocols"),
+                methods = a.stringList("methods"),
             )
         }
     }
 
-    fun createAccess(host: ManagedHost, label: String, password: String, maxDevices: Int = 0): Result<Unit> = runCatching {
+    fun createAccess(
+        host: ManagedHost,
+        label: String,
+        password: String,
+        maxDevices: Int = 0,
+        protocols: List<String> = emptyList(),
+        methods: List<String> = emptyList(),
+    ): Result<Unit> = runCatching {
         val body = JSONObject()
             .put("label", label)
             .put("password", password)
             .put("maxDevices", maxDevices)
-            .toString()
-        request(host, "POST", "/admin/access", body)
+        if (protocols.isNotEmpty()) body.put("protocols", JSONArray(protocols))
+        if (methods.isNotEmpty()) body.put("methods", JSONArray(methods))
+        request(host, "POST", "/admin/access", body.toString())
         Unit
     }
 
@@ -114,19 +136,58 @@ object ServerAdminClient {
         Unit
     }
 
-    fun generateLink(host: ManagedHost, password: String, name: String, invite: String = ""): Result<String> = runCatching {
+    fun generateLink(
+        host: ManagedHost,
+        password: String,
+        name: String,
+        invite: String = "",
+        protocol: String = "fctt",
+        method: String = "raw",
+        provider: String = "",
+        carrier: String = "",
+        mode: String = "",
+        encPass: String = "",
+    ): Result<String> = runCatching {
         val port = host.dtlsPort.takeIf { it > 0 } ?: 56000
         val raw = host.rawPort.takeIf { it > 0 } ?: 56003
+        fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
         val q = buildString {
-            append("/admin/link?host=").append(java.net.URLEncoder.encode(host.host, "UTF-8"))
+            append("/admin/link?host=").append(enc(host.host))
             append("&port=").append(port)
             append("&raw=").append(raw)
-            append("&password=").append(java.net.URLEncoder.encode(password, "UTF-8"))
-            append("&name=").append(java.net.URLEncoder.encode(name, "UTF-8"))
-            if (invite.isNotBlank()) append("&invite=").append(java.net.URLEncoder.encode(invite, "UTF-8"))
+            append("&password=").append(enc(password))
+            append("&name=").append(enc(name))
+            append("&protocol=").append(enc(protocol))
+            append("&method=").append(enc(method))
+            if (provider.isNotBlank()) append("&provider=").append(enc(provider))
+            if (carrier.isNotBlank()) append("&carrier=").append(enc(carrier))
+            if (mode.isNotBlank()) append("&mode=").append(enc(mode))
+            if (invite.isNotBlank()) append("&invite=").append(enc(invite))
+            if (encPass.isNotBlank()) append("&encPass=").append(enc(encPass))
         }
         val obj = JSONObject(request(host, "GET", q, null))
         obj.optString("uri").ifBlank { error("Сервер не вернул ссылку") }
+    }
+
+    fun fetchLogs(host: ManagedHost, limit: Int = 200, level: String = ""): Result<List<ServerLogEntry>> = runCatching {
+        val path = "/admin/logs?limit=$limit" + if (level.isNotBlank()) "&level=$level" else ""
+        val obj = JSONObject(request(host, "GET", path, null))
+        val arr = obj.optJSONArray("logs") ?: JSONArray()
+        (0 until arr.length()).mapNotNull { i ->
+            val e = arr.optJSONObject(i) ?: return@mapNotNull null
+            ServerLogEntry(e.optString("time"), e.optString("level"), e.optString("message"))
+        }
+    }
+
+    fun resetDevices(host: ManagedHost, id: String): Result<Unit> = runCatching {
+        val body = JSONObject().put("id", id).toString()
+        request(host, "POST", "/admin/access/reset-devices", body)
+        Unit
+    }
+
+    private fun JSONObject.stringList(key: String): List<String> {
+        val a = optJSONArray(key) ?: return emptyList()
+        return (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
     }
 
     private fun request(host: ManagedHost, method: String, path: String, jsonBody: String?): String {

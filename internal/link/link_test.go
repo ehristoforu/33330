@@ -107,3 +107,49 @@ func TestQwDTTTeamsProvider(t *testing.T) {
 		t.Fatalf("invite = %q, want пусто", p.Invite)
 	}
 }
+
+func TestProtocolMethodFields(t *testing.T) {
+	p := config.Profile{
+		Name:     "Universal",
+		Protocol: config.ProtocolOLCRTC,
+		Method:   config.MethodTurn,
+		Server:   config.Server{Host: "srv.example", Port: 56000, RawPort: 56003, Password: "pw"},
+	}
+	s, err := Encode(p, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix([]byte(s), []byte("fctt://v1/")) {
+		t.Fatalf("not fctt link: %s", s)
+	}
+	got, err := Decode(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Protocol != config.ProtocolOLCRTC || got.Method != config.MethodTurn {
+		t.Fatalf("protocol/method lost: %+v", got)
+	}
+	legacy, err := Decode("qwdtt://config?peer=1.2.3.4:56000&pass=x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if legacy.Protocol != config.ProtocolQWDTT || legacy.Method != config.MethodRaw {
+		t.Fatalf("qwdtt protocol: %+v", legacy)
+	}
+	if _, ok := NormalizeProtocol("unknown"); ok {
+		t.Fatal("unknown protocol must fail")
+	}
+	if m, ok := NormalizeMethod("WireGuard"); !ok || m != config.MethodWG {
+		t.Fatalf("method alias: %v %v", m, ok)
+	}
+}
+
+func TestQueryProtocolMethod(t *testing.T) {
+	got, err := Decode("fctt://connect?host=1.2.3.4&pass=x&protocol=csqtt&method=dtls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Protocol != config.ProtocolCSQTT || got.Method != config.MethodDTLS {
+		t.Fatalf("query protocol/method: %+v", got)
+	}
+}

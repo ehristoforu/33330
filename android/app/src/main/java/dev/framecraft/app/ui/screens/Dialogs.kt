@@ -508,7 +508,10 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     value = raw,
                     onValueChange = { raw = it },
                     label = {
-                        Text(if (mode == "sub") "https://... (ссылка на подписку)" else "fctt://, qwdtt://, wdtt://, openflux:// или JSON")
+                        Text(
+                            if (mode == "sub") "https://... (ссылка на подписку)"
+                            else "fctt://, telemost, max, vk/ok, jitsi, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux:// или JSON"
+                        )
                     },
                     minLines = if (mode == "sub") 1 else 3,
                     maxLines = 6,

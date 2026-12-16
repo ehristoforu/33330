@@ -84,12 +84,54 @@ object LinkParser {
             low.startsWith("csqtt://") -> fromEncryptedQuery(raw.substring(8), "csqtt-chiper-key", "csqtt")
             low.startsWith("olcrtc://") -> fromOlcrtc(raw)
             low.startsWith("openflux://") -> fromOpenFlux(raw)
+            low.startsWith("telemost://") ->
+                Profile(
+                    name = "Telemost",
+                    carrier = "telemost",
+                    room = Room(url = raw.removePrefix("telemost://").let { if (it.startsWith("http")) it else "https://telemost.yandex.ru/j/$it" }),
+                    protocol = "fctt",
+                    method = "turn",
+                )
+            low.startsWith("max://") || low.startsWith("oneme://") ->
+                Profile(
+                    name = "MAX",
+                    provider = "max",
+                    authMode = "account",
+                    invite = raw.substringAfter("://"),
+                    protocol = "fctt",
+                    method = "turn",
+                )
             low.contains("vk.com/call/join/") || low.contains("vk.ru/call/join/") ->
-                Profile(name = "VK", provider = "vk", invite = raw)
+                Profile(name = "VK", provider = "vk", invite = raw, protocol = "fctt", method = "turn")
             low.contains("ok.ru/joincall/") ->
-                Profile(name = "OK", provider = "ok", authMode = "guest", invite = raw)
+                Profile(name = "OK", provider = "ok", authMode = "guest", invite = raw, protocol = "fctt", method = "turn")
+            low.contains("max.ru/") || low.contains("oneme.ru/") ->
+                Profile(
+                    name = "MAX",
+                    provider = "max",
+                    authMode = "account",
+                    invite = raw,
+                    protocol = "fctt",
+                    method = "turn",
+                )
+            low.contains("meet.jit.si/") || low.contains("8x8.vc/") ->
+                Profile(
+                    name = "Jitsi",
+                    provider = "jitsi",
+                    authMode = "room",
+                    invite = raw,
+                    jitsiRoom = raw.substringAfter("://").substringAfter("/"),
+                    protocol = "fctt",
+                    method = "turn",
+                )
             low.contains("telemost.yandex") ->
-                Profile(name = "Telemost", carrier = "telemost", room = Room(url = raw))
+                Profile(
+                    name = "Telemost",
+                    carrier = "telemost",
+                    room = Room(url = raw),
+                    protocol = "fctt",
+                    method = "turn",
+                )
             else -> throw IllegalArgumentException("unsupported link")
         }
     }
@@ -114,6 +156,8 @@ object LinkParser {
                     "vk-anon" -> "hashes"; "ok" -> "guest"; "jitsi" -> "room"; else -> "account"
                 },
                 invite = p.getQueryParameter("invite") ?: p.getQueryParameter("vk") ?: "",
+                protocol = p.getQueryParameter("protocol")?.takeIf { it.isNotBlank() } ?: "fctt",
+                method = p.getQueryParameter("method")?.takeIf { it.isNotBlank() } ?: "raw",
                 mode = p.getQueryParameter("mode") ?: "raw",
                 obfs = p.getQueryParameter("obfs") ?: "rtp-chacha",
                 wrapSalt = p.getQueryParameter("wrapSalt").orEmpty(),
@@ -198,6 +242,8 @@ object LinkParser {
             provider = "vk",
             authMode = "account",
             invite = hash,
+            protocol = "qwdtt",
+            method = "raw",
             workers = u.getQueryParameter("workers")?.toIntOrNull() ?: 9,
         )
     }
@@ -211,6 +257,8 @@ object LinkParser {
             provider = "vk-anon",
             authMode = "hashes",
             invite = f.drop(5).joinToString(":"),
+            protocol = "qwdtt",
+            method = "raw",
         )
     }
 
@@ -258,6 +306,8 @@ object LinkParser {
             provider = if (provider == "vk") "vk-anon" else provider,
             authMode = when (provider) { "vk" -> "hashes"; "jitsi" -> "room"; else -> "account" },
             invite = invite,
+            protocol = if (salt == "mrtt") "mrtt" else if (salt == "csqtt") "csqtt" else "fctt",
+            method = "raw",
             wrapSalt = salt,
         )
     }
@@ -274,6 +324,8 @@ object LinkParser {
                 carrier = "telemost",
                 room = Room(url = "https://telemost.yandex.ru/j/$room"),
                 server = Server(password = key),
+                protocol = "olcrtc",
+                method = "turn",
             )
         } else {
             Profile(
@@ -283,6 +335,8 @@ object LinkParser {
                 jitsiRoom = room,
                 obfs = if (transport.contains("vp8") || transport.contains("sei")) "rtp-srtp" else "rtp-chacha",
                 server = Server(password = key),
+                protocol = "olcrtc",
+                method = "turn",
             )
         }
     }
@@ -291,7 +345,12 @@ object LinkParser {
         val blob = b64d(raw.substring("openflux://v1/".length))
         val plain = inflateAny(blob) ?: throw IllegalArgumentException("invalid openflux payload")
         val o = JSONObject(String(plain, Charsets.UTF_8))
-        var p = Profile(name = o.optString("name", "OpenFlux"), server = Server(password = o.optString("secret")))
+        var p = Profile(
+            name = o.optString("name", "OpenFlux"),
+            server = Server(password = o.optString("secret")),
+            protocol = "openflux",
+            method = "raw",
+        )
         val arr: JSONArray = o.optJSONArray("transports") ?: JSONArray()
         for (i in 0 until arr.length()) {
             val t = arr.optJSONObject(i) ?: continue

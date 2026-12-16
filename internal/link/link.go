@@ -116,6 +116,8 @@ func parseFrameCraft(raw string) (config.Profile, error) {
 		if p.Invite == "" && q.Get("vk") != "" {
 			p.Invite = q.Get("vk")
 		}
+		p.Protocol = q.Get("protocol")
+		p.Method = q.Get("method")
 		p.Mode = first(q.Get("mode"), config.ModeRaw)
 		p.Obfs = q.Get("obfs")
 		p.WrapSalt = q.Get("wrapSalt")
@@ -143,12 +145,21 @@ func parseFrameCraft(raw string) (config.Profile, error) {
 		}
 		return p, errors.New("link: passphrase required")
 	}
+	var err2 error
 	if r := flate.NewReader(bytes.NewReader(blob)); r != nil {
 		if plain, err := io.ReadAll(io.LimitReader(r, 1<<20)); err == nil && json.Valid(plain) {
-			return p, json.Unmarshal(plain, &p)
+			err2 = json.Unmarshal(plain, &p)
+			if err2 == nil {
+				p.Defaults()
+				return p, nil
+			}
 		}
 	}
-	return p, json.Unmarshal(blob, &p)
+	if err := json.Unmarshal(blob, &p); err != nil {
+		return p, err
+	}
+	p.Defaults()
+	return p, nil
 }
 
 func DecodePass(raw, passphrase string) (config.Profile, error) {
@@ -175,7 +186,11 @@ func DecodePass(raw, passphrase string) (config.Profile, error) {
 	if err != nil {
 		return p, errors.New("link: wrong passphrase")
 	}
-	return p, json.Unmarshal(plain, &p)
+	if err := json.Unmarshal(plain, &p); err != nil {
+		return p, err
+	}
+	p.Defaults()
+	return p, nil
 }
 
 func fromQWDTT(raw string) (config.Profile, error) {
@@ -201,6 +216,8 @@ func fromQWDTT(raw string) (config.Profile, error) {
 		p.Provider = config.ProviderVKTeams
 		p.AuthMode = "guest"
 	}
+	p.Protocol = config.ProtocolQWDTT
+	p.Method = config.MethodRaw
 	p.Mode = config.ModeRaw
 	p.Workers = atoi(q.Get("workers"), 9)
 	p.Defaults()
@@ -222,6 +239,8 @@ func fromWDTT(raw string) (config.Profile, error) {
 	p.Carrier = config.CarrierTurn
 	p.Provider = config.ProviderVKAnon
 	p.AuthMode = "hashes"
+	p.Protocol = config.ProtocolQWDTT
+	p.Method = config.MethodRaw
 	p.Mode = config.ModeRaw
 	p.Defaults()
 	return p, nil
@@ -305,6 +324,15 @@ func fromEncryptedQuery(raw, prefix, seed, salt string) (config.Profile, error) 
 	if p.AuthMode == "" {
 		p.AuthMode = "hashes"
 	}
+	switch prefix {
+	case "mrtt://":
+		p.Protocol = config.ProtocolMRTT
+	case "csqtt://":
+		p.Protocol = config.ProtocolCSQTT
+	default:
+		p.Protocol = config.ProtocolFCTT
+	}
+	p.Method = config.MethodRaw
 	p.Mode = config.ModeRaw
 	p.Defaults()
 	return p, nil
@@ -328,6 +356,8 @@ func fromOlcrtc(raw string) (config.Profile, error) {
 	}
 	p.Name = provider + " / " + transport
 	p.Server.Password = key
+	p.Protocol = config.ProtocolOLCRTC
+	p.Method = config.MethodTurn
 	p.Mode = config.ModeRaw
 	p.Defaults()
 	return p, nil
@@ -358,6 +388,8 @@ func fromOpenFlux(raw string) (config.Profile, error) {
 	}
 	p.Name = m.Name
 	p.Server.Password = m.Secret
+	p.Protocol = config.ProtocolOpenFlux
+	p.Method = config.MethodRaw
 	p.Carrier = config.CarrierDirect
 	for _, t := range m.Transports {
 		switch t.Type {

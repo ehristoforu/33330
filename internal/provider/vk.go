@@ -196,6 +196,7 @@ func vkJoinWithToken(ctx context.Context, token, hash, deviceID string) (turn.Cr
 	}
 	form := url.Values{}
 	form.Set("access_token", token)
+	form.Set("env", "production")
 	form.Set("v", vkAPIVersion)
 	var call map[string]any
 	if err := postFormJSON(ctx, "https://api.vk.ru/method/messages.getCallToken", form, &call); err != nil {
@@ -218,7 +219,7 @@ func vkJoinWithToken(ctx context.Context, token, hash, deviceID string) (turn.Cr
 	sessionKey, err := okAnonymLoginWithKey(ctx, endpoint, okAppKey, map[string]any{
 		"auth_token":     callToken,
 		"client_type":    "SDK_JS",
-		"client_version": 1.1,
+		"client_version": "1.0.1",
 		"device_id":      deviceID,
 		"version":        3,
 	})

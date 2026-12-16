@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/framecraft/framecraft/internal/config"
 	"github.com/framecraft/framecraft/internal/obfs"
 	"github.com/framecraft/framecraft/internal/tunnel"
 	"github.com/framecraft/framecraft/internal/wire"
@@ -23,6 +24,7 @@ type UDPListener struct {
 	handler *tunnel.Server
 	store   *Store
 	compat  bool
+	method  string
 	mu      sync.RWMutex
 	peers   map[string]*peer
 }
@@ -44,6 +46,10 @@ type peer struct {
 }
 
 func ListenUDP(addr string, h *tunnel.Server, st *Store, compat bool) (*UDPListener, error) {
+	return ListenUDPAs(addr, h, st, compat, "")
+}
+
+func ListenUDPAs(addr string, h *tunnel.Server, st *Store, compat bool, method string) (*UDPListener, error) {
 	ua, err := net.ResolveUDPAddr("udp", addr)
 	if err != nil {
 		return nil, err
@@ -52,7 +58,7 @@ func ListenUDP(addr string, h *tunnel.Server, st *Store, compat bool) (*UDPListe
 	if err != nil {
 		return nil, err
 	}
-	return &UDPListener{conn: c, handler: h, store: st, compat: compat, peers: make(map[string]*peer)}, nil
+	return &UDPListener{conn: c, handler: h, store: st, compat: compat, method: method, peers: make(map[string]*peer)}, nil
 }
 
 func (l *UDPListener) Run(ctx context.Context) error {
@@ -117,7 +123,7 @@ func (l *UDPListener) Run(ctx context.Context) error {
 		go func() {
 			err := l.handler.Serve(ctx, p, key)
 			if err != nil && !errors.Is(err, context.Canceled) {
-				log.Printf("session %s: %v", key, err)
+				Logf("error", "session %s: %v", key, err)
 			}
 			l.mu.Lock()
 			delete(l.peers, key)
@@ -140,7 +146,11 @@ func (l *UDPListener) identify(pkt []byte) (bool, []byte, *obfs.Session, error) 
 	passwords := l.store.Passwords()
 	srtp := pkt[0]&0x10 != 0
 	for _, pw := range passwords {
+		acc := l.store.AccessForPassword(pw)
 		if srtp {
+			if !AccessAllows(acc, config.ProtocolFCTT, l.methodFor(config.MethodRaw)) {
+				continue
+			}
 			key := obfs.DeriveSRTP(pw, obfs.SaltFrameCraft)
 			s, err := obfs.New(obfs.Config{Key: obfs.DeriveKey(pw, obfs.SaltFrameCraft), SRTPKey: key, Mode: obfs.ModeSRTP, Compat: l.compat})
 			if err == nil {
@@ -151,6 +161,9 @@ func (l *UDPListener) identify(pkt []byte) (bool, []byte, *obfs.Session, error) 
 			continue
 		}
 		for _, salt := range obfs.AllSalts {
+			if !AccessAllows(acc, ProtocolForSalt(salt), l.methodFor(config.MethodRaw)) {
+				continue
+			}
 			key := obfs.DeriveKey(pw, salt)
 			s, err := obfs.New(obfs.Config{Key: key, Mode: obfs.ModeChacha, Compat: l.compat})
 			if err != nil {
@@ -162,6 +175,13 @@ func (l *UDPListener) identify(pkt []byte) (bool, []byte, *obfs.Session, error) 
 		}
 	}
 	return false, nil, nil, errors.New("no matching key")
+}
+
+func (l *UDPListener) methodFor(fallback string) string {
+	if l.method != "" {
+		return l.method
+	}
+	return fallback
 }
 
 func isPlainHandshake(pkt []byte) bool {

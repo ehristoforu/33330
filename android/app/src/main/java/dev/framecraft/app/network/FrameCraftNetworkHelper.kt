@@ -110,8 +110,8 @@ fun fetchVkTurnCreds(ctx: Context, vkToken: String, hash: String): Result<VkTurn
     val deviceId = stableDeviceId(ctx, clean)
 
     val callResp = postVkForm(
-        "https://api.vk.ru/method/messages.getCallToken?v=$VK_API_VERSION",
-        mapOf("access_token" to vkToken), ua,
+        "https://api.vk.ru/method/messages.getCallToken?v=$VK_API_VERSION&client_id=$VK_APP_ID",
+        mapOf("access_token" to vkToken, "env" to "production"), ua,
     )
     vkApiErr(callResp)?.let { error("getCallToken: $it") }
     val callObj = callResp.optJSONObject("response") ?: error("getCallToken: нет response")
@@ -120,7 +120,7 @@ fun fetchVkTurnCreds(ctx: Context, vkToken: String, hash: String): Result<VkTurn
 
     val sessionData = JSONObject().apply {
         put("version", 3); put("device_id", deviceId)
-        put("client_version", 1.1); put("client_type", "SDK_JS")
+        put("client_version", "1.0.1"); put("client_type", "SDK_JS")
         put("auth_token", callToken)
     }.toString()
     val login = postVkForm(
@@ -128,6 +128,9 @@ fun fetchVkTurnCreds(ctx: Context, vkToken: String, hash: String): Result<VkTurn
         mapOf(
             "session_data" to sessionData, "method" to "auth.anonymLogin",
             "format" to "JSON", "application_key" to OK_APP_KEY_TURN,
+            "device_id" to deviceId, "verification_supported" to "true",
+            "verification_supported_v" to "1", "client" to "test",
+            "gen_token" to "true",
         ), ua,
     )
     vkApiErr(login)?.let { error("anonymLogin: $it") }

@@ -282,10 +282,13 @@ private fun ServerOverviewScreen(
     val info by vm.serverInfo.collectAsStateWithLifecycle()
     val adminBusy by vm.adminBusy.collectAsStateWithLifecycle()
     val adminError by vm.adminError.collectAsStateWithLifecycle()
+    val serverLogs by vm.serverLogs.collectAsStateWithLifecycle()
+    var showLogs by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     LaunchedEffect(host.id) {
         vm.refreshServerAdmin(host)
+        vm.loadServerLogs(host)
     }
 
     Column(
@@ -331,6 +334,12 @@ private fun ServerOverviewScreen(
                 Text("Подсеть: ${sInfo.subnet} · TUN: ${sInfo.tun}", style = MaterialTheme.typography.bodySmall)
                 Text("Листенеры: ${sInfo.listen} / raw ${sInfo.rawListen}", style = MaterialTheme.typography.bodySmall)
                 Text("Доступы: ${sInfo.accessCount} · Устройства: ${sInfo.deviceCount}", style = MaterialTheme.typography.bodySmall)
+                if (sInfo.protocols.isNotEmpty()) {
+                    Text("Протоколы: ${sInfo.protocols.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                }
+                if (sInfo.methods.isNotEmpty()) {
+                    Text("Методы: ${sInfo.methods.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                }
                 val outdated = expectedVersion.isNotBlank() && sInfo.version.isNotBlank() &&
                     sInfo.version != expectedVersion
                 if (outdated) {
@@ -360,6 +369,31 @@ private fun ServerOverviewScreen(
         }
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = {
+                    if (showLogs) { showLogs = false } else { showLogs = true; vm.loadServerLogs(host) }
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (showLogs) "Скрыть логи сервера" else "Логи сервера")
+            }
+            if (showLogs) {
+                if (serverLogs.isEmpty()) {
+                    Text("Лог пока пуст", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    serverLogs.takeLast(80).forEach { e ->
+                        Text(
+                            text = "${e.time.takeLast(8)} ${e.level.uppercase()}: ${e.message}",
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (e.level == "error") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
             Button(
                 onClick = onOpenAccess,
                 shape = RoundedCornerShape(14.dp),
@@ -474,6 +508,13 @@ private fun AccessListScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            val protoText = if (item.protocols.isEmpty()) "любой" else item.protocols.joinToString("/")
+                            val methodText = if (item.methods.isEmpty()) "любой" else item.methods.joinToString("/")
+                            Text(
+                                text = "Протокол: $protoText · Метод: $methodText",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -499,7 +540,12 @@ private fun AccessListScreen(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         ) { Text("+30 дн.", style = MaterialTheme.typography.labelSmall) }
                         IconButton(onClick = {
-                            vm.generateServerLink(host, item) { uri -> qrPayload = uri }
+                            vm.generateServerLink(
+                                host = host,
+                                entry = item,
+                                protocol = item.protocols.firstOrNull() ?: "fctt",
+                                method = item.methods.firstOrNull() ?: "raw",
+                            ) { uri -> qrPayload = uri }
                         }) {
                             Icon(Icons.Filled.QrCode2, contentDescription = "Ссылка fctt://")
                         }
@@ -516,6 +562,10 @@ private fun AccessListScreen(
         var label by remember { mutableStateOf("") }
         var password by remember { mutableStateOf(FrameCraftStore.generatePassword()) }
         var maxDev by remember { mutableStateOf("0") }
+        var protocol by remember { mutableStateOf("") }
+        var method by remember { mutableStateOf("") }
+        val protocolOptions = listOf("", "fctt", "qwdtt", "csqtt", "olcrtc", "openflux", "mrtt")
+        val methodOptions = listOf("", "raw", "dtls", "wg", "socks", "ws", "turn", "s3", "webrtc", "probe")
         AlertDialog(
             onDismissRequest = { showCreate = false },
             title = { Text("Новый доступ") },
@@ -531,12 +581,53 @@ private fun AccessListScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Text("Протокол ключа", style = MaterialTheme.typography.labelMedium)
+                    protocolOptions.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            row.forEach { o ->
+                                OutlinedButton(
+                                    onClick = { protocol = o },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = if (protocol == o) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                ) { Text(if (o.isEmpty()) "любой" else o, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    Text("Метод", style = MaterialTheme.typography.labelMedium)
+                    methodOptions.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            row.forEach { o ->
+                                OutlinedButton(
+                                    onClick = { method = o },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = if (method == o) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                ) { Text(if (o.isEmpty()) "любой" else o, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     if (password.isNotBlank()) {
-                        vm.createServerAccess(host, label.ifBlank { "User" }, password, maxDev.toIntOrNull() ?: 0)
+                        vm.createServerAccess(
+                            host = host,
+                            label = label.ifBlank { "User" },
+                            password = password,
+                            maxDevices = maxDev.toIntOrNull() ?: 0,
+                            protocols = if (protocol.isBlank()) emptyList() else listOf(protocol),
+                            methods = if (method.isBlank()) emptyList() else listOf(method),
+                        )
                         showCreate = false
                     }
                 }) { Text("Создать") }

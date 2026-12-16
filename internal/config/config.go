@@ -36,6 +36,23 @@ const (
 	ProviderMAX     = "max"
 	ProviderJitsi   = "jitsi"
 	ProviderManual  = "manual"
+
+	ProtocolFCTT     = "fctt"
+	ProtocolQWDTT    = "qwdtt"
+	ProtocolCSQTT    = "csqtt"
+	ProtocolOLCRTC   = "olcrtc"
+	ProtocolOpenFlux = "openflux"
+	ProtocolMRTT     = "mrtt"
+
+	MethodRaw    = "raw"
+	MethodDTLS   = "dtls"
+	MethodWG     = "wg"
+	MethodSocks  = "socks"
+	MethodWS     = "ws"
+	MethodTurn   = "turn"
+	MethodS3     = "s3"
+	MethodWebRTC = "webrtc"
+	MethodProbe  = "probe"
 )
 
 type Profile struct {
@@ -46,6 +63,8 @@ type Profile struct {
 	Provider      string      `json:"provider"`
 	AuthMode      string      `json:"authMode,omitempty"`
 	Invite        string      `json:"invite,omitempty"`
+	Protocol      string      `json:"protocol,omitempty"`
+	Method        string      `json:"method,omitempty"`
 	Mode          string      `json:"mode"`
 	Obfs          string      `json:"obfs,omitempty"`
 	WrapSalt      string      `json:"wrapSalt,omitempty"`
@@ -164,6 +183,8 @@ type Access struct {
 	Devices    map[string]Device `json:"devices,omitempty"`
 	UpBytes    int64             `json:"upBytes,omitempty"`
 	DownBytes  int64             `json:"downBytes,omitempty"`
+	Protocols  []string          `json:"protocols,omitempty"`
+	Methods    []string          `json:"methods,omitempty"`
 }
 
 type Device struct {
@@ -173,6 +194,12 @@ type Device struct {
 }
 
 func (p *Profile) Defaults() {
+	if p.Protocol == "" {
+		p.Protocol = ProtocolFCTT
+	}
+	if p.Method == "" {
+		p.Method = MethodRaw
+	}
 	if p.Mode == "" {
 		p.Mode = ModeRaw
 	}

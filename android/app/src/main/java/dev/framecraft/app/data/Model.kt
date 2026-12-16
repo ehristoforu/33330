@@ -135,6 +135,8 @@ data class Profile(
     val provider: String = "vk",
     val authMode: String = "account",
     val invite: String = "",
+    val protocol: String = "fctt",
+    val method: String = "raw",
     val mode: String = "raw",
     val obfs: String = "rtp-chacha",
     val wrapSalt: String = "",
@@ -162,7 +164,8 @@ data class Profile(
         put("server", server.toJson())
         put("carrier", carrier); put("provider", provider)
         put("authMode", authMode)
-        put("invite", invite); put("mode", mode); put("obfs", obfs)
+        put("invite", invite); put("protocol", protocol); put("method", method)
+        put("mode", mode); put("obfs", obfs)
         put("wrapSalt", wrapSalt)
         put("workers", workers); put("transport", transport)
         put("dns", JSONArray(dns)); put("mtu", mtu)
@@ -185,6 +188,8 @@ data class Profile(
             provider = o.optString("provider", "vk"),
             authMode = o.optString("authMode").ifBlank { defaultAuthMode(o.optString("provider", "vk")) },
             invite = o.optString("invite"),
+            protocol = o.optString("protocol").ifBlank { "fctt" },
+            method = o.optString("method").ifBlank { "raw" },
             mode = o.optString("mode", "raw"),
             obfs = o.optString("obfs", "rtp-chacha"),
             wrapSalt = o.optString("wrapSalt"),

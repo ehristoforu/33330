@@ -206,4 +206,21 @@ class ModelTest {
         assertEquals("account", back.profiles[0].authMode)
         assertTrue(back.profiles[0].dns.isNotEmpty())
     }
+
+    @Test
+    fun profileProtocolMethodRoundTrip() {
+        val p = Profile(
+            id = "p1",
+            name = "Universal",
+            server = Server("srv.example", 56000, 56003, "pw"),
+            protocol = "olcrtc",
+            method = "turn",
+        )
+        val restored = Profile.fromJson(p.toJson())
+        assertEquals("olcrtc", restored.protocol)
+        assertEquals("turn", restored.method)
+        val legacy = Profile.fromJson(JSONObject().put("name", "old"))
+        assertEquals("fctt", legacy.protocol)
+        assertEquals("raw", legacy.method)
+    }
 }

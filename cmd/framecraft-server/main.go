@@ -25,20 +25,27 @@ import (
 )
 
 var (
-	configPath = flag.String("config", "/etc/framecraft/framecraft.json", "path to server config")
-	genConfig  = flag.String("gen-config", "", "write a new config to this path and exit")
-	genLink    = flag.Bool("gen-link", false, "print a fctt:// link for the first access entry and exit")
-	noNAT      = flag.Bool("no-nat", false, "do not configure iptables/NAT")
-	version    = flag.Bool("version", false, "print version")
-	adminAddr  = flag.String("admin-listen", "", "override admin listen address")
-	listenAddr = flag.String("listen", "", "override carrier listen address")
-	rawAddr    = flag.String("raw-listen", "", "override raw listen address")
-	dtlsAddr   = flag.String("dtls-listen", "", "override DTLS listen address")
-	dnsList    = flag.String("dns", "", "comma-separated DNS servers")
-	subnetCIDR = flag.String("subnet", "", "client subnet CIDR")
-	tunName    = flag.String("tun", "", "TUN interface name")
-	publicHost = flag.String("public-host", "", "public host for links")
-	accessFile = flag.String("access-file", "", "file with owner password (avoid argv)")
+	configPath  = flag.String("config", "/etc/framecraft/framecraft.json", "path to server config")
+	genConfig   = flag.String("gen-config", "", "write a new config to this path and exit")
+	genLink     = flag.Bool("gen-link", false, "print a fctt:// link for the first access entry and exit")
+	genProto    = flag.String("gen-link-protocol", "", "protocol for -gen-link (fctt, qwdtt, csqtt, olcrtc, openflux, mrtt)")
+	genMethod   = flag.String("gen-link-method", "", "method for -gen-link (raw, dtls, wg, socks, ws, turn, s3, webrtc, probe)")
+	genCarrier  = flag.String("gen-link-carrier", "", "carrier for -gen-link (direct, turn, s3, ...)")
+	genProvider = flag.String("gen-link-provider", "", "provider for -gen-link (manual, vk, ok, max, jitsi, ...)")
+	genMode     = flag.String("gen-link-mode", "", "mode for -gen-link (raw, socks, dtls)")
+	genName     = flag.String("gen-link-name", "", "profile name for -gen-link")
+	genInvite   = flag.String("gen-link-invite", "", "invite/call link for -gen-link")
+	noNAT       = flag.Bool("no-nat", false, "do not configure iptables/NAT")
+	version     = flag.Bool("version", false, "print version")
+	adminAddr   = flag.String("admin-listen", "", "override admin listen address")
+	listenAddr  = flag.String("listen", "", "override carrier listen address")
+	rawAddr     = flag.String("raw-listen", "", "override raw listen address")
+	dtlsAddr    = flag.String("dtls-listen", "", "override DTLS listen address")
+	dnsList     = flag.String("dns", "", "comma-separated DNS servers")
+	subnetCIDR  = flag.String("subnet", "", "client subnet CIDR")
+	tunName     = flag.String("tun", "", "TUN interface name")
+	publicHost  = flag.String("public-host", "", "public host for links")
+	accessFile  = flag.String("access-file", "", "file with owner password (avoid argv)")
 )
 
 func main() {
@@ -108,11 +115,52 @@ func main() {
 		log.Fatalf("store: %v", err)
 	}
 	if *genLink {
+		proto := *genProto
+		if proto == "" {
+			proto = config.ProtocolFCTT
+		}
+		protocol, ok := link.NormalizeProtocol(proto)
+		if !ok {
+			log.Fatalf("gen-link: unknown protocol %q", proto)
+		}
+		methodRaw := *genMethod
+		if methodRaw == "" {
+			methodRaw = link.DefaultMethod(protocol)
+		}
+		method, ok := link.NormalizeMethod(methodRaw)
+		if !ok {
+			log.Fatalf("gen-link: unknown method %q", methodRaw)
+		}
+		mode := *genMode
+		if mode == "" {
+			if method == config.MethodDTLS {
+				mode = config.ModeDTLS
+			} else if method == config.MethodSocks {
+				mode = config.ModeSocks
+			} else {
+				mode = config.ModeRaw
+			}
+		}
+		carrier := *genCarrier
+		if carrier == "" {
+			carrier = config.CarrierDirect
+		}
+		provider := *genProvider
+		if provider == "" {
+			provider = config.ProviderManual
+		}
+		name := *genName
+		if name == "" {
+			name = cfg.Name
+		}
 		p := config.Profile{
-			Name:     cfg.Name,
-			Carrier:  config.CarrierTurn,
-			Provider: config.ProviderVK,
-			Mode:     config.ModeRaw,
+			Name:     name,
+			Protocol: protocol,
+			Method:   method,
+			Carrier:  carrier,
+			Provider: provider,
+			Invite:   *genInvite,
+			Mode:     mode,
 			Server: config.Server{
 				Host:     cfg.PublicHost,
 				Port:     config.ParsePort(cfg.Listen, 56000),
@@ -120,7 +168,11 @@ func main() {
 				Password: cfg.Access[0].Password,
 			},
 		}
-		s, _ := link.Encode(p, "")
+		p.Defaults()
+		s, err := link.Encode(p, "")
+		if err != nil {
+			log.Fatalf("gen-link: %v", err)
+		}
 		fmt.Println(s)
 		return
 	}
@@ -222,7 +274,7 @@ func main() {
 
 	token, _ := server.LoadToken(cfg.AdminTokenFile)
 	if cfg.AdminListen != "" && len(token) > 0 {
-		adm := &server.Admin{Store: store, Token: token, Cfg: cfg, Start: time.Now()}
+		adm := &server.Admin{Store: store, Token: token, Cfg: cfg, Start: time.Now(), OnRestart: cancel}
 		srv := &http.Server{Addr: cfg.AdminListen, Handler: adm.Handler(), ReadHeaderTimeout: 5 * time.Second}
 		go func() {
 			var err error
@@ -243,7 +295,7 @@ func main() {
 			_ = srv.Shutdown(sh)
 		}()
 	}
-	log.Printf("framecraft-server %s listening %s / %s tun=%s subnet=%s", server.Version, cfg.Listen, cfg.RawListen, cfg.TunName, cfg.Subnet)
+	server.Logf("info", "framecraft-server %s listening %s / %s tun=%s subnet=%s protocols=%v methods=%v", server.Version, cfg.Listen, cfg.RawListen, cfg.TunName, cfg.Subnet, server.SupportedProtocols(), server.SupportedMethods())
 	<-ctx.Done()
 	_ = store.Close()
 }
