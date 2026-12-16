@@ -29,7 +29,7 @@ import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.FrameCraftStore
-import dev.framecraft.app.data.isTunnelProfile
+import dev.framecraft.app.data.compatibleWithMode
 import java.net.InetAddress
 import kotlin.concurrent.thread
 
@@ -107,7 +107,7 @@ class FrameCraftVpnService : VpnService() {
             startBase(cfg)
             return START_STICKY
         }
-        val vpnProfiles = cfg.profiles.filter { it.isTunnelProfile() }
+        val vpnProfiles = cfg.profiles.filter { it.compatibleWithMode(cfg.settings.netMode) }
         val p = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
         if (p == null) {
             fatal("нет активного профиля")
@@ -150,7 +150,7 @@ class FrameCraftVpnService : VpnService() {
                 torExit = cfg.settings.torExit,
             )
         } else {
-            val vpn = cfg.profiles.filter { it.isTunnelProfile() }
+            val vpn = cfg.profiles.filter { it.compatibleWithMode("tunnel") }
             vpn.firstOrNull { it.id == cfg.activeId } ?: vpn.firstOrNull()
         }
     }

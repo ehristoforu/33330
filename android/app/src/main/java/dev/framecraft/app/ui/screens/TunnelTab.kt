@@ -65,7 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.data.Profile
-import dev.framecraft.app.data.isTunnelProfile
+import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.tunnel.CoreController
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.ProtocolChip
@@ -89,7 +89,7 @@ fun TunnelTab(
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
     val diag by vm.diag.collectAsStateWithLifecycle()
-    val vpnProfiles = cfg.profiles.filter { it.isTunnelProfile() }
+    val vpnProfiles = cfg.profiles.filter { it.compatibleWithMode("tunnel") }
     val active = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
     val effective = active?.let { vm.effectiveProfile(it) }
 

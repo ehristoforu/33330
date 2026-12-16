@@ -75,6 +75,7 @@ import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.BuildConfig
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.ProfileCompat
+import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.QrCodeDialog
 import dev.framecraft.app.ui.components.SegmentedModeSwitch
@@ -91,7 +92,8 @@ fun SettingsDialog(
     val ctx = LocalContext.current
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val s = cfg.settings
-    val active = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
+    val active = cfg.profiles.firstOrNull { it.id == cfg.activeId && it.compatibleWithMode(cfg.settings.netMode) }
+        ?: cfg.profiles.firstOrNull { it.compatibleWithMode(cfg.settings.netMode) }
     val vkOk = s.vkAccountToken.isNotBlank() || active?.vkAccessToken?.isNotBlank() == true
     val maxOk = s.maxAccountToken.isNotBlank() || active?.maxToken?.isNotBlank() == true
 
@@ -494,6 +496,8 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     var raw by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    val appCfg by vm.cfg.collectAsStateWithLifecycle()
+    val netMode = appCfg.settings.netMode
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -511,7 +515,9 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     label = {
                         Text(
                             if (mode == "sub") "https://... (ссылка на подписку)"
-                            else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, dnst://, slipnet://, stormdns://, cottendns://, masterdns://, soar://, sstp://, aivpn:// или JSON"
+                            else if (netMode == "dns") "stormdns://, cottendns://, slipnet://, dnst://, masterdns://, soar:// или JSON"
+                            else if (netMode == "tor") "Ссылка профиля, конфигурация или JSON"
+                            else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn:// или JSON"
                         )
                     },
                     minLines = if (mode == "sub") 1 else 3,

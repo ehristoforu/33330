@@ -7,6 +7,7 @@ import android.net.VpnService
 import androidx.core.content.ContextCompat
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.FrameCraftStore
+import dev.framecraft.app.data.compatibleWithMode
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
@@ -29,8 +30,9 @@ class BootReceiver : BroadcastReceiver() {
         fun shouldConnect(cfg: AppConfig): Boolean {
             if (!cfg.settings.autoConnect || !cfg.settings.keepConnected) return false
             if (cfg.settings.netMode == "tor" || cfg.settings.netMode == "base") return true
-            val active = cfg.profiles.firstOrNull { it.id == cfg.activeId } ?: cfg.profiles.firstOrNull()
-            return active != null && (active.carrier == "tor" || active.server.host.isNotBlank())
+            val compatible = cfg.profiles.filter { it.compatibleWithMode(cfg.settings.netMode) }
+            val active = compatible.firstOrNull { it.id == cfg.activeId } ?: compatible.firstOrNull()
+            return active != null && (cfg.settings.netMode == "dns" || active.server.host.isNotBlank())
         }
     }
 }

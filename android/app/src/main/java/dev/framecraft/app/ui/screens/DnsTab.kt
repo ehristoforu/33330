@@ -37,9 +37,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
-import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.data.DnsCatalog
 import dev.framecraft.app.data.DnsCatalogData
+import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.data.DnsResolverPreset
 import dev.framecraft.app.tunnel.CoreController
 import dev.framecraft.app.ui.components.AppSectionCard
@@ -62,7 +62,7 @@ fun DnsTab(
     var editResolver by remember { mutableStateOf<DnsResolverPreset?>(null) }
     var newResolver by remember { mutableStateOf(false) }
 
-    val dnsProfiles = cfg.profiles.filter { NativeCarrierRegistry.isDnsProtocol(it.protocol) }
+    val dnsProfiles = cfg.profiles.filter { it.compatibleWithMode("dns") }
     val selectedProfile = dnsProfiles.firstOrNull { it.id == selectedProfileId }
         ?: dnsProfiles.firstOrNull { it.id == cfg.activeId }
         ?: dnsProfiles.firstOrNull()

@@ -12,7 +12,7 @@ import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.ProfileCompat
 import dev.framecraft.app.data.Server
 import dev.framecraft.app.data.FrameCraftStore
-import dev.framecraft.app.data.isTunnelProfile
+import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.deploy.AccessEntry
 import dev.framecraft.app.deploy.DeployResult
 import dev.framecraft.app.deploy.ServerAdminClient
@@ -128,9 +128,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun active(): Profile? {
+    fun profilesForMode(mode: String = _cfg.value.settings.netMode): List<Profile> =
+        _cfg.value.profiles.filter { it.compatibleWithMode(mode) }
+
+    fun active(mode: String = _cfg.value.settings.netMode): Profile? {
         val c = _cfg.value
-        return c.profiles.firstOrNull { it.id == c.activeId } ?: c.profiles.firstOrNull()
+        if (mode == "base") return null
+        val compatible = c.profiles.filter { it.compatibleWithMode(mode) }
+        return compatible.firstOrNull { it.id == c.activeId } ?: compatible.firstOrNull()
     }
 
     fun effectiveProfile(p: Profile): Profile = store.effectiveProfile(p, _cfg.value)
@@ -140,11 +145,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val list = LinkParser.parseMany(raw, passphrase)
             list.forEach { store.upsertProfile(it) }
             val loaded = store.load()
-            _cfg.value = if (loaded.activeId.isBlank() && list.isNotEmpty()) {
-                store.setActive(list.first().id)
-            } else {
-                loaded
-            }
+            val mode = loaded.settings.netMode
+            val current = loaded.profiles.firstOrNull { it.id == loaded.activeId }
+            val needsActive = loaded.activeId.isBlank() || current == null || !current.compatibleWithMode(mode)
+            val pick = if (needsActive) {
+                list.firstOrNull { it.compatibleWithMode(mode) }
+                    ?: list.firstOrNull().takeIf { loaded.activeId.isBlank() }
+            } else null
+            _cfg.value = if (pick != null) store.setActive(pick.id) else loaded
             _message.value = if (list.size == 1) {
                 "Профиль «${list.first().name.ifBlank { list.first().server.host }}» добавлен"
             } else {
@@ -281,7 +289,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun autoPickBestProfile() {
-        val list = _cfg.value.profiles.filter { it.isTunnelProfile() && it.server.host.isNotBlank() }
+        val c = _cfg.value
+        val list = c.profiles.filter { it.compatibleWithMode(c.settings.netMode) && it.server.host.isNotBlank() }
         if (list.isEmpty()) {
             notify("Нет профилей с сервером для пинга")
             return
@@ -308,7 +317,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun autoPickBestThenStart(onReady: () -> Unit) {
-        val list = _cfg.value.profiles.filter { it.isTunnelProfile() && it.server.host.isNotBlank() }
+        val c = _cfg.value
+        val list = c.profiles.filter { it.compatibleWithMode(c.settings.netMode) && it.server.host.isNotBlank() }
         if (list.isEmpty()) {
             onReady()
             return
@@ -413,7 +423,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _cfg.value = store.updateSettings(transform)
     }
 
-    fun setNetMode(mode: String) = updateSettings { it.copy(netMode = mode) }
+    fun setNetMode(mode: String) {
+        val updated = store.updateSettings { it.copy(netMode = mode) }
+        val compatible = updated.profiles.filter { it.compatibleWithMode(mode) }
+        _cfg.value = if (mode != "base" && compatible.isNotEmpty() &&
+            compatible.none { it.id == updated.activeId }
+        ) {
+            store.setActive(compatible.first().id)
+        } else {
+            updated
+        }
+    }
     fun setTorTransport(v: String) = updateSettings { it.copy(torTransport = v) }
     fun setTorBridges(v: String) = updateSettings { it.copy(torBridges = v) }
     fun setTorExit(v: String) = updateSettings { it.copy(torExit = v.trim().lowercase()) }

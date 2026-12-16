@@ -15,6 +15,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.tunnel.FrameCraftVpnService
 import dev.framecraft.app.ui.FrameCraftApp
 import dev.framecraft.app.ui.theme.FrameCraftTheme
@@ -90,7 +91,8 @@ class MainActivity : ComponentActivity() {
 
     private fun startSession() {
         val c = vm.cfg.value
-        if (c.settings.autoPickBestProfile && c.settings.netMode !in setOf("tor", "base", "dns") && c.profiles.size > 1) {
+        val compatibleCount = c.profiles.count { it.compatibleWithMode(c.settings.netMode) }
+        if (c.settings.autoPickBestProfile && c.settings.netMode !in setOf("tor", "base", "dns") && compatibleCount > 1) {
             vm.autoPickBestThenStart { startSessionNow() }
             return
         }

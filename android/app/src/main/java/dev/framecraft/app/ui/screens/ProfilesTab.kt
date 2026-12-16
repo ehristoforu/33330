@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.data.Profile
-import dev.framecraft.app.data.isTunnelProfile
+import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.ui.components.AppSectionCard
 
 @Composable
@@ -77,10 +77,25 @@ fun ProfilesTab(
     var renameGroup by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
 
-    val bridgesMode = cfg.settings.netMode == "tor"
+    val mode = cfg.settings.netMode
+    val bridgesMode = mode == "tor"
+    val dnsMode = mode == "dns"
+    val tunnelMode = !bridgesMode && !dnsMode && mode != "base"
     val ctx = LocalContext.current
-    val vpn = cfg.profiles.filter { it.isTunnelProfile() }
-    val bridgeGroupCount = cfg.profiles.count { !it.isTunnelProfile() }
+    val visibleProfiles = when {
+        dnsMode -> cfg.profiles.filter { it.compatibleWithMode("dns") }
+        tunnelMode -> cfg.profiles.filter { it.compatibleWithMode("tunnel") }
+        else -> emptyList()
+    }
+    val torProfiles = cfg.profiles.filter { it.compatibleWithMode("tor") }
+    val torGroupCount = torProfiles.map { it.torBridgeGroup }.filter { it.isNotBlank() }.distinct().size
+    val subtitle = when {
+        bridgesMode -> "${torProfiles.size} мостов · $torGroupCount групп"
+        dnsMode -> "${visibleProfiles.size} DNS-профилей"
+        else -> "${visibleProfiles.size} профилей"
+    }
+    val shownActiveId = cfg.activeId.takeIf { id -> visibleProfiles.any { it.id == id } }
+        ?: visibleProfiles.firstOrNull()?.id.orEmpty()
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -101,12 +116,14 @@ fun ProfilesTab(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "${vpn.size} профилей · $bridgeGroupCount мостов",
+                        text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { vm.autoPickBestProfile() }) {
+                IconButton(onClick = {
+                    if (bridgesMode) vm.refreshAutoBridges(ctx) else vm.autoPickBestProfile()
+                }) {
                     Icon(
                         Icons.Rounded.NetworkCheck,
                         contentDescription = "Выбрать лучший по пингу",
@@ -119,65 +136,26 @@ fun ProfilesTab(
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Импорт ссылки / подписки") },
+                            text = { Text(if (dnsMode) "Импорт DNS-ключа / подписки" else "Импорт ссылки / подписки") },
                             onClick = { showMenu = false; onAddLink() },
                         )
-                        DropdownMenuItem(
-                            text = { Text("Создать профиль вручную") },
-                            onClick = { showMenu = false; onCreateNew() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Создать группу мостов") },
-                            onClick = { showMenu = false; showGroupDialog = true },
-                        )
-                    }
-                }
-            }
-
-            if (!bridgesMode) {
-                if (vpn.isEmpty()) {
-                    AppSectionCard {
-                        Text("Профилей пока нет", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Импортируйте fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, DNS-ключи stormdns://, cottendns://, slipnet://, dnst://, masterdns://, soar://, sstp://, aivpn:// или TURN-ссылку. Протокол и название определяются автоматически.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = onAddLink, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                                Text("Импорт")
-                            }
-                            OutlinedButton(onClick = onCreateNew, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                                Text("Создать")
-                            }
+                        if (tunnelMode) {
+                            DropdownMenuItem(
+                                text = { Text("Создать профиль вручную") },
+                                onClick = { showMenu = false; onCreateNew() },
+                            )
                         }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(bottom = 84.dp),
-                    ) {
-                        item(key = "vpn-header") { SectionHeader("Профили", vpn.size) }
-                        items(vpn, key = { it.id }) { p ->
-                            ProfileCard(
-                                profile = p,
-                                isActive = isActive(cfg.activeId, cfg.profiles, p),
-                                pingText = pings[p.id],
-                                isPinging = pinging.contains(p.id),
-                                onSelect = { select(vm, p, onApplied) },
-                                onPing = { vm.pingProfile(p) },
-                                onEdit = { onEdit(p) },
-                                onExport = { onExport(p) },
-                                onDuplicate = {
-                                    vm.saveProfile(p.copy(id = java.util.UUID.randomUUID().toString(), name = "${p.name.ifBlank { p.server.host }} (копия)"))
-                                },
-                                onDelete = { pendingDelete = p },
+                        if (bridgesMode) {
+                            DropdownMenuItem(
+                                text = { Text("Создать группу мостов") },
+                                onClick = { showMenu = false; showGroupDialog = true },
                             )
                         }
                     }
                 }
-            } else {
+            }
+
+            if (bridgesMode) {
                 BridgeGroupsList(
                     cfg = cfg,
                     expanded = expanded,
@@ -193,11 +171,64 @@ fun ProfilesTab(
                     onRefreshAuto = { vm.refreshAutoBridges(ctx) },
                     onClearAuto = { vm.clearAutoBridges() },
                 )
+            } else if (visibleProfiles.isEmpty()) {
+                AppSectionCard {
+                    Text(
+                        if (dnsMode) "DNS-профилей пока нет" else "Профилей пока нет",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        if (dnsMode) {
+                            "Импортируйте DNS-ключ stormdns://, cottendns://, slipnet://, dnst://, masterdns:// или soar://. Протокол и название определятся автоматически."
+                        } else {
+                            "Импортируйте fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn:// или TURN-ссылку. Протокол и название определяются автоматически."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onAddLink, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                            Text("Импорт")
+                        }
+                        if (tunnelMode) {
+                            OutlinedButton(onClick = onCreateNew, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
+                                Text("Создать")
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 84.dp),
+                ) {
+                    item(key = "vpn-header") {
+                        SectionHeader(if (dnsMode) "DNS-профили" else "Профили", visibleProfiles.size)
+                    }
+                    items(visibleProfiles, key = { it.id }) { p ->
+                        ProfileCard(
+                            profile = p,
+                            isActive = isActive(shownActiveId, visibleProfiles, p),
+                            pingText = pings[p.id],
+                            isPinging = pinging.contains(p.id),
+                            onSelect = { select(vm, p, onApplied) },
+                            onPing = { vm.pingProfile(p) },
+                            onEdit = { onEdit(p) },
+                            onExport = { onExport(p) },
+                            onDuplicate = {
+                                vm.saveProfile(p.copy(id = java.util.UUID.randomUUID().toString(), name = "${p.name.ifBlank { p.server.host }} (копия)"))
+                            },
+                            onDelete = { pendingDelete = p },
+                        )
+                    }
+                }
             }
         }
 
         FloatingActionButton(
-            onClick = onAddLink,
+            onClick = { if (bridgesMode) showGroupDialog = true else onAddLink() },
             shape = RoundedCornerShape(18.dp),
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,

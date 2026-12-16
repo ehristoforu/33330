@@ -65,3 +65,16 @@ object ProfileCompat {
         return out
     }
 }
+
+fun Profile.modeCategory(): String = when {
+    isBridgeProfile() -> "tor"
+    NativeCarrierRegistry.isDnsProtocol(protocol) -> "dns"
+    else -> "tunnel"
+}
+
+fun Profile.compatibleWithMode(mode: String): Boolean = when (mode) {
+    "base" -> false
+    "tor" -> modeCategory() == "tor"
+    "dns" -> modeCategory() == "dns"
+    else -> modeCategory() == "tunnel"
+}

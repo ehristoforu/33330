@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
+import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.AuthActivity
 import dev.framecraft.app.data.AutoBridgeCache
 import dev.framecraft.app.tor.TorBridges
@@ -131,9 +132,9 @@ fun TorTab(
     } else {
         "ещё не получали"
     }
-    val bridgeProfiles = cfg.profiles.filter { it.torBridgeGroup.isNotBlank() }
+    val bridgeProfiles = cfg.profiles.filter { it.compatibleWithMode("tor") && it.torBridgeGroup.isNotBlank() }
     val bridgeGroups = bridgeProfiles.groupBy { it.torBridgeGroup }.toSortedMap()
-    val activeGroup = cfg.profiles.firstOrNull { it.id == cfg.activeId && it.torBridgeGroup.isNotBlank() }?.torBridgeGroup.orEmpty()
+    val activeGroup = cfg.profiles.firstOrNull { it.id == cfg.activeId && it.compatibleWithMode("tor") && it.torBridgeGroup.isNotBlank() }?.torBridgeGroup.orEmpty()
 
     Column(
         modifier = Modifier
