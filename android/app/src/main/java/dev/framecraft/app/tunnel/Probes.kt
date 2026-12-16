@@ -78,7 +78,7 @@ object ProbeRunner {
 
     private val probeAttempt = java.util.concurrent.atomic.AtomicInteger(0)
 
-    fun runTor(socksPort: Int) {
+    fun runTor(socksPort: Int, socksUser: String = "", socksPass: String = "") {
         if (socksPort <= 0) {
             _state.value = ProbeState(
                 running = false,
@@ -87,6 +87,12 @@ object ProbeRunner {
             )
             return
         }
+        java.net.Authenticator.setDefault(object : java.net.Authenticator() {
+            override fun getPasswordAuthentication(): java.net.PasswordAuthentication? {
+                if (socksUser.isEmpty() || requestorType != java.net.Authenticator.RequestorType.PROXY) return null
+                return java.net.PasswordAuthentication(socksUser, socksPass.toCharArray())
+            }
+        })
         val attempt = probeAttempt.incrementAndGet()
         _state.value = ProbeState(running = true)
         Thread({
@@ -111,6 +117,7 @@ object ProbeRunner {
                 val trace = httpGet(client, "https://www.cloudflare.com/cdn-cgi/trace")
                 val f = fields(trace.replace('\n', '|'))
                 if (attempt == probeAttempt.get()) {
+                    CoreController.log("[probe] интернет OK · ping ${ping} мс")
                     _state.value = _state.value.copy(
                         running = true,
                         internet = true,
@@ -133,6 +140,7 @@ object ProbeRunner {
                 }
             } catch (e: Throwable) {
                 error = e.message ?: e.javaClass.simpleName
+                CoreController.log("[probe] ошибка: $error")
             } finally {
                 runCatching { client.dispatcher.executorService.shutdown() }
                 runCatching { client.connectionPool.evictAll() }

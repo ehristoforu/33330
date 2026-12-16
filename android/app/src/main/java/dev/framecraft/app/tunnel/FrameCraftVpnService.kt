@@ -463,9 +463,10 @@ class FrameCraftVpnService : VpnService() {
         hevOn = false
         if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return
         if (stopping) return
+        val creds = CarrierManager.currentCredentials()
         val rc = runCatching {
             dev.framecraft.app.tor.HevTunnel.nativeStart(
-                dev.framecraft.app.tor.HevTunnel.config(socksPort, mtu),
+                dev.framecraft.app.tor.HevTunnel.config(socksPort, mtu, creds?.username.orEmpty(), creds?.password.orEmpty()),
                 fd.fd,
             )
         }.getOrElse {
@@ -480,9 +481,10 @@ class FrameCraftVpnService : VpnService() {
         }
         hevOn = true
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
+        CoreController.log("[carrier] ${p.protocol}: hev-socks5-tunnel запущен на SOCKS 127.0.0.1:$socksPort")
         updateNotification("${p.protocol} подключён")
         if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
-            ProbeRunner.runTor(socksPort)
+            ProbeRunner.runTor(socksPort, creds?.username.orEmpty(), creds?.password.orEmpty())
         }
     }
 

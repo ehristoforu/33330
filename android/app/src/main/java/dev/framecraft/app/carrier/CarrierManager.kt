@@ -30,6 +30,7 @@ object CarrierManager {
     fun isRunning(): Boolean = process?.isAlive() == true
     fun currentSocksPort(): Int = socksPort
     fun currentKind(): CarrierKind? = currentKind
+    fun currentCredentials(): CarrierBridgeCredentials? = credentials
 
     @Synchronized
     fun start(context: Context, profile: Profile, dns: List<String> = listOf("1.1.1.1", "8.8.8.8")): Result<Int> = runCatching {

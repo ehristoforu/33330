@@ -58,23 +58,27 @@ object HevTunnel {
 
     external fun nativeGetStats(): LongArray?
 
-    fun config(socksPort: Int, mtu: Int): String = """
-        misc:
-          log-level: warn
-          task-stack-size: 81920
-        tunnel:
-          ipv4: 198.18.0.1
-          ipv6: 'fc00::1'
-          mtu: $mtu
-        socks5:
-          address: 127.0.0.1
-          port: $socksPort
-          udp: 'udp'
-        mapdns:
-          address: 198.18.0.2
-          port: 53
-          network: 240.0.0.0
-          netmask: 240.0.0.0
-          cache-size: 10000
-    """.trimIndent() + "\n"
+    fun config(socksPort: Int, mtu: Int, username: String = "", password: String = ""): String = buildString {
+        appendLine("misc:")
+        appendLine("  log-level: warn")
+        appendLine("  task-stack-size: 81920")
+        appendLine("tunnel:")
+        appendLine("  ipv4: 198.18.0.1")
+        appendLine("  ipv6: 'fc00::1'")
+        appendLine("  mtu: $mtu")
+        appendLine("socks5:")
+        appendLine("  address: 127.0.0.1")
+        appendLine("  port: $socksPort")
+        appendLine("  udp: 'udp'")
+        if (username.isNotEmpty() && password.isNotEmpty()) {
+            appendLine("  username: '${username.replace("'", "''")}'")
+            appendLine("  password: '${password.replace("'", "''")}'")
+        }
+        appendLine("mapdns:")
+        appendLine("  address: 198.18.0.2")
+        appendLine("  port: 53")
+        appendLine("  network: 240.0.0.0")
+        appendLine("  netmask: 240.0.0.0")
+        appendLine("  cache-size: 10000")
+    }
 }

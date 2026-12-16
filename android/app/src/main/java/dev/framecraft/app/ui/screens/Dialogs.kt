@@ -71,6 +71,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
+import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.BuildConfig
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.ProfileCompat
@@ -676,6 +677,10 @@ fun ProfileEditorDialog(
 ) {
     if (initial.carrier == "tor") {
         TorProfileEditor(vm, initial, onDismiss)
+        return
+    }
+    if (NativeCarrierRegistry.isNativeProtocol(initial.protocol)) {
+        NativeProfileEditorDialog(vm, initial, onDismiss)
         return
     }
     var p by remember { mutableStateOf(initial) }

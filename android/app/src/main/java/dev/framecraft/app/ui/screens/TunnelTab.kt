@@ -205,10 +205,12 @@ fun TunnelTab(
                 Text(
                     text = buildString {
                         if (nativeProtocol) {
-                            append("Протокол: ").append(active.protocol).append(" · метод: ").append(active.method)
-                            append(" · сервер: ").append(active.server.host.ifBlank { "из конфигурации ссылки" })
-                            append(" · конфиг: ").append(if (active.carrierConfig.isBlank()) "нет" else "задан")
-                            if (active.invite.isNotBlank()) append(" · ключи: заданы")
+                            append(nativeProtocolTitle(active.protocol))
+                            val summary = nativeProfileSummary(active).take(3)
+                            if (summary.isNotEmpty()) {
+                                append(" · ")
+                                append(summary.joinToString(" · ") { "${it.first}: ${it.second}" })
+                            }
                         } else {
                             append(active.server.host.ifBlank { "сервер не задан" })
                             append(" · ключ: ").append(if (active.invite.isBlank()) "нет" else "задан")
@@ -295,7 +297,9 @@ fun TunnelTab(
             }
         }
 
-        if (active != null && active.carrier == "turn" && cfg.settings.netMode != "tor") {
+        if (active != null && active.carrier == "turn" && cfg.settings.netMode != "tor" &&
+            !NativeCarrierRegistry.isNativeProtocol(active.protocol)
+        ) {
             var showProviders by remember { mutableStateOf(false) }
             var workers by remember(active.id) { mutableStateOf(active.workers.toFloat()) }
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -355,8 +359,14 @@ fun TunnelTab(
             }
         }
 
+        if (active != null && NativeCarrierRegistry.isNativeProtocol(active.protocol)) {
+            NativeDetailsCard(profile = active, onEdit = { onEditProfile(active) })
+        }
+
         ProbeCard(vm = vm)
-        if (active != null && (active.provider == "vk" || active.provider == "max")) {
+        if (active != null && !NativeCarrierRegistry.isNativeProtocol(active.protocol) &&
+            (active.provider == "vk" || active.provider == "max")
+        ) {
             AppSectionCard(
                 contentPadding = PaddingValues(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

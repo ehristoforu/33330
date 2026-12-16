@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.bridgeLabel
 import dev.framecraft.app.ui.components.AppSectionCard
@@ -215,6 +216,12 @@ internal fun ProfileCard(
                     tone = colors.onSurfaceVariant,
                     modifier = Modifier.widthIn(max = 160.dp),
                 )
+            } else if (NativeCarrierRegistry.isNativeProtocol(profile.protocol)) {
+                Pill(nativeProtocolTitle(profile.protocol), tone = colors.primary)
+                val summary = nativeProfileSummary(profile)
+                summary.firstOrNull { it.first == "Транспорт" || it.first == "Тип" }?.let {
+                    Pill(it.second, tone = colors.onSurfaceVariant)
+                }
             } else {
                 Pill(
                     if (profile.protocol == "fctt") providerLabel(profile.provider)
