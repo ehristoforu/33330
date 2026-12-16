@@ -356,7 +356,7 @@ fun SettingsDialog(
                     if (category == 3) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Text("О сервисе", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Text("FrameCraft v${BuildConfig.VERSION_NAME} · PolyForm Noncommercial 1.0.0", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text("FrameCraft v${BuildConfig.VERSION_NAME} · AGPL-3.0-or-later", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     HintText("TURN (VK/OK/MAX/Jitsi/Manual), Direct UDP/TCP, S3, room, RTP-ChaCha / SRTP, raw TUN.")
                     OutlinedButton(
                         onClick = {
