@@ -46,7 +46,7 @@ python3 "$SOURCE/FrameCraft/script/prepare_wdttplus_account.py" "$SOURCE/wdttplu
 (cd "$SOURCE/wdttplus/go_client"; go build -buildvcs=false -trimpath -buildmode=pie \
   -ldflags='-s -w -checklinkname=0 -linkmode=external -extldflags=-Wl,-z,max-page-size=16384' -o "$OUT/libwdttplus.so" .)
 cp "$SOURCE/wdttplus/LICENSE" "$OUT/WDTT-Plus-LICENSE"
-env -u GOARCH -u GOOS -u GOARM -u CC -u CGO_ENABLED bash scripts/build_olcrtc.sh "$ABI"
+env -u GOARCH -u GOOS -u GOARM -u CC -u CGO_ENABLED bash -x scripts/build_olcrtc.sh "$ABI"
 olc_dir="$ROOT/deployment/olcrtc/$ABI"
 (cd "$olc_dir"; sha256sum -c SHA256SUMS)
 OLC=$(sed -n 's/^olcRTC //p' "$olc_dir/SOURCES.txt")
