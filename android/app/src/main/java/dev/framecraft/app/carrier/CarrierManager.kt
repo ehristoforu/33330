@@ -34,7 +34,7 @@ object CarrierManager {
     @Synchronized
     fun start(context: Context, profile: Profile, dns: List<String> = listOf("1.1.1.1", "8.8.8.8")): Result<Int> = runCatching {
         stop()
-        val kind = NativeCarrierRegistry.kindFor(profile.protocol, profile.method)
+        val kind = NativeCarrierRegistry.kindForProfile(profile)
             ?: error("Native carrier для протокола «${profile.protocol}» не поддерживается")
         val binary = NativeCarrierRegistry.executable(context, kind)
             ?: error("Библиотека ${kind.executable} не найдена (протокол ${kind.protocol})")

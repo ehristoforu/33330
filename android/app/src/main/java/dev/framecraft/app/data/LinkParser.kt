@@ -86,10 +86,11 @@ object LinkParser {
             low.startsWith("csqtt://") -> fromCsqtt(raw)
             low.startsWith("wdtt://") || low.startsWith("qwdtt:") || low.startsWith("qwdtt://") -> fromQwdtt(raw)
             low.startsWith("freeturn://") -> fromFreeturn(raw)
-            low.startsWith("dnst://") -> fromDnst(raw)
+            low.startsWith("dnst://") || low.startsWith("dnstt://") || low.startsWith("vaydns://") || low.startsWith("slipstream://") -> fromDnst(raw)
             low.startsWith("slipnet://") -> fromSlipnet(raw)
+            low.startsWith("whitedns://") -> fromWhiteDns(raw, "")
             low.startsWith("masterdns://") -> fromWhiteDns(raw, "masterdns")
-            low.startsWith("stormdns://") -> fromWhiteDns(raw, "masterdns")
+            low.startsWith("stormdns://") -> fromWhiteDns(raw, "stormdns")
             low.startsWith("cottendns://") -> fromWhiteDns(raw, "cottendns")
             low.startsWith("soar://") -> fromWhiteDns(raw, "soar")
             low.startsWith("sstp://") -> fromSstp(raw)
@@ -560,37 +561,41 @@ object LinkParser {
     private val DNS_RECORD_TYPES = setOf("txt", "cname", "a", "aaaa", "mx", "ns", "srv", "null", "caa")
     private val DNS_BACKENDS = setOf("socks", "ssh", "shadowsocks")
 
-    private fun dnsProfile(type: String, name: String, domain: String, cfg: JSONObject): Profile {
+    private fun dnsProfile(protocol: String, type: String, name: String, domain: String, cfg: JSONObject): Profile {
         require(type in DNS_TYPES) { "DNS-туннель: неизвестный тип $type" }
         require(domain.isNotBlank() && domain.length <= 253 && domain.none { it.isWhitespace() || it == '/' }) { "DNS-туннель: неверный домен" }
+        cfg.put("type", type)
         val host = if (domain.contains(',')) domain.substringBefore(',') else domain
         return Profile(
-            name = name.ifBlank { "$type / ${domain.substringBefore(',')}" },
+            name = name.ifBlank { "$protocol / ${domain.substringBefore(',')}" },
             server = Server(host = host, password = cfg.optString("mkey").ifBlank { cfg.optString("pubkey") }),
-            protocol = type, method = "raw",
+            protocol = protocol, method = "raw",
             carrierConfig = cfg.toString(),
         )
     }
 
     private fun fromDnst(raw: String): Profile {
-        val rest = raw.substring("dnst://".length)
+        val scheme = raw.substringBefore("://").lowercase()
+        val rest = raw.substringAfter("://")
         val fragment = rest.indexOf('#')
         val name = if (fragment >= 0) decodeComponent(rest.substring(fragment + 1).trim()) else ""
         val content = if (fragment >= 0) rest.substring(0, fragment) else rest
-        if (!content.contains('/')) {
-            val bytes = b64dSafe(content.trim()) ?: throw IllegalArgumentException("dnst: некорректный base64")
-            val json = JSONObject(String(bytes, Charsets.UTF_8))
-            val transport = json.optJSONObject("transport") ?: throw IllegalArgumentException("dnst: нет transport")
+        val decoded = runCatching { JSONObject(String(b64dSafe(content.trim()) ?: error("no base64"), Charsets.UTF_8)) }.getOrNull()
+        if (decoded != null && (decoded.has("transport") || decoded.optString("schema") == "whitedns.profile")) {
+            if (decoded.optString("schema") == "whitedns.profile") return parseWhiteDnsJson(decoded, "")
+            val transport = decoded.optJSONObject("transport") ?: throw IllegalArgumentException("dnst: нет transport")
             val type = transport.optString("type").lowercase()
             val cfg = JSONObject()
             for (key in transport.keys()) if (key != "type") cfg.put(key, transport.get(key))
             cfg.put("type", type)
-            val tag = json.optString("tag")
-            json.optJSONObject("backend")?.let { if (it.length() > 0) cfg.put("backend", it) }
-            json.optJSONArray("resolvers")?.let { cfg.put("resolvers", it) }
+            val tag = decoded.optString("tag")
+            decoded.optJSONObject("backend")?.let { if (it.length() > 0) cfg.put("backend", it) }
+            decoded.optJSONArray("resolvers")?.let { cfg.put("resolvers", it) }
             if (type !in setOf("masterdns", "cottendns", "soar") && !cfg.has("backend")) cfg.put("backend", JSONObject().put("type", "socks"))
-            return dnsProfile(type, name.ifBlank { tag }, cfg.optString("domain").trim().trimEnd('.'), cfg)
+            val address = cfg.optString("domain").trim().trimEnd('.')
+            return dnsProfile(schemeToProtocol(scheme, type), type, name.ifBlank { tag }, address, cfg)
         }
+        if (!content.contains('/')) throw IllegalArgumentException("dnst: некорректная ссылка")
         val slash = content.indexOf('/')
         val domain = content.substring(0, slash).trim().trimEnd('.')
         val tail = content.substring(slash + 1)
@@ -615,7 +620,16 @@ object LinkParser {
         for (key in listOf("user", "password", "pk", "method")) q[key]?.takeIf { it.isNotBlank() }?.let { backend.put(key, it) }
         cfg.put("backend", backend)
         if (type == "dnstt" || type == "vaydns") require(cfg.optString("pubkey").matches(Regex("[0-9a-fA-F]{64}"))) { "dnst: некорректный pubkey" }
-        return dnsProfile(type, name, domain, cfg)
+        return dnsProfile(schemeToProtocol(scheme, type), type, name, domain, cfg)
+    }
+
+    private fun schemeToProtocol(scheme: String, type: String): String = when (scheme) {
+        "slipnet" -> "slipnet"
+        "stormdns" -> "stormdns"
+        "cottendns" -> "cottendns"
+        "soar" -> "soar"
+        "masterdns" -> "masterdns"
+        else -> type
     }
 
     private fun fromSlipnet(raw: String): Profile {
@@ -636,7 +650,7 @@ object LinkParser {
         }
         if (field(1) == "soar") {
             val cfg = JSONObject().put("type", "soar").put("domain", field(3)).put("pubkey", field(11)).put("resolvers", resolversFrom(field(4)))
-            return dnsProfile("soar", field(2), field(3), cfg)
+            return dnsProfile("soar", "soar", field(2), field(3), cfg)
         }
         val pair = mapOf(
             "dnstt" to ("dnstt" to "socks"), "dnstt_ssh" to ("dnstt" to "ssh"),
@@ -677,40 +691,50 @@ object LinkParser {
             if (field(13).isNotEmpty()) backend.put("password", field(13))
         }
         cfg.put("backend", backend)
-        return dnsProfile(type, field(2), field(3), cfg)
+        return dnsProfile("slipnet", type, field(2), field(3), cfg)
     }
 
     private fun fromWhiteDns(raw: String, schemeHint: String): Profile {
         val body = raw.substringAfter("://")
         val payload = body.substringBefore('#').substringBefore('?').trim()
-        val bytes = b64dSafe(payload) ?: throw IllegalArgumentException("whitedns: некорректный base64")
-        val json = JSONObject(String(bytes, Charsets.UTF_8))
+        val json = runCatching { JSONObject(String(b64dSafe(payload) ?: error("no base64"), Charsets.UTF_8)) }.getOrNull()
+            ?: runCatching { JSONObject(payload) }.getOrNull()
+            ?: throw IllegalArgumentException("whitedns: некорректный ключ")
+        return parseWhiteDnsJson(json, schemeHint.ifBlank { raw.substringBefore("://").lowercase() })
+    }
+
+    private fun parseWhiteDnsJson(json: JSONObject, schemeHint: String): Profile {
         require(json.optString("schema") == "whitedns.profile") { "whitedns: неверная схема" }
-        val scheme = schemeHint.ifBlank { json.optString("import_type").lowercase() }
+        val importType = json.optString("import_type").lowercase()
+        val scheme = schemeHint.ifBlank { importType }
         val profile = json.optJSONObject("profile") ?: throw IllegalArgumentException("whitedns: нет profile")
         val server = profile.optJSONObject("server") ?: throw IllegalArgumentException("whitedns: нет server")
         val domains = mutableListOf<String>()
         server.optJSONArray("domains")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { domains.add(it) } }
         if (domains.isEmpty()) server.optString("domain").trim().takeIf { it.isNotEmpty() }?.let { domains.add(it) }
+        if (domains.isEmpty()) profile.optString("domain").trim().takeIf { it.isNotEmpty() }?.let { domains.add(it) }
         require(domains.isNotEmpty()) { "whitedns: нет домена" }
-        val name = profile.optString("name")
-        if (scheme == "soar") {
-            val cfg = JSONObject().put("type", "soar").put("domain", domains.first()).put("pubkey", server.optString("public_key"))
+        val name = profile.optString("name").ifBlank { profile.optString("tag") }
+        if (scheme == "soar" || importType == "soar") {
+            val cfg = JSONObject().put("type", "soar").put("domain", domains.first()).put("pubkey", server.optString("public_key").ifBlank { server.optString("pubkey") })
             (profile.optJSONArray("resolvers") ?: server.optJSONArray("resolvers"))?.let { cfg.put("resolvers", it) }
             profile.optJSONObject("soarSettings")?.let { cfg.put("soar", it) }
-            return dnsProfile("soar", name, domains.first(), cfg)
+            return dnsProfile("soar", "soar", name, domains.first(), cfg)
         }
-        val key = server.optString("encryption_key").ifBlank { server.optString("encryptionKey") }
+        val key = server.optString("encryption_key").ifBlank { server.optString("encryptionKey").ifBlank { server.optString("mkey") } }
         val method = when {
             server.has("encryption_method") -> server.optInt("encryption_method")
             server.has("encryptionMethod") -> server.optInt("encryptionMethod")
             else -> 1
         }
-        val type = if (scheme == "cottendns") "cottendns" else "masterdns"
+        val isCotten = scheme == "cottendns" || importType == "cottendns"
+        val isStorm = scheme == "stormdns" || importType == "stormdns"
+        val type = if (isCotten) "cottendns" else "masterdns"
+        val protocol = if (isCotten) "cottendns" else if (isStorm) "stormdns" else "masterdns"
         val cfg = JSONObject().put("type", type).put("domain", domains.joinToString(",")).put("mkey", key).put("encryption", method)
         (profile.optJSONArray("resolvers") ?: server.optJSONArray("resolvers"))?.let { cfg.put("resolvers", it) }
-        if (type == "cottendns") profile.optJSONObject("cottenSettings")?.let { cfg.put("cotten", it) }
-        return dnsProfile(type, name, domains.joinToString(","), cfg)
+        if (isCotten) profile.optJSONObject("cottenSettings")?.let { cfg.put("cotten", it) }
+        return dnsProfile(protocol, type, name, domains.joinToString(","), cfg)
     }
 
     private fun fromSstp(raw: String): Profile {

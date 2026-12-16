@@ -55,6 +55,23 @@ jobs:
       - name: Go tests
         run: go test ./...
 
+      - name: Cache Gradle build cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-${{ runner.os }}-${{ hashFiles('android/**/*.kts', 'android/gradle/**', 'android/app/src/**') }}
+          restore-keys: |
+            gradle-build-cache-${{ runner.os }}-
+
+      - name: Cache native carriers
+        id: native-carriers-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            android/app/src/main/jniLibs
+            android/app/src/main/assets/carrier-licenses
+          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
+
       - name: Install NDK
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -69,6 +86,7 @@ jobs:
         run: ./scripts/build-core-android.sh
 
       - name: Build native carriers from pinned sources
+        if: steps.native-carriers-cache.outputs.cache-hit != 'true'
         run: ./scripts/build-native-carriers.sh
 
       - name: Decode signing keystore

@@ -180,6 +180,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun encodeProfile(p: Profile, passphrase: String = ""): String =
         LinkParser.encode(p, passphrase)
 
+    fun ensureBuiltinDnsProfiles() {
+        val app = getApplication<Application>()
+        val prefs = app.getSharedPreferences("dns_mode", android.content.Context.MODE_PRIVATE)
+        if (prefs.getBoolean("seeded", false)) return
+        val data = dev.framecraft.app.data.DnsCatalog.builtinKeys(app)
+        val cfg = store.load()
+        val profiles = cfg.profiles.toMutableList()
+        for (item in data) {
+            val id = "dns-builtin-${item.id}"
+            if (profiles.any { it.id == id }) continue
+            val parsed = runCatching { dev.framecraft.app.data.LinkParser.parse(item.key) }.getOrNull() ?: continue
+            profiles.add(parsed.copy(id = id, name = parsed.name.ifBlank { item.name }))
+        }
+        val next = cfg.copy(
+            profiles = profiles,
+            activeId = cfg.activeId.ifBlank { profiles.firstOrNull()?.id.orEmpty() },
+        )
+        store.save(next)
+        _cfg.value = store.load()
+        prefs.edit().putBoolean("seeded", true).apply()
+    }
+
     fun saveProfile(p: Profile) {
         val clean = ProfileCompat.sanitize(p)
         store.upsertProfile(clean)

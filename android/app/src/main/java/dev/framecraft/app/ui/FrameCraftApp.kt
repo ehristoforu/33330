@@ -116,6 +116,7 @@ fun FrameCraftApp(
     }
 
     LaunchedEffect(Unit) {
+        vm.ensureBuiltinDnsProfiles()
         CrashGuard.takePending(context)?.let {
             snack.showSnackbar("Приложение восстановлено после сбоя: $it")
         }
@@ -249,6 +250,7 @@ fun FrameCraftApp(
                                 vm = vm,
                                 onConnect = ::handleConnect,
                                 onDisconnect = onDisconnect,
+                                onOpenProfiles = { selectedTab = 2 },
                             )
                         } else if (cfg.settings.netMode == "tor") {
                             TorTab(

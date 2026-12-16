@@ -69,6 +69,9 @@ object DnsCatalog {
         return data
     }
 
+    fun builtinKeys(context: Context): List<DnsKeyPreset> =
+        loadBuiltin(context).keys.filter { it.id.startsWith("builtin-") }
+
     private fun loadBuiltin(context: Context): DnsCatalogData {
         val keys = mutableListOf<DnsKeyPreset>()
         val resolverList = mutableListOf<DnsResolverPreset>()

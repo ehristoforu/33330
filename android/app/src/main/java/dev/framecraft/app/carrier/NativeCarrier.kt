@@ -57,6 +57,7 @@ object NativeCarrierRegistry {
             "cottendns" -> CarrierKind.COTTENDNS
             "stormdns" -> CarrierKind.MASTERDNS
             "soar" -> CarrierKind.SOAR
+            "slipnet" -> CarrierKind.DNSTT
             "s3bypass", "s3-bypass" -> CarrierKind.S3BYPASS
             "aivpn" -> CarrierKind.AIVPN
             "sstp" -> CarrierKind.SSTP
@@ -66,6 +67,22 @@ object NativeCarrierRegistry {
     }
 
     fun isNativeProtocol(protocol: String): Boolean = kindFor(protocol) != null
+
+    fun isDnsProtocol(protocol: String): Boolean = protocol.lowercase() in setOf(
+        "dnstt", "vaydns", "slipstream", "masterdns", "stormdns", "cottendns", "soar", "slipnet",
+    )
+
+    fun kindForProfile(profile: Profile): CarrierKind? {
+        if (profile.protocol.equals("slipnet", true)) {
+            val type = runCatching { JSONObject(profile.carrierConfig).optString("type").lowercase() }.getOrDefault("")
+            return when (type) {
+                "vaydns" -> CarrierKind.VAYDNS
+                "slipstream" -> CarrierKind.SLIPSTREAM
+                else -> CarrierKind.DNSTT
+            }
+        }
+        return kindFor(profile.protocol, profile.method)
+    }
 
     fun executable(context: android.content.Context, kind: CarrierKind): File? {
         val dir = File(context.applicationInfo.nativeLibraryDir)
@@ -83,7 +100,7 @@ object NativeCarrierRegistry {
         systemDns: List<String> = dns,
     ): String {
         require(socksPort in 1..65535 && udpPort in 1..65535) { "Некорректный локальный порт" }
-        val kind = kindFor(profile.protocol, profile.method) ?: error("Протокол ${profile.protocol} не поддерживается native carrier")
+        val kind = kindForProfile(profile) ?: error("Протокол ${profile.protocol} не поддерживается native carrier")
         val o = when (kind) {
             CarrierKind.OPENFLUX -> openfluxConfig(profile)
             CarrierKind.OPENFLUXKEY -> openfluxKeyConfig(profile)
