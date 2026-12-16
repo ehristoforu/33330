@@ -106,6 +106,7 @@ object ProbeRunner {
                 val f = fields(String(trace.body, Charsets.UTF_8).replace('\n', '|'))
                 if (attempt == probeAttempt.get()) {
                     CoreController.log("[probe] интернет OK · ping $ping мс")
+                    Telemetry.onProbeResult(ping, true)
                     _state.value = _state.value.copy(
                         running = true,
                         internet = true,
@@ -138,6 +139,7 @@ object ProbeRunner {
             } catch (e: Throwable) {
                 error = e.message ?: e.javaClass.simpleName
                 CoreController.log("[probe] ошибка: $error")
+                Telemetry.onProbeResult(null, false)
             } finally {
                 if (attempt == probeAttempt.get()) {
                     _state.value = _state.value.copy(

@@ -56,9 +56,13 @@ object CarrierManager {
         fun appLog(line: String) {
             runCatching { dev.framecraft.app.tunnel.CoreController.log(line) }
         }
-        appLog("[carrier] ${kind.protocol}: запуск ${kind.executable}")
+        val isDns = NativeCarrierRegistry.isDnsProtocol(profile.protocol)
+        val label = if (isDns) "dns" else "carrier"
+        appLog("[$label] ${kind.protocol}: запуск ${kind.executable}")
+        dev.framecraft.app.tunnel.CoreController.updatePipeline(provider = dev.framecraft.app.tunnel.PipelineStepState.RUNNING)
         val cp = CarrierProcess.start(binary, kind, config, dir, onLog = { line -> if (line.isNotBlank()) appLog("[${kind.protocol}] $line") }).getOrElse { e ->
             _state.value = _state.value.copy(error = e.message ?: "Ошибка запуска", message = "")
+            dev.framecraft.app.tunnel.CoreController.failPipeline()
             throw e
         }
         process = cp
@@ -66,13 +70,20 @@ object CarrierManager {
         currentKind = kind
         socksPort = tcpPort
         credentials = creds
+        dev.framecraft.app.tunnel.CoreController.updatePipeline(
+            provider = dev.framecraft.app.tunnel.PipelineStepState.OK,
+            carrier = dev.framecraft.app.tunnel.PipelineStepState.RUNNING,
+            auth = dev.framecraft.app.tunnel.PipelineStepState.RUNNING,
+        )
+        appLog("[$label] ${kind.protocol}: ожидание SOCKS5")
         val ready = SocksProbe.waitReady(tcpPort, creds.username, creds.password, 90_000L) { cp.isAlive() }
         if (!ready || !cp.isAlive()) {
             val reason = cp.lastError.ifBlank { "SOCKS5 не поднялся за 90 с" }
             cp.stop()
             process = null
             _state.value = CarrierState(protocol = kind.protocol, error = reason, message = "Ошибка ${kind.protocol}")
-            appLog("[carrier] ${kind.protocol}: ошибка — $reason")
+            dev.framecraft.app.tunnel.CoreController.failPipeline()
+            appLog("[$label] ${kind.protocol}: ошибка — $reason")
             error(reason)
         }
         _state.value = CarrierState(
@@ -81,7 +92,11 @@ object CarrierManager {
             socksPort = tcpPort,
             message = "${kind.protocol} готов",
         )
-        appLog("[carrier] ${kind.protocol}: SOCKS5 готов на 127.0.0.1:$tcpPort")
+        dev.framecraft.app.tunnel.CoreController.updatePipeline(
+            carrier = dev.framecraft.app.tunnel.PipelineStepState.OK,
+            auth = dev.framecraft.app.tunnel.PipelineStepState.OK,
+        )
+        appLog("[$label] ${kind.protocol}: SOCKS5 готов на 127.0.0.1:$tcpPort")
         tcpPort
     }.onFailure { e ->
         _state.value = _state.value.copy(running = false, error = e.message ?: "Ошибка", message = "")

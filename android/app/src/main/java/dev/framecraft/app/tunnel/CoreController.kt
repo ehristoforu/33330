@@ -24,12 +24,26 @@ data class PipelineStatus(
 
 enum class LogSeverity { INFO, OK, WARN, ERROR }
 
+enum class LogCategory(val title: String) {
+    CONNECTION("Соединение"),
+    NETWORK("Сеть"),
+    CARRIER("Carrier"),
+    DNS("DNS"),
+    TOR("Tor"),
+    BASE("Base"),
+    PROBE("Проба"),
+    CORE("Ядро"),
+    SYSTEM("Общее"),
+}
+
 data class LogEntry(
     val id: Long,
     val message: String,
     val severity: LogSeverity = LogSeverity.INFO,
+    val category: LogCategory = LogCategory.SYSTEM,
     val count: Int = 1,
     val key: String = "",
+    val atMs: Long = 0L,
     val lastAtMs: Long = 0L,
 )
 
@@ -103,6 +117,7 @@ object CoreController {
 
     fun clearLogs() {
         _logs.value = emptyList()
+        _unreadErrors.value = 0
     }
 
     fun clearUnreadErrors() {
@@ -113,13 +128,48 @@ object CoreController {
         _lastFatalError.value = null
     }
 
-    fun markConnecting(name: String, carrier: String) {
+    fun markConnecting(name: String, carrier: String, provider: String = "") {
         _state.value = CoreState(
             running = true,
             activeProfileName = name,
             activeCarrier = carrier,
-            activeProvider = "tor",
+            activeProvider = provider,
         )
+    }
+
+    fun beginPipeline(
+        visible: Boolean,
+        provider: PipelineStepState = PipelineStepState.RUNNING,
+        carrier: PipelineStepState = PipelineStepState.IDLE,
+        auth: PipelineStepState = PipelineStepState.IDLE,
+        tun: PipelineStepState = PipelineStepState.IDLE,
+    ) {
+        _pipeline.value = PipelineStatus(
+            visible = visible,
+            config = if (visible) PipelineStepState.OK else PipelineStepState.IDLE,
+            provider = provider,
+            carrier = carrier,
+            auth = auth,
+            tun = tun,
+        )
+    }
+
+    fun updatePipeline(
+        provider: PipelineStepState? = null,
+        carrier: PipelineStepState? = null,
+        auth: PipelineStepState? = null,
+        tun: PipelineStepState? = null,
+    ) {
+        _pipeline.value = _pipeline.value.copy(
+            provider = provider ?: _pipeline.value.provider,
+            carrier = carrier ?: _pipeline.value.carrier,
+            auth = auth ?: _pipeline.value.auth,
+            tun = tun ?: _pipeline.value.tun,
+        )
+    }
+
+    fun failPipeline() {
+        _pipeline.value = markPipelineFailure(_pipeline.value)
     }
 
     fun setTunReady(ip: String, dns: String = "", mtu: Int = 0) {
@@ -139,12 +189,13 @@ object CoreController {
     fun log(raw: String) {
         val clean = sanitize(raw)
         val sev = classify(clean)
+        val cat = classifyCategory(clean)
         val key = normalizeKey(clean)
         val now = System.currentTimeMillis()
         synchronized(this) {
             val cur = _logs.value
             val i = cur.indexOfLast {
-                it.key == key && now - it.lastAtMs <= 30_000 && it.severity == sev
+                it.key == key && now - it.lastAtMs <= 30_000 && it.severity == sev && it.category == cat
             }
             val updated = if (i >= 0) {
                 cur.toMutableList().also { list ->
@@ -152,8 +203,15 @@ object CoreController {
                     list[i] = e.copy(count = e.count + 1, lastAtMs = now)
                 }
             } else {
-                (cur + LogEntry(id = nextLogId++, message = clean, severity = sev, key = key, lastAtMs = now))
-                    .takeLast(300)
+                (cur + LogEntry(
+                    id = nextLogId++,
+                    message = clean,
+                    severity = sev,
+                    category = cat,
+                    key = key,
+                    atMs = now,
+                    lastAtMs = now,
+                )).takeLast(400)
             }
             _logs.value = updated
             if (sev == LogSeverity.ERROR) {
@@ -164,17 +222,58 @@ object CoreController {
 
     private fun normalizeKey(s: String): String = s
         .replace(Regex("""\b\d+(?:\.\d+){1,3}(?::\d+)?\b"""), "#")
+        .replace(Regex("""\b(?:127\.0\.0\.1|localhost):\d+\b"""), "loopback:#")
         .replace(Regex("""\b\d+\b"""), "#")
 
     private fun sanitize(s: String): String = s
-        .replace(Regex("""(access_token|password|secretKey|secret|token|turn-pass|s3-secret|access|secret_key)=[^\s&|]+"""), "$1=***")
+        .replace(
+            Regex("""(?i)(access_token|password|secretKey|secret|token|key_token|max_token|socks_pass|socks_user|turn-pass|s3-secret|access|secret_key|api[_-]?key)=([^\s&|]+)"""),
+            "$1=***",
+        )
+        .replace(Regex("""(?i)(Bearer\s+)[A-Za-z0-9._\-]+"""), "$1***")
+        .replace(Regex("""(?i)([?&](?:token|key|password|pass|secret)=)[^&\s]+"""), "$1***")
 
-    private fun classify(s: String): LogSeverity = when {
-        s.startsWith("ERR|") || s.contains("FATAL") || s.contains("FAIL") ||
-            s.contains("DENIED:") || s.startsWith("[ERR]") -> LogSeverity.ERROR
-        s.startsWith("CONF|") || s.startsWith("[OK]") || s.contains("connected ip=") -> LogSeverity.OK
-        s.contains("WARN", ignoreCase = true) || s.contains("timeout", ignoreCase = true) -> LogSeverity.WARN
-        else -> LogSeverity.INFO
+    private fun classify(s: String): LogSeverity {
+        val lower = s.lowercase()
+        return when {
+            s.startsWith("ERR|") || s.startsWith("[ERR]") || s.contains("FATAL") ||
+                s.contains("DENIED:") || lower.contains("ошибка") || lower.contains("error") ||
+                lower.contains("failed") || lower.contains("отклонен") || lower.contains("отклонён") ||
+                lower.contains("не удалось") || lower.contains("не запустился") -> LogSeverity.ERROR
+            s.startsWith("CONF|") || s.startsWith("[OK]") || s.startsWith("WGCONF|") ||
+                s.contains("connected ip=") || lower.contains("готов") || lower.contains("ready") ||
+                lower.contains("подключен") || lower.contains("подключён") || lower.contains("успешно") ||
+                lower.contains("запущен") -> LogSeverity.OK
+            s.contains("WARN", ignoreCase = true) || lower.contains("timeout") ||
+                lower.contains("таймаут") || lower.contains("переподключ") || lower.contains("retry") ||
+                lower.contains("не отвечает") || lower.contains("предупрежд") -> LogSeverity.WARN
+            else -> LogSeverity.INFO
+        }
+    }
+
+    internal fun classifyCategory(s: String): LogCategory {
+        val trimmed = s.trim()
+        val lower = trimmed.lowercase()
+        val tag = Regex("""^\[([a-zA-Z0-9_\-]+)]""").find(trimmed)?.groupValues?.get(1)?.lowercase().orEmpty()
+        val dnsTags = setOf("dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "soar", "slipnet")
+        val carrierTags = setOf(
+            "openflux", "openfluxkey", "olcrtc", "csqtt", "mrtt", "qwdtt", "wdttplus", "freeturn",
+            "s3bypass", "aivpn", "sstp",
+        )
+        return when {
+            tag == "probe" || trimmed.startsWith("PROBE|") -> LogCategory.PROBE
+            tag == "dns" || tag in dnsTags || lower.contains("dns-профил") -> LogCategory.DNS
+            tag == "tor" || lower.startsWith("[err] tor") -> LogCategory.TOR
+            tag == "base" || lower.startsWith("[err] base") -> LogCategory.BASE
+            tag == "carrier" || tag in carrierTags -> LogCategory.CARRIER
+            tag == "net" || tag == "lifecycle" || tag == "killswitch" || tag == "network" -> LogCategory.NETWORK
+            tag == "ok" || tag == "info" || tag == "err" || tag == "warn" || tag == "diag" ||
+                trimmed.startsWith("STAGE|") || trimmed.startsWith("CONF|") || trimmed.startsWith("WGCONF|") ||
+                trimmed.startsWith("VK_AUTH_REQUIRED|") -> LogCategory.CONNECTION
+            trimmed.startsWith("ERR|") || trimmed.startsWith("DIAG|") || trimmed.startsWith("STAGE|") ||
+                trimmed.startsWith("FATAL") -> LogCategory.CONNECTION
+            else -> LogCategory.CORE
+        }
     }
 
     fun buildCoreArgs(

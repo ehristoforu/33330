@@ -157,7 +157,8 @@ class FrameCraftVpnService : VpnService() {
 
     private fun startBase(cfg: dev.framecraft.app.data.AppConfig) {
         thread(name = "framecraft-base", isDaemon = true) {
-            CoreController.markConnecting("Base", "base")
+            CoreController.markConnecting("Base", "base", "desync")
+            CoreController.beginPipeline(cfg.settings.connectionPipelineEnabled, provider = PipelineStepState.RUNNING)
             Telemetry.reset()
             if (stopping) return@thread
             if (!DesyncProxy.available) {
@@ -212,6 +213,11 @@ class FrameCraftVpnService : VpnService() {
                 fatal("движок не запустился")
                 return@thread
             }
+            CoreController.updatePipeline(
+                provider = PipelineStepState.OK,
+                carrier = PipelineStepState.RUNNING,
+                auth = PipelineStepState.RUNNING,
+            )
             if (s.tgProxyEnabled && TgProxy.available) {
                 val secret = TgProxy.ensureSecret(s) { v ->
                     FrameCraftStore(this).updateSettings { it.copy(tgProxySecret = v) }
@@ -219,7 +225,11 @@ class FrameCraftVpnService : VpnService() {
                 val rc = TgProxy.start(this, s, secret)
                 CoreController.log("[base] Telegram WS: код $rc")
             }
-            openBaseTun()
+            CoreController.updatePipeline(
+                carrier = PipelineStepState.OK,
+                auth = PipelineStepState.OK,
+            )
+            openBaseTun(cfg)
         }
     }
 
@@ -240,7 +250,7 @@ class FrameCraftVpnService : VpnService() {
         return ok
     }
 
-    private fun openBaseTun() {
+    private fun openBaseTun(cfg: dev.framecraft.app.data.AppConfig) {
         if (tun != null || stopping) return
         val builder = Builder()
             .setSession("FrameCraft Base")
@@ -288,8 +298,12 @@ class FrameCraftVpnService : VpnService() {
         hevOn = true
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = BASE_MTU)
         updateNotification("Base подключён")
+        CoreController.log("[base] TUN готов · стратегия активна")
         startTorStats()
         startBaseWatchdog()
+        if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
+            ProbeRunner.runTor(dev.framecraft.app.base.BaseEngine.PORT)
+        }
     }
 
     private fun startBaseWatchdog() {
@@ -315,7 +329,13 @@ class FrameCraftVpnService : VpnService() {
 
     private fun startTor(p: Profile, cfg: dev.framecraft.app.data.AppConfig) {        torProfile = p
         thread(name = "framecraft-tor", isDaemon = true) {
-            CoreController.markConnecting("Tor", "tor")
+            CoreController.markConnecting("Tor", "tor", "tor")
+            CoreController.beginPipeline(
+                cfg.settings.connectionPipelineEnabled,
+                provider = PipelineStepState.RUNNING,
+                carrier = PipelineStepState.RUNNING,
+                auth = PipelineStepState.RUNNING,
+            )
             Telemetry.reset()
             if (stopping) return@thread
             val res = dev.framecraft.app.tor.TorRouter.connect(this, cfg, p) {
@@ -381,8 +401,14 @@ class FrameCraftVpnService : VpnService() {
             return
         }
         hevOn = true
+        CoreController.updatePipeline(
+            provider = PipelineStepState.OK,
+            carrier = PipelineStepState.OK,
+            auth = PipelineStepState.OK,
+        )
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = TOR_MTU)
         updateNotification("Tor подключён")
+        CoreController.log("[tor] TUN готов · SOCKS5 127.0.0.1:${dev.framecraft.app.tor.TorEngine.socksPort}")
         startTorWatchdog()
         startTorStats()
         if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
@@ -392,7 +418,8 @@ class FrameCraftVpnService : VpnService() {
 
     private fun startNativeCarrier(p: Profile, cfg: dev.framecraft.app.data.AppConfig) {
         thread(name = "framecraft-carrier", isDaemon = true) {
-            CoreController.markConnecting("${p.protocol} ${p.name}", p.protocol)
+            CoreController.markConnecting(p.name.ifBlank { p.protocol }, p.protocol, "")
+            CoreController.beginPipeline(cfg.settings.connectionPipelineEnabled, provider = PipelineStepState.RUNNING)
             Telemetry.reset()
             if (stopping) return@thread
             dev.framecraft.app.tor.HevTunnel.ensure(this)
@@ -483,6 +510,8 @@ class FrameCraftVpnService : VpnService() {
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
         CoreController.log("[carrier] ${p.protocol}: hev-socks5-tunnel запущен на SOCKS 127.0.0.1:$socksPort")
         updateNotification("${p.protocol} подключён")
+        CoreController.log("[carrier] ${p.protocol}: TUN готов · MTU $mtu")
+        startTorStats()
         if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
             ProbeRunner.runTor(socksPort, creds?.username.orEmpty(), creds?.password.orEmpty())
         }
@@ -544,7 +573,13 @@ class FrameCraftVpnService : VpnService() {
                 val cfg = FrameCraftStore(this).load()
                 val p = torProfileFor(cfg) ?: torProfile ?: return@thread
                 torProfile = p
-                CoreController.markConnecting("Tor", "tor")
+                CoreController.markConnecting("Tor", "tor", "tor")
+                CoreController.beginPipeline(
+                    cfg.settings.connectionPipelineEnabled,
+                    provider = PipelineStepState.RUNNING,
+                    carrier = PipelineStepState.RUNNING,
+                    auth = PipelineStepState.RUNNING,
+                )
                 val res = dev.framecraft.app.tor.TorRouter.connect(this, cfg, p) {
                     if (stopping) throw dev.framecraft.app.tor.TorRouter.Cancelled()
                     openTorTun(p, cfg)
@@ -882,6 +917,7 @@ class FrameCraftVpnService : VpnService() {
     }
 
     private fun fatal(msg: String) {
+        CoreController.failPipeline()
         CoreController.log("FATAL: $msg")
         updateNotification("Ошибка: $msg")
         if (userStopped || appSettings?.keepConnected != true) {

@@ -9,6 +9,12 @@ data class SpeedSample(
     val downBps: Long,
 )
 
+data class PingPoint(
+    val atMs: Long,
+    val pingMs: Long?,
+    val ok: Boolean,
+)
+
 data class TelemetryState(
     val upBps: Long = 0L,
     val downBps: Long = 0L,
@@ -18,11 +24,13 @@ data class TelemetryState(
     val tlsSent: Long = 0L,
     val tlsRecv: Long = 0L,
     val bootstrap: List<Int> = emptyList(),
+    val pingHistory: List<PingPoint> = emptyList(),
 )
 
 object Telemetry {
-    private const val MAX_SAMPLES = 60
+    private const val MAX_SAMPLES = 90
     private const val MAX_BOOTSTRAP = 60
+    private const val MAX_PINGS = 40
 
     private val _state = MutableStateFlow(TelemetryState())
     val state: StateFlow<TelemetryState> = _state
@@ -88,6 +96,12 @@ object Telemetry {
         val cur = _state.value
         if (cur.bootstrap.lastOrNull() == pct) return
         _state.value = cur.copy(bootstrap = (cur.bootstrap + pct).takeLast(MAX_BOOTSTRAP))
+    }
+
+    fun onProbeResult(pingMs: Long?, ok: Boolean) {
+        val cur = _state.value
+        val point = PingPoint(System.currentTimeMillis(), pingMs, ok)
+        _state.value = cur.copy(pingHistory = (cur.pingHistory + point).takeLast(MAX_PINGS))
     }
 
     fun reset() {
