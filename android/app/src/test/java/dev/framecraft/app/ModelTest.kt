@@ -105,7 +105,7 @@ class ModelTest {
                     .put("profileId", "p1")
                     .put("bridges", org.json.JSONArray().put("meek 1.1.1.1:443 url=https://x"))))
         val cfg = AppConfig.fromJson(o)
-        assertEquals(4, cfg.version)
+        assertEquals(5, cfg.version)
         val bridges = cfg.profiles.filter { it.carrier == "tor" }
         assertEquals(2, bridges.size)
         assertTrue(bridges.all { it.torBridgeGroup == "Мои мосты" })
