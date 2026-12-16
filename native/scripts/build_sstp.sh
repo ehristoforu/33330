@@ -14,7 +14,8 @@ OUT="$ROOT/deployment/sstp/$ABI"
 mkdir -p "$OUT"
 (cd carriers/sstp; go build -mod=readonly -trimpath -buildvcs=false -buildmode=pie \
   -ldflags='-s -w -linkmode=external -extldflags=-Wl,-z,max-page-size=16384' -o "$OUT/libsstp.so" .)
-"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$OUT/libsstp.so" | grep -q 'Type:.*DYN'
+elf_header=$("$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$OUT/libsstp.so")
+grep -q 'Type:.*DYN' <<<"$elf_header"
 cp carriers/sstp/LICENSE "$OUT/SSTP-LICENSE"
 python3 - "$ABI" "$OUT" <<'PY'
 import hashlib,json,subprocess,sys

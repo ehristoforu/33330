@@ -107,6 +107,7 @@ fun StatusStrip(
 ) {
     val isTor = netMode == "tor"
     val isBase = netMode == "base"
+    val isDns = netMode == "dns"
     val connected = core.connected
     val connecting = core.running && !connected
     val failed = core.error.isNotBlank() && !core.running
@@ -136,6 +137,7 @@ fun StatusStrip(
             "Tor · $t" + if (tor.bridgeCount > 0) " (${tor.bridgeCount})" else ""
         }
         isBase -> "Base · локальный прокси"
+        isDns -> "DNS · туннель"
         else -> {
             val carrier = core.activeCarrier.ifBlank { "turn" }.uppercase()
             "Turn · $carrier"

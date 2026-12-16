@@ -54,7 +54,8 @@ cp "$ROOT/carriers/openfluxkey/bridge/"*.go "$SOURCE/openfluxkey/bridge/"
 (cd "$SOURCE/openfluxkey"; go build -trimpath -buildvcs=false -buildmode=pie -ldflags='-s -w -checklinkname=0' -o "$OUT/libopenfluxkey.so" ./cmd/framecraft-openfluxkey)
 cp "$SOURCE/openfluxkey/LICENSE" "$OUT/OpenFluxKey-LICENSE"
 for binary in "$OUT/"*.so; do
-  "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary" | grep -q 'Type:.*DYN'
+  elf_header=$("$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary")
+  grep -q 'Type:.*DYN' <<<"$elf_header"
 done
 python3 - "$ABI" "$OUT" "$COTTENDNS" "$SOAR" "$FLUX" "$FLUXKEY" <<'PY'
 import hashlib,json,subprocess,sys

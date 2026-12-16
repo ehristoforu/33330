@@ -49,6 +49,7 @@ cp "$SOURCE/compat/LICENSE" "$OUT/CSQTTR-LICENSE"
 printf 'FrameCraft %s\nCSQTTR %s\nAndroid ABI %s\nPrivate IPC %s\n' "$REF" "$COMPAT" "$ABI" "$GITHUB_SHA" > "$OUT/SOURCES.txt"
 (cd "$OUT"; sha256sum *.so > SHA256SUMS)
 for binary in "$OUT/"*.so; do
-  "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary" | grep -q 'Type:.*DYN'
+  elf_header=$("$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary")
+  grep -q 'Type:.*DYN' <<<"$elf_header"
 done
 tar -czf "$ROOT/framecraft-csqttr-${GITHUB_SHA:0:8}-$ABI.tar.gz" -C "$OUT" libcsqttr.so CSQTTR-LICENSE SOURCES.txt SHA256SUMS

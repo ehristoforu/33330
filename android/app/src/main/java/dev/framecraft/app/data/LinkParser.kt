@@ -86,6 +86,14 @@ object LinkParser {
             low.startsWith("csqtt://") -> fromCsqtt(raw)
             low.startsWith("wdtt://") || low.startsWith("qwdtt:") || low.startsWith("qwdtt://") -> fromQwdtt(raw)
             low.startsWith("freeturn://") -> fromFreeturn(raw)
+            low.startsWith("dnst://") -> fromDnst(raw)
+            low.startsWith("slipnet://") -> fromSlipnet(raw)
+            low.startsWith("masterdns://") -> fromWhiteDns(raw, "masterdns")
+            low.startsWith("stormdns://") -> fromWhiteDns(raw, "masterdns")
+            low.startsWith("cottendns://") -> fromWhiteDns(raw, "cottendns")
+            low.startsWith("soar://") -> fromWhiteDns(raw, "soar")
+            low.startsWith("sstp://") -> fromSstp(raw)
+            low.startsWith("aivpn://") -> fromAivpn(raw)
             low.startsWith("telemost://") -> Profile(
                 name = "Telemost",
                 carrier = "telemost",
@@ -544,6 +552,208 @@ object LinkParser {
             authMode = "hashes",
             invite = links,
             protocol = "freeturn", method = "raw",
+            carrierConfig = cfg.toString(),
+        )
+    }
+
+    private val DNS_TYPES = setOf("dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "soar")
+    private val DNS_RECORD_TYPES = setOf("txt", "cname", "a", "aaaa", "mx", "ns", "srv", "null", "caa")
+    private val DNS_BACKENDS = setOf("socks", "ssh", "shadowsocks")
+
+    private fun dnsProfile(type: String, name: String, domain: String, cfg: JSONObject): Profile {
+        require(type in DNS_TYPES) { "DNS-туннель: неизвестный тип $type" }
+        require(domain.isNotBlank() && domain.length <= 253 && domain.none { it.isWhitespace() || it == '/' }) { "DNS-туннель: неверный домен" }
+        val host = if (domain.contains(',')) domain.substringBefore(',') else domain
+        return Profile(
+            name = name.ifBlank { "$type / ${domain.substringBefore(',')}" },
+            server = Server(host = host, password = cfg.optString("mkey").ifBlank { cfg.optString("pubkey") }),
+            protocol = type, method = "raw",
+            carrierConfig = cfg.toString(),
+        )
+    }
+
+    private fun fromDnst(raw: String): Profile {
+        val rest = raw.substring("dnst://".length)
+        val fragment = rest.indexOf('#')
+        val name = if (fragment >= 0) decodeComponent(rest.substring(fragment + 1).trim()) else ""
+        val content = if (fragment >= 0) rest.substring(0, fragment) else rest
+        if (!content.contains('/')) {
+            val bytes = b64dSafe(content.trim()) ?: throw IllegalArgumentException("dnst: некорректный base64")
+            val json = JSONObject(String(bytes, Charsets.UTF_8))
+            val transport = json.optJSONObject("transport") ?: throw IllegalArgumentException("dnst: нет transport")
+            val type = transport.optString("type").lowercase()
+            val cfg = JSONObject()
+            for (key in transport.keys()) if (key != "type") cfg.put(key, transport.get(key))
+            cfg.put("type", type)
+            val tag = json.optString("tag")
+            json.optJSONObject("backend")?.let { if (it.length() > 0) cfg.put("backend", it) }
+            json.optJSONArray("resolvers")?.let { cfg.put("resolvers", it) }
+            if (type !in setOf("masterdns", "cottendns", "soar") && !cfg.has("backend")) cfg.put("backend", JSONObject().put("type", "socks"))
+            return dnsProfile(type, name.ifBlank { tag }, cfg.optString("domain").trim().trimEnd('.'), cfg)
+        }
+        val slash = content.indexOf('/')
+        val domain = content.substring(0, slash).trim().trimEnd('.')
+        val tail = content.substring(slash + 1)
+        val path = tail.substringBefore('?').trim('/')
+        val parts = path.split('/')
+        require(parts.size >= 2) { "dnst: неверный путь" }
+        val type = parts[0].lowercase()
+        val backendType = parts[1].lowercase()
+        require(backendType in DNS_BACKENDS) { "dnst: неизвестный backend" }
+        val q = parseQuery(tail.substringAfter('?', "")).mapValues { decodeComponent(it.value) }
+        val cfg = JSONObject().put("type", type).put("domain", domain)
+        q["pubkey"]?.takeIf { it.isNotBlank() }?.let { cfg.put("pubkey", it.trim()) }
+        q["cert"]?.takeIf { it.isNotBlank() }?.let { cfg.put("cert", it) }
+        q["record-type"]?.takeIf { it.isNotBlank() }?.let { cfg.put("record_type", it.trim().lowercase()) }
+        q["idle-timeout"]?.takeIf { it.isNotBlank() }?.let { cfg.put("idle_timeout", it.trim()) }
+        q["keepalive"]?.takeIf { it.isNotBlank() }?.let { cfg.put("keepalive", it.trim()) }
+        q["mkey"]?.takeIf { it.isNotBlank() }?.let { cfg.put("mkey", it.trim()) }
+        q["dnstt-compat"]?.let { cfg.put("dnstt_compat", it.equals("1", true) || it.equals("true", true)) }
+        q["clientid-size"]?.toIntOrNull()?.let { cfg.put("clientid_size", it) }
+        q["encryption"]?.toIntOrNull()?.let { cfg.put("encryption", it) }
+        val backend = JSONObject().put("type", backendType)
+        for (key in listOf("user", "password", "pk", "method")) q[key]?.takeIf { it.isNotBlank() }?.let { backend.put(key, it) }
+        cfg.put("backend", backend)
+        if (type == "dnstt" || type == "vaydns") require(cfg.optString("pubkey").matches(Regex("[0-9a-fA-F]{64}"))) { "dnst: некорректный pubkey" }
+        return dnsProfile(type, name, domain, cfg)
+    }
+
+    private fun fromSlipnet(raw: String): Profile {
+        val bytes = b64dSafe(raw.substring("slipnet://".length)) ?: throw IllegalArgumentException("slipnet: некорректный base64")
+        val f = String(bytes, Charsets.UTF_8).split('|')
+        require(f.size >= 11) { "slipnet: короткая ссылка" }
+        fun field(i: Int) = f.getOrNull(i).orEmpty()
+        fun b64(i: Int) = field(i).takeIf { it.isNotEmpty() }?.let { b64dSafe(it)?.toString(Charsets.UTF_8) }.orEmpty()
+        fun resolversFrom(text: String): JSONArray {
+            val out = JSONArray()
+            for (item in text.split(',')) {
+                val at = item.lastIndexOf(':')
+                val host = if (at > 0 && item.indexOf(':') == at) item.substring(0, at) else item.substringBefore(']').trim('[', ']')
+                val port = if (at > 0 && item.indexOf(':') == at) item.substring(at + 1).toIntOrNull() ?: 53 else 53
+                if (host.isNotBlank() && port in 1..65535) out.put(if (port == 53) host else "$host:$port")
+            }
+            return out
+        }
+        if (field(1) == "soar") {
+            val cfg = JSONObject().put("type", "soar").put("domain", field(3)).put("pubkey", field(11)).put("resolvers", resolversFrom(field(4)))
+            return dnsProfile("soar", field(2), field(3), cfg)
+        }
+        val pair = mapOf(
+            "dnstt" to ("dnstt" to "socks"), "dnstt_ssh" to ("dnstt" to "ssh"),
+            "vaydns" to ("vaydns" to "socks"), "vaydns_ssh" to ("vaydns" to "ssh"),
+            "ss" to ("slipstream" to "socks"), "slipstream_ssh" to ("slipstream" to "ssh"),
+        )[field(1)] ?: throw IllegalArgumentException("slipnet: неизвестный тип")
+        val (type, backendType) = pair
+        val cfg = JSONObject().put("type", type).put("domain", field(3))
+        if (field(22) == "doh" && field(21).startsWith("https://")) {
+            cfg.put("resolvers", JSONArray().put(field(21)))
+        } else {
+            val list = JSONArray()
+            for (item in field(4).ifEmpty { field(37) }.split(',')) {
+                val at = item.lastIndexOf(':')
+                val host = if (at > 0 && item.indexOf(':') == at) item.substring(0, at) else item.substringBefore(']').trim('[', ']')
+                val port = if (at > 0 && item.indexOf(':') == at) item.substring(at + 1).toIntOrNull() ?: 53 else 53
+                if (host.isNotBlank()) list.put(if (field(22) == "dot") "tls://$host:${if (port == 53) 853 else port}" else if (port == 53) host else "$host:$port")
+            }
+            cfg.put("resolvers", list)
+        }
+        if (type != "slipstream") cfg.put("pubkey", field(11))
+        if (type == "slipstream") {
+            cfg.put("authoritative", field(4).split(',').any { it.split(':').getOrNull(2) == "1" })
+            field(6).toIntOrNull()?.let { cfg.put("keep_alive_interval", it) }
+            if (field(7) in setOf("bbr", "dcubic")) cfg.put("congestion_control", field(7))
+        }
+        if (type == "vaydns") {
+            cfg.put("dnstt_compat", field(41) == "1")
+            field(42).takeIf { it in DNS_RECORD_TYPES }?.let { cfg.put("record_type", it) }
+            field(49).toIntOrNull()?.takeIf { it > 0 }?.let { cfg.put("clientid_size", it) }
+        }
+        val backend = JSONObject().put("type", backendType)
+        if (backendType == "ssh") {
+            backend.put("user", field(15)); backend.put("password", field(16))
+            b64(24).takeIf { it.isNotBlank() }?.let { backend.put("pk", it) }
+        } else {
+            if (field(12).isNotEmpty()) backend.put("user", field(12))
+            if (field(13).isNotEmpty()) backend.put("password", field(13))
+        }
+        cfg.put("backend", backend)
+        return dnsProfile(type, field(2), field(3), cfg)
+    }
+
+    private fun fromWhiteDns(raw: String, schemeHint: String): Profile {
+        val body = raw.substringAfter("://")
+        val payload = body.substringBefore('#').substringBefore('?').trim()
+        val bytes = b64dSafe(payload) ?: throw IllegalArgumentException("whitedns: некорректный base64")
+        val json = JSONObject(String(bytes, Charsets.UTF_8))
+        require(json.optString("schema") == "whitedns.profile") { "whitedns: неверная схема" }
+        val scheme = schemeHint.ifBlank { json.optString("import_type").lowercase() }
+        val profile = json.optJSONObject("profile") ?: throw IllegalArgumentException("whitedns: нет profile")
+        val server = profile.optJSONObject("server") ?: throw IllegalArgumentException("whitedns: нет server")
+        val domains = mutableListOf<String>()
+        server.optJSONArray("domains")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { domains.add(it) } }
+        if (domains.isEmpty()) server.optString("domain").trim().takeIf { it.isNotEmpty() }?.let { domains.add(it) }
+        require(domains.isNotEmpty()) { "whitedns: нет домена" }
+        val name = profile.optString("name")
+        if (scheme == "soar") {
+            val cfg = JSONObject().put("type", "soar").put("domain", domains.first()).put("pubkey", server.optString("public_key"))
+            (profile.optJSONArray("resolvers") ?: server.optJSONArray("resolvers"))?.let { cfg.put("resolvers", it) }
+            profile.optJSONObject("soarSettings")?.let { cfg.put("soar", it) }
+            return dnsProfile("soar", name, domains.first(), cfg)
+        }
+        val key = server.optString("encryption_key").ifBlank { server.optString("encryptionKey") }
+        val method = when {
+            server.has("encryption_method") -> server.optInt("encryption_method")
+            server.has("encryptionMethod") -> server.optInt("encryptionMethod")
+            else -> 1
+        }
+        val type = if (scheme == "cottendns") "cottendns" else "masterdns"
+        val cfg = JSONObject().put("type", type).put("domain", domains.joinToString(",")).put("mkey", key).put("encryption", method)
+        (profile.optJSONArray("resolvers") ?: server.optJSONArray("resolvers"))?.let { cfg.put("resolvers", it) }
+        if (type == "cottendns") profile.optJSONObject("cottenSettings")?.let { cfg.put("cotten", it) }
+        return dnsProfile(type, name, domains.joinToString(","), cfg)
+    }
+
+    private fun fromSstp(raw: String): Profile {
+        val uri = runCatching { URI(raw) }.getOrElse { throw IllegalArgumentException("sstp: неверная ссылка") }
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("sstp: нет сервера")
+        val port = if (uri.port == -1) 443 else uri.port
+        require(port in 1..65535) { "sstp: неверный порт" }
+        val userInfo = uri.rawUserInfo.orEmpty().substringBefore('?')
+        val username = decodeComponent(userInfo.substringBefore(':')).trim()
+        val password = decodeComponent(userInfo.substringAfter(':', ""))
+        require(username.isNotEmpty() && password.isNotEmpty()) { "sstp: нужны логин и пароль" }
+        val q = parseQuery(uri.rawQuery.orEmpty()).mapValues { decodeComponent(it.value) }
+        val sni = q["sni"]?.trim().orEmpty()
+        val insecure = q["insecure"]?.let { it == "1" || it.equals("true", true) } ?: false
+        val serverDns = q["use_server_dns"]?.let { it == "1" || it.equals("true", true) } ?: false
+        val name = uri.fragment?.let { decodeComponent(it) }.orEmpty()
+        val cfg = JSONObject().put("type", "sstp").put("server", host).put("server_port", port)
+            .put("username", username).put("password", password)
+            .put("sni", sni).put("allow_insecure", insecure).put("use_server_dns", serverDns)
+        return Profile(
+            name = name.ifBlank { "SSTP $host" },
+            server = Server(host = host, port = port, password = password),
+            protocol = "sstp", method = "raw",
+            turnUser = username,
+            carrierConfig = cfg.toString(),
+        )
+    }
+
+    private fun fromAivpn(raw: String): Profile {
+        val key = raw.trim()
+        val bytes = b64dSafe(key.substring("aivpn://".length)) ?: throw IllegalArgumentException("aivpn: некорректный base64")
+        val payload = JSONObject(String(bytes, Charsets.UTF_8))
+        val address = payload.optString("s").trim()
+        require(payload.optString("k").isNotBlank() && address.isNotBlank()) { "aivpn: неверный ключ" }
+        val (host, port) = splitHostPort(address, 443)
+        require(host.isNotBlank() && port in 1..65535) { "aivpn: неверный адрес сервера" }
+        val cfg = JSONObject().put("type", "aivpn").put("key", key).put("mask", "auto")
+            .put("polymorphic", false).put("adaptive_level", 0)
+        return Profile(
+            name = "AIVPN $host",
+            server = Server(host = host, port = port),
+            protocol = "aivpn", method = "raw",
+            invite = key,
             carrierConfig = cfg.toString(),
         )
     }

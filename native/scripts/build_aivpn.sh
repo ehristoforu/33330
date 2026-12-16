@@ -41,7 +41,8 @@ export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${CLANG}2
 (cd "$SOURCE/fedarisha"; go build -trimpath -buildmode=pie -ldflags='-s -w -buildid= -checklinkname=0' -o "$OUT/libs3bypass.so" ./main/framecraft-s3bypass)
 cp "$SOURCE/fedarisha/LICENSE" "$OUT/Xray-fedarisha-LICENSE"
 for binary in "$OUT/"*.so; do
-  "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary" | grep -q 'Type:.*DYN'
+  elf_header=$("$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary")
+  grep -q 'Type:.*DYN' <<<"$elf_header"
 done
 python3 - "$ABI" "$OUT" "$AIVPN" "$FEDARISHA" <<'PY'
 import hashlib,json,subprocess,sys

@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,7 +93,7 @@ fun ExceptionsTab(vm: AppViewModel) {
     var pane by rememberSaveable { mutableStateOf("apps") }
     var newDomain by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
-    var showSystem by remember { mutableStateOf(false) }
+    var showSystem by rememberSaveable { mutableStateOf(true) }
     var newCidr by remember { mutableStateOf("") }
     var apps by remember { mutableStateOf(AppIconCache.cached ?: emptyList()) }
     var loadingApps by remember { mutableStateOf(AppIconCache.cached == null) }
@@ -206,8 +207,8 @@ fun ExceptionsTab(vm: AppViewModel) {
         )
 
         AppSectionCard(
-            contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text("Пресеты РФ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
@@ -239,13 +240,12 @@ fun ExceptionsTab(vm: AppViewModel) {
 
         if (pane == "apps") {
             AppSectionCard(
-                contentPadding = PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("Режим для приложений", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ProtocolChip("Весь трафик", mode == "off", modifier = Modifier.weight(1f)) {
                         mode = "off"; persist(nextMode = "off")
@@ -260,7 +260,7 @@ fun ExceptionsTab(vm: AppViewModel) {
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    placeholder = { Text("Поиск по названию или пакету") },
+                    placeholder = { Text("Поиск приложений") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (search.isNotEmpty()) {
@@ -270,7 +270,7 @@ fun ExceptionsTab(vm: AppViewModel) {
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
@@ -278,8 +278,31 @@ fun ExceptionsTab(vm: AppViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Показывать системные", style = MaterialTheme.typography.bodySmall)
-                    Switch(checked = showSystem, onCheckedChange = { showSystem = it })
+                    Text(
+                        "Все приложения: ${apps.size} · выбрано ${selectedApps.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (selectedApps.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                selectedApps = emptySet()
+                                persist(nextApps = emptySet())
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        ) { Text("Снять", style = MaterialTheme.typography.labelSmall) }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Системные", style = MaterialTheme.typography.labelSmall)
+                        Switch(
+                            checked = showSystem,
+                            onCheckedChange = { showSystem = it },
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
                 }
             }
 
@@ -298,7 +321,7 @@ fun ExceptionsTab(vm: AppViewModel) {
 
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(filtered, key = { it.packageName }) { item ->
                         val checked = selectedApps.contains(item.packageName)
@@ -314,16 +337,16 @@ fun ExceptionsTab(vm: AppViewModel) {
                                 },
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (item.icon != null) {
                                     Image(
                                         bitmap = item.icon,
                                         contentDescription = null,
-                                        modifier = Modifier.size(36.dp),
+                                        modifier = Modifier.size(32.dp),
                                     )
-                                    Spacer(Modifier.width(10.dp))
+                                    Spacer(Modifier.width(8.dp))
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(

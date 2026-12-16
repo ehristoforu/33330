@@ -16,6 +16,15 @@ enum class CarrierKind(val protocol: String, val executable: String, val configF
     WDTTPLUS("wdttplus", "libwdttplus.so", "", 24),
     FREETURN("freeturn", "libfreeturn.so", "--framecraft-config", 24),
     FREETURN_TCP("freeturn-tcp", "libfreeturn.so", "--framecraft-config", 24, tcpOnly = true),
+    DNSTT("dnstt", "libdnstun.so", "--framecraft-config", 24, tcpOnly = true),
+    VAYDNS("vaydns", "libdnstun.so", "--framecraft-config", 24, tcpOnly = true),
+    SLIPSTREAM("slipstream", "libdnstun.so", "--framecraft-config", 24, tcpOnly = true),
+    MASTERDNS("masterdns", "libmasterdns.so", "--framecraft-config", 24, tcpOnly = true),
+    COTTENDNS("cottendns", "libcottendns.so", "--framecraft-config", 24, tcpOnly = true),
+    SOAR("soar", "libsoar.so", "--framecraft-config", 24, tcpOnly = true),
+    S3BYPASS("s3bypass", "libs3bypass.so", "--framecraft-config", 24),
+    AIVPN("aivpn", "libaivpn.so", "--framecraft-config", 24),
+    SSTP("sstp", "libsstp.so", "--framecraft-config", 24),
 }
 
 data class CarrierBridgeCredentials(val username: String, val password: String) {
@@ -25,7 +34,10 @@ data class CarrierBridgeCredentials(val username: String, val password: String) 
 }
 
 object NativeCarrierRegistry {
-    val nativeProtocols: Set<String> = setOf("openflux", "openfluxkey", "olcrtc", "csqtt", "mrtt", "qwdtt", "wdttplus", "freeturn")
+    val nativeProtocols: Set<String> = setOf(
+        "openflux", "openfluxkey", "olcrtc", "csqtt", "mrtt", "qwdtt", "wdttplus", "freeturn",
+        "dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "soar", "s3bypass", "aivpn", "sstp",
+    )
 
     fun kindFor(protocol: String, method: String = ""): CarrierKind? {
         val p = protocol.lowercase()
@@ -38,6 +50,16 @@ object NativeCarrierRegistry {
             "qwdtt" -> CarrierKind.QWDTT
             "wdttplus", "wdtt-plus" -> CarrierKind.WDTTPLUS
             "freeturn" -> if (method == "tcp") CarrierKind.FREETURN_TCP else CarrierKind.FREETURN
+            "dnstt" -> CarrierKind.DNSTT
+            "vaydns" -> CarrierKind.VAYDNS
+            "slipstream" -> CarrierKind.SLIPSTREAM
+            "masterdns" -> CarrierKind.MASTERDNS
+            "cottendns" -> CarrierKind.COTTENDNS
+            "stormdns" -> CarrierKind.MASTERDNS
+            "soar" -> CarrierKind.SOAR
+            "s3bypass", "s3-bypass" -> CarrierKind.S3BYPASS
+            "aivpn" -> CarrierKind.AIVPN
+            "sstp" -> CarrierKind.SSTP
             "fctt" -> if (method == "socks") CarrierKind.QWDTT else null
             else -> null
         }
@@ -71,6 +93,11 @@ object NativeCarrierRegistry {
             CarrierKind.QWDTT -> qwdttConfig(profile, udpPort, dns, deviceId, systemDns)
             CarrierKind.FREETURN, CarrierKind.FREETURN_TCP -> freeturnConfig(profile, udpPort, credentials)
             CarrierKind.WDTTPLUS -> wdttPlusConfig(profile, socksPort, udpPort, deviceId, credentials)
+            CarrierKind.DNSTT, CarrierKind.VAYDNS, CarrierKind.SLIPSTREAM,
+            CarrierKind.MASTERDNS, CarrierKind.COTTENDNS, CarrierKind.SOAR -> dnsTunnelConfig(profile, kind.protocol, dns, systemDns)
+            CarrierKind.S3BYPASS -> s3BypassConfig(profile)
+            CarrierKind.AIVPN -> aivpnConfig(profile)
+            CarrierKind.SSTP -> sstpConfig(profile)
         }
         if (kind != CarrierKind.WDTTPLUS) {
             o.put("socks", "127.0.0.1:$socksPort")
@@ -345,6 +372,70 @@ object NativeCarrierRegistry {
             .put("custom_vk_client_secret", "")
             .put("socks_username", credentials.username)
             .put("socks_password", credentials.password))
+    }
+
+    private fun dnsTunnelConfig(profile: Profile, type: String, dns: List<String>, systemDns: List<String>): JSONObject {
+        val o = saved(profile) ?: JSONObject().put("type", type).put("domain", profile.server.host)
+        o.put("type", type)
+        require(o.optString("domain").isNotBlank()) { "DNS-туннель: не задан домен" }
+        if (type == "soar") {
+            val pub = o.optString("pubkey").trim()
+            val raw = runCatching { android.util.Base64.decode(pub, android.util.Base64.DEFAULT) }.getOrNull()
+                ?: error("Soar: некорректный публичный ключ")
+            o.put("server_public_key", android.util.Base64.encodeToString(raw, android.util.Base64.NO_WRAP))
+        }
+        val resolvers = JSONArray()
+        for (r in systemDns.ifEmpty { dns }) if (r.isNotBlank()) resolvers.put(r)
+        if (type == "masterdns" || type == "cottendns") {
+            for (r in listOf("8.8.8.8", "1.1.1.1", "9.9.9.9", "77.88.8.8")) resolvers.put(r)
+        }
+        o.put("system_resolvers", resolvers)
+        return o
+    }
+
+    private fun s3BypassConfig(profile: Profile): JSONObject {
+        val o = saved(profile) ?: error("S3 Bypass: импортируйте профиль S3 Bypass")
+        val storage = o.optJSONObject("storage") ?: error("S3 Bypass: нет storage")
+        require(storage.optString("bucket").isNotBlank() && storage.optString("accessKey").isNotBlank() && storage.optString("secretKey").isNotBlank()) {
+            "S3 Bypass: заполните bucket, accessKey, secretKey"
+        }
+        o.put("type", "s3bypass")
+        return o
+    }
+
+    private fun aivpnConfig(profile: Profile): JSONObject {
+        val o = saved(profile) ?: error("AIVPN: импортируйте ссылку aivpn://")
+        val key = o.optString("key").trim()
+        require(key.startsWith("aivpn://", true)) { "AIVPN: некорректный ключ" }
+        val payload = runCatching {
+            val raw = key.substring(8).trimEnd('=')
+            JSONObject(String(android.util.Base64.decode(raw, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING), Charsets.UTF_8))
+        }.getOrNull() ?: error("AIVPN: некорректный ключ")
+        require(payload.optString("s").isNotBlank() && payload.optString("k").isNotBlank()) { "AIVPN: некорректный ключ" }
+        val admin = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        o.put("type", "aivpn")
+        o.put("key", key)
+        if (!o.has("mask")) o.put("mask", "auto")
+        if (!o.has("polymorphic")) o.put("polymorphic", false)
+        if (!o.has("adaptive_level")) o.put("adaptive_level", 0)
+        o.put("admin", "127.0.0.1:$admin")
+        return o
+    }
+
+    private fun sstpConfig(profile: Profile): JSONObject {
+        val o = saved(profile) ?: JSONObject().apply {
+            put("server", profile.server.host)
+            put("server_port", if (profile.server.port == 56000) 443 else profile.server.port)
+            put("username", profile.turnUser)
+            put("password", profile.server.password)
+        }
+        require(o.optString("server").isNotBlank() && o.optInt("server_port", 443) in 1..65535) { "SSTP: неверный сервер" }
+        require(o.optString("username").isNotBlank() && o.optString("password").isNotBlank()) { "SSTP: нужны логин и пароль" }
+        o.put("type", "sstp")
+        if (!o.has("server_port")) o.put("server_port", 443)
+        if (!o.has("allow_insecure")) o.put("allow_insecure", false)
+        if (!o.has("use_server_dns")) o.put("use_server_dns", false)
+        return o
     }
 
     private fun splitHashes(raw: String): List<String> =

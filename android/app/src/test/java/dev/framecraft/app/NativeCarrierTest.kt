@@ -27,6 +27,11 @@ class NativeCarrierTest {
         assertNull(NativeCarrierRegistry.kindFor("unknown"))
         assertTrue(NativeCarrierRegistry.isNativeProtocol("openflux"))
         assertFalse(NativeCarrierRegistry.isNativeProtocol("fctt"))
+        assertEquals(CarrierKind.DNSTT, NativeCarrierRegistry.kindFor("dnstt"))
+        assertEquals(CarrierKind.MASTERDNS, NativeCarrierRegistry.kindFor("stormdns"))
+        assertEquals(CarrierKind.SOAR, NativeCarrierRegistry.kindFor("soar"))
+        assertEquals(CarrierKind.AIVPN, NativeCarrierRegistry.kindFor("aivpn"))
+        assertEquals(CarrierKind.SSTP, NativeCarrierRegistry.kindFor("sstp"))
     }
 
     @Test
@@ -86,5 +91,25 @@ class NativeCarrierTest {
         val mr = JSONObject(NativeCarrierRegistry.buildConfig(base.copy(protocol = "mrtt"), 1080, 1081, creds))
         assertEquals("mrtt", mr.getString("type"))
         assertEquals("srv.example:56000", mr.getString("peer"))
+    }
+
+    @Test
+    fun buildsDnsAndSstpConfigs() {
+        val cfg = JSONObject().put("type", "dnstt").put("domain", "t.example.com")
+            .put("pubkey", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+            .put("backend", JSONObject().put("type", "socks"))
+        val dns = Profile(id = "d1", protocol = "dnstt", carrierConfig = cfg.toString(), dns = listOf("77.88.8.8", "1.1.1.1"))
+        val out = JSONObject(NativeCarrierRegistry.buildConfig(dns, 1080, 1081, creds))
+        assertEquals("dnstt", out.getString("type"))
+        assertEquals("127.0.0.1:1080", out.getString("socks"))
+        assertEquals(2, out.getJSONArray("system_resolvers").length())
+
+        val sstpCfg = JSONObject().put("type", "sstp").put("server", "vpn.example.com")
+            .put("server_port", 443).put("username", "u").put("password", "p")
+        val sstp = Profile(id = "s1", protocol = "sstp", carrierConfig = sstpCfg.toString())
+        val sout = JSONObject(NativeCarrierRegistry.buildConfig(sstp, 1080, 1081, creds))
+        assertEquals("sstp", sout.getString("type"))
+        assertEquals("vpn.example.com", sout.getString("server"))
+        assertEquals("u", sout.getString("username"))
     }
 }

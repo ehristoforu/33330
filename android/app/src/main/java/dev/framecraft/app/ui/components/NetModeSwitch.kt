@@ -23,7 +23,10 @@ fun NetModeSwitch(
         ProtocolChip("Tor", mode == "tor", modifier = Modifier.weight(1f)) {
             if (enabled) onChange("tor")
         }
-        ProtocolChip("Turn", mode != "tor" && mode != "base", modifier = Modifier.weight(1f)) {
+        ProtocolChip("DNS", mode == "dns", modifier = Modifier.weight(1f)) {
+            if (enabled) onChange("dns")
+        }
+        ProtocolChip("Turn", mode != "tor" && mode != "base" && mode != "dns", modifier = Modifier.weight(1f)) {
             if (enabled) onChange("tunnel")
         }
     }

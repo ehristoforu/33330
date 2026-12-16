@@ -223,7 +223,8 @@ fun TunnelTab(
 
             val secretsMissing = active == null || if (nativeProtocol) {
                 when (active.protocol) {
-                    "openflux", "openfluxkey", "olcrtc", "freeturn" -> active.carrierConfig.isBlank()
+                    "openflux", "openfluxkey", "olcrtc", "freeturn", "dnstt", "vaydns", "slipstream",
+                        "masterdns", "cottendns", "soar", "s3bypass", "aivpn", "sstp" -> active.carrierConfig.isBlank()
                     else -> active.server.host.isBlank() || active.server.password.isBlank() ||
                         (active.protocol in setOf("csqtt", "qwdtt", "wdttplus") && active.invite.isBlank() && active.vkAccessToken.isBlank())
                 }

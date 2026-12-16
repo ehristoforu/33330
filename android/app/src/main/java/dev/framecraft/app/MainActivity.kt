@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startSession() {
         val c = vm.cfg.value
-        if (c.settings.autoPickBestProfile && c.settings.netMode !in setOf("tor", "base") && c.profiles.size > 1) {
+        if (c.settings.autoPickBestProfile && c.settings.netMode !in setOf("tor", "base", "dns") && c.profiles.size > 1) {
             vm.autoPickBestThenStart { startSessionNow() }
             return
         }

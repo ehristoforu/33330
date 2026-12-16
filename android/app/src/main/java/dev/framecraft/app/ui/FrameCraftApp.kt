@@ -46,6 +46,7 @@ import dev.framecraft.app.ui.components.ProxyNavigationBar
 import dev.framecraft.app.ui.screens.AddImportDialog
 import dev.framecraft.app.ui.screens.BaseTab
 import dev.framecraft.app.ui.screens.DiagnosticsDialog
+import dev.framecraft.app.ui.screens.DnsTab
 import dev.framecraft.app.ui.screens.ExceptionsTab
 import dev.framecraft.app.ui.screens.ExportProfileDialog
 import dev.framecraft.app.ui.screens.LogsTab
@@ -89,6 +90,7 @@ fun FrameCraftApp(
 
     val isAdmin = cfg.settings.interfaceRole != "user"
     val isBase = cfg.settings.netMode == "base"
+    val isDns = cfg.settings.netMode == "dns"
     val activeNavItems = remember(isAdmin, isBase) {
         allNavItems.filter { (isAdmin || it.id != 1) && (!isBase || it.id != 2) }
     }
@@ -238,6 +240,12 @@ fun FrameCraftApp(
                     when (tab) {
                         0 -> if (isBase) {
                             BaseTab(
+                                vm = vm,
+                                onConnect = ::handleConnect,
+                                onDisconnect = onDisconnect,
+                            )
+                        } else if (isDns) {
+                            DnsTab(
                                 vm = vm,
                                 onConnect = ::handleConnect,
                                 onDisconnect = onDisconnect,

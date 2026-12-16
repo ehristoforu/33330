@@ -46,6 +46,7 @@ metadata={'build_commit':os.environ['GITHUB_SHA'],'core_commit':sys.argv[2],'csq
 PY
 (cd "$OUT"; sha256sum *.so > SHA256SUMS)
 for binary in "$OUT/"*.so; do
-  "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary" | grep -q 'Type:.*DYN'
+  elf_header=$("$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary")
+  grep -q 'Type:.*DYN' <<<"$elf_header"
 done
 tar -czf "$ROOT/framecraft-csqtt-compat-${GITHUB_SHA:0:8}-$ABI.tar.gz" -C "$OUT" libcsqtt_compat.so CSQTT-Compat-LICENSE SOURCES.txt SHA256SUMS CSQTT-COMPAT.json
