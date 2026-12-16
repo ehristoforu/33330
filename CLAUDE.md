@@ -2,8 +2,8 @@
 
 FrameCraft — универсальный клиент для работы с сетевым трафиком: Android
 (Kotlin/Compose) и Go-ядро, плюс Go-сервер для собственных узлов.
-Лицензия собственного кода — PolyForm Noncommercial 1.0.0; сторонние
-компоненты — см. `THIRD-PARTY-NOTICES.md`.
+Лицензия собственного кода — GNU Affero General Public License v3.0 or
+later (`LICENSE`); сторонние компоненты — см. `THIRD-PARTY-NOTICES.md`.
 
 ## Правила
 
