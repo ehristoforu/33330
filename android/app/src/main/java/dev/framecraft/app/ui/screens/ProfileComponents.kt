@@ -164,10 +164,10 @@ internal fun ProfileCard(
     val colors = MaterialTheme.colorScheme
     val isBridge = profile.torBridgeGroup.isNotBlank()
     AppSectionCard(
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         border = if (isActive) BorderStroke(1.5.dp, colors.primary) else null,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier.clickable(onClick = onSelect),
     ) {
         Row(
@@ -238,25 +238,25 @@ internal fun ProfileCard(
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             onPing?.let {
-                IconButton(onClick = it, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.NetworkCheck, contentDescription = "Пинг", modifier = Modifier.size(18.dp))
+                IconButton(onClick = it, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Rounded.NetworkCheck, contentDescription = "Пинг", modifier = Modifier.size(20.dp))
                 }
             }
             if (!isBridge) {
-                IconButton(onClick = onExport, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Filled.Share, contentDescription = "Экспорт / QR", modifier = Modifier.size(18.dp))
+                IconButton(onClick = onExport, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.Share, contentDescription = "Экспорт / QR", modifier = Modifier.size(20.dp))
                 }
                 onDuplicate?.let {
-                    IconButton(onClick = it, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = "Дублировать", modifier = Modifier.size(17.dp))
+                    IconButton(onClick = it, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = "Дублировать", modifier = Modifier.size(19.dp))
                     }
                 }
             }
-            IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Filled.Edit, contentDescription = "Изменить", modifier = Modifier.size(18.dp))
+            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Edit, contentDescription = "Изменить", modifier = Modifier.size(20.dp))
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = colors.error, modifier = Modifier.size(18.dp))
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = colors.error, modifier = Modifier.size(20.dp))
             }
         }
     }

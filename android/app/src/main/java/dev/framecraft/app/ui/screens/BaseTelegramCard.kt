@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +74,7 @@ fun BaseTelegramCard(vm: AppViewModel) {
         Text("Telegram WS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Локальный MTProto-прокси", style = MaterialTheme.typography.bodyLarge)
+                Text("Локальный MTProto-прокси", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Text(
                     "127.0.0.1:${s.tgProxyPort} · ${if (running) "запущен" else "остановлен"}",
                     style = MaterialTheme.typography.bodySmall,
@@ -121,7 +122,7 @@ fun BaseTelegramCard(vm: AppViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Cloudflare / Flowseal Anycast", style = MaterialTheme.typography.bodyMedium)
-                Text(
+                HintText(
                     "Вкл — CF Worker или Flowseal Anycast; выкл — прямое WS к DC",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -136,7 +137,7 @@ fun BaseTelegramCard(vm: AppViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Порт 80 (HTTP)", style = MaterialTheme.typography.bodyMedium)
-                Text(
+                HintText(
                     "Рекомендуется при блокировке TLS-соединений",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -253,8 +254,8 @@ private fun TgSwitch(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            HintText(subtitle, maxLines = 2)
         }
         Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
     }

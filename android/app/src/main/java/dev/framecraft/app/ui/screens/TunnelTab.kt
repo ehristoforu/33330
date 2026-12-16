@@ -68,6 +68,8 @@ import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.tunnel.CoreController
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.HintText
+import dev.framecraft.app.ui.components.LocalShowHints
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.SegmentedModeSwitch
 import dev.framecraft.app.ui.components.SwitchOption
@@ -91,6 +93,7 @@ fun TunnelTab(
     val diag by vm.diag.collectAsStateWithLifecycle()
     val vpnProfiles = cfg.profiles.filter { it.compatibleWithMode("tunnel") }
     val active = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
+    val hints = LocalShowHints.current
     val effective = active?.let { vm.effectiveProfile(it) }
 
     var profileMenu by remember { mutableStateOf(false) }
@@ -125,19 +128,19 @@ fun TunnelTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AppSectionCard(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (vpnProfiles.isNotEmpty() && active != null) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { profileMenu = true },
                         modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f),
                             contentColor = MaterialTheme.colorScheme.primary,
@@ -206,15 +209,19 @@ fun TunnelTab(
                     text = buildString {
                         if (nativeProtocol) {
                             append(nativeProtocolTitle(active.protocol))
-                            val summary = nativeProfileSummary(active).take(3)
-                            if (summary.isNotEmpty()) {
-                                append(" · ")
-                                append(summary.joinToString(" · ") { "${it.first}: ${it.second}" })
+                            if (hints) {
+                                val summary = nativeProfileSummary(active).take(3)
+                                if (summary.isNotEmpty()) {
+                                    append(" · ")
+                                    append(summary.joinToString(" · ") { "${it.first}: ${it.second}" })
+                                }
                             }
                         } else {
                             append(active.server.host.ifBlank { "сервер не задан" })
-                            append(" · ключ: ").append(if (active.invite.isBlank()) "нет" else "задан")
-                            append(" · пароль: ").append(if (active.server.password.isBlank()) "нет" else "задан")
+                            if (hints) {
+                                append(" · ключ: ").append(if (active.invite.isBlank()) "нет" else "задан")
+                                append(" · пароль: ").append(if (active.server.password.isBlank()) "нет" else "задан")
+                            }
                         }
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -238,9 +245,9 @@ fun TunnelTab(
             ) {
                 OutlinedButton(
                     onClick = { if (active != null) onEditProfile(active) else onAddLink() },
-                    modifier = Modifier.height(56.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    modifier = Modifier.height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = if (secretsMissing) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
                         contentColor = if (secretsMissing) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
@@ -265,8 +272,8 @@ fun TunnelTab(
                     },
                     enabled = (active != null && !secretsMissing && !tunnelConnecting) ||
                         tunnelRunning || (tunnelConnecting && connectCancelArmed),
-                    modifier = Modifier.weight(1f).height(56.dp),
-                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = buttonColor,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -349,13 +356,7 @@ fun TunnelTab(
                         if (n != active.workers) vm.saveProfile(active.copy(workers = n))
                     },
                 )
-                Text(
-                    "Провайдер и потоки применяются при следующем подключении.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                HintText("Провайдер и потоки применяются при следующем подключении.", maxLines = 2)
             }
         }
 
@@ -375,14 +376,14 @@ fun TunnelTab(
                     OutlinedButton(
                         onClick = if (active.provider == "vk") onVkLogin else onMaxLogin,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f),
-                    ) { Text(if (active.provider == "vk") "Войти в VK" else "Войти в MAX") }
+                        modifier = Modifier.weight(1f).height(46.dp),
+                    ) { Text(if (active.provider == "vk") "Войти в VK" else "Войти в MAX", fontWeight = FontWeight.SemiBold) }
                     if (active.provider == "vk") {
                         OutlinedButton(
                             onClick = { vm.createVkCallForActive { } },
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                        ) { Text("Создать звонок") }
+                            modifier = Modifier.weight(1f).height(46.dp),
+                        ) { Text("Создать звонок", fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }

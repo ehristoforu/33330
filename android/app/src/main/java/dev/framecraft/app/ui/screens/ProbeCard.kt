@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.CountryBadge
+import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.countryName
 
 @Composable
@@ -38,14 +40,14 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Проверка соединения", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Проверка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     when {
                         running -> "Идёт проверка…"
-                        probe.error == "unsupported" -> "Сервер не поддерживает проверку"
+                        probe.error == "unsupported" -> "Не поддерживается"
                         probe.error.isNotBlank() -> probe.error
-                        probe.hasResult -> "Проверено после подключения"
-                        else -> "Появится после подключения"
+                        probe.hasResult -> "Проверено"
+                        else -> "После подключения"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -59,7 +61,8 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
                 OutlinedButton(
                     onClick = { vm.rerunProbes() },
                     shape = RoundedCornerShape(12.dp),
-                ) { Text("Проверить") }
+                    modifier = Modifier.height(44.dp),
+                ) { Text("Проверить", fontWeight = FontWeight.SemiBold) }
             }
         }
 
@@ -114,7 +117,7 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Авто-тест после подключения",
+                "Авто-тест",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
                 maxLines = 2,

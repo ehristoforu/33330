@@ -120,8 +120,8 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -141,7 +141,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                     else -> "Turn"
                 }
                 Text(
-                    "$modeLabel · ${logs.size} событий · повторов $repeats · ошибок $errors",
+                    "$modeLabel · ${logs.size} · ошибок $errors" + if (repeats > 0) " · повторов $repeats" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -231,7 +231,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
         OutlinedTextField(
             query,
             { query = it },
-            label = { Text("Поиск по логам") },
+            label = { Text("Поиск") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -246,8 +246,8 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
         Card(
             modifier = Modifier.fillMaxSize(),
             colors = CardDefaults.cardColors(containerColor = colors.surface),
-            shape = RoundedCornerShape(22.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         ) {
             if (filtered.isEmpty()) {
                 Box(
@@ -257,11 +257,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (logs.isEmpty()) {
-                            "Событий пока нет.\nЗапустите нужный режим — события появятся здесь."
-                        } else {
-                            "Ничего не найдено"
-                        },
+                        text = if (logs.isEmpty()) "Событий нет" else "Ничего не найдено",
                         color = colors.onSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.5.sp,

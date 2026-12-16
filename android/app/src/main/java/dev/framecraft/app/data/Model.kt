@@ -244,9 +244,10 @@ fun SplitTunnel.toJson() = JSONObject().apply {
 }
 data class AppSettings(
     val theme: String = "system", // system|light|dark
-    val palette: String = "mono", // mono|indigo|forest|espresso
+    val palette: String = "indigo", // indigo|forest|espresso|mono
     val dynamicColor: Boolean = false,
     val interfaceRole: String = "admin", // admin|user
+    val showHints: Boolean = false,
     val autoSwitchToLogs: Boolean = true,
     val connectionPipelineEnabled: Boolean = true,
     val autoConnect: Boolean = false,
@@ -349,7 +350,7 @@ data class ManagedHost(
 }
 
 data class AppConfig(
-    val version: Int = 4,
+    val version: Int = 5,
     val activeId: String = "",
     val settings: AppSettings = AppSettings(),
     val profiles: List<Profile> = emptyList(),
@@ -364,6 +365,7 @@ data class AppConfig(
             put("palette", settings.palette)
             put("dynamicColor", settings.dynamicColor)
             put("interfaceRole", settings.interfaceRole)
+            put("showHints", settings.showHints)
             put("autoSwitchToLogs", settings.autoSwitchToLogs)
             put("connectionPipelineEnabled", settings.connectionPipelineEnabled)
             put("autoConnect", settings.autoConnect)
@@ -435,8 +437,8 @@ data class AppConfig(
         fun fromJson(o: JSONObject): AppConfig {
             val s = o.optJSONObject("settings") ?: JSONObject()
             val oldVersion = o.optInt("version", 1)
-            val storedPalette = s.optString("palette", "mono")
-            val palette = if (oldVersion < 2 && storedPalette == "indigo") "mono" else storedPalette
+            val storedPalette = s.optString("palette", if (oldVersion < 2) "mono" else "indigo")
+            val palette = if (oldVersion < 5 && storedPalette == "mono") "indigo" else storedPalette
 
             var profiles = o.optJSONArray("profiles")?.let { a ->
                 (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Profile.fromJson(it) } }
@@ -479,13 +481,14 @@ data class AppConfig(
                 ?: SplitTunnel()
 
             return AppConfig(
-                version = 4,
+                version = 5,
                 activeId = o.optString("activeId"),
                 settings = AppSettings(
                     theme = s.optString("theme", "system"),
                     palette = palette,
                     dynamicColor = s.optBoolean("dynamicColor", false),
                     interfaceRole = s.optString("interfaceRole", "admin"),
+                    showHints = s.optBoolean("showHints", false),
                     autoSwitchToLogs = s.optBoolean("autoSwitchToLogs", true),
                     connectionPipelineEnabled = s.optBoolean("connectionPipelineEnabled", true),
                     autoConnect = s.optBoolean("autoConnect", false),

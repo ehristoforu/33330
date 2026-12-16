@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,7 @@ import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.data.DnsResolverPreset
 import dev.framecraft.app.tunnel.CoreController
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import java.util.UUID
 
@@ -77,22 +79,20 @@ fun DnsTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
-                Text("DNS-туннели", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    "Профили DNS-ключей во вкладке «Профили», здесь только список резолверов",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text("DNS", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                HintText("Профили DNS-ключей — в «Профилях», здесь списки резолверов", maxLines = 1)
             }
             if (core.running) {
-                OutlinedButton(onClick = onDisconnect) { Text(if (core.connected) "Стоп" else "Отмена") }
+                OutlinedButton(
+                    onClick = onDisconnect,
+                    modifier = Modifier.height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text(if (core.connected) "Стоп" else "Отмена", fontWeight = FontWeight.SemiBold) }
             } else {
                 Button(onClick = {
                     val profile = selectedProfile
@@ -112,7 +112,10 @@ fun DnsTab(
                     vm.setActive(prepared.id)
                     vm.setNetMode("dns")
                     onConnect()
-                }) { Text("Подключить") }
+                },
+                    modifier = Modifier.height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Подключить", fontWeight = FontWeight.Bold) }
             }
         }
 
@@ -121,15 +124,11 @@ fun DnsTab(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("DNS-профили", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = onOpenProfiles) { Text("Профили →") }
+                Text("DNS-профили", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onOpenProfiles) { Text("Профили →", fontWeight = FontWeight.SemiBold) }
             }
             if (dnsProfiles.isEmpty()) {
-                Text(
-                    "Нет DNS-профилей. Импортируйте ключ stormdns://, cottendns://, slipnet://, dnst://, masterdns:// или soar:// во вкладке «Профили» — протокол и название определятся автоматически.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                HintText("Импортируйте ключ stormdns://, cottendns://, slipnet://, dnst://, masterdns:// или soar:// в «Профилях».")
             } else {
                 dnsProfiles.forEach { profile ->
                     val on = selectedProfile?.id == profile.id
@@ -162,7 +161,7 @@ fun DnsTab(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("DNS-резолверы", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("DNS-резолверы", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 IconButton(onClick = { newResolver = true }) { Icon(Icons.Filled.Add, contentDescription = "Добавить резолверы") }
             }
             catalog.resolvers.forEach { item ->
@@ -247,7 +246,7 @@ private fun DnsResolverDialog(
                     return@TextButton
                 }
                 onSave(DnsResolverPreset(initial?.id ?: UUID.randomUUID().toString(), name.trim(), list))
-            }) { Text("Сохранить") }
+            }) { Text("Сохранить", fontWeight = FontWeight.Bold) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )

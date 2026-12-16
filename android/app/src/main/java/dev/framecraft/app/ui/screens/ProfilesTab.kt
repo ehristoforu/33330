@@ -101,8 +101,8 @@ fun ProfilesTab(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -179,29 +179,33 @@ fun ProfilesTab(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        if (dnsMode) {
-                            "Импортируйте DNS-ключ stormdns://, cottendns://, slipnet://, dnst://, masterdns:// или soar://. Протокол и название определятся автоматически."
-                        } else {
-                            "Импортируйте fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn:// или TURN-ссылку. Протокол и название определяются автоматически."
-                        },
+                        if (dnsMode) "Импортируйте DNS-ключ" else "Импортируйте ссылку или создайте профиль",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    dev.framecraft.app.ui.components.HintText(
+                        if (dnsMode) "stormdns://, cottendns://, slipnet://, dnst://, masterdns://, soar://"
+                        else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, TURN"
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onAddLink, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                            Text("Импорт")
-                        }
+                        OutlinedButton(
+                            onClick = onAddLink,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(46.dp),
+                        ) { Text("Импорт", fontWeight = FontWeight.SemiBold) }
                         if (tunnelMode) {
-                            OutlinedButton(onClick = onCreateNew, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                                Text("Создать")
-                            }
+                            OutlinedButton(
+                                onClick = onCreateNew,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).height(46.dp),
+                            ) { Text("Создать", fontWeight = FontWeight.SemiBold) }
                         }
                     }
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(bottom = 84.dp),
                 ) {
                     item(key = "vpn-header") {

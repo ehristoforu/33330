@@ -31,7 +31,7 @@ fun Pill(
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .background(tone.copy(alpha = 0.12f), RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 9.dp, vertical = 4.dp),
     )
 }
 

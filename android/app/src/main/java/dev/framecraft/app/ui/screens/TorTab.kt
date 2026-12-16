@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +41,8 @@ import dev.framecraft.app.data.AutoBridgeCache
 import dev.framecraft.app.tor.TorBridges
 import dev.framecraft.app.tor.TorTransport
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.HintText
+import dev.framecraft.app.ui.components.LocalShowHints
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +61,7 @@ fun TorTab(
     val s = cfg.settings
     val transport = TorTransport.normalize(s.torTransport, cfg.profiles.any { it.torBridgeGroup.isNotBlank() })
     val haptics = rememberHaptics(s.hapticsEnabled)
+    val hints = LocalShowHints.current
 
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -140,9 +145,14 @@ fun TorTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Text(
+            "Tor",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
         Text(
             "Транспорт",
             style = MaterialTheme.typography.titleSmall,
@@ -193,8 +203,13 @@ fun TorTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = { fetchAuto() }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                        Text(if (auto.bridges.isEmpty()) "Получить авто" else "Взять новые")
+                    Button(
+                        onClick = { fetchAuto() },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(if (auto.bridges.isEmpty()) "Получить" else "Обновить", fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = {
@@ -203,11 +218,16 @@ fun TorTab(
                             runCatching { browser.launch(intent) }
                         },
                         enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Через браузер") }
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text("Браузер", fontWeight = FontWeight.SemiBold) }
                 }
-                OutlinedButton(onClick = { showAutoSettings = !showAutoSettings }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (showAutoSettings) "Скрыть настройки авто" else "Настройки авто")
+                OutlinedButton(
+                    onClick = { showAutoSettings = !showAutoSettings },
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(if (showAutoSettings) "Скрыть настройки" else "Настройки авто", fontWeight = FontWeight.SemiBold)
                 }
                 if (showAutoSettings) {
                     AutoSettings(vm)
@@ -224,11 +244,7 @@ fun TorTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (bridgeGroups.isEmpty()) {
-                    Text(
-                        "Своих мостов нет. Добавьте группу во вкладке «Профили».",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    HintText("Своих мостов нет. Добавьте группу во вкладке «Профили».")
                 } else {
                     bridgeGroups.forEach { (group, list) ->
                         OutlinedButton(
@@ -237,46 +253,43 @@ fun TorTab(
                                 list.firstOrNull()?.let { p -> vm.setActive(p.id) }
                                 vm.setTorTransport("custom")
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text((if (group == activeGroup) "✓ " else "") + "$group · ${list.size}")
+                            Text((if (group == activeGroup) "✓ " else "") + "$group · ${list.size}", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
-                OutlinedButton(onClick = onOpenGroups, modifier = Modifier.fillMaxWidth()) {
-                    Text("Управлять группами")
-                }
+                OutlinedButton(
+                    onClick = onOpenGroups,
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Группы мостов", fontWeight = FontWeight.SemiBold) }
             }
         }
 
         if (transport.hasBuiltinBridges || transport == TorTransport.DIRECT) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    when (transport) {
-                        TorTransport.SNOWFLAKE ->
-                            "Встроенные snowflake-мосты, как в Orbot. Мосты обновляются автоматически."
-                        TorTransport.SNOWFLAKE_AMP ->
-                            "Snowflake через AMP-кэш: broker snowflake-broker.torproject.net, fronts www.google.com."
-                        TorTransport.OBFS4 -> "Встроенные obfs4-мосты, как в Orbot."
-                        TorTransport.MEEK -> "Встроенный meek_lite-мост, как в Orbot."
-                        else -> "Direct: Tor подключается без мостов."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(14.dp),
-                )
-            }
+            HintText(
+                when (transport) {
+                    TorTransport.SNOWFLAKE -> "Встроенные snowflake-мосты, обновляются автоматически."
+                    TorTransport.SNOWFLAKE_AMP -> "Snowflake через AMP-кэш и fronts www.google.com."
+                    TorTransport.OBFS4 -> "Встроенные obfs4-мосты."
+                    TorTransport.MEEK -> "Встроенный meek_lite-мост."
+                    else -> "Direct: Tor подключается без мостов."
+                },
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
         }
 
         if (status.isNotBlank()) {
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        OutlinedButton(onClick = { showExitPicker = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { showExitPicker = true },
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(12.dp),
+        ) {
             Text(
                 "Выходная страна: ${exitCountryLabel(s.torExit)}",
                 maxLines = 1,
@@ -298,14 +311,17 @@ fun TorTab(
                 haptics.confirm()
                 if (core.running || core.connected) onDisconnect() else onConnect()
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(16.dp),
         ) {
             Text(
-                when {
+                text = when {
                     core.connected -> "Отключить"
                     core.running -> "Отменить"
                     else -> "Подключить Tor"
                 },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
             )
         }
 
@@ -337,11 +353,7 @@ fun TorTab(
                 )
             }
             if (showMasking) {
-                Text(
-                    "Padding добавляет случайный «мусор» в соединения против анализа трафика. IAT-режим включает обфускацию таймингов для obfs4-мостов.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                HintText("Padding добавляет случайный трафик против анализа; IAT обфусцирует тайминги obfs4.")
                 TorSwitchRow(
                     title = "Padding соединений",
                     subtitle = "ConnectionPadding 1",
@@ -373,11 +385,7 @@ fun TorTab(
             }
         }
 
-        Text(
-            "Авто берёт мосты у Moat или сразу из всех РЕПО и оставляет только отвечающие. Свои мосты — выбранный набор из «Профилей». Snowflake, AMP, obfs4 и meek используют встроенный список Orbot.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        HintText("Авто берёт мосты у Moat или из РЕПО и оставляет только отвечающие.")
     }
 }
 
@@ -427,11 +435,7 @@ private fun AutoSettings(vm: AppViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 Text("Проверять мосты перед сохранением", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "Только отвечающие попадут в авто-кэш",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                HintText("Только отвечающие попадут в авто-кэш")
             }
             Switch(checked = s.torAutoTestBeforeUse, onCheckedChange = { vm.setAutoSettings(testBeforeUse = it) })
         }
@@ -441,14 +445,16 @@ private fun AutoSettings(vm: AppViewModel) {
                     haptics.reject()
                     vm.clearAutoBridges()
                 },
-                modifier = Modifier.weight(1f),
-            ) { Text("Сбросить кэш") }
+                modifier = Modifier.weight(1f).height(46.dp),
+                shape = RoundedCornerShape(12.dp),
+            ) { Text("Сбросить кэш", fontWeight = FontWeight.SemiBold) }
             OutlinedButton(
                 onClick = {
                     vm.setAutoSettings(explicitFailover = !s.torExplicitFailover)
                 },
-                modifier = Modifier.weight(1f),
-            ) { Text(if (s.torExplicitFailover) "Фейловер: вкл" else "Фейловер: выкл") }
+                modifier = Modifier.weight(1f).height(46.dp),
+                shape = RoundedCornerShape(12.dp),
+            ) { Text(if (s.torExplicitFailover) "Фейловер: вкл" else "Фейловер: выкл", fontWeight = FontWeight.SemiBold) }
         }
     }
 }
@@ -463,8 +469,8 @@ private fun TorSwitchRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            HintText(subtitle, maxLines = 2)
         }
         Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
     }

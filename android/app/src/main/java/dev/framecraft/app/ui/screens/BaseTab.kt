@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -36,6 +38,8 @@ import dev.framecraft.app.base.BaseEngine
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.HintText
+import dev.framecraft.app.ui.components.LocalShowHints
 import dev.framecraft.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -90,42 +94,42 @@ fun BaseTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
                     "Base",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                Text(
-                    "Локальный SOCKS5 для маршрутизации трафика",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                HintText("Локальный SOCKS5 для маршрутизации трафика", maxLines = 1)
             }
             if (core.running) {
-                OutlinedButton(onClick = {
-                    haptics.tick()
-                    onDisconnect()
-                }) { Text(if (core.connected) "Остановить" else "Отменить") }
+                OutlinedButton(
+                    onClick = {
+                        haptics.tick()
+                        onDisconnect()
+                    },
+                    modifier = Modifier.height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text(if (core.connected) "Стоп" else "Отмена", fontWeight = FontWeight.SemiBold) }
             } else {
-                Button(onClick = {
-                    haptics.tick()
-                    onConnect()
-                }) { Text("Запустить") }
+                Button(
+                    onClick = {
+                        haptics.tick()
+                        onConnect()
+                    },
+                    modifier = Modifier.height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Запустить", fontWeight = FontWeight.Bold) }
             }
         }
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Умный подбор", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                "3 фазы за ~30 с: TLS/YouTube, TCP/Google, QUIC/Discord. Результат сохраняется для сети «$netLabel».",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            HintText("3 фазы: TLS/YouTube, TCP/Google, QUIC/Discord. Результат сохраняется для сети «$netLabel».")
             Button(
                 enabled = !core.running && !smartRunning && strategies.isNotEmpty(),
                 onClick = {
@@ -147,8 +151,9 @@ fun BaseTab(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (smartRunning) "Подбор…" else "Умный подбор · $netLabel") }
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text(if (smartRunning) "Подбор…" else "Умный подбор · $netLabel", fontWeight = FontWeight.Bold) }
             if (smartLog.isNotBlank()) {
                 Text(
                     smartLog,
@@ -161,11 +166,7 @@ fun BaseTab(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Авто", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "По очереди запускает стратегии и проверяет ${s.baseProbeHost}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    HintText("Перебор стратегий с проверкой ${s.baseProbeHost}")
                 }
                 Switch(
                     checked = s.baseAuto,
@@ -208,17 +209,14 @@ fun BaseTab(
                         haptics.tick()
                         showPicker = true
                     },
-                ) { Text("Выбрать") }
+                    modifier = Modifier.height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Выбрать", fontWeight = FontWeight.SemiBold) }
             }
             if (current != null) {
                 Text(current.label, style = MaterialTheme.typography.bodyMedium)
                 if (current.description.isNotBlank()) {
-                    Text(
-                        current.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                    )
+                    HintText(current.description, maxLines = 2)
                 }
                 if (current.tags.isNotEmpty()) {
                     Text(
@@ -234,9 +232,11 @@ fun BaseTab(
                     color = if (strategies.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedButton(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Добавить свою стратегию")
-            }
+            OutlinedButton(
+                onClick = { showCreate = true },
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(12.dp),
+            ) { Text("Добавить стратегию", fontWeight = FontWeight.SemiBold) }
             if (status.isNotBlank()) {
                 Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -260,12 +260,7 @@ fun BaseTab(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                Text(
-                    "Трафик идёт в TUN и через hev-socks5-tunnel уходит в локальный движок; " +
-                        "стратегия маскирует TLS/QUIC-пакеты. Профили и TURN не используются.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                HintText("Трафик идёт в TUN и через hev-socks5-tunnel в локальный движок; стратегия маскирует TLS/QUIC-пакеты.")
             }
         }
         if (showPicker) {

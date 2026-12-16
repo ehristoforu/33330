@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.BuildConfig
@@ -63,13 +64,13 @@ fun AppTopBar(
         Column(
             modifier = Modifier
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "FrameCraft",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
@@ -156,15 +157,22 @@ fun StatusStrip(
         ""
     }
 
+    val colors = MaterialTheme.colorScheme
+    val stripColor = when {
+        failed -> colors.errorContainer
+        connected -> lerp(colors.primaryContainer, colors.surface, 0.25f)
+        connecting -> lerp(colors.secondaryContainer, colors.surface, 0.25f)
+        else -> colors.surfaceVariant.copy(alpha = 0.85f)
+    }
     Surface(
-        color = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(18.dp),
+        color = stripColor,
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 2.dp),
         onClick = onOpenLogs,
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier
@@ -173,9 +181,9 @@ fun StatusStrip(
                 )
                 Text(
                     stateText,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (failed) colors.onErrorContainer else colors.onSurface,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
@@ -195,8 +203,8 @@ fun StatusStrip(
             }
             Text(
                 modeText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
                 maxLines = 1,
             )
             if (probe.hasResult || probe.running) {

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -77,28 +78,28 @@ private fun appSectionCardColor(): Color {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.background.luminance() < 0.22f
     return if (isDark) {
-        lerp(colors.surface, colors.surfaceVariant, 0.12f)
+        lerp(colors.surface, colors.primaryContainer, 0.10f)
     } else {
-        lerp(colors.surface, colors.surfaceVariant, 0.28f)
+        lerp(colors.surface, colors.primaryContainer, 0.16f)
     }
 }
 
 @Composable
 private fun appSectionCardBorderColor(): Color {
     val colors = MaterialTheme.colorScheme
-    return colors.outlineVariant.copy(alpha = 0.28f)
+    return colors.primary.copy(alpha = if (colors.background.luminance() < 0.22f) 0.18f else 0.14f)
 }
 
 @Composable
 fun AppSectionCard(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 18.dp),
-    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(14.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
     border: BorderStroke? = null,
     color: Color? = null,
     shadowElevation: Dp? = null,
     tonalElevation: Dp? = null,
-    shape: Shape = RoundedCornerShape(28.dp),
+    shape: Shape = RoundedCornerShape(20.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.22f
@@ -107,8 +108,8 @@ fun AppSectionCard(
         color = color ?: appSectionCardColor(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = border ?: BorderStroke(1.dp, appSectionCardBorderColor()),
-        shadowElevation = shadowElevation ?: if (isDark) 2.dp else 10.dp,
-        tonalElevation = tonalElevation ?: if (isDark) 0.dp else 2.dp,
+        shadowElevation = shadowElevation ?: if (isDark) 3.dp else 6.dp,
+        tonalElevation = tonalElevation ?: if (isDark) 0.dp else 1.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -256,7 +257,7 @@ fun ProxyNavigationBar(
         val indicatorOffset = trackPadding + itemWidth * dragVisualIndex
 
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(22.dp),
             color = shellColor,
             border = BorderStroke(1.dp, shellBorder),
             tonalElevation = 0.dp,
@@ -266,10 +267,10 @@ fun ProxyNavigationBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(72.dp),
+                    .height(64.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = indicatorColor,
                     modifier = Modifier
                         .offset { IntOffset(x = indicatorOffset.roundToPx(), y = 0) }
@@ -291,7 +292,7 @@ fun ProxyNavigationBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(22.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .clickable { onTabSelected(index) },
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -300,7 +301,7 @@ fun ProxyNavigationBar(
                                 Icon(
                                     imageVector = item.icon,
                                     contentDescription = item.label,
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(23.dp),
                                     tint = iconColor,
                                 )
                                 if (item.id == 4 && unreadErrors > 0) {
@@ -342,9 +343,9 @@ fun SegmentedModeSwitch(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.4f)),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -366,15 +367,16 @@ fun SegmentedModeSwitch(
                     label = "seg_fg",
                 )
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = bg,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable(enabled = enabled) { onSelect(opt.value) },
                 ) {
                     Box(
-                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -404,29 +406,30 @@ fun ProtocolChip(
     val colors = MaterialTheme.colorScheme
     val bg = when {
         isError -> colors.errorContainer
-        selected -> colors.primaryContainer
-        else -> colors.surfaceVariant.copy(alpha = 0.45f)
+        selected -> colors.primary
+        else -> colors.surfaceVariant.copy(alpha = 0.65f)
     }
     val fg = when {
         isError -> colors.onErrorContainer
-        selected -> colors.onPrimaryContainer
+        selected -> colors.onPrimary
         else -> colors.onSurfaceVariant
     }
     val borderColor = when {
-        isError -> colors.error.copy(alpha = 0.6f)
-        selected -> colors.primary.copy(alpha = 0.65f)
-        else -> colors.outlineVariant.copy(alpha = 0.4f)
+        isError -> colors.error.copy(alpha = 0.7f)
+        selected -> colors.primary
+        else -> colors.outlineVariant.copy(alpha = 0.65f)
     }
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = bg,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 11.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(

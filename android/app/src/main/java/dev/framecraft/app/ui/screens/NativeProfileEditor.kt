@@ -46,6 +46,7 @@ import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import org.json.JSONArray
 import org.json.JSONObject
@@ -170,8 +171,8 @@ fun NativeDetailsCard(profile: Profile, onEdit: () -> Unit) {
         nativeProfileSummary(profile)
     }
     AppSectionCard(
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -192,9 +193,10 @@ fun NativeDetailsCard(profile: Profile, onEdit: () -> Unit) {
             }
             OutlinedButton(
                 onClick = onEdit,
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            ) { Text("Изменить") }
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.height(38.dp),
+            ) { Text("Изменить", fontWeight = FontWeight.SemiBold) }
         }
         rows.forEach { (label, value) ->
             Row(
@@ -206,7 +208,7 @@ fun NativeDetailsCard(profile: Profile, onEdit: () -> Unit) {
                     label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(112.dp),
+                    modifier = Modifier.width(104.dp),
                 )
                 Text(
                     value,
@@ -294,7 +296,7 @@ fun NativeProfileEditorDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding(),
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
         ) {
@@ -324,9 +326,9 @@ fun NativeProfileEditorDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 520.dp)
+                        .heightIn(max = 500.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedTextField(
                         name,
@@ -443,11 +445,7 @@ fun NativeProfileEditorDialog(
                                 )
                             }
                         }
-                        Text(
-                            "Параметры протокола берутся из импортированной ссылки.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        HintText("Параметры протокола берутся из импортированной ссылки.")
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -455,8 +453,8 @@ fun NativeProfileEditorDialog(
                     OutlinedButton(
                         onClick = { vm.saveProfile(builtProfile()); onDismiss() },
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Сохранить") }
+                        modifier = Modifier.weight(1f).height(50.dp),
+                    ) { Text("Сохранить", fontWeight = FontWeight.SemiBold) }
                     Button(
                         onClick = {
                             val updated = builtProfile()
@@ -465,8 +463,8 @@ fun NativeProfileEditorDialog(
                             onDismiss()
                         },
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Активировать") }
+                        modifier = Modifier.weight(1f).height(50.dp),
+                    ) { Text("Активировать", fontWeight = FontWeight.Bold) }
                 }
             }
         }

@@ -12,12 +12,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.tunnel.FrameCraftVpnService
 import dev.framecraft.app.ui.FrameCraftApp
+import dev.framecraft.app.ui.components.LocalShowHints
 import dev.framecraft.app.ui.theme.FrameCraftTheme
 
 class MainActivity : ComponentActivity() {
@@ -61,13 +63,15 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = cfg.settings.dynamicColor,
                 palette = cfg.settings.palette,
             ) {
-                FrameCraftApp(
-                    vm = vm,
-                    onConnect = { startSession() },
-                    onDisconnect = { stopSession() },
-                    onVkLogin = { launchAuth("vk") },
-                    onMaxLogin = { launchAuth("max") },
-                )
+                CompositionLocalProvider(LocalShowHints provides cfg.settings.showHints) {
+                    FrameCraftApp(
+                        vm = vm,
+                        onConnect = { startSession() },
+                        onDisconnect = { stopSession() },
+                        onVkLogin = { launchAuth("vk") },
+                        onMaxLogin = { launchAuth("max") },
+                    )
+                }
             }
         }
     }

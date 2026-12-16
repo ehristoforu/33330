@@ -78,6 +78,8 @@ import dev.framecraft.app.data.ProfileCompat
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.QrCodeDialog
+import dev.framecraft.app.ui.components.HintText
+import dev.framecraft.app.ui.components.LocalShowHints
 import dev.framecraft.app.ui.components.SegmentedModeSwitch
 import dev.framecraft.app.ui.components.SwitchOption
 import dev.framecraft.app.ui.theme.FrameCraftColors
@@ -106,11 +108,11 @@ fun SettingsDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding(),
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -170,15 +172,22 @@ fun SettingsDialog(
                     if (!s.dynamicColor || !supportsDynamic) {
                         Text("Цветовая палитра", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            PaletteCircle("mono", "Ч/Б", 0xFF111111, s.palette) { vm.setPalette("mono") }
-                            PaletteCircle("indigo", "Индиго", 0xFF5B588D, s.palette) { vm.setPalette("indigo") }
-                            PaletteCircle("forest", "Графит", 0xFF5F5D68, s.palette) { vm.setPalette("forest") }
-                            PaletteCircle("espresso", "Эспрессо", 0xFF6D4C41, s.palette) { vm.setPalette("espresso") }
+                            PaletteCircle("indigo", "Индиго", 0xFF4F46E5, s.palette) { vm.setPalette("indigo") }
+                            PaletteCircle("forest", "Изумруд", 0xFF059669, s.palette) { vm.setPalette("forest") }
+                            PaletteCircle("espresso", "Янтарь", 0xFFB45309, s.palette) { vm.setPalette("espresso") }
+                            PaletteCircle("mono", "Моно", 0xFF374151, s.palette) { vm.setPalette("mono") }
                         }
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Text("Интерфейс", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    SettingSwitchRow(
+                        title = "Подсказки",
+                        subtitle = "Расширенные описания на экранах",
+                        checked = s.showHints,
+                        showSubtitleAlways = true,
+                        onCheckedChange = { v -> vm.updateSettings { it.copy(showHints = v) } },
+                    )
                     SettingSwitchRow(
                         title = "Виброотклик",
                         subtitle = "Короткая вибрация на переключения и кнопки",
@@ -312,36 +321,32 @@ fun SettingsDialog(
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
                     ) {
-                        Text(if (exempt) "Батарея: ограничений нет" else "Разрешить работу в фоне")
+                        Text(if (exempt) "Батарея: ограничений нет" else "Разрешить работу в фоне", fontWeight = FontWeight.SemiBold)
                     }
 
                     }
                     if (category == 2) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Text("Аккаунты (VK / MAX)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Text(
-                        "Токены шифруются Android Keystore в framecraft.json и подставляются в профили автоматически.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    HintText("Токены шифруются Android Keystore и подставляются в профили автоматически.")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(onClick = onVkLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                            Text(if (vkOk) "VK: обнов." else "Войти в VK", maxLines = 1)
+                        OutlinedButton(onClick = onVkLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(46.dp)) {
+                            Text(if (vkOk) "VK: обнов." else "Войти в VK", maxLines = 1, fontWeight = FontWeight.SemiBold)
                         }
                         if (vkOk) {
-                            OutlinedButton(onClick = { vm.clearAuthToken("vk") }, shape = RoundedCornerShape(12.dp)) {
+                            OutlinedButton(onClick = { vm.clearAuthToken("vk") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(46.dp)) {
                                 Text("Выйти")
                             }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(onClick = onMaxLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
-                            Text(if (maxOk) "MAX: обнов." else "Войти в MAX", maxLines = 1)
+                        OutlinedButton(onClick = onMaxLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(46.dp)) {
+                            Text(if (maxOk) "MAX: обнов." else "Войти в MAX", maxLines = 1, fontWeight = FontWeight.SemiBold)
                         }
                         if (maxOk) {
-                            OutlinedButton(onClick = { vm.clearAuthToken("max") }, shape = RoundedCornerShape(12.dp)) {
+                            OutlinedButton(onClick = { vm.clearAuthToken("max") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(46.dp)) {
                                 Text("Выйти")
                             }
                         }
@@ -352,11 +357,7 @@ fun SettingsDialog(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     Text("О сервисе", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Text("FrameCraft v${BuildConfig.VERSION_NAME} · PolyForm Noncommercial 1.0.0", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Клиент: TURN (VK/OK/MAX/Jitsi/Manual), Direct UDP/TCP, S3, room-каналы, RTP-ChaCha / SRTP, raw TUN.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    HintText("TURN (VK/OK/MAX/Jitsi/Manual), Direct UDP/TCP, S3, room, RTP-ChaCha / SRTP, raw TUN.")
                     OutlinedButton(
                         onClick = {
                             val report = "FrameCraft v${BuildConfig.VERSION_NAME}\nAndroid API ${Build.VERSION.SDK_INT}\n" +
@@ -373,9 +374,11 @@ fun SettingsDialog(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                    Text("Готово")
-                }
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text("Готово", fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -387,17 +390,21 @@ private fun SettingSwitchRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    showSubtitleAlways: Boolean = false,
 ) {
+    val hints = LocalShowHints.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            if (hints || showSubtitleAlways) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = Modifier.scale(0.88f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = Modifier.scale(0.95f))
     }
 }
 
@@ -536,6 +543,7 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
         },
         confirmButton = {
             Button(
+                modifier = Modifier.height(46.dp),
                 enabled = !busy && raw.isNotBlank(),
                 onClick = {
                     if (mode == "sub") {
@@ -705,11 +713,11 @@ fun ProfileEditorDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding(),
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -722,8 +730,8 @@ fun ProfileEditorDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Протокол: ${p.protocol} · метод: ${p.method} · " +
-                        (if (p.carrierConfig.isNotBlank()) "конфигурация ссылки сохранена" else "конфигурация из полей профиля"),
+                    text = "${p.protocol} · ${p.method}" +
+                        if (p.carrierConfig.isNotBlank()) " · конфиг ссылки" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth(),
@@ -937,14 +945,14 @@ fun ProfileEditorDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { vm.saveProfile(p); onDismiss() },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Сохранить") }
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(50.dp),
+                    ) { Text("Сохранить", fontWeight = FontWeight.SemiBold) }
                     Button(
                         onClick = { vm.saveProfile(p); vm.setActive(p.id); onDismiss() },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Активировать") }
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).height(50.dp),
+                    ) { Text("Активировать", fontWeight = FontWeight.Bold) }
                 }
             }
         }

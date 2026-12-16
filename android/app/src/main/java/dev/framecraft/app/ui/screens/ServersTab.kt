@@ -73,6 +73,7 @@ import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.deploy.AccessEntry
 import dev.framecraft.app.deploy.BuildInfo
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.QrCodeDialog
 import dev.framecraft.app.ui.theme.FrameCraftColors
 
@@ -171,8 +172,8 @@ private fun ServerListScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 text = "Серверы",
@@ -185,14 +186,19 @@ private fun ServerListScreen(
                 AppSectionCard {
                     Text("Свой VPS для FrameCraft", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "Добавьте сервер (Debian/Ubuntu/Fedora/Arch) по SSH: приложение само загрузит framecraft-server, настроит NAT/systemd и создаст клиентский профиль.",
+                        "SSH-установка серверной части",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Button(onClick = onAdd, shape = RoundedCornerShape(14.dp)) {
+                    HintText("Debian/Ubuntu/Fedora/Arch: загрузка framecraft-server, NAT, systemd и клиентский профиль.")
+                    Button(
+                        onClick = onAdd,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) {
                         Icon(Icons.Filled.CloudUpload, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Развернуть VPS")
+                        Text("Развернуть VPS", fontWeight = FontWeight.Bold)
                     }
                 }
             } else {
@@ -203,9 +209,9 @@ private fun ServerListScreen(
                 ) {
                     items(hosts, key = { it.id }) { h ->
                         AppSectionCard(
-                            contentPadding = PaddingValues(16.dp),
+                            contentPadding = PaddingValues(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.clickable { onOpen(h.id) },
                         ) {
                             Row(

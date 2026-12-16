@@ -72,6 +72,7 @@ import dev.framecraft.app.data.RoutingPresets
 import dev.framecraft.app.data.SplitTunnel
 import dev.framecraft.app.tunnel.BypassRoutes
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.SegmentedModeSwitch
 import dev.framecraft.app.ui.components.SwitchOption
@@ -161,8 +162,8 @@ fun ExceptionsTab(vm: AppViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -176,13 +177,7 @@ fun ExceptionsTab(vm: AppViewModel) {
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
-                Text(
-                    text = "Общие правила для Base, Tor и Turn",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                HintText("Общие правила для Base, Tor и Turn", maxLines = 1)
             }
             Row {
                 IconButton(onClick = { exportSplitToClipboard(ctx, routing) }) {
@@ -412,11 +407,7 @@ fun ExceptionsTab(vm: AppViewModel) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("Домены мимо туннеля", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    "Суффикс без точки (example.ru) или с точкой (.ru). Учитывается при разрешении имён.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                HintText("Суффикс без точки (example.ru) или с точкой (.ru).")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -444,7 +435,8 @@ fun ExceptionsTab(vm: AppViewModel) {
                             }
                             newDomain = ""
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(48.dp),
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = "Добавить")
                     }
@@ -509,11 +501,7 @@ fun ExceptionsTab(vm: AppViewModel) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text("IPv4-подсети мимо туннеля", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    "Указанные IP/CIDR пойдут напрямую, минуя туннель (при следующем подключении).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                HintText("IP/CIDR пойдут напрямую при следующем подключении.")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -541,7 +529,8 @@ fun ExceptionsTab(vm: AppViewModel) {
                             }
                             newCidr = ""
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(48.dp),
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = "Добавить")
                     }
