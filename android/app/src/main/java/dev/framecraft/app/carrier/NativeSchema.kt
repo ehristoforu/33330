@@ -30,8 +30,18 @@ private fun text(
     section: String = "Основное",
     hint: String = "",
     placeholder: String = "",
+    default: String = "",
     visible: (JSONObject) -> Boolean = { true },
-) = NativeField(key, title, NativeFieldKind.TEXT, section, hint, placeholder, visible = visible)
+) = NativeField(
+    key = key,
+    title = title,
+    kind = NativeFieldKind.TEXT,
+    section = section,
+    hint = hint,
+    placeholder = placeholder,
+    defaultValue = default,
+    visible = visible,
+)
 
 private fun secret(
     key: String,

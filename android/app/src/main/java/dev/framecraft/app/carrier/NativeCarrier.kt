@@ -942,8 +942,8 @@ object NativeCarrierRegistry {
         if (max) {
             fun maxNum(key: String, fallback: Int): Int = if (m.has(key)) variantInt(m, key, fallback) else fallback
             val primary = domain.split(',').map { it.trim().trimEnd('.').lowercase() }.filter { it.isNotEmpty() }.distinct()
-            val standby = m.optString("standbyDomains").split(',', '
-', ' ').map { it.trim().trimEnd('.').lowercase() }
+            val standby = m.optString("standbyDomains").split(',', '\n', ' ')
+                .map { it.trim().trimEnd('.').lowercase() }
                 .filter { it.isNotEmpty() && it !in primary }.distinct().take((8 - primary.size).coerceAtLeast(0))
             if (standby.isNotEmpty()) o.put("STANDBY_DOMAINS", JSONArray(standby))
             o.put("COTTENMAX_FAILOVER_AFTER_MILLISECONDS", maxNum("failoverAfterMs", 3000))
@@ -970,8 +970,8 @@ object NativeCarrierRegistry {
                 o.put("RESOLVER_DISCOVERY_WANT", maxNum("discoveryWant", 16))
                 o.put("RESOLVER_DISCOVERY_CONCURRENCY", maxNum("discoveryConcurrency", 16))
                 o.put("RESOLVER_DISCOVERY_PACE_MILLISECONDS", maxNum("discoveryPaceMs", 20))
-                val candidates = m.optString("discoveryCandidates").split(',', '
-', ' ').map { it.trim() }.filter { it.isNotEmpty() }
+                val candidates = m.optString("discoveryCandidates").split(',', '\n', ' ')
+                    .map { it.trim() }.filter { it.isNotEmpty() }
                 if (candidates.isNotEmpty()) o.put("RESOLVER_DISCOVERY_CANDIDATES", JSONArray(candidates))
             }
         }
