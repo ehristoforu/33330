@@ -185,7 +185,7 @@ fun ProfilesTab(
                     )
                     dev.framecraft.app.ui.components.HintText(
                         if (dnsMode) "stormdns://, cottendns://, slipnet://, dnst://, masterdns://, soar://"
-                        else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, TURN"
+                        else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, tots://, jorey://, TURN"
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(

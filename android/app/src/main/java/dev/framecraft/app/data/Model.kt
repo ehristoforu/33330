@@ -159,6 +159,7 @@ data class Profile(
     val torExit: String = "",
     val torBridgeSetId: String = "",
     val torBridgeGroup: String = "",
+    val preferTeams: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("name", name)
@@ -179,6 +180,7 @@ data class Profile(
         put("split", split.toJson())
         put("torTransport", torTransport); put("torBridges", torBridges); put("torExit", torExit)
         put("torBridgeSetId", torBridgeSetId); put("torBridgeGroup", torBridgeGroup)
+        if (preferTeams) put("preferTeams", true)
     }
 
     companion object {
@@ -215,6 +217,7 @@ data class Profile(
             torExit = o.optString("torExit"),
             torBridgeSetId = o.optString("torBridgeSetId"),
             torBridgeGroup = o.optString("torBridgeGroup"),
+            preferTeams = o.optBoolean("preferTeams", false),
         )
     }
 }

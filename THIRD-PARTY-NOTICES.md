@@ -57,16 +57,19 @@ CDN-полоса, буферы сокетов, сброс сокетов при 
 ## Native protocol carriers
 
 Бинарники протоколов OpenFlux, OpenFlux Key, olcRTC, qWDTT/CSQTT, MRTT,
-WDTT Plus и FreeTurn (arm64-v8a) собираются из исходников оригинальных
-проектов закреплённых версий (`native-carriers.lock.json`) скриптом
-`scripts/build-native-carriers.sh` с NDK. Обёртки запуска (локальный
-SOCKS5-мост) находятся в `native/carriers/`. Лицензии клиентов
-распространяются на своих условиях (GPL-3.0, PolyForm Noncommercial 1.0.0
-и др.) и упаковываются в APK в `assets/carrier-licenses/`.
+WDTT Plus, FreeTurn, ToTS и Jorey (arm64-v8a) собираются из исходников
+оригинальных проектов закреплённых версий (`native-carriers.lock.json`)
+скриптом `scripts/build-native-carriers.sh` с NDK. Обёртки запуска
+(локальный SOCKS5-мост и TUN-передача) находятся в `native/carriers/`.
+Лицензии клиентов распространяются на своих условиях (GPL-3.0, Apache-2.0,
+PolyForm Noncommercial 1.0.0 и др.) и упаковываются в APK в
+`assets/carrier-licenses/`.
 Источники: OpenFlux (p1neappleXpress/OpenFlux), olcRTC
 (ghostlane-project/olcrtc), CSQTT (amurcanov/csqtt), MRTT, WDTT-Plus
 (Ivan4537/WDTT-Plus), free-turn-proxy (hackdiaz-dev), VayDNS, MasterDnsVPN,
-Fedarisha/Xray-core-fedarisha.
+Fedarisha/Xray-core-fedarisha, ToTS (Endlad2/ToTS, Apache-2.0, с вложенными
+LuaJIT/CC BY 2.0 ассетами из `ToTS-NOTICE`), Jorey (Endlad2/Jorey;
+исходный проект не содержит отдельного файла лицензии, README включён как `Jorey-NOTICE`).
 
 ## Go
 

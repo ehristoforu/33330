@@ -6,6 +6,7 @@ import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.carrier.SocksProbe
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.Server
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,5 +112,196 @@ class NativeCarrierTest {
         assertEquals("sstp", sout.getString("type"))
         assertEquals("vpn.example.com", sout.getString("server"))
         assertEquals("u", sout.getString("username"))
+    }
+
+    @Test
+    fun qwdttTeamsAndAccountProfiles() {
+        val teams = Profile(
+            id = "dev-teams",
+            protocol = "qwdtt",
+            server = Server("srv.example", 56000, 56003, "pw"),
+            preferTeams = true,
+            workers = 27,
+        )
+        val t = JSONObject(NativeCarrierRegistry.buildConfig(teams, 1080, 1081, creds))
+        assertEquals("teams", t.getString("vk_auth"))
+        assertEquals(0, t.getJSONArray("hashes").length())
+        assertFalse(t.has("turn_account"))
+        assertEquals(27, t.getInt("workers"))
+
+        val account = teams.copy(preferTeams = false, vkAccessToken = "tok-account", workers = 18)
+        val a = JSONObject(NativeCarrierRegistry.buildConfig(account, 1080, 1081, creds))
+        val turn = a.getJSONObject("turn_account")
+        assertEquals("vk", turn.getString("provider"))
+        assertEquals("tok-account", turn.getString("token"))
+        assertEquals("dev-teams", turn.getString("device_id"))
+        assertEquals(0, a.getJSONArray("hashes").length())
+        assertFalse(a.has("vk_auth"))
+
+        val cfg = JSONObject()
+            .put("mode", "raw").put("raw_port", 56009).put("direct_port", 56002)
+            .put("obfs", "video").put("turn_transport", "udp").put("go_dns", "cloudflare")
+            .put("vk_anon_path", "legacy").put("captcha_mode", "wv")
+            .put("hash_source", "manual").put("workers", 18)
+            .put("device_id", "custom-dev").put("custom_turn_ips", "1.2.3.4")
+            .put("diag_key", "diag")
+        val full = Profile(
+            id = "dev-full",
+            protocol = "qwdtt",
+            server = Server("srv.example", 56000, 56003, "pw"),
+            invite = "https://vk.com/call/join/abcdefghijklmnop",
+            carrierConfig = cfg.toString(),
+            workers = 18,
+        )
+        val f = JSONObject(NativeCarrierRegistry.buildConfig(full, 1080, 1081, creds))
+        assertEquals("srv.example:56009", f.getString("peer"))
+        assertEquals("raw", f.getString("mode"))
+        assertEquals(56009, f.getInt("raw_port"))
+        assertEquals("video", f.getString("obfs"))
+        assertEquals("udp", f.getString("turn_transport"))
+        assertFalse(f.getBoolean("turn_tcp"))
+        assertEquals("cloudflare", f.getString("go_dns"))
+        assertEquals("legacy", f.getString("vk_anon_path"))
+        assertEquals("wv", f.getString("captcha_mode"))
+        assertEquals("custom-dev", f.getString("device_id"))
+        assertEquals("1.2.3.4", f.getString("custom_turn_ips"))
+        assertEquals("diag", f.getString("diag_key"))
+        assertEquals(18, f.getInt("workers"))
+    }
+
+    @Test
+    fun csqttVariantsTeamsAndFields() {
+        val base = Profile(
+            id = "cs1",
+            protocol = "csqtt",
+            server = Server("srv.example", 46000, 56003, "pw"),
+            invite = "https://vk.com/call/join/abcdefghijklmnop",
+            workers = 40,
+        )
+        val legacy = JSONObject(NativeCarrierRegistry.buildConfig(base, 1080, 1081, creds))
+        assertEquals("legacy", legacy.getString("protocol_variant"))
+        assertEquals(40, legacy.getInt("workers"))
+
+        val config = JSONObject()
+            .put("csqtt_version", "2.5.3")
+            .put("turn_transport", "tcp_tls")
+            .put("srtp_mode", "wrap")
+            .put("obfs", "audio")
+            .put("fingerprint", "chrome")
+            .put("hash_source", "manual")
+            .put("workers", 60)
+            .put("hashes", JSONArray().put("abcdefghijklmnop"))
+        val csqttr = JSONObject(NativeCarrierRegistry.buildConfig(base.copy(carrierConfig = config.toString()), 1080, 1081, creds))
+        assertEquals("csqttr", csqttr.getString("protocol_variant"))
+        assertEquals("tcp_tls", csqttr.getString("turn_transport"))
+        assertEquals("wrap", csqttr.getString("srtp_mode"))
+        assertEquals("audio", csqttr.getString("obfs"))
+        assertEquals("chrome", csqttr.getString("fingerprint"))
+        assertEquals(60, csqttr.getInt("workers"))
+
+        val compatCfg = JSONObject().put("csqtt_version", "2.1.9")
+        val compat = JSONObject(NativeCarrierRegistry.buildConfig(base.copy(carrierConfig = compatCfg.toString()), 1080, 1081, creds))
+        assertEquals("compat", compat.getString("protocol_variant"))
+
+        val teams = JSONObject(NativeCarrierRegistry.buildConfig(
+            base.copy(preferTeams = true, vkAccessToken = ""),
+            1080, 1081, creds,
+        ))
+        assertEquals("teams", teams.getJSONObject("turn_account").getString("provider"))
+        assertEquals("framecraftvkteamsguest", teams.getJSONArray("hashes").getString(0))
+        assertEquals("manual", teams.getString("hash_source"))
+        assertFalse(teams.has("vk_access_token"))
+        assertEquals(40, teams.getInt("workers"))
+    }
+
+    @Test
+    fun wdttPlusTeamsAccountAndLegacyEngine() {
+        val base = Profile(
+            id = "wdp1",
+            protocol = "wdttplus",
+            server = Server("srv.example", 56000, 56003, "pw"),
+            workers = 18,
+        )
+        val teams = JSONObject(NativeCarrierRegistry.buildConfig(base.copy(preferTeams = true), 1080, 1081, creds))
+        assertTrue(teams.getJSONArray("args").toString().contains("-vk-teams=true"))
+        assertFalse(teams.has("turn_account"))
+
+        val account = JSONObject(NativeCarrierRegistry.buildConfig(base.copy(vkAccessToken = "tok"), 1080, 1081, creds))
+        assertEquals("tok", account.getJSONObject("turn_account").getString("token"))
+        assertTrue(account.getJSONObject("start").getString("vk_hashes").startsWith("account-group-1"))
+
+        val storeDir = java.nio.file.Files.createTempDirectory("wdtt-teams").toFile()
+        try {
+            val stored = JSONObject(NativeCarrierRegistry.buildConfig(base.copy(preferTeams = true), 1080, 1081, creds, privateDir = storeDir.absolutePath))
+            val start = stored.getJSONObject("start")
+            assertTrue(start.getString("teams_store").startsWith(storeDir.absolutePath))
+            assertTrue(start.getString("teams_key").isNotBlank())
+        } finally {
+            storeDir.deleteRecursively()
+        }
+
+        val legacyCfg = JSONObject().put("legacy", true).put("engine", "qwdtt").put("mode", "wg")
+            .put("hashes", JSONArray().put("abcdefghijklmnop"))
+        val legacy = base.copy(protocol = "wdttplus", carrierConfig = legacyCfg.toString())
+        assertEquals(CarrierKind.QWDTT, NativeCarrierRegistry.kindForProfile(legacy))
+        val qcfg = JSONObject(NativeCarrierRegistry.buildConfig(legacy, 1080, 1081, creds))
+        assertEquals("qwdtt", qcfg.getString("type"))
+    }
+
+    @Test
+    fun mrttAndFreeturnTeamModes() {
+        val mrtt = Profile(
+            id = "m1",
+            protocol = "mrtt",
+            server = Server("srv.example", 46000, 56003, "pw"),
+            carrierConfig = JSONObject().put("provider", "teams").toString(),
+            workers = 25,
+        )
+        val m = JSONObject(NativeCarrierRegistry.buildConfig(mrtt, 1080, 1081, creds))
+        assertTrue(m.getBoolean("teams"))
+        assertFalse(m.has("turn_account"))
+        assertEquals(25, m.getInt("workers"))
+
+        val maxCfg = JSONObject().put("provider", "max").put("turn_transport", "tcp").put("srtp_mode", "dtls")
+        val max = JSONObject(NativeCarrierRegistry.buildConfig(
+            mrtt.copy(carrierConfig = maxCfg.toString(), maxToken = "maxtok"), 1080, 1081, creds,
+        ))
+        assertEquals("max", max.getJSONObject("turn_account").getString("provider"))
+        assertEquals("maxtok", max.getString("max_token"))
+        assertEquals("tcp", max.getString("turn_transport"))
+        assertEquals("dtls", max.getString("native_srtp"))
+
+        val ftBase = Profile(
+            id = "f1",
+            protocol = "freeturn",
+            server = Server("srv.example", 56000, 56003, "pw"),
+            workers = 9,
+        )
+        val ftTeams = JSONObject(NativeCarrierRegistry.buildConfig(
+            ftBase.copy(preferTeams = true), 1080, 1081, creds, stateDir = "/tmp/fc-freeturn",
+        ))
+        assertTrue(ftTeams.getBoolean("teams"))
+        assertEquals("/tmp/fc-freeturn", ftTeams.getString("state_dir"))
+        val core = ftTeams.getJSONObject("core")
+        assertEquals("https://vk.com/call/join/vkteams", core.getJSONObject("vk").getJSONArray("links").getString(0))
+
+        val ftDirectCfg = JSONObject().put("provider", "direct").put("tunnel_mode", "tcp")
+            .put("bond", true).put("relay_transport", "udp").put("threads", 20).put("streams_per_cred", 20)
+        val ftDirect = JSONObject(NativeCarrierRegistry.buildConfig(
+            ftBase.copy(carrierConfig = ftDirectCfg.toString()), 1080, 1081, creds,
+        ))
+        assertEquals("direct", ftDirect.getJSONObject("core").getString("provider"))
+        assertFalse(ftDirect.has("teams"))
+        assertTrue(ftDirect.getJSONObject("core").getJSONObject("proxy").getBoolean("bond"))
+        assertEquals(20, ftDirect.getJSONObject("core").getJSONObject("vk").getInt("streamsPerCred"))
+    }
+
+    @Test
+    fun turnAccountHelperParsesAnnouncement() {
+        assertEquals(
+            "http://127.0.0.1:43210/turn" to "abcdefghijklmnop",
+            dev.framecraft.app.carrier.TurnAccountHelper.parse("TURN_ACCOUNT|http://127.0.0.1:43210/turn|abcdefghijklmnop"),
+        )
+        assertNull(dev.framecraft.app.carrier.TurnAccountHelper.parse("TURN_ACCOUNT|bad|key"))
     }
 }

@@ -22,6 +22,8 @@ GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_freeturn.sh "$ABI"
 GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_aivpn.sh "$ABI"
 GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_csqttr.sh "$ABI"
 GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_csqtt_compat.sh "$ABI"
+GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_jorey.sh "$ABI"
+GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_tots.sh "$ABI"
 
 LIBS_OUT="$ROOT/android/app/src/main/jniLibs/$ABI"
 LIC_OUT="$ROOT/android/app/src/main/assets/carrier-licenses"
@@ -29,7 +31,8 @@ mkdir -p "$LIBS_OUT" "$LIC_OUT"
 for d in "$ROOT/native/deployment/carriers/$ABI" "$ROOT/native/deployment/dns/$ABI" \
   "$ROOT/native/deployment/sstp/$ABI" "$ROOT/native/deployment/mrtt/$ABI" \
   "$ROOT/native/deployment/freeturn/$ABI" "$ROOT/native/deployment/aivpn/$ABI" \
-  "$ROOT/native/deployment/csqttr/$ABI" "$ROOT/native/deployment/csqtt-compat/$ABI"; do
+  "$ROOT/native/deployment/csqttr/$ABI" "$ROOT/native/deployment/csqtt-compat/$ABI" \
+  "$ROOT/native/deployment/jorey/$ABI" "$ROOT/native/deployment/tots/$ABI"; do
   [[ -d "$d" ]] || continue
   for f in "$d"/*.so; do
     [[ -f "$f" ]] || continue
@@ -37,7 +40,7 @@ for d in "$ROOT/native/deployment/carriers/$ABI" "$ROOT/native/deployment/dns/$A
     cp "$f" "$LIBS_OUT/$base"
     chmod 0755 "$LIBS_OUT/$base"
   done
-  for f in "$d"/*-LICENSE "$d"/SOURCES.txt; do
+  for f in "$d"/*-LICENSE "$d"/*-NOTICE "$d"/SOURCES.txt; do
     [[ -f "$f" ]] && cp "$f" "$LIC_OUT/"
   done
 done

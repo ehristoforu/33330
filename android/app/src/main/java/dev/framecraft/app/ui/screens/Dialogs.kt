@@ -524,7 +524,7 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                             if (mode == "sub") "https://... (ссылка на подписку)"
                             else if (netMode == "dns") "stormdns://, cottendns://, slipnet://, dnst://, masterdns://, soar:// или JSON"
                             else if (netMode == "tor") "Ссылка профиля, конфигурация или JSON"
-                            else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn:// или JSON"
+                            else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, tots://, jorey:// или JSON"
                         )
                     },
                     minLines = if (mode == "sub") 1 else 3,

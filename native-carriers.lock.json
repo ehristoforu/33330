@@ -17,6 +17,8 @@
     "sstp": "bundled/native/carriers/sstp",
     "aivpn": "https://github.com/infosave2007/aivpn.git@80deb78b42edc96684f703dbe1fa0c196181134f",
     "csqttr": "https://github.com/Afteroid/csqttr.git@84a2ce84dd4ac0716ceabd1b9a9ae455e6e86806",
-    "csqtt_compat": "https://github.com/ttrroyy/csqttr.git@446293aa2e873ac5323ef6fd2316d9b81d966c11"
+    "csqtt_compat": "https://github.com/ttrroyy/csqttr.git@446293aa2e873ac5323ef6fd2316d9b81d966c11",
+    "jorey": "https://github.com/Endlad2/Jorey.git@669a2a06e6ab46ba4edd5e01ca63ca5fb659be75",
+    "tots": "https://github.com/Endlad2/ToTS.git@5c7dd3e7f0036011dbdac5f6dcad7b86fa10fd0b"
   }
 }

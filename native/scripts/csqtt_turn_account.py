@@ -13,7 +13,7 @@ FUNCTIONS = r'''
 // FrameCraft: TURN from the bridge's loopback server (VK Teams). None when the bridge serves none.
 async fn framecraft_turn_account(stream_id: usize) -> Option<Result<TurnCredentials>> {
     let url = std::env::var("FRAMECRAFT_TURN_ACCOUNT_URL").ok().filter(|value| !value.is_empty())?;
-    let key = std::env::var("FRAMECRAFT_TURN_ACCOUNT_KEY").ok()?;
+    let key = std::env::var("FRAMECRAFT_TURN_ACCOUNT_KEY").ok().filter(|value| !value.is_empty())?;
     // One call per credential set, as Auto JS numbers them (credential_stream_id = id * 100).
     Some(framecraft_turn_lease(&url, &key, stream_id / 100).await)
 }

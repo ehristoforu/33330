@@ -64,8 +64,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.carrier.NativeCarrierRegistry
+import dev.framecraft.app.carrier.NativeSchema
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.compatibleWithMode
+import org.json.JSONObject
 import dev.framecraft.app.tunnel.CoreController
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.HintText
@@ -95,6 +97,10 @@ fun TunnelTab(
     val active = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
     val hints = LocalShowHints.current
     val effective = active?.let { vm.effectiveProfile(it) }
+    val nativeProtocol = active != null && NativeCarrierRegistry.isNativeProtocol(active.protocol)
+    val nativeCfg = if (active != null && nativeProtocol) NativeSchema.initialConfig(active) else null
+    val nativeTeams = nativeCfg?.let { NativeSchema.isTeams(it) } == true
+    val effectiveActive = if (active != null) effective ?: active else null
 
     var profileMenu by remember { mutableStateOf(false) }
     var showAdvanced by remember { mutableStateOf(false) }
@@ -203,7 +209,6 @@ fun TunnelTab(
                 }
             }
 
-            val nativeProtocol = active != null && NativeCarrierRegistry.isNativeProtocol(active.protocol)
             if (active != null) {
                 Text(
                     text = buildString {
@@ -230,14 +235,50 @@ fun TunnelTab(
                 )
             }
 
-            val secretsMissing = active == null || if (nativeProtocol) {
-                when (active.protocol) {
-                    "openflux", "openfluxkey", "olcrtc", "freeturn", "dnstt", "vaydns", "slipstream",
-                        "masterdns", "cottendns", "soar", "s3bypass", "aivpn", "sstp" -> active.carrierConfig.isBlank()
-                    else -> active.server.host.isBlank() || active.server.password.isBlank() ||
-                        (active.protocol in setOf("csqtt", "qwdtt", "wdttplus") && active.invite.isBlank() && active.vkAccessToken.isBlank())
+            val secretsMissing = effectiveActive == null || if (nativeProtocol) {
+                val protocol = NativeSchema.protocolKey(effectiveActive)
+                val cfg = nativeCfg ?: JSONObject()
+                when {
+                    protocol in setOf("openflux", "openfluxkey", "olcrtc", "s3bypass", "aivpn", "sstp") ->
+                        effectiveActive.carrierConfig.isBlank()
+                    NativeCarrierRegistry.isDnsProtocol(effectiveActive.protocol) ->
+                        effectiveActive.carrierConfig.isBlank()
+                    protocol in setOf("qwdtt", "csqtt", "wdttplus") -> {
+                        val hasToken = effectiveActive.vkAccessToken.isNotBlank() || cfg.optString("vk_access_token").isNotBlank()
+                        val hasHashes = NativeSchema.hashesFrom(cfg).isNotEmpty() || effectiveActive.invite.isNotBlank()
+                        effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank() ||
+                            (!nativeTeams && !hasToken && !hasHashes)
+                    }
+                    protocol == "mrtt" -> effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
+                    protocol == "freeturn" -> {
+                        val direct = cfg.optString("provider", "vk") == "direct"
+                        val hasLinks = cfg.optString("links").ifBlank { effectiveActive.invite }.isNotBlank()
+                        effectiveActive.server.host.isBlank() ||
+                            (!direct && !nativeTeams && !hasLinks)
+                    }
+                    protocol == "tots" -> {
+                        val config = cfg.optJSONObject("config")
+                        config == null ||
+                            config.optString("peer").isBlank() ||
+                            config.optInt("webrtc_port", 0) !in 1..65535 ||
+                            config.optInt("turn_port", 0) !in 1..65535 ||
+                            config.optString("password").length < 8 ||
+                            runCatching { java.util.UUID.fromString(config.optString("device_id").trim()) }.isFailure ||
+                            config.optJSONObject("provider_data")?.has(config.optString("provider", "vk").trim().lowercase()) != true
+                    }
+                    protocol == "jorey" -> {
+                        val config = cfg.optJSONObject("config")
+                        config == null ||
+                            config.optString("wss").isBlank() ||
+                            config.optString("https").isBlank() ||
+                            config.optString("tlsName").isBlank() ||
+                            config.optString("seed").isBlank() ||
+                            !config.optString("caPem").contains("BEGIN CERTIFICATE") ||
+                            !config.optString("psk").trim().matches(Regex("[0-9a-fA-F]{64}"))
+                    }
+                    else -> effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
                 }
-            } else active.server.host.isBlank() || active.server.password.isBlank()
+            } else effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -357,6 +398,128 @@ fun TunnelTab(
                     },
                 )
                 HintText("Провайдер и потоки применяются при следующем подключении.", maxLines = 2)
+            }
+        }
+
+        if (active != null && effectiveActive != null && nativeProtocol) {
+            val protocol = NativeSchema.protocolKey(effectiveActive)
+            val cfg = nativeCfg ?: JSONObject()
+            val provider = if (protocol == "mrtt") {
+                cfg.optString("provider", "vk").let { if (it == "max" || it == "teams") it else "vk" }
+            } else {
+                cfg.optString("provider", "vk").let { if (protocol == "freeturn" && it == "direct") "direct" else "vk" }
+            }
+            fun saveNativeCfg(mutator: (JSONObject) -> Unit) {
+                val copy = JSONObject(cfg.toString())
+                mutator(copy)
+                val updated = NativeSchema.syncProfile(active, copy, active.name, active.mtu)
+                vm.saveProfile(updated)
+            }
+            val workerValues = NativeSchema.workerValues(effectiveActive, cfg)
+            val showTeamsChoice = (protocol in setOf("qwdtt", "csqtt", "wdttplus") || (protocol == "freeturn" && provider != "direct"))
+            AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showTeamsChoice || protocol == "mrtt") {
+                    Text(
+                        "Параметры ${nativeProtocolTitle(protocol)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (protocol == "mrtt") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf("vk" to "VK", "max" to "MAX", "teams" to "VK Teams").forEach { (value, label) ->
+                                ProtocolChip(
+                                    label,
+                                    selected = provider == value,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    if (provider != value) {
+                                        saveNativeCfg {
+                                            it.put("provider", value)
+                                            it.put("prefer_teams", value == "teams")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text("Вход", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ProtocolChip(
+                                "Аккаунт VK",
+                                selected = !nativeTeams,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (nativeTeams) saveNativeCfg { it.put("prefer_teams", false) }
+                            }
+                            ProtocolChip(
+                                "VK Teams",
+                                selected = nativeTeams,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (!nativeTeams) saveNativeCfg { it.put("prefer_teams", true) }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        "Параметры ${nativeProtocolTitle(protocol)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (workerValues.isNotEmpty()) {
+                    val initialIndex = NativeSchema.workerIndex(workerValues, cfg.optInt("workers", active.workers))
+                    var sliderIndex by remember(active.id, active.carrierConfig, active.workers, active.preferTeams, cfg.toString()) {
+                        mutableStateOf(initialIndex)
+                    }
+                    val safeIndex = sliderIndex.coerceIn(workerValues.indices)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Потоки: ${workerValues[safeIndex]}", style = MaterialTheme.typography.bodyMedium)
+                        if (workerValues.size > 1) {
+                            Slider(
+                                value = safeIndex.toFloat(),
+                                onValueChange = { raw -> sliderIndex = raw.roundToInt().coerceIn(workerValues.indices) },
+                                valueRange = 0f..(workerValues.size - 1).toFloat(),
+                                steps = (workerValues.size - 2).coerceAtLeast(0),
+                                onValueChangeFinished = {
+                                    val selected = workerValues[safeIndex]
+                                    if (selected != cfg.optInt("workers", active.workers)) {
+                                        saveNativeCfg { it.put("workers", selected) }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                if (protocol in setOf("qwdtt", "csqtt", "wdttplus", "freeturn") && provider != "direct" && !nativeTeams) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = onVkLogin,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(44.dp),
+                        ) { Text("Войти в VK", fontWeight = FontWeight.SemiBold) }
+                        OutlinedButton(
+                            onClick = { vm.createVkCallForActive { } },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(44.dp),
+                        ) { Text("Создать звонок", fontWeight = FontWeight.SemiBold) }
+                    }
+                } else if (protocol == "mrtt" && provider != "teams") {
+                    OutlinedButton(
+                        onClick = if (provider == "max") onMaxLogin else onVkLogin,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                    ) { Text(if (provider == "max") "Войти в MAX" else "Войти в VK", fontWeight = FontWeight.SemiBold) }
+                }
+                HintText("Параметры применяются при следующем подключении.", maxLines = 2)
             }
         }
 

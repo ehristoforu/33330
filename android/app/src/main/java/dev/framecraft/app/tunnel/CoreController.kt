@@ -258,7 +258,7 @@ object CoreController {
         val dnsTags = setOf("dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "soar", "slipnet")
         val carrierTags = setOf(
             "openflux", "openfluxkey", "olcrtc", "csqtt", "mrtt", "qwdtt", "wdttplus", "freeturn",
-            "s3bypass", "aivpn", "sstp",
+            "s3bypass", "aivpn", "sstp", "tots", "jorey",
         )
         return when {
             tag == "probe" || trimmed.startsWith("PROBE|") -> LogCategory.PROBE

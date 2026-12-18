@@ -19,6 +19,7 @@ fetch_source "$SOURCE/wdttplus" https://github.com/Ivan4537/WDTT-Plus.git "$WDTT
 fetch_source "$SOURCE/csqtt" https://github.com/ttrroyy/csqtt-rebirth.git "$CSQTT"
 # The bound VK account gives its TURN through the FrameCraft bridge, as on desktop.
 python3 "$SOURCE/FrameCraft/script/prepare_wdttplus_account.py" "$SOURCE/wdttplus/go_client"
+python3 scripts/patch_wdttplus_account.py "$SOURCE/wdttplus/go_client"
 python3 scripts/prepare_mobile_carrier_socks.py wdttplus "$SOURCE/wdttplus/go_client"
 (cd "$SOURCE/wdttplus/go_client"; CGO_ENABLED=0 go test -run '^TestMobileSOCKS' -count=1 .)
 python3 "$ROOT/scripts/prepare_csqtt_rebirth.py" "$SOURCE/csqtt"
@@ -48,7 +49,7 @@ printf 'FrameCraft %s\nWDTT-Plus %s\nCSQTT %s\nAndroid ABI %s\nLocal IPC hardeni
 python3 - "$OUT" "$REF" "$WDTTPLUS" "$CSQTT" <<'PY'
 from pathlib import Path
 import hashlib,json,os,sys
-paths=['scripts/build_secure_carriers.sh','scripts/prepare_mobile_carrier_socks.py','scripts/prepare_private_csqtt.py','scripts/prepare_csqtt_rebirth.py','scripts/csqtt_turn_account.py']
+paths=['scripts/build_secure_carriers.sh','scripts/prepare_mobile_carrier_socks.py','scripts/prepare_private_csqtt.py','scripts/prepare_csqtt_rebirth.py','scripts/csqtt_turn_account.py','scripts/patch_wdttplus_account.py']
 paths+=sorted(str(p).replace('\\','/') for p in Path('core-patches/carrier-socks/wdttplus').rglob('*.go'))
 metadata={'build_commit':os.environ['GITHUB_SHA'],'core_commit':sys.argv[2],'wdtt_commit':sys.argv[3],'csqtt_commit':sys.argv[4],
           'inputs':{name:hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in paths}}

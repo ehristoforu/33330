@@ -21,7 +21,15 @@ object LinkParser {
     private const val FLAGS = Base64.NO_WRAP or Base64.NO_PADDING or Base64.URL_SAFE
 
     fun encode(profile: Profile, passphrase: String = "", includeTokens: Boolean = false): String {
-        val clean = if (includeTokens) profile else profile.copy(vkAccessToken = "", maxToken = "")
+        val clean = if (includeTokens) {
+            profile
+        } else {
+            profile.copy(
+                vkAccessToken = "",
+                maxToken = "",
+                carrierConfig = stripAccountTokens(profile.carrierConfig),
+            )
+        }
         val plain = clean.toJson().toString().toByteArray(Charsets.UTF_8)
         if (passphrase.isNotEmpty()) {
             val rng = SecureRandom()
@@ -49,6 +57,19 @@ object LinkParser {
         }
         deflater.end()
         return "fctt://v1/" + b64e(out.toByteArray())
+    }
+
+    private fun stripAccountTokens(raw: String): String {
+        if (raw.isBlank()) return raw
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return raw
+        var changed = false
+        for (key in listOf("vk_access_token", "max_token", "vk_token", "turn_account")) {
+            if (obj.has(key)) {
+                obj.remove(key)
+                changed = true
+            }
+        }
+        return if (changed) obj.toString() else raw
     }
 
     fun parseMany(rawIn: String, passphrase: String = ""): List<Profile> {
@@ -95,6 +116,8 @@ object LinkParser {
             low.startsWith("soar://") -> fromWhiteDns(raw, "soar")
             low.startsWith("sstp://") -> fromSstp(raw)
             low.startsWith("aivpn://") -> fromAivpn(raw)
+            low.startsWith("tots://") -> fromTots(raw)
+            low.startsWith("jorey://") -> fromJorey(raw)
             low.startsWith("telemost://") -> Profile(
                 name = "Telemost",
                 carrier = "telemost",
@@ -140,6 +163,97 @@ object LinkParser {
             )
             else -> throw IllegalArgumentException("unsupported link")
         }
+    }
+
+    private fun decodeLinkBase64(raw: String): ByteArray {
+        val clean = raw.trim().replace("\n", "").replace("\r", "").replace(" ", "").trimEnd('=')
+        require(clean.isNotEmpty()) { "empty base64 payload" }
+        require(clean.all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '+' || it == '/' }) {
+            "invalid base64 payload"
+        }
+        val padded = clean + "=".repeat((4 - clean.length % 4) % 4)
+        return runCatching { java.util.Base64.getUrlDecoder().decode(padded) }
+            .recoverCatching { java.util.Base64.getDecoder().decode(padded) }
+            .getOrThrow()
+    }
+
+    private fun fromTots(raw: String): Profile {
+        require(raw.length <= 131072) { "ToTS: ссылка слишком длинная" }
+        val body = raw.substringAfter("://").trim()
+        require(body.isNotEmpty()) { "ToTS: пустая ссылка" }
+        val obj = runCatching { JSONObject(String(decodeLinkBase64(body), Charsets.UTF_8)) }
+            .getOrElse { throw IllegalArgumentException("ToTS: неверный JSON") }
+        require(obj.optInt("version", 0) == 1) { "ToTS: неподдерживаемая версия конфигурации" }
+        val peer = obj.optString("peer").trim()
+        require(peer.isNotEmpty()) { "ToTS: не задан сервер" }
+        val webrtcPort = obj.optInt("webrtc_port", 0)
+        val turnPort = obj.optInt("turn_port", 0)
+        require(webrtcPort in 1..65535 && turnPort in 1..65535) { "ToTS: неверные порты" }
+        val password = obj.optString("password")
+        require(password.length >= 8) { "ToTS: пароль короче 8 символов" }
+        require(runCatching { java.util.UUID.fromString(obj.optString("device_id").trim()) }.isSuccess) {
+            "ToTS: неверный ID устройства"
+        }
+        val provider = obj.optString("provider", "vk").trim().lowercase()
+        require(provider in setOf(
+            "vk", "jazz", "ya-docs", "mail-docs", "cups", "max", "telemost",
+            "wb-chat", "vk-workspace", "mine-turns", "dion",
+        )) { "ToTS: неизвестный провайдер" }
+        val providerData = obj.optJSONObject("provider_data")
+            ?: throw IllegalArgumentException("ToTS: данные провайдеров должны быть JSON-объектом")
+        obj.put("provider", provider)
+        obj.put("provider_data", providerData)
+        val mtu = obj.optInt("mtu", 1200).coerceIn(576, 1400)
+        obj.put("mtu", mtu)
+        val wrapper = JSONObject()
+            .put("type", "tots")
+            .put("config", obj)
+            .put("workers", 1)
+            .put("relay_only", false)
+        return Profile(
+            name = "ToTS · $peer",
+            server = Server(peer, webrtcPort, turnPort, password),
+            carrier = "turn",
+            provider = provider,
+            authMode = "guest",
+            protocol = "tots",
+            method = "raw",
+            mode = "raw",
+            workers = 1,
+            carrierConfig = wrapper.toString(),
+            mtu = mtu,
+        )
+    }
+
+    private fun fromJorey(raw: String): Profile {
+        val body = raw.substringAfter("://").trim()
+        require(body.length in 1..32768) { "Jorey: неверный размер ссылки" }
+        val obj = runCatching { JSONObject(String(decodeLinkBase64(body), Charsets.UTF_8)) }
+            .getOrElse { throw IllegalArgumentException("Jorey: неверный JSON") }
+        require(obj.optInt("version", 0) == 1) { "Jorey: неподдерживаемая версия конфигурации" }
+        for (key in listOf("wss", "https", "tlsName", "seed", "caPem", "psk")) {
+            require(obj.optString(key).isNotBlank()) { "Jorey: отсутствует поле $key" }
+        }
+        require(obj.optString("psk").trim().matches(Regex("[0-9a-fA-F]{64}"))) {
+            "Jorey: PSK должен быть 64 hex-символа"
+        }
+        require(obj.optString("caPem").contains("BEGIN CERTIFICATE")) {
+            "Jorey: неверный сертификат CA"
+        }
+        val wrapper = JSONObject().put("type", "jorey").put("config", obj)
+        val wss = obj.optString("wss").trim()
+        val host = wss.substringBeforeLast(':', wss).trim('[', ']')
+        return Profile(
+            name = "Jorey · ${host.ifBlank { "профиль" }}",
+            server = Server(host, 443, 56003, ""),
+            carrier = "turn",
+            provider = "manual",
+            authMode = "guest",
+            protocol = "jorey",
+            method = "raw",
+            mode = "raw",
+            carrierConfig = wrapper.toString(),
+        )
     }
 
     private fun parseFrameCraft(raw: String, passphrase: String): Profile {
@@ -381,21 +495,29 @@ object LinkParser {
         val rawPort = query["raw"]?.toIntOrNull() ?: query["raw_port"]?.toIntOrNull() ?: 56003
         val hashes = query["hashes"] ?: query["vkHashes"] ?: ""
         val name = query["name"]?.takeIf { it.isNotBlank() } ?: "qWDTT"
+        val preferRaw = query["prefer_teams"] ?: query["teams"] ?: query["vk_auth"] ?: query["vk-auth"]
+        val preferTeams = preferRaw?.let { it == "1" || it.equals("true", true) || it.equals("teams", true) } == true
         val cfg = JSONObject().apply {
             put("type", "qwdtt")
-            for ((k, v) in query) put(k, v)
+            for ((k, v) in query) {
+                if (k !in setOf("vk_access_token", "token", "max_token", "prefer_teams", "teams", "vk_auth", "vk-auth")) {
+                    put(k, v)
+                }
+            }
+            if (preferTeams) put("prefer_teams", true)
         }
         return Profile(
             name = name,
             server = Server(host, port, rawPort, query["pass"] ?: query["password"].orEmpty()),
-            provider = "vk",
-            authMode = "account",
+            provider = if (preferTeams) "vk-teams" else "vk",
+            authMode = if (preferTeams) "guest" else "account",
+            preferTeams = preferTeams,
             invite = hashes,
             protocol = "qwdtt",
             method = "raw",
             workers = query["workers"]?.toIntOrNull() ?: 9,
             obfs = if (query["obfs"] == "video") "rtp-srtp" else "rtp-chacha",
-            vkAccessToken = query["vk_access_token"].orEmpty(),
+            vkAccessToken = query["vk_access_token"] ?: query["token"].orEmpty(),
             maxToken = query["max_token"].orEmpty(),
             carrierConfig = cfg.toString(),
         )
@@ -443,23 +565,29 @@ object LinkParser {
         require(token.isEmpty() || token.none(Char::isWhitespace)) { "csqtt: неверный токен" }
         val name = v("name").ifBlank { v("remark") }.ifBlank { "CSQTT $host" }
         val csqttVersion = v("csqtt_version").ifBlank { "2.5.0" }
+        val preferTeams = v("prefer_teams").let { it == "1" || it.equals("true", true) || it.equals("teams", true) } ||
+            v("teams").let { it == "1" || it.equals("true", true) } ||
+            v("vk_auth").equals("teams", true) ||
+            v("vk-auth").equals("teams", true)
         val cfg = JSONObject().apply {
             put("type", "csqtt"); put("tag", name)
             put("server", host); put("server_port", port); put("password", password)
             put("hashes", JSONArray(hashes))
             put("hash_source", if (token.isNotEmpty()) "auto_js" else "manual")
             put("vk_anon_path", if (token.isNotEmpty()) "auto_js" else "vkcalls")
-            if (token.isNotEmpty()) put("vk_access_token", token)
             put("csqtt_version", csqttVersion)
             v("device_id").takeIf { it.isNotBlank() }?.let { put("device_id", it) }
             put("turn_transport", v("turn_transport").ifBlank { "udp" })
             put("srtp_mode", v("srtp_mode").ifBlank { "auto" })
             put("obfs", "unified")
+            if (preferTeams) put("prefer_teams", true)
         }
         return Profile(
             name = name,
             server = Server(host, port, 56003, password),
-            provider = "vk", authMode = "account",
+            provider = if (preferTeams) "vk-teams" else "vk",
+            authMode = if (preferTeams) "guest" else "account",
+            preferTeams = preferTeams,
             invite = hashes.joinToString(","),
             protocol = "csqtt", method = "raw",
             vkAccessToken = token,
@@ -501,12 +629,14 @@ object LinkParser {
                 provider = if (p == "vk" || p == "max") p else if (q["max"] != null || q["transport"] == "max") "max" else "vk"
             }
             put("provider", provider)
+            if (provider == "teams") put("prefer_teams", true)
         }
         return Profile(
             name = name,
             server = Server(host, port, 56003, secret),
             provider = if (providerOf(cfg) == "max") "max" else if (providerOf(cfg) == "teams") "vk-teams" else "vk",
-            authMode = "account",
+            authMode = if (providerOf(cfg) == "teams") "guest" else "account",
+            preferTeams = providerOf(cfg) == "teams",
             protocol = "mrtt", method = "raw",
             workers = cfg.optInt("workers", 9),
             carrierConfig = cfg.toString(),
@@ -523,11 +653,14 @@ object LinkParser {
         require(host.isNotBlank()) { "freeturn: нет peer" }
         val provider = o.optString("provider").ifBlank { "vk" }
         val links = o.optString("vk").ifBlank { o.optString("links") }
+        val preferTeams = o.optBoolean("prefer_teams") || o.optBoolean("teams") ||
+            o.optString("vk_auth").equals("teams", true)
         val name = o.optString("name").ifBlank { "FreeTurn" }
         val cfg = JSONObject().apply {
             put("type", "freeturn"); put("name", name)
             put("server", host); put("server_port", port)
             put("provider", provider)
+            put("hash_source", "manual")
             put("relay_transport", o.optString("transport").ifBlank { "tcp" })
             put("tunnel_mode", o.optString("mode").ifBlank { "udp" })
             put("bond", o.optBoolean("bond"))
@@ -544,13 +677,15 @@ object LinkParser {
             if (o.optInt("spc") != 0) put("streams_per_cred", o.optInt("spc"))
             if (o.has("kcp")) put("kcp", o.get("kcp"))
             if (o.has("password")) put("password", o.optString("password"))
+            if (preferTeams) put("prefer_teams", true)
         }
         return Profile(
             name = name,
             server = Server(host, port, 56003, o.optString("password")),
             carrier = if (provider == "direct") "direct" else "turn",
-            provider = if (provider == "direct") "manual" else "vk",
-            authMode = "hashes",
+            provider = if (provider == "direct") "manual" else if (preferTeams) "vk-teams" else "vk",
+            authMode = if (preferTeams) "guest" else "hashes",
+            preferTeams = preferTeams,
             invite = links,
             protocol = "freeturn", method = "raw",
             carrierConfig = cfg.toString(),

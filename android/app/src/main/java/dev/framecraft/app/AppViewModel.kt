@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.AppSettings
+import dev.framecraft.app.carrier.NativeCarrierRegistry
+import dev.framecraft.app.carrier.NativeSchema
 import dev.framecraft.app.data.LinkParser
 import dev.framecraft.app.data.ManagedHost
 import dev.framecraft.app.data.Profile
@@ -373,14 +375,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveAuthToken(kind: String, token: String) {
         if (kind == "max") {
             _cfg.value = store.updateSettings { it.copy(maxAccountToken = token) }
-            active()?.let {
-                saveProfile(it.copy(provider = "max", authMode = "account", maxToken = token))
+            active()?.let { profile ->
+                val updated = if (NativeCarrierRegistry.isNativeProtocol(profile.protocol)) {
+                    val cfg = NativeSchema.initialConfig(profile)
+                    if (NativeSchema.protocolKey(profile) == "mrtt") {
+                        cfg.put("provider", "max")
+                        cfg.put("prefer_teams", false)
+                    }
+                    val base = profile.copy(provider = "max", authMode = "account", maxToken = token, preferTeams = false)
+                    NativeSchema.syncProfile(base, cfg, base.name, base.mtu)
+                } else {
+                    profile.copy(provider = "max", authMode = "account", maxToken = token)
+                }
+                saveProfile(updated)
             }
             _message.value = "Токен MAX сохранён"
         } else {
             _cfg.value = store.updateSettings { it.copy(vkAccountToken = token) }
-            active()?.let {
-                saveProfile(it.copy(provider = "vk", authMode = "account", vkAccessToken = token))
+            active()?.let { profile ->
+                val updated = if (NativeCarrierRegistry.isNativeProtocol(profile.protocol)) {
+                    val cfg = NativeSchema.initialConfig(profile)
+                    val protocol = NativeSchema.protocolKey(profile)
+                    cfg.put("prefer_teams", false)
+                    if (protocol in setOf("qwdtt", "csqtt", "wdttplus", "freeturn")) {
+                        cfg.put("vk_access_token", token)
+                        if (protocol == "csqtt") {
+                            cfg.put("hash_source", "auto_js")
+                            cfg.put("vk_anon_path", "auto_js")
+                        }
+                    }
+                    if (protocol == "mrtt") cfg.put("provider", "vk")
+                    val base = profile.copy(
+                        provider = "vk",
+                        authMode = "account",
+                        vkAccessToken = token,
+                        preferTeams = false,
+                    )
+                    NativeSchema.syncProfile(base, cfg, base.name, base.mtu)
+                } else {
+                    profile.copy(provider = "vk", authMode = "account", vkAccessToken = token)
+                }
+                saveProfile(updated)
             }
             _message.value = "Токен VK сохранён"
         }
@@ -389,11 +424,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearAuthToken(kind: String) {
         if (kind == "max") {
             _cfg.value = store.updateSettings { it.copy(maxAccountToken = "") }
-            active()?.let { if (it.maxToken.isNotBlank()) saveProfile(it.copy(maxToken = "")) }
+            active()?.let { profile ->
+                if (profile.maxToken.isNotBlank()) {
+                    val updated = if (NativeCarrierRegistry.isNativeProtocol(profile.protocol)) {
+                        val cfg = NativeSchema.initialConfig(profile)
+                        cfg.remove("max_token")
+                        cfg.remove("vk_access_token")
+                        NativeSchema.syncProfile(profile.copy(maxToken = ""), cfg, profile.name, profile.mtu)
+                    } else profile.copy(maxToken = "")
+                    saveProfile(updated)
+                }
+            }
             _message.value = "Токен MAX удалён"
         } else {
             _cfg.value = store.updateSettings { it.copy(vkAccountToken = "") }
-            active()?.let { if (it.vkAccessToken.isNotBlank()) saveProfile(it.copy(vkAccessToken = "")) }
+            active()?.let { profile ->
+                if (profile.vkAccessToken.isNotBlank()) {
+                    val updated = if (NativeCarrierRegistry.isNativeProtocol(profile.protocol)) {
+                        val cfg = NativeSchema.initialConfig(profile)
+                        cfg.remove("vk_access_token")
+                        if (NativeSchema.protocolKey(profile) in setOf("qwdtt", "csqtt", "wdttplus", "freeturn")) {
+                            cfg.put("hash_source", "manual")
+                        }
+                        NativeSchema.syncProfile(profile.copy(vkAccessToken = ""), cfg, profile.name, profile.mtu)
+                    } else profile.copy(vkAccessToken = "")
+                    saveProfile(updated)
+                }
+            }
             _message.value = "Токен VK удалён"
         }
     }
@@ -409,7 +466,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) { FrameCraftNetworkHelper.createVkCallLink(eff.vkAccessToken) }
             res.onSuccess { link ->
-                saveProfile(p.copy(invite = link))
+                val nativeKey = if (NativeCarrierRegistry.isNativeProtocol(p.protocol)) NativeSchema.protocolKey(p) else ""
+                val updated = when (nativeKey) {
+                    "qwdtt", "csqtt", "wdttplus" -> {
+                        val nativeCfg = NativeSchema.initialConfig(p)
+                        val limit = if (nativeKey == "wdttplus") 4 else 6
+                        val allHashes = (listOf(link) + NativeSchema.hashesFrom(nativeCfg)).distinct().take(limit)
+                        nativeCfg.put("hashes", org.json.JSONArray(allHashes))
+                        nativeCfg.put("prefer_teams", false)
+                        NativeSchema.syncProfile(p, nativeCfg, p.name, p.mtu)
+                    }
+                    "freeturn" -> {
+                        val nativeCfg = NativeSchema.initialConfig(p)
+                        val existing = nativeCfg.optString("links").ifBlank { p.invite }
+                            .split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() }
+                        nativeCfg.put("links", (listOf(link) + existing).distinct().joinToString("\n"))
+                        nativeCfg.put("prefer_teams", false)
+                        NativeSchema.syncProfile(p, nativeCfg, p.name, p.mtu)
+                    }
+                    else -> p.copy(invite = link)
+                }
+                saveProfile(updated)
                 _message.value = "Звонок VK создан и сохранён"
                 onResult(link)
             }.onFailure { e ->

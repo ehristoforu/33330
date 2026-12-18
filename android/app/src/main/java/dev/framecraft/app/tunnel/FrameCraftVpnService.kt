@@ -26,6 +26,8 @@ import dev.framecraft.app.base.DesyncProxy
 import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.carrier.CarrierManager
 import dev.framecraft.app.carrier.NativeCarrierRegistry
+import dev.framecraft.app.carrier.TotsRunner
+import dev.framecraft.app.carrier.TotsSession
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.FrameCraftStore
@@ -56,6 +58,7 @@ class FrameCraftVpnService : VpnService() {
     private var reconnectAttempt = 0
     private var blockerTun: ParcelFileDescriptor? = null
     @Volatile private var blocking = false
+    @Volatile private var totsSession: TotsSession? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -117,8 +120,14 @@ class FrameCraftVpnService : VpnService() {
             startTor(p, cfg)
             return START_STICKY
         }
+        if (p.protocol.equals("tots", ignoreCase = true)) {
+            val effective = FrameCraftStore(this).effectiveProfile(p, cfg)
+            startTots(effective, cfg)
+            return START_STICKY
+        }
         if (NativeCarrierRegistry.isNativeProtocol(p.protocol)) {
-            startNativeCarrier(p, cfg)
+            val effective = FrameCraftStore(this).effectiveProfile(p, cfg)
+            startNativeCarrier(effective, cfg)
             return START_STICKY
         }
         CoreController.start(this, p, 9000) { ip, dns, mtu ->
@@ -413,6 +422,67 @@ class FrameCraftVpnService : VpnService() {
         startTorStats()
         if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
             ProbeRunner.runTor(dev.framecraft.app.tor.TorEngine.socksPort)
+        }
+    }
+
+    private fun startTots(p: Profile, cfg: dev.framecraft.app.data.AppConfig) {
+        thread(name = "framecraft-tots", isDaemon = true) {
+            CoreController.markConnecting(p.name.ifBlank { "ToTS" }, "tots", "tots")
+            CoreController.beginPipeline(cfg.settings.connectionPipelineEnabled, provider = PipelineStepState.RUNNING)
+            Telemetry.reset()
+            if (stopping) return@thread
+            val baseDir = java.io.File(noBackupFilesDir, "tots")
+            val launch = runCatching { TotsRunner.launchConfig(p, baseDir) }.getOrElse { error ->
+                fatal("ToTS: ${error.message ?: "неверная конфигурация"}")
+                return@thread
+            }
+            val builder = Builder()
+                .setSession("FrameCraft ToTS")
+                .setMtu(launch.mtu)
+                .addAddress(launch.virtualIp, 32)
+            applyRouting(builder, cfg.settings.routing)
+            val dns = p.dns.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
+            dns.forEach { runCatching { builder.addDnsServer(it) } }
+            applyRoutingPackages(builder, cfg.settings.routing)
+            val fd = runCatching { builder.establish() }.getOrElse { error ->
+                fatal("VpnService.establish(): ${error.message ?: error.javaClass.simpleName}")
+                return@thread
+            } ?: run {
+                fatal("VpnService.establish() вернул null")
+                return@thread
+            }
+            tun = fd
+            onTunUp()
+            CoreController.updatePipeline(provider = PipelineStepState.OK)
+            val session = TotsRunner.start(this, p, fd, onLog = { line ->
+                CoreController.log("[tots] $line")
+            }).getOrElse { error ->
+                runCatching { fd.close() }
+                if (tun === fd) tun = null
+                fatal("ToTS: ${error.message ?: "ядро не запустилось"}")
+                return@thread
+            }
+            if (stopping) {
+                TotsRunner.stop()
+                runCatching { fd.close() }
+                if (tun === fd) tun = null
+                return@thread
+            }
+            totsSession = session
+            CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
+            CoreController.setTunReady(launch.virtualIp, dns.firstOrNull().orEmpty(), launch.mtu)
+            updateNotification("ToTS подключён · ${launch.virtualIp}")
+            CoreController.log("[tots] подключено · IP ${launch.virtualIp}, MTU ${launch.mtu}")
+            thread(name = "framecraft-tots-watch", isDaemon = true) {
+                while (!stopping && TotsRunner.isRunning() && tun === fd) {
+                    if (!sleepQuietly(1000)) return@thread
+                }
+                if (!stopping) {
+                    val reason = TotsRunner.currentError().ifBlank { "ядро ToTS остановилось" }
+                    TotsRunner.stop()
+                    fatal(reason)
+                }
+            }
         }
     }
 
@@ -837,6 +907,8 @@ class FrameCraftVpnService : VpnService() {
         runCatching { dev.framecraft.app.tor.TorRouter.stop() }
         runCatching { dev.framecraft.app.tor.TorEngine.stop(this) }
         runCatching { CarrierManager.stop() }
+        totsSession = null
+        runCatching { TotsRunner.stop() }
         runCatching { tun?.close() }
         tun = null
         ProbeRunner.reset()

@@ -27,7 +27,16 @@ object CarrierManager {
     @Volatile private var socksPort = 0
     @Volatile private var credentials: CarrierBridgeCredentials? = null
 
-    fun isRunning(): Boolean = process?.isAlive() == true
+    fun isRunning(): Boolean {
+        val current = process ?: return false
+        if (!current.isAlive()) return false
+        val lost = current.turnAccountLostReason()
+        if (lost != null) {
+            markDead(lost)
+            return false
+        }
+        return true
+    }
     fun currentSocksPort(): Int = socksPort
     fun currentKind(): CarrierKind? = currentKind
     fun currentCredentials(): CarrierBridgeCredentials? = credentials
@@ -37,12 +46,20 @@ object CarrierManager {
         stop()
         val kind = NativeCarrierRegistry.kindForProfile(profile)
             ?: error("Native carrier для протокола «${profile.protocol}» не поддерживается")
+        require(kind != CarrierKind.TOTS) { "ToTS запускается через TUN VpnService" }
         val binary = NativeCarrierRegistry.executable(context, kind)
             ?: error("Библиотека ${kind.executable} не найдена (протокол ${kind.protocol})")
         val tcpPort = ServerSocket(0).use { it.localPort }
         val udpPort = DatagramSocket(0).use { it.localPort }
-        val creds = CarrierBridgeCredentials.fresh()
+        val creds = if (kind == CarrierKind.JOREY) CarrierBridgeCredentials("", "") else CarrierBridgeCredentials.fresh()
         val dir = File(context.noBackupFilesDir, "carriers/${kind.protocol}-${System.currentTimeMillis()}")
+        require(dir.mkdirs() || dir.isDirectory) { "Не удалось создать каталог carrier" }
+        val stateDir = File(dir, "state").apply { mkdirs() }
+        val freeturnState = if (kind == CarrierKind.FREETURN || kind == CarrierKind.FREETURN_TCP) {
+            File(dir, "freeturn").apply { mkdirs() }
+        } else {
+            stateDir
+        }
         val config = NativeCarrierRegistry.buildConfig(
             profile = profile,
             socksPort = tcpPort,
@@ -51,6 +68,8 @@ object CarrierManager {
             dns = dns,
             deviceId = profile.id,
             systemDns = dns,
+            stateDir = freeturnState.absolutePath,
+            privateDir = context.noBackupFilesDir.absolutePath,
         )
         _state.value = CarrierState(protocol = kind.protocol, socksPort = tcpPort, message = "Запуск ${kind.protocol}")
         fun appLog(line: String) {

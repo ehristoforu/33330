@@ -223,4 +223,13 @@ class ModelTest {
         assertEquals("fctt", legacy.protocol)
         assertEquals("raw", legacy.method)
     }
+
+    @Test
+    fun preferTeamsRoundTripAndDefault() {
+        val p = Profile(id = "p1", name = "Teams", protocol = "qwdtt", preferTeams = true)
+        val back = Profile.fromJson(JSONObject(p.toJson().toString()))
+        assertTrue(back.preferTeams)
+        val legacy = Profile.fromJson(JSONObject().put("id", "p2").put("protocol", "qwdtt"))
+        assertTrue(!legacy.preferTeams)
+    }
 }
