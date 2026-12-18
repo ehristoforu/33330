@@ -6,21 +6,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,12 +39,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.data.DnsCatalog
 import dev.framecraft.app.data.DnsCatalogData
-import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.data.DnsResolverPreset
+import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.tunnel.CoreController
+import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
+import dev.framecraft.app.ui.components.connectionStatus
 import java.util.UUID
 
 @Composable
@@ -75,94 +77,106 @@ fun DnsTab(
         DnsCatalog.save(ctx, next)
     }
 
+    fun connectDns() {
+        val profile = selectedProfile
+        val resolver = selectedResolver
+        if (profile == null) {
+            vm.notify("Добавьте DNS-ключ во вкладке «Профили»")
+            return
+        }
+        if (resolver == null || resolver.servers.isEmpty()) {
+            vm.notify("Выберите список DNS-резолверов")
+            return
+        }
+        val prepared = profile.copy(dns = resolver.servers)
+        DnsCatalog.select(ctx, profile.id, resolver.id)
+        CoreController.log("[dns] профиль «${profile.name}» (${profile.protocol}), резолверов: ${resolver.servers.size}")
+        vm.saveProfile(prepared)
+        vm.setActive(prepared.id)
+        vm.setNetMode("dns")
+        onConnect()
+    }
+
+    val colors = MaterialTheme.colorScheme
+    val (stateLabel, stateTone) = connectionStatus(core)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text("DNS", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                HintText("Профили DNS-ключей — в «Профилях», здесь списки резолверов", maxLines = 1)
-            }
-            if (core.running) {
-                OutlinedButton(
-                    onClick = onDisconnect,
-                    modifier = Modifier.height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                ) { Text(if (core.connected) "Стоп" else "Отмена", fontWeight = FontWeight.SemiBold) }
-            } else {
-                Button(onClick = {
-                    val profile = selectedProfile
-                    val resolver = selectedResolver
-                    if (profile == null) {
-                        vm.notify("Добавьте DNS-ключ во вкладке «Профили»")
-                        return@Button
-                    }
-                    if (resolver == null || resolver.servers.isEmpty()) {
-                        vm.notify("Выберите список DNS-резолверов")
-                        return@Button
-                    }
-                    val prepared = profile.copy(dns = resolver.servers)
-                    DnsCatalog.select(ctx, profile.id, resolver.id)
-                    CoreController.log("[dns] профиль «${profile.name}» (${profile.protocol}), резолверов: ${resolver.servers.size}")
-                    vm.saveProfile(prepared)
-                    vm.setActive(prepared.id)
-                    vm.setNetMode("dns")
-                    onConnect()
-                },
-                    modifier = Modifier.height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                ) { Text("Подключить", fontWeight = FontWeight.Bold) }
-            }
-        }
+        AppScreenHeader(
+            title = "DNS",
+            subtitle = "DNS-ключи и списки резолверов",
+        )
+
+        ConnectionHeroCard(
+            title = "DNS",
+            subtitle = selectedProfile?.let { profile ->
+                "${profile.name.ifBlank { profile.protocol }} · ${selectedResolver?.name ?: "резолвер не выбран"}"
+            } ?: "DNS-профиль не выбран",
+            statusLabel = stateLabel,
+            statusTone = stateTone,
+            secondaryLabel = "Профили",
+            secondaryIcon = Icons.Filled.FolderOpen,
+            onSecondary = onOpenProfiles,
+            primaryLabel = if (core.running) "Отмена" else "Подключить",
+            primaryIcon = if (core.running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
+            primaryContainerColor = if (core.running) colors.error else colors.primary,
+            primaryContentColor = if (core.running) colors.onError else colors.onPrimary,
+            onPrimary = { if (core.running) onDisconnect() else connectDns() },
+        )
+
+        ProbeCard(vm = vm)
 
         AppSectionCard(
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("DNS-профили", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = onOpenProfiles) { Text("Профили →", fontWeight = FontWeight.SemiBold) }
-            }
+            Text(
+                "DNS-профиль",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
             if (dnsProfiles.isEmpty()) {
                 HintText("Импортируйте ключ stormdns://, cottendns://, slipnet://, dnst://, masterdns:// или soar:// в «Профилях».")
             } else {
                 dnsProfiles.forEach { profile ->
                     val on = selectedProfile?.id == profile.id
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            ProtocolChip(
-                                profile.name.ifBlank { profile.server.host },
-                                on,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { selectedProfileId = profile.id }
-                            Text(
-                                "${profile.protocol} · ${profile.server.host}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        ProtocolChip(
+                            profile.name.ifBlank { profile.server.host },
+                            on,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { selectedProfileId = profile.id }
+                        Text(
+                            "${profile.protocol} · ${profile.server.host}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
         }
 
         AppSectionCard(
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("DNS-резолверы", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                IconButton(onClick = { newResolver = true }) { Icon(Icons.Filled.Add, contentDescription = "Добавить резолверы") }
+                Text(
+                    "DNS-резолверы",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { newResolver = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Добавить резолверы", tint = colors.primary)
+                }
             }
             catalog.resolvers.forEach { item ->
                 val on = selectedResolver?.id == item.id
@@ -171,7 +185,7 @@ fun DnsTab(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         ProtocolChip(item.name, on, modifier = Modifier.fillMaxWidth()) {
                             selectedResolverId = item.id
                             DnsCatalog.select(ctx, selectedProfile?.id.orEmpty(), item.id)
@@ -179,17 +193,21 @@ fun DnsTab(
                         Text(
                             "${item.servers.size} серверов · ${item.servers.take(2).joinToString(", ")}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(onClick = { editResolver = item }) { Icon(Icons.Filled.Edit, contentDescription = "Изменить") }
+                    IconButton(onClick = { editResolver = item }) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Изменить")
+                    }
                     IconButton(onClick = {
                         val next = catalog.copy(resolvers = catalog.resolvers.filterNot { it.id == item.id })
                         if (selectedResolverId == item.id) selectedResolverId = next.resolvers.firstOrNull()?.id.orEmpty()
                         persist(next)
-                    }) { Icon(Icons.Filled.Delete, contentDescription = "Удалить") }
+                    }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Удалить")
+                    }
                 }
             }
         }

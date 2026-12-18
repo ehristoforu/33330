@@ -4,22 +4,21 @@ import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,15 +34,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
-import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.AuthActivity
 import dev.framecraft.app.data.AutoBridgeCache
+import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.tor.TorBridges
 import dev.framecraft.app.tor.TorTransport
+import dev.framecraft.app.ui.components.AppPrimaryButton
+import dev.framecraft.app.ui.components.AppScreenHeader
+import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.HintText
-import dev.framecraft.app.ui.components.LocalShowHints
 import dev.framecraft.app.ui.components.ProtocolChip
+import dev.framecraft.app.ui.components.connectionStatus
 import dev.framecraft.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,15 +64,12 @@ fun TorTab(
     val s = cfg.settings
     val transport = TorTransport.normalize(s.torTransport, cfg.profiles.any { it.torBridgeGroup.isNotBlank() })
     val haptics = rememberHaptics(s.hapticsEnabled)
-    val hints = LocalShowHints.current
 
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var showAutoSettings by remember { mutableStateOf(false) }
     var showExitPicker by remember { mutableStateOf(false) }
-    var showMasking by remember { mutableStateOf(false) }
 
     fun saveAuto(fetched: TorBridges.AutoFetch) {
         vm.saveAutoBridges(
@@ -140,6 +140,14 @@ fun TorTab(
     val bridgeProfiles = cfg.profiles.filter { it.compatibleWithMode("tor") && it.torBridgeGroup.isNotBlank() }
     val bridgeGroups = bridgeProfiles.groupBy { it.torBridgeGroup }.toSortedMap()
     val activeGroup = cfg.profiles.firstOrNull { it.id == cfg.activeId && it.compatibleWithMode("tor") && it.torBridgeGroup.isNotBlank() }?.torBridgeGroup.orEmpty()
+    val colors = MaterialTheme.colorScheme
+    val (stateLabel, stateTone) = connectionStatus(core)
+    val running = core.running || core.connected
+    val transportSummary = when (transport) {
+        TorTransport.AUTO -> "Авто-мосты · ${auto.bridges.size} шт"
+        TorTransport.CUSTOM -> "Свои мосты · ${activeGroup.ifBlank { "группа не выбрана" }}"
+        else -> "Транспорт ${TorTransport.label(transport)}"
+    }
 
     Column(
         modifier = Modifier
@@ -148,45 +156,91 @@ fun TorTab(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            "Tor",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+        AppScreenHeader(
+            title = "Tor",
+            subtitle = "Транспорт ${TorTransport.label(transport)} · ${exitCountryLabel(s.torExit)}",
         )
-        Text(
-            "Транспорт",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
+
+        ConnectionHeroCard(
+            title = "Tor",
+            subtitle = "$transportSummary · выход ${exitCountryLabel(s.torExit)}",
+            statusLabel = stateLabel,
+            statusTone = stateTone,
+            secondaryLabel = "Выход: ${exitCountryLabel(s.torExit)}",
+            onSecondary = {
+                haptics.tick()
+                showExitPicker = true
+            },
+            primaryLabel = when {
+                core.connected -> "Отключить"
+                core.running -> "Отменить"
+                else -> "Подключить Tor"
+            },
+            primaryIcon = if (running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
+            primaryContainerColor = if (running) colors.error else colors.primary,
+            primaryContentColor = if (running) colors.onError else colors.onPrimary,
+            onPrimary = {
+                haptics.confirm()
+                if (running) onDisconnect() else onConnect()
+            },
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(TorTransport.AUTO, TorTransport.CUSTOM).forEach { t ->
-                ProtocolChip(
-                    TorTransport.label(t),
-                    transport == t,
-                    modifier = Modifier.weight(1f),
-                ) { choose(t) }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(TorTransport.SNOWFLAKE_AMP, TorTransport.SNOWFLAKE, TorTransport.OBFS4, TorTransport.MEEK)
-                .forEach { t ->
+
+        ProbeCard(vm = vm)
+
+        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Транспорт", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(TorTransport.AUTO, TorTransport.CUSTOM).forEach { t ->
                     ProtocolChip(
                         TorTransport.label(t),
                         transport == t,
                         modifier = Modifier.weight(1f),
                     ) { choose(t) }
                 }
-        }
-        Row(modifier = Modifier.fillMaxWidth()) {
-            ProtocolChip("Direct", transport == TorTransport.DIRECT, modifier = Modifier.weight(1f)) {
-                choose(TorTransport.DIRECT)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(TorTransport.SNOWFLAKE_AMP, TorTransport.SNOWFLAKE, TorTransport.OBFS4, TorTransport.MEEK)
+                    .forEach { t ->
+                        ProtocolChip(
+                            TorTransport.label(t),
+                            transport == t,
+                            modifier = Modifier.weight(1f),
+                        ) { choose(t) }
+                    }
+            }
+            Row(modifier = Modifier.fillMaxWidth()) {
+                ProtocolChip("Direct", transport == TorTransport.DIRECT, modifier = Modifier.weight(1f)) {
+                    choose(TorTransport.DIRECT)
+                }
+            }
+            if (transport.hasBuiltinBridges || transport == TorTransport.DIRECT) {
+                HintText(
+                    when (transport) {
+                        TorTransport.SNOWFLAKE -> "Встроенные snowflake-мосты, обновляются автоматически."
+                        TorTransport.SNOWFLAKE_AMP -> "Snowflake через AMP-кэш и fronts www.google.com."
+                        TorTransport.OBFS4 -> "Встроенные obfs4-мосты."
+                        TorTransport.MEEK -> "Встроенный meek_lite-мост."
+                        else -> "Direct: Tor подключается без мостов."
+                    },
+                )
             }
         }
 
         if (transport == TorTransport.AUTO) {
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Авто", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Авто-мосты",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "$autoAge",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
                 Text(
                     if (auto.bridges.isEmpty()) {
                         "Мосты ещё не получены · источник: ${TorBridges.AUTO_SOURCES.firstOrNull { it.first == s.torAutoSource }?.second ?: "Moat"}"
@@ -200,148 +254,75 @@ fun TorTab(
                         "${auto.bridges.size} мостов · $src · $autoAge"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
+                    AppPrimaryButton(
+                        text = if (auto.bridges.isEmpty()) "Получить" else "Обновить",
                         onClick = { fetchAuto() },
                         enabled = !busy,
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(if (auto.bridges.isEmpty()) "Получить" else "Обновить", fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
+                        icon = Icons.Filled.Refresh,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AppSecondaryButton(
+                        text = "Браузер",
                         onClick = {
                             haptics.tick()
                             val intent = Intent(ctx, AuthActivity::class.java).putExtra("mode", "bridges")
                             runCatching { browser.launch(intent) }
                         },
                         enabled = !busy,
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
-                    ) { Text("Браузер", fontWeight = FontWeight.SemiBold) }
+                        icon = Icons.Filled.Search,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                OutlinedButton(
-                    onClick = { showAutoSettings = !showAutoSettings },
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text(if (showAutoSettings) "Скрыть настройки" else "Настройки авто", fontWeight = FontWeight.SemiBold)
+                if (status.isNotBlank()) {
+                    Text(status, style = MaterialTheme.typography.labelSmall, color = colors.primary)
                 }
-                if (showAutoSettings) {
-                    AutoSettings(vm)
-                }
+                AutoSettings(vm)
             }
         }
 
         if (transport == TorTransport.CUSTOM) {
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Свои мосты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Свои мосты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     if (activeGroup.isNotBlank()) "Группа: $activeGroup" else "Группа не выбрана",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
                 if (bridgeGroups.isEmpty()) {
                     HintText("Своих мостов нет. Добавьте группу во вкладке «Профили».")
                 } else {
                     bridgeGroups.forEach { (group, list) ->
-                        OutlinedButton(
-                            onClick = {
-                                haptics.tick()
-                                list.firstOrNull()?.let { p -> vm.setActive(p.id) }
-                                vm.setTorTransport("custom")
-                            },
-                            modifier = Modifier.fillMaxWidth().height(46.dp),
-                            shape = RoundedCornerShape(12.dp),
+                        ProtocolChip(
+                            label = (if (group == activeGroup) "✓ " else "") + "$group · ${list.size}",
+                            selected = group == activeGroup,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text((if (group == activeGroup) "✓ " else "") + "$group · ${list.size}", fontWeight = FontWeight.SemiBold)
+                            haptics.tick()
+                            list.firstOrNull()?.let { p -> vm.setActive(p.id) }
+                            vm.setTorTransport("custom")
                         }
                     }
                 }
-                OutlinedButton(
+                AppSecondaryButton(
+                    text = "Группы мостов",
                     onClick = onOpenGroups,
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                ) { Text("Группы мостов", fontWeight = FontWeight.SemiBold) }
+                    icon = Icons.Filled.FolderOpen,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 
-        if (transport.hasBuiltinBridges || transport == TorTransport.DIRECT) {
-            HintText(
-                when (transport) {
-                    TorTransport.SNOWFLAKE -> "Встроенные snowflake-мосты, обновляются автоматически."
-                    TorTransport.SNOWFLAKE_AMP -> "Snowflake через AMP-кэш и fronts www.google.com."
-                    TorTransport.OBFS4 -> "Встроенные obfs4-мосты."
-                    TorTransport.MEEK -> "Встроенный meek_lite-мост."
-                    else -> "Direct: Tor подключается без мостов."
-                },
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
-
-        if (status.isNotBlank()) {
-            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
-        OutlinedButton(
-            onClick = { showExitPicker = true },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(12.dp),
-        ) {
-            Text(
-                "Выходная страна: ${exitCountryLabel(s.torExit)}",
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-        }
-        if (showExitPicker) {
-            ExitCountryDialog(
-                current = s.torExit,
-                onDismiss = { showExitPicker = false },
-                onPick = { vm.setTorExit(it) },
-            )
-        }
-
-        ProbeCard(vm = vm)
-
-        Button(
-            onClick = {
-                haptics.confirm()
-                if (core.running || core.connected) onDisconnect() else onConnect()
-            },
-            modifier = Modifier.fillMaxWidth().height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-        ) {
-            Text(
-                text = when {
-                    core.connected -> "Отключить"
-                    core.running -> "Отменить"
-                    else -> "Подключить Tor"
-                },
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showMasking = !showMasking },
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        (if (showMasking) "▾ " else "▸ ") + "Маскировка Tor",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Text("Маскировка Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         if (s.torMasking) "Padding, IAT-мусор и строгие порты" else "Выключена",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.onSurfaceVariant,
                     )
                 }
                 Switch(
@@ -352,40 +333,42 @@ fun TorTab(
                     },
                 )
             }
-            if (showMasking) {
+            if (s.torMasking) {
                 HintText("Padding добавляет случайный трафик против анализа; IAT обфусцирует тайминги obfs4.")
                 TorSwitchRow(
                     title = "Padding соединений",
                     subtitle = "ConnectionPadding 1",
                     checked = s.torPadding,
-                    enabled = s.torMasking,
                     onChange = { v -> vm.updateSettings { it.copy(torPadding = v) } },
                 )
                 TorSwitchRow(
                     title = "Экономить padding",
                     subtitle = "ReducedConnectionPadding: меньше трафика",
                     checked = s.torReducedPadding,
-                    enabled = s.torMasking,
                     onChange = { v -> vm.updateSettings { it.copy(torReducedPadding = v) } },
                 )
                 TorSwitchRow(
                     title = "Только порты 80/443",
                     subtitle = "FascistFirewall: строгие порты для сетей с блокировками",
                     checked = s.torFirewallPorts,
-                    enabled = s.torMasking,
                     onChange = { v -> vm.updateSettings { it.copy(torFirewallPorts = v) } },
                 )
                 TorSwitchRow(
                     title = "obfs4 IAT-мусор",
                     subtitle = "iat-mode=2: случайные задержки и вставки",
                     checked = s.torIatJunk,
-                    enabled = s.torMasking,
                     onChange = { v -> vm.updateSettings { it.copy(torIatJunk = v) } },
                 )
             }
         }
+    }
 
-        HintText("Авто берёт мосты у Moat или из РЕПО и оставляет только отвечающие.")
+    if (showExitPicker) {
+        ExitCountryDialog(
+            current = s.torExit,
+            onDismiss = { showExitPicker = false },
+            onPick = { vm.setTorExit(it) },
+        )
     }
 }
 
@@ -440,21 +423,19 @@ private fun AutoSettings(vm: AppViewModel) {
             Switch(checked = s.torAutoTestBeforeUse, onCheckedChange = { vm.setAutoSettings(testBeforeUse = it) })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
+            AppSecondaryButton(
+                text = "Сбросить кэш",
                 onClick = {
                     haptics.reject()
                     vm.clearAutoBridges()
                 },
-                modifier = Modifier.weight(1f).height(46.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) { Text("Сбросить кэш", fontWeight = FontWeight.SemiBold) }
-            OutlinedButton(
-                onClick = {
-                    vm.setAutoSettings(explicitFailover = !s.torExplicitFailover)
-                },
-                modifier = Modifier.weight(1f).height(46.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) { Text(if (s.torExplicitFailover) "Фейловер: вкл" else "Фейловер: выкл", fontWeight = FontWeight.SemiBold) }
+                modifier = Modifier.weight(1f),
+            )
+            AppSecondaryButton(
+                text = if (s.torExplicitFailover) "Фейловер: вкл" else "Фейловер: выкл",
+                onClick = { vm.setAutoSettings(explicitFailover = !s.torExplicitFailover) },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

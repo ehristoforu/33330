@@ -55,6 +55,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.compatibleWithMode
+import dev.framecraft.app.ui.components.AppScreenHeader
+import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 
 @Composable
@@ -104,23 +106,7 @@ fun ProfilesTab(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Профили",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            AppScreenHeader(title = "Профили", subtitle = subtitle) {
                 IconButton(onClick = {
                     if (bridgesMode) vm.refreshAutoBridges(ctx) else vm.autoPickBestProfile()
                 }) {
@@ -129,6 +115,9 @@ fun ProfilesTab(
                         contentDescription = "Выбрать лучший по пингу",
                         tint = MaterialTheme.colorScheme.primary,
                     )
+                }
+                IconButton(onClick = { if (bridgesMode) showGroupDialog = true else onAddLink() }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Добавить профиль", tint = MaterialTheme.colorScheme.primary)
                 }
                 Box {
                     IconButton(onClick = { showMenu = true }) {
@@ -187,18 +176,18 @@ fun ProfilesTab(
                         if (dnsMode) "stormdns://, cottendns://, slipnet://, dnst://, masterdns://, soar://"
                         else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, tots://, jorey://, TURN"
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        AppSecondaryButton(
+                            text = "Импорт",
                             onClick = onAddLink,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(46.dp),
-                        ) { Text("Импорт", fontWeight = FontWeight.SemiBold) }
+                            modifier = Modifier.weight(1f),
+                        )
                         if (tunnelMode) {
-                            OutlinedButton(
+                            AppSecondaryButton(
+                                text = "Создать",
                                 onClick = onCreateNew,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f).height(46.dp),
-                            ) { Text("Создать", fontWeight = FontWeight.SemiBold) }
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }
@@ -206,7 +195,7 @@ fun ProfilesTab(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(bottom = 84.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
                     item(key = "vpn-header") {
                         SectionHeader(if (dnsMode) "DNS-профили" else "Профили", visibleProfiles.size)
@@ -229,18 +218,6 @@ fun ProfilesTab(
                     }
                 }
             }
-        }
-
-        FloatingActionButton(
-            onClick = { if (bridgesMode) showGroupDialog = true else onAddLink() },
-            shape = RoundedCornerShape(18.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp),
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = "Добавить профиль")
         }
     }
 

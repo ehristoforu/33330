@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.CountryBadge
 import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.countryName
@@ -58,11 +58,11 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
             if (running) {
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
             } else {
-                OutlinedButton(
+                AppSecondaryButton(
+                    text = "Проверить",
                     onClick = { vm.rerunProbes() },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.height(44.dp),
-                ) { Text("Проверить", fontWeight = FontWeight.SemiBold) }
+                    height = 44.dp,
+                )
             }
         }
 

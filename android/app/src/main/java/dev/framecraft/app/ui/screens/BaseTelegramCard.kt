@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -28,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.base.TgProxy
+import dev.framecraft.app.ui.components.AppPrimaryButton
+import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
@@ -99,18 +99,26 @@ fun BaseTelegramCard(vm: AppViewModel) {
             val secret = s.tgProxySecret.ifBlank { "—" }
             val link = TgProxy.link(s.tgProxyPort, secret)
             Text(link, style = MaterialTheme.typography.labelSmall, maxLines = 2)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("FrameCraft TG", link))
-                    status = "ссылка скопирована"
-                    haptics.confirm()
-                }) { Text("Ссылка") }
-                Button(onClick = {
-                    scope.launch {
-                        stats = withContext(Dispatchers.IO) { runCatching { TgProxy.stats() }.getOrDefault("") }
-                    }
-                }) { Text("Статистика") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                AppPrimaryButton(
+                    text = "Ссылка",
+                    onClick = {
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("FrameCraft TG", link))
+                        status = "ссылка скопирована"
+                        haptics.confirm()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                AppSecondaryButton(
+                    text = "Статистика",
+                    onClick = {
+                        scope.launch {
+                            stats = withContext(Dispatchers.IO) { runCatching { TgProxy.stats() }.getOrDefault("") }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
             }
             if (stats.isNotBlank()) {
                 Text(stats, style = MaterialTheme.typography.labelSmall, maxLines = 4)
@@ -149,10 +157,11 @@ fun BaseTelegramCard(vm: AppViewModel) {
                 onCheckedChange = { v -> vm.updateSettings { it.copy(tgProxyPort80 = v) } },
             )
         }
-        OutlinedButton(
+        AppSecondaryButton(
+            text = if (showAdvanced) "Скрыть параметры" else "Дополнительные параметры",
             onClick = { showAdvanced = !showAdvanced },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (showAdvanced) "Скрыть параметры" else "Дополнительные параметры") }
+        )
         if (showAdvanced) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("DPI-маскировка", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)

@@ -72,8 +72,13 @@ import dev.framecraft.app.data.ManagedHost
 import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.deploy.AccessEntry
 import dev.framecraft.app.deploy.BuildInfo
+import dev.framecraft.app.ui.components.AppBackHeader
+import dev.framecraft.app.ui.components.AppPrimaryButton
+import dev.framecraft.app.ui.components.AppScreenHeader
+import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.HintText
+import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.QrCodeDialog
 import dev.framecraft.app.ui.theme.FrameCraftColors
 
@@ -168,19 +173,20 @@ private fun ServerListScreen(
     onOpen: (String) -> Unit,
     onAdd: () -> Unit,
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        AppScreenHeader(
+            title = "Серверы",
+            subtitle = "Свой VPS и управление сервером",
         ) {
-            Text(
-                text = "Серверы",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+            IconButton(onClick = onAdd) {
+                Icon(Icons.Filled.Add, contentDescription = "Добавить сервер", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
 
             if (hosts.isEmpty()) {
                 AppSectionCard {
@@ -191,27 +197,23 @@ private fun ServerListScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     HintText("Debian/Ubuntu/Fedora/Arch: загрузка framecraft-server, NAT, systemd и клиентский профиль.")
-                    Button(
+                    AppPrimaryButton(
+                        text = "Развернуть VPS",
                         onClick = onAdd,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
-                    ) {
-                        Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Развернуть VPS", fontWeight = FontWeight.Bold)
-                    }
+                        icon = Icons.Filled.CloudUpload,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 84.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
                     items(hosts, key = { it.id }) { h ->
                         AppSectionCard(
-                            contentPadding = PaddingValues(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
-                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.clickable { onOpen(h.id) },
                         ) {
                             Row(
@@ -259,19 +261,6 @@ private fun ServerListScreen(
                     }
                 }
             }
-        }
-
-        FloatingActionButton(
-            onClick = onAdd,
-            shape = RoundedCornerShape(18.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp),
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = "Добавить сервер")
-        }
     }
 }
 
@@ -305,18 +294,10 @@ private fun ServerOverviewScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
-            }
-            Text(
-                text = host.name.ifBlank { host.host },
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        AppBackHeader(
+            title = host.name.ifBlank { host.host },
+            onBack = onBack,
+        ) {
             IconButton(onClick = { vm.refreshServerAdmin(host) }) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Обновить")
             }
@@ -355,9 +336,11 @@ private fun ServerOverviewScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
-                    OutlinedButton(onClick = onDeploy, modifier = Modifier.fillMaxWidth()) {
-                        Text("Передеплоить сервер")
-                    }
+                    AppSecondaryButton(
+                        text = "Передеплоить сервер",
+                        onClick = onDeploy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 if (sInfo.capabilities.isNotEmpty() && "probe" !in sInfo.capabilities) {
                     Text(
@@ -377,29 +360,26 @@ private fun ServerOverviewScreen(
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
+                AppSecondaryButton(
+                    text = "Перезапустить сервер",
                     onClick = { vm.restartServer(host) },
-                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f),
-                ) { Text("Перезапустить сервер") }
-                OutlinedButton(
+                )
+                AppSecondaryButton(
+                    text = "Удалить сервер",
                     onClick = { confirmUninstall = true },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    toneError = true,
                     modifier = Modifier.weight(1f),
-                ) { Text("Удалить сервер") }
+                )
             }
-            OutlinedButton(
+            AppSecondaryButton(
+                text = if (showLogs) "Скрыть логи сервера" else "Логи сервера",
                 onClick = {
                     if (showLogs) { showLogs = false } else { showLogs = true; vm.loadServerLogs(host) }
                 },
-                shape = RoundedCornerShape(14.dp),
+                icon = Icons.Filled.Refresh,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Filled.Refresh, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (showLogs) "Скрыть логи сервера" else "Логи сервера")
-            }
+            )
             if (showLogs) {
                 if (serverLogs.isEmpty()) {
                     Text("Лог пока пуст", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -414,43 +394,31 @@ private fun ServerOverviewScreen(
                     }
                 }
             }
-            Button(
+            AppPrimaryButton(
+                text = "Управление доступами и ссылками",
                 onClick = onOpenAccess,
-                shape = RoundedCornerShape(14.dp),
+                icon = Icons.Filled.People,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Filled.People, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Управление доступами и ссылками")
-            }
-            OutlinedButton(
+            )
+            AppSecondaryButton(
+                text = "Создать клиентский профиль",
                 onClick = { vm.createProfileFromHost(host) },
-                shape = RoundedCornerShape(14.dp),
+                icon = Icons.Filled.Key,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Filled.Key, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Создать клиентский профиль")
-            }
-            OutlinedButton(
+            )
+            AppSecondaryButton(
+                text = "Обновить / переустановить по SSH",
                 onClick = onDeploy,
-                shape = RoundedCornerShape(14.dp),
+                icon = Icons.Filled.CloudUpload,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Обновить / переустановить по SSH")
-            }
-            OutlinedButton(
+            )
+            AppSecondaryButton(
+                text = "Удалить сервер из списка",
                 onClick = { confirmDelete = true },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                icon = Icons.Filled.Delete,
+                toneError = true,
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Filled.Delete, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Удалить сервер из списка")
-            }
+            )
         }
     }
 
@@ -502,11 +470,7 @@ private fun AccessListScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
-            }
-            Text("Доступы VPS", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        AppBackHeader(title = "Доступы VPS", onBack = onBack) {
             IconButton(onClick = { vm.refreshServerAdmin(host) }) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Обновить")
             }
@@ -563,22 +527,29 @@ private fun AccessListScreen(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppSecondaryButton(
+                            text = if (item.disabled) "Вкл" else "Выкл",
                             onClick = { vm.toggleServerAccess(host, item) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        ) { Text(if (item.disabled) "Включить" else "Отключить", style = MaterialTheme.typography.labelSmall) }
-                        OutlinedButton(
+                            height = 38.dp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppSecondaryButton(
+                            text = "+30 дн.",
                             onClick = { vm.extendServerAccess(host, item.id, 30) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        ) { Text("+30 дн.", style = MaterialTheme.typography.labelSmall) }
-                        OutlinedButton(
+                            height = 38.dp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppSecondaryButton(
+                            text = "Сброс",
                             onClick = { vm.resetServerDevices(host, item.id) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        ) { Text("Сброс устройств", style = MaterialTheme.typography.labelSmall) }
+                            height = 38.dp,
+                            modifier = Modifier.weight(1f),
+                        )
                         IconButton(onClick = {
                             vm.generateServerLink(
                                 host = host,
@@ -712,16 +683,10 @@ private fun ServerDeployScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
-            }
-            Text(
-                text = if (initial.host.isBlank()) "Новый VPS" else "Деплой ${initial.host}",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+        AppBackHeader(
+            title = if (initial.host.isBlank()) "Новый VPS" else "Деплой ${initial.host}",
+            onBack = onBack,
+        )
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(h.name, { h = h.copy(name = it) }, label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -780,8 +745,8 @@ private fun ServerDeployScreen(
             }
             OutlinedTextField(dns, { dns = it }, label = { Text("DNS сервера") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
-            Button(
-                enabled = !busy && h.host.isNotBlank() && connPass.isNotBlank(),
+            AppPrimaryButton(
+                text = if (busy) "Установка…" else "Установить framecraft-server по SSH",
                 onClick = {
                     busy = true
                     val updated = h.copy(
@@ -801,19 +766,10 @@ private fun ServerDeployScreen(
                         busy = false
                     }
                 },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) {
-                if (busy) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Установка…")
-                } else {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Установить framecraft-server по SSH")
-                }
-            }
+                enabled = !busy && h.host.isNotBlank() && connPass.isNotBlank(),
+                icon = if (busy) null else Icons.Filled.CloudUpload,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
         if (deployLog.isNotBlank()) {

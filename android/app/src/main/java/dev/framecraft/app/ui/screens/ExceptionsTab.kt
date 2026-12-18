@@ -71,6 +71,7 @@ import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.data.RoutingPresets
 import dev.framecraft.app.data.SplitTunnel
 import dev.framecraft.app.tunnel.BypassRoutes
+import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
@@ -165,36 +166,24 @@ fun ExceptionsTab(vm: AppViewModel) {
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        AppScreenHeader(
+            title = "Маршрутизация",
+            subtitle = "Общие правила для Base, Tor и Turn",
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Маршрутизация",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                HintText("Общие правила для Base, Tor и Turn", maxLines = 1)
+            IconButton(onClick = { exportSplitToClipboard(ctx, routing) }) {
+                Icon(Icons.Filled.Upload, contentDescription = "Экспорт JSON", tint = MaterialTheme.colorScheme.primary)
             }
-            Row {
-                IconButton(onClick = { exportSplitToClipboard(ctx, routing) }) {
-                        Icon(Icons.Filled.Upload, contentDescription = "Экспорт JSON", tint = MaterialTheme.colorScheme.primary)
-                    }
-                    IconButton(onClick = {
-                        importSplitFromClipboard(ctx)?.let { st ->
-                            mode = st.mode
-                            selectedApps = st.packages.toSet()
-                            cidrs = st.cidrs
-                            domains = st.domains
-                            persist(st.mode, st.packages.toSet(), st.cidrs, st.domains)
-                            vm.notify("Правила маршрутизации импортированы")
-                        } ?: vm.notify("В буфере нет JSON правил маршрутизации")
-                    }) {
-                        Icon(Icons.Filled.Download, contentDescription = "Импорт JSON", tint = MaterialTheme.colorScheme.primary)
-                    }
+            IconButton(onClick = {
+                importSplitFromClipboard(ctx)?.let { st ->
+                    mode = st.mode
+                    selectedApps = st.packages.toSet()
+                    cidrs = st.cidrs
+                    domains = st.domains
+                    persist(st.mode, st.packages.toSet(), st.cidrs, st.domains)
+                    vm.notify("Правила маршрутизации импортированы")
+                } ?: vm.notify("В буфере нет JSON правил маршрутизации")
+            }) {
+                Icon(Icons.Filled.Download, contentDescription = "Импорт JSON", tint = MaterialTheme.colorScheme.primary)
             }
         }
 

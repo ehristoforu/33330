@@ -1,58 +1,31 @@
 package dev.framecraft.app.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,16 +40,16 @@ import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.carrier.NativeSchema
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.compatibleWithMode
-import org.json.JSONObject
-import dev.framecraft.app.tunnel.CoreController
+import dev.framecraft.app.ui.components.AppPrimaryButton
+import dev.framecraft.app.ui.components.AppScreenHeader
+import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.HintText
-import dev.framecraft.app.ui.components.LocalShowHints
 import dev.framecraft.app.ui.components.ProtocolChip
-import dev.framecraft.app.ui.components.SegmentedModeSwitch
-import dev.framecraft.app.ui.components.SwitchOption
-import dev.framecraft.app.ui.theme.FrameCraftColors
+import dev.framecraft.app.ui.components.connectionStatus
 import kotlinx.coroutines.delay
+import org.json.JSONObject
 import kotlin.math.roundToInt
 
 @Composable
@@ -92,10 +65,8 @@ fun TunnelTab(
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
-    val diag by vm.diag.collectAsStateWithLifecycle()
     val vpnProfiles = cfg.profiles.filter { it.compatibleWithMode("tunnel") }
     val active = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
-    val hints = LocalShowHints.current
     val effective = active?.let { vm.effectiveProfile(it) }
     val nativeProtocol = active != null && NativeCarrierRegistry.isNativeProtocol(active.protocol)
     val nativeCfg = if (active != null && nativeProtocol) NativeSchema.initialConfig(active) else null
@@ -103,8 +74,6 @@ fun TunnelTab(
     val effectiveActive = if (active != null) effective ?: active else null
 
     var profileMenu by remember { mutableStateOf(false) }
-    var showAdvanced by remember { mutableStateOf(false) }
-    var creatingCall by remember { mutableStateOf(false) }
     var connectCancelArmed by remember { mutableStateOf(false) }
 
     val tunnelRunning = core.connected
@@ -130,6 +99,73 @@ fun TunnelTab(
         label = "connect_btn_color",
     )
 
+    val secretsMissing = effectiveActive == null || if (nativeProtocol) {
+        val protocol = NativeSchema.protocolKey(effectiveActive)
+        val cfg = nativeCfg ?: JSONObject()
+        when {
+            protocol in setOf("openflux", "openfluxkey", "olcrtc", "s3bypass", "aivpn", "sstp") ->
+                effectiveActive.carrierConfig.isBlank()
+            NativeCarrierRegistry.isDnsProtocol(effectiveActive.protocol) ->
+                effectiveActive.carrierConfig.isBlank()
+            protocol in setOf("qwdtt", "csqtt", "wdttplus") -> {
+                val hasToken = effectiveActive.vkAccessToken.isNotBlank() || cfg.optString("vk_access_token").isNotBlank()
+                val hasHashes = NativeSchema.hashesFrom(cfg).isNotEmpty() || effectiveActive.invite.isNotBlank()
+                effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank() ||
+                    (!nativeTeams && !hasToken && !hasHashes)
+            }
+            protocol == "mrtt" -> effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
+            protocol == "freeturn" -> {
+                val direct = cfg.optString("provider", "vk") == "direct"
+                val hasLinks = cfg.optString("links").ifBlank { effectiveActive.invite }.isNotBlank()
+                effectiveActive.server.host.isBlank() ||
+                    (!direct && !nativeTeams && !hasLinks)
+            }
+            protocol == "tots" -> {
+                val config = cfg.optJSONObject("config")
+                config == null ||
+                    config.optString("peer").isBlank() ||
+                    config.optInt("webrtc_port", 0) !in 1..65535 ||
+                    config.optInt("turn_port", 0) !in 1..65535 ||
+                    config.optString("password").length < 8 ||
+                    runCatching { java.util.UUID.fromString(config.optString("device_id").trim()) }.isFailure ||
+                    config.optJSONObject("provider_data")?.has(config.optString("provider", "vk").trim().lowercase()) != true
+            }
+            protocol == "jorey" -> {
+                val config = cfg.optJSONObject("config")
+                config == null ||
+                    config.optString("wss").isBlank() ||
+                    config.optString("https").isBlank() ||
+                    config.optString("tlsName").isBlank() ||
+                    config.optString("seed").isBlank() ||
+                    !config.optString("caPem").contains("BEGIN CERTIFICATE") ||
+                    !config.optString("psk").trim().matches(Regex("[0-9a-fA-F]{64}"))
+            }
+            else -> effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
+        }
+    } else effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
+
+    val colors = MaterialTheme.colorScheme
+    val (stateLabel, stateTone) = connectionStatus(core)
+    val runningOrCancel = tunnelRunning || (tunnelConnecting && connectCancelArmed)
+    val heroTitle = when {
+        active == null -> "Turn"
+        nativeProtocol -> nativeProtocolTitle(active.protocol)
+        else -> "TURN · ${active.carrier.ifBlank { "turn" }}"
+    }
+    val heroSubtitle = when {
+        active == null -> "Импортируйте ссылку или создайте профиль"
+        nativeProtocol -> {
+            val summary = nativeProfileSummary(active).take(3).joinToString(" · ") { "${it.first}: ${it.second}" }
+            summary.ifBlank { active.name.ifBlank { active.server.host.ifBlank { "Без имени" } } }
+        }
+        else -> "${active.server.host.ifBlank { "сервер не задан" }} · ${providerLabel(active.provider)}"
+    }
+    val headerSubtitle = when {
+        active == null -> "Нет активного профиля"
+        nativeProtocol -> "${nativeProtocolTitle(active.protocol)} · ${active.name.ifBlank { active.server.host.ifBlank { "Без имени" } }}"
+        else -> "${active.name.ifBlank { active.server.host.ifBlank { "Без имени" } }} · ${active.carrier.ifBlank { "turn" }}"
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -137,32 +173,47 @@ fun TunnelTab(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AppSectionCard(
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        AppScreenHeader(
+            title = "Turn",
+            subtitle = headerSubtitle,
+        )
+
+        ConnectionHeroCard(
+            title = heroTitle,
+            subtitle = heroSubtitle,
+            statusLabel = stateLabel,
+            statusTone = stateTone,
+            secondaryLabel = if (active != null) "Параметры" else "Импорт",
+            secondaryIcon = Icons.Filled.Key,
+            secondaryToneError = active != null && secretsMissing,
+            onSecondary = { if (active != null) onEditProfile(active) else onAddLink() },
+            primaryLabel = when {
+                tunnelConnecting && !connectCancelArmed -> "Подключение…"
+                tunnelConnecting -> "Отмена"
+                tunnelRunning -> "Остановить"
+                else -> "Подключить"
+            },
+            primaryEnabled = (active != null && !secretsMissing && !tunnelConnecting) || runningOrCancel,
+            primaryIcon = if (runningOrCancel) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
+            primaryContainerColor = buttonColor,
+            primaryContentColor = if (runningOrCancel) colors.onError else colors.onPrimary,
+            onPrimary = {
+                when {
+                    tunnelRunning || (tunnelConnecting && connectCancelArmed) -> onDisconnect()
+                    tunnelConnecting -> Unit
+                    else -> onConnect()
+                }
+            },
         ) {
             if (vpnProfiles.isNotEmpty() && active != null) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
+                    AppSecondaryButton(
+                        text = "Профиль: ${active.name.ifBlank { active.server.host.ifBlank { "Без имени" } }}",
                         onClick = { profileMenu = true },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f),
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Профиль: ${active.name.ifBlank { active.server.host.ifBlank { "Без имени" } }}",
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
+                        icon = Icons.Filled.PlayArrow,
+                        height = 44.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     DropdownMenu(expanded = profileMenu, onDismissRequest = { profileMenu = false }) {
                         vpnProfiles.forEach { p ->
                             val sel = p.id == active.id
@@ -171,7 +222,7 @@ fun TunnelTab(
                                     Text(
                                         text = p.name.ifBlank { p.server.host },
                                         fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        color = if (sel) colors.primary else colors.onSurface,
                                     )
                                 },
                                 onClick = {
@@ -182,168 +233,10 @@ fun TunnelTab(
                         }
                     }
                 }
-            } else {
-                Surface(
-                    onClick = onOpenProfiles,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Нет профилей", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Импортируйте ссылку fctt:// или создайте профиль",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-
-            if (active != null) {
-                Text(
-                    text = buildString {
-                        if (nativeProtocol) {
-                            append(nativeProtocolTitle(active.protocol))
-                            if (hints) {
-                                val summary = nativeProfileSummary(active).take(3)
-                                if (summary.isNotEmpty()) {
-                                    append(" · ")
-                                    append(summary.joinToString(" · ") { "${it.first}: ${it.second}" })
-                                }
-                            }
-                        } else {
-                            append(active.server.host.ifBlank { "сервер не задан" })
-                            if (hints) {
-                                append(" · ключ: ").append(if (active.invite.isBlank()) "нет" else "задан")
-                                append(" · пароль: ").append(if (active.server.password.isBlank()) "нет" else "задан")
-                            }
-                        }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            val secretsMissing = effectiveActive == null || if (nativeProtocol) {
-                val protocol = NativeSchema.protocolKey(effectiveActive)
-                val cfg = nativeCfg ?: JSONObject()
-                when {
-                    protocol in setOf("openflux", "openfluxkey", "olcrtc", "s3bypass", "aivpn", "sstp") ->
-                        effectiveActive.carrierConfig.isBlank()
-                    NativeCarrierRegistry.isDnsProtocol(effectiveActive.protocol) ->
-                        effectiveActive.carrierConfig.isBlank()
-                    protocol in setOf("qwdtt", "csqtt", "wdttplus") -> {
-                        val hasToken = effectiveActive.vkAccessToken.isNotBlank() || cfg.optString("vk_access_token").isNotBlank()
-                        val hasHashes = NativeSchema.hashesFrom(cfg).isNotEmpty() || effectiveActive.invite.isNotBlank()
-                        effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank() ||
-                            (!nativeTeams && !hasToken && !hasHashes)
-                    }
-                    protocol == "mrtt" -> effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
-                    protocol == "freeturn" -> {
-                        val direct = cfg.optString("provider", "vk") == "direct"
-                        val hasLinks = cfg.optString("links").ifBlank { effectiveActive.invite }.isNotBlank()
-                        effectiveActive.server.host.isBlank() ||
-                            (!direct && !nativeTeams && !hasLinks)
-                    }
-                    protocol == "tots" -> {
-                        val config = cfg.optJSONObject("config")
-                        config == null ||
-                            config.optString("peer").isBlank() ||
-                            config.optInt("webrtc_port", 0) !in 1..65535 ||
-                            config.optInt("turn_port", 0) !in 1..65535 ||
-                            config.optString("password").length < 8 ||
-                            runCatching { java.util.UUID.fromString(config.optString("device_id").trim()) }.isFailure ||
-                            config.optJSONObject("provider_data")?.has(config.optString("provider", "vk").trim().lowercase()) != true
-                    }
-                    protocol == "jorey" -> {
-                        val config = cfg.optJSONObject("config")
-                        config == null ||
-                            config.optString("wss").isBlank() ||
-                            config.optString("https").isBlank() ||
-                            config.optString("tlsName").isBlank() ||
-                            config.optString("seed").isBlank() ||
-                            !config.optString("caPem").contains("BEGIN CERTIFICATE") ||
-                            !config.optString("psk").trim().matches(Regex("[0-9a-fA-F]{64}"))
-                    }
-                    else -> effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
-                }
-            } else effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(
-                    onClick = { if (active != null) onEditProfile(active) else onAddLink() },
-                    modifier = Modifier.height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = if (secretsMissing) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
-                        contentColor = if (secretsMissing) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-                    ),
-                    border = BorderStroke(
-                        1.dp,
-                        if (secretsMissing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                    ),
-                ) {
-                    Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (active != null) "Параметры" else "Импорт", fontWeight = FontWeight.SemiBold)
-                }
-
-                Button(
-                    onClick = {
-                        when {
-                            tunnelRunning || (tunnelConnecting && connectCancelArmed) -> onDisconnect()
-                            tunnelConnecting -> { /* grace window */ }
-                            else -> onConnect()
-                        }
-                    },
-                    enabled = (active != null && !secretsMissing && !tunnelConnecting) ||
-                        tunnelRunning || (tunnelConnecting && connectCancelArmed),
-                    modifier = Modifier.weight(1f).height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = buttonColor,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = if (tunnelRunning || (tunnelConnecting && connectCancelArmed)) {
-                            Icons.Filled.Stop
-                        } else {
-                            Icons.Filled.PowerSettingsNew
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = when {
-                            tunnelConnecting && !connectCancelArmed -> "Подключение…"
-                            tunnelConnecting -> "Отмена"
-                            tunnelRunning -> "Остановить"
-                            else -> "Подключить"
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                }
             }
         }
+
+        ProbeCard(vm = vm)
 
         if (active != null && active.carrier == "turn" && cfg.settings.netMode != "tor" &&
             !NativeCarrierRegistry.isNativeProtocol(active.protocol)
@@ -353,23 +246,23 @@ fun TunnelTab(
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         "Параметры TURN",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
                     Box {
-                        OutlinedButton(
+                        AppSecondaryButton(
+                            text = providerLabel(active.provider),
                             onClick = { showProviders = true },
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Text(providerLabel(active.provider), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        DropdownMenu(showProviders, { showProviders = false }) {
+                            height = 44.dp,
+                            modifier = Modifier.width(136.dp),
+                        )
+                        DropdownMenu(expanded = showProviders, onDismissRequest = { showProviders = false }) {
                             listOf("vk", "vk-teams").forEach { prov ->
                                 DropdownMenuItem(
                                     text = { Text(providerLabel(prov)) },
@@ -403,28 +296,28 @@ fun TunnelTab(
 
         if (active != null && effectiveActive != null && nativeProtocol) {
             val protocol = NativeSchema.protocolKey(effectiveActive)
-            val cfg = nativeCfg ?: JSONObject()
+            val nativeConfig = nativeCfg ?: JSONObject()
             val provider = if (protocol == "mrtt") {
-                cfg.optString("provider", "vk").let { if (it == "max" || it == "teams") it else "vk" }
+                nativeConfig.optString("provider", "vk").let { if (it == "max" || it == "teams") it else "vk" }
             } else {
-                cfg.optString("provider", "vk").let { if (protocol == "freeturn" && it == "direct") "direct" else "vk" }
+                nativeConfig.optString("provider", "vk").let { if (protocol == "freeturn" && it == "direct") "direct" else "vk" }
             }
             fun saveNativeCfg(mutator: (JSONObject) -> Unit) {
-                val copy = JSONObject(cfg.toString())
+                val copy = JSONObject(nativeConfig.toString())
                 mutator(copy)
                 val updated = NativeSchema.syncProfile(active, copy, active.name, active.mtu)
                 vm.saveProfile(updated)
             }
-            val workerValues = NativeSchema.workerValues(effectiveActive, cfg)
+            val workerValues = NativeSchema.workerValues(effectiveActive, nativeConfig)
             val showTeamsChoice = (protocol in setOf("qwdtt", "csqtt", "wdttplus") || (protocol == "freeturn" && provider != "direct"))
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Параметры ${nativeProtocolTitle(protocol)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (showTeamsChoice || protocol == "mrtt") {
-                    Text(
-                        "Параметры ${nativeProtocolTitle(protocol)}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                     if (protocol == "mrtt") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -446,7 +339,7 @@ fun TunnelTab(
                             }
                         }
                     } else {
-                        Text("Вход", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Вход", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -467,17 +360,10 @@ fun TunnelTab(
                             }
                         }
                     }
-                } else {
-                    Text(
-                        "Параметры ${nativeProtocolTitle(protocol)}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
                 if (workerValues.isNotEmpty()) {
-                    val initialIndex = NativeSchema.workerIndex(workerValues, cfg.optInt("workers", active.workers))
-                    var sliderIndex by remember(active.id, active.carrierConfig, active.workers, active.preferTeams, cfg.toString()) {
+                    val initialIndex = NativeSchema.workerIndex(workerValues, nativeConfig.optInt("workers", active.workers))
+                    var sliderIndex by remember(active.id, active.carrierConfig, active.workers, active.preferTeams, nativeConfig.toString()) {
                         mutableStateOf(initialIndex)
                     }
                     val safeIndex = sliderIndex.coerceIn(workerValues.indices)
@@ -491,7 +377,7 @@ fun TunnelTab(
                                 steps = (workerValues.size - 2).coerceAtLeast(0),
                                 onValueChangeFinished = {
                                     val selected = workerValues[safeIndex]
-                                    if (selected != cfg.optInt("workers", active.workers)) {
+                                    if (selected != nativeConfig.optInt("workers", active.workers)) {
                                         saveNativeCfg { it.put("workers", selected) }
                                     }
                                 },
@@ -501,23 +387,23 @@ fun TunnelTab(
                 }
                 if (protocol in setOf("qwdtt", "csqtt", "wdttplus", "freeturn") && provider != "direct" && !nativeTeams) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
+                        AppSecondaryButton(
+                            text = "Войти в VK",
                             onClick = onVkLogin,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(44.dp),
-                        ) { Text("Войти в VK", fontWeight = FontWeight.SemiBold) }
-                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppSecondaryButton(
+                            text = "Создать звонок",
                             onClick = { vm.createVkCallForActive { } },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(44.dp),
-                        ) { Text("Создать звонок", fontWeight = FontWeight.SemiBold) }
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 } else if (protocol == "mrtt" && provider != "teams") {
-                    OutlinedButton(
+                    AppSecondaryButton(
+                        text = if (provider == "max") "Войти в MAX" else "Войти в VK",
                         onClick = if (provider == "max") onMaxLogin else onVkLogin,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
-                    ) { Text(if (provider == "max") "Войти в MAX" else "Войти в VK", fontWeight = FontWeight.SemiBold) }
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 HintText("Параметры применяются при следующем подключении.", maxLines = 2)
             }
@@ -527,26 +413,25 @@ fun TunnelTab(
             NativeDetailsCard(profile = active, onEdit = { onEditProfile(active) })
         }
 
-        ProbeCard(vm = vm)
         if (active != null && !NativeCarrierRegistry.isNativeProtocol(active.protocol) &&
             (active.provider == "vk" || active.provider == "max")
         ) {
             AppSectionCard(
-                contentPadding = PaddingValues(14.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
+                    AppSecondaryButton(
+                        text = if (active.provider == "vk") "Войти в VK" else "Войти в MAX",
                         onClick = if (active.provider == "vk") onVkLogin else onMaxLogin,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(46.dp),
-                    ) { Text(if (active.provider == "vk") "Войти в VK" else "Войти в MAX", fontWeight = FontWeight.SemiBold) }
+                        modifier = Modifier.weight(1f),
+                    )
                     if (active.provider == "vk") {
-                        OutlinedButton(
+                        AppSecondaryButton(
+                            text = "Создать звонок",
                             onClick = { vm.createVkCallForActive { } },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(46.dp),
-                        ) { Text("Создать звонок", fontWeight = FontWeight.SemiBold) }
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }

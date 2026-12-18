@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -18,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.buildBridgeGroups
+import dev.framecraft.app.ui.components.AppSecondaryButton
 
 @Composable
 internal fun BridgeGroupsList(
@@ -48,7 +48,7 @@ internal fun BridgeGroupsList(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(bottom = 84.dp),
+        contentPadding = PaddingValues(bottom = 12.dp),
     ) {
         groups.forEach { group ->
             item(key = "bg-${group.name}") {
@@ -68,12 +68,16 @@ internal fun BridgeGroupsList(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedButton(onClick = onRefreshAuto, modifier = Modifier.weight(1f)) {
-                                Text("Обновить")
-                            }
-                            OutlinedButton(onClick = onClearAuto, modifier = Modifier.weight(1f)) {
-                                Text("Очистить")
-                            }
+                            AppSecondaryButton(
+                                text = "Обновить",
+                                onClick = onRefreshAuto,
+                                modifier = Modifier.weight(1f),
+                            )
+                            AppSecondaryButton(
+                                text = "Очистить",
+                                onClick = onClearAuto,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }

@@ -7,18 +7,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,9 +35,13 @@ import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.base.BaseEngine
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategies
+import dev.framecraft.app.ui.components.AppPrimaryButton
+import dev.framecraft.app.ui.components.AppScreenHeader
+import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.HintText
-import dev.framecraft.app.ui.components.LocalShowHints
+import dev.framecraft.app.ui.components.connectionStatus
 import dev.framecraft.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -89,6 +91,11 @@ fun BaseTab(
             else BaseStrategies.commandFor(ctx, s.baseStrategy).orEmpty(),
         )
     }
+    val currentId = BaseSmartPicker.storedId(s, wifi)
+    val current = strategies.firstOrNull { it.id == currentId }
+    val colors = MaterialTheme.colorScheme
+    val (stateLabel, stateTone) = connectionStatus(core)
+    val running = core.running || core.connected
 
     Column(
         modifier = Modifier
@@ -97,72 +104,81 @@ fun BaseTab(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Base",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                HintText("Локальный SOCKS5 для маршрутизации трафика", maxLines = 1)
-            }
-            if (core.running) {
-                OutlinedButton(
-                    onClick = {
-                        haptics.tick()
-                        onDisconnect()
-                    },
-                    modifier = Modifier.height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                ) { Text(if (core.connected) "Стоп" else "Отмена", fontWeight = FontWeight.SemiBold) }
+        AppScreenHeader(
+            title = "Base",
+            subtitle = "Локальный SOCKS5 · $netLabel",
+        )
+
+        ConnectionHeroCard(
+            title = current?.label ?: "Стратегия не выбрана",
+            subtitle = when {
+                core.error.isNotBlank() && !core.running -> "Ошибка: ${core.error}"
+                s.baseAuto -> "Автоподбор стратегии · $netLabel"
+                current != null -> "Своя стратегия · $netLabel"
+                else -> "Выберите стратегию для запуска"
+            },
+            statusLabel = stateLabel,
+            statusTone = stateTone,
+            secondaryLabel = "Стратегии",
+            secondaryIcon = Icons.Filled.Settings,
+            secondaryEnabled = !core.running,
+            onSecondary = {
+                haptics.tick()
+                showPicker = true
+            },
+            primaryLabel = when {
+                core.connected -> "Стоп"
+                core.running -> "Отмена"
+                else -> "Запустить"
+            },
+            primaryIcon = if (running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
+            primaryContainerColor = if (running) colors.error else colors.primary,
+            primaryContentColor = if (running) colors.onError else colors.onPrimary,
+            onPrimary = {
+                haptics.tick()
+                if (running) onDisconnect() else onConnect()
+            },
+        )
+
+        ProbeCard(vm = vm)
+
+        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Стратегии (${strategies.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            if (current != null) {
+                Text(current.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                if (current.description.isNotBlank()) {
+                    HintText(current.description, maxLines = 2)
+                }
+                if (current.tags.isNotEmpty()) {
+                    Text(
+                        current.tags.joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.primary,
+                    )
+                }
             } else {
-                Button(
-                    onClick = {
-                        haptics.tick()
-                        onConnect()
-                    },
-                    modifier = Modifier.height(46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                ) { Text("Запустить", fontWeight = FontWeight.Bold) }
+                Text(
+                    if (strategies.isEmpty()) "Стратегии не найдены" else "Стратегия не выбрана — откроется список",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (strategies.isEmpty()) colors.error else colors.onSurfaceVariant,
+                )
+            }
+            AppSecondaryButton(
+                text = "Добавить стратегию",
+                onClick = { showCreate = true },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (status.isNotBlank()) {
+                Text(status, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
         }
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Умный подбор", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            HintText("3 фазы: TLS/YouTube, TCP/Google, QUIC/Discord. Результат сохраняется для сети «$netLabel».")
-            Button(
-                enabled = !core.running && !smartRunning && strategies.isNotEmpty(),
-                onClick = {
-                    haptics.tick()
-                    smartRunning = true
-                    smartLog = "Запуск…"
-                    scope.launch {
-                        val id = withContext(Dispatchers.IO) {
-                            BaseEngine.smartPick(ctx, s.baseProbeHost) { smartLog = it }
-                        }
-                        smartRunning = false
-                        if (id == null) {
-                            smartLog = "Умный подбор: ничего не подошло"
-                        } else {
-                            vm.updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, id) }
-                            custom = BaseStrategies.commandFor(ctx, id).orEmpty()
-                            smartLog = "Сохранено для «$netLabel»: " +
-                                BaseStrategies.load(ctx).firstOrNull { it.id == id }?.label.orEmpty()
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(14.dp),
-            ) { Text(if (smartRunning) "Подбор…" else "Умный подбор · $netLabel", fontWeight = FontWeight.Bold) }
-            if (smartLog.isNotBlank()) {
-                Text(
-                    smartLog,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 3,
-                )
-            }
-            Text("Подбор стратегии", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Автоподбор", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Авто", style = MaterialTheme.typography.bodyLarge)
@@ -191,111 +207,78 @@ fun BaseTab(
             )
         }
 
-        BaseTelegramCard(vm)
-
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val currentId = BaseSmartPicker.storedId(s, wifi)
-            val current = strategies.firstOrNull { it.id == currentId }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Умный подбор", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            HintText("3 фазы: TLS/YouTube, TCP/Google, QUIC/Discord. Результат сохраняется для сети «$netLabel».")
+            AppPrimaryButton(
+                text = if (smartRunning) "Подбор…" else "Умный подбор · $netLabel",
+                onClick = {
+                    haptics.tick()
+                    smartRunning = true
+                    smartLog = "Запуск…"
+                    scope.launch {
+                        val id = withContext(Dispatchers.IO) {
+                            BaseEngine.smartPick(ctx, s.baseProbeHost) { smartLog = it }
+                        }
+                        smartRunning = false
+                        if (id == null) {
+                            smartLog = "Умный подбор: ничего не подошло"
+                        } else {
+                            vm.updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, id) }
+                            custom = BaseStrategies.commandFor(ctx, id).orEmpty()
+                            smartLog = "Сохранено для «$netLabel»: " +
+                                BaseStrategies.load(ctx).firstOrNull { it.id == id }?.label.orEmpty()
+                        }
+                    }
+                },
+                enabled = !core.running && !smartRunning && strategies.isNotEmpty(),
+                icon = Icons.Filled.Search,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (smartLog.isNotBlank()) {
                 Text(
-                    "Стратегии (${strategies.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    smartLog,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary,
                 )
-                OutlinedButton(
-                    enabled = !core.running,
-                    onClick = {
-                        haptics.tick()
-                        showPicker = true
-                    },
-                    modifier = Modifier.height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                ) { Text("Выбрать", fontWeight = FontWeight.SemiBold) }
-            }
-            if (current != null) {
-                Text(current.label, style = MaterialTheme.typography.bodyMedium)
-                if (current.description.isNotBlank()) {
-                    HintText(current.description, maxLines = 2)
-                }
-                if (current.tags.isNotEmpty()) {
-                    Text(
-                        current.tags.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            } else {
-                Text(
-                    if (strategies.isEmpty()) "Стратегии не найдены" else "Стратегия не выбрана — откроется список",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (strategies.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            OutlinedButton(
-                onClick = { showCreate = true },
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) { Text("Добавить стратегию", fontWeight = FontWeight.SemiBold) }
-            if (status.isNotBlank()) {
-                Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    if (core.connected) "Подключено · 127.0.0.1:1080" else "Не подключено",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (core.error.isNotBlank()) {
-                    Text(
-                        core.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+        BaseTelegramCard(vm)
+    }
+
+    if (showPicker) {
+        StrategyPickerDialog(
+            strategies = strategies,
+            selectedId = currentId,
+            onPick = { st ->
+                if (!core.running) {
+                    haptics.tick()
+                    vm.updateSettings { x ->
+                        BaseSmartPicker.withStrategy(x, wifi, st.id).copy(baseStrategy = st.id, baseAuto = false)
+                    }
+                    custom = st.command
                 }
-                HintText("Трафик идёт в TUN и через hev-socks5-tunnel в локальный движок; стратегия маскирует TLS/QUIC-пакеты.")
-            }
-        }
-        if (showPicker) {
-            StrategyPickerDialog(
-                strategies = strategies,
-                selectedId = BaseSmartPicker.storedId(s, wifi),
-                onPick = { st ->
-                    if (!core.running) {
-                        haptics.tick()
-                        vm.updateSettings { x ->
-                            BaseSmartPicker.withStrategy(x, wifi, st.id).copy(baseStrategy = st.id, baseAuto = false)
-                        }
-                        custom = st.command
-                    }
-                    showPicker = false
-                },
-                onDismiss = { showPicker = false },
-            )
-        }
-        if (showCreate) {
-            StrategyCreateDialog(
-                onDismiss = { showCreate = false },
-                onCreate = { text ->
-                    val n = runCatching { BaseStrategies.saveUser(ctx, text) }.getOrDefault(0)
-                    if (n > 0) {
-                        strategies = BaseStrategies.load(ctx)
-                        status = "Добавлено стратегий: $n"
-                    }
-                    n > 0
-                },
-                onPickFile = {
-                    showCreate = false
-                    importer.launch(arrayOf("text/*", "application/toml", "application/octet-stream"))
-                },
-            )
-        }
+                showPicker = false
+            },
+            onDismiss = { showPicker = false },
+        )
+    }
+    if (showCreate) {
+        StrategyCreateDialog(
+            onDismiss = { showCreate = false },
+            onCreate = { text ->
+                val n = runCatching { BaseStrategies.saveUser(ctx, text) }.getOrDefault(0)
+                if (n > 0) {
+                    strategies = BaseStrategies.load(ctx)
+                    status = "Добавлено стратегий: $n"
+                }
+                n > 0
+            },
+            onPickFile = {
+                showCreate = false
+                importer.launch(arrayOf("text/*", "application/toml", "application/octet-stream"))
+            },
+        )
     }
 }
