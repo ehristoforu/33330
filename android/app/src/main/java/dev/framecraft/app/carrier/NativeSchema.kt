@@ -268,6 +268,13 @@ private val engineOptions = choices(
     "wdttplus" to "TARVIS (WDTT Plus)",
 )
 
+private fun schemaTeams(cfg: JSONObject): Boolean {
+    if (cfg.has("prefer_teams")) return cfg.optBoolean("prefer_teams", false)
+    return cfg.optString("vk_auth") == "teams" ||
+        cfg.optBoolean("teams", false) ||
+        cfg.optString("provider") == "teams"
+}
+
 private val qwdttFields = listOf(
     text("name", "Название профиля"),
     boolChoice("prefer_teams", "Вход", "Вход", teamsOptions),
@@ -277,17 +284,17 @@ private val qwdttFields = listOf(
     multiline(
         "hashes", "Хэши VK (по одному в строке)", "Вход",
         hint = "Ссылки на звонки VK или их идентификаторы. Не нужны для VK Teams.",
-        array = true, visible = { !isTeams(it) },
+        array = true, visible = { !schemaTeams(it) },
     ),
     secret(
         "vk_access_token", "VK access token", "Вход",
         hint = "Необязательно. Если задан, TURN берётся из аккаунта VK.",
-        visible = { !isTeams(it) },
+        visible = { !schemaTeams(it) },
     ),
     choice(
         "hash_source", "Источник хэшей", "Вход",
         options = choices("manual" to "Вручную", "auto" to "Из аккаунта VK"),
-        default = "manual", visible = { !isTeams(it) },
+        default = "manual", visible = { !schemaTeams(it) },
     ),
     choice(
         "mode", "Режим туннеля", "Протокол",
@@ -327,17 +334,17 @@ private val csqttFields = listOf(
     multiline(
         "hashes", "Хэши VK (по одному в строке)", "Вход",
         hint = "До 6 хэшей. Не нужны для VK Teams.",
-        array = true, visible = { !isTeams(it) },
+        array = true, visible = { !schemaTeams(it) },
     ),
     secret(
         "vk_access_token", "VK access token", "Вход",
         hint = "Включает автоматический режим Auto JS.",
-        visible = { !isTeams(it) },
+        visible = { !schemaTeams(it) },
     ),
     choice(
         "hash_source", "Источник хэшей", "Вход",
         options = choices("manual" to "Вручную", "auto_js" to "Auto JS"),
-        default = "manual", visible = { !isTeams(it) },
+        default = "manual", visible = { !schemaTeams(it) },
     ),
     choice(
         "csqtt_version", "Версия CSQTT", "Протокол",
@@ -387,12 +394,12 @@ private val wdttPlusFields = listOf(
     multiline(
         "hashes", "Хэши VK (по одному в строке)", "Вход",
         hint = "До 4 хэшей. Не нужны для VK Teams.",
-        array = true, visible = { !isTeams(it) },
+        array = true, visible = { !schemaTeams(it) },
     ),
     secret(
         "vk_access_token", "VK access token", "Вход",
         hint = "TURN из привязанного аккаунта VK.",
-        visible = { !isTeams(it) },
+        visible = { !schemaTeams(it) },
     ),
     choice(
         "mode", "Режим qWDTT", "Протокол",
@@ -479,12 +486,12 @@ private val freeturnFields = listOf(
         "links", "Ссылки на звонки VK", "Вход",
         hint = "По одной в строке. Для VK Teams не нужны.",
         placeholder = "https://vk.com/call/join/...",
-        visible = { it.optString("provider", "vk") != "direct" && !isTeams(it) },
+        visible = { it.optString("provider", "vk") != "direct" && !schemaTeams(it) },
     ),
     secret(
         "vk_access_token", "VK access token", "Вход",
         hint = "Токен привязанного аккаунта VK.",
-        visible = { it.optString("provider", "vk") != "direct" && !isTeams(it) },
+        visible = { it.optString("provider", "vk") != "direct" && !schemaTeams(it) },
     ),
     number("threads", "Потоки", "Потоки", hint = "0..256", default = "12", min = 0, max = 256),
     number("streams_per_cred", "Потоков на учётку", "Потоки", default = "12", min = 0, max = 256),
