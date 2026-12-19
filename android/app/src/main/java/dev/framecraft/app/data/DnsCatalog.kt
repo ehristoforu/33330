@@ -6,22 +6,6 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-data class DnsKeyPreset(
-    val id: String,
-    val name: String,
-    val protocol: String,
-    val key: String,
-) {
-    fun toJson() = JSONObject().put("id", id).put("name", name).put("protocol", protocol).put("key", key)
-
-    companion object {
-        fun fromJson(o: JSONObject) = DnsKeyPreset(
-            o.optString("id").ifBlank { UUID.randomUUID().toString() },
-            o.optString("name"), o.optString("protocol"), o.optString("key"),
-        )
-    }
-}
-
 data class DnsResolverPreset(
     val id: String,
     val name: String,
@@ -39,55 +23,39 @@ data class DnsResolverPreset(
 }
 
 data class DnsCatalogData(
-    val keys: List<DnsKeyPreset>,
     val resolvers: List<DnsResolverPreset>,
 ) {
     fun toJson() = JSONObject()
-        .put("keys", JSONArray().apply { keys.forEach { put(it.toJson()) } })
         .put("resolvers", JSONArray().apply { resolvers.forEach { put(it.toJson()) } })
 
     companion object {
         fun fromJson(o: JSONObject) = DnsCatalogData(
-            o.optJSONArray("keys")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(DnsKeyPreset::fromJson) } }.orEmpty(),
             o.optJSONArray("resolvers")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(DnsResolverPreset::fromJson) } }.orEmpty(),
         )
     }
 }
 
 object DnsCatalog {
-    val protocols = listOf("StormDNS", "CottenDNS", "SlipNet", "MasterDNS", "Soar", "DNSTT", "VayDNS", "Slipstream")
     private const val FILE = "dns_catalog.json"
     private const val PREFS = "dns_mode"
 
     fun load(context: Context): DnsCatalogData {
         val file = File(context.filesDir, FILE)
         if (file.isFile) {
-            runCatching { return DnsCatalogData.fromJson(JSONObject(file.readText())) }
+            val raw = runCatching { JSONObject(file.readText()) }.getOrNull()
+            if (raw != null) {
+                val data = DnsCatalogData.fromJson(raw)
+                if (raw.has("keys")) save(context, data)
+                return data
+            }
         }
-        val data = loadBuiltin(context)
+        val data = loadBuiltinResolvers(context)
         save(context, data)
         return data
     }
 
-    fun builtinKeys(context: Context): List<DnsKeyPreset> =
-        loadBuiltin(context).keys.filter { it.id.startsWith("builtin-") }
-
-    private fun loadBuiltin(context: Context): DnsCatalogData {
-        val keys = mutableListOf<DnsKeyPreset>()
+    private fun loadBuiltinResolvers(context: Context): DnsCatalogData {
         val resolverList = mutableListOf<DnsResolverPreset>()
-        runCatching {
-            val text = context.assets.open("dns/protocols.json").bufferedReader().use { it.readText() }
-            val root = JSONObject(text)
-            for (protocol in root.keys()) {
-                val items = root.optJSONObject(protocol)?.optJSONArray("keys") ?: continue
-                for (i in 0 until items.length()) {
-                    val item = items.optJSONObject(i) ?: continue
-                    val key = item.optString("key").trim()
-                    if (key.isEmpty()) continue
-                    keys.add(DnsKeyPreset("builtin-$protocol-$i", item.optString("name", "$protocol ${i + 1}"), protocol, key))
-                }
-            }
-        }
         runCatching {
             val text = context.assets.open("dns/resolvers.json").bufferedReader().use { it.readText() }
             val root = JSONObject(text)
@@ -96,7 +64,7 @@ object DnsCatalog {
                 if (servers.isNotEmpty()) resolverList.add(DnsResolverPreset("builtin-$name", name, servers))
             }
         }
-        return DnsCatalogData(keys, resolverList)
+        return DnsCatalogData(resolverList)
     }
 
     fun save(context: Context, data: DnsCatalogData) {

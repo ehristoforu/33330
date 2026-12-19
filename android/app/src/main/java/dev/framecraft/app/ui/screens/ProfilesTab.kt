@@ -173,7 +173,7 @@ fun ProfilesTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     dev.framecraft.app.ui.components.HintText(
-                        if (dnsMode) "stormdns://, cottendns://, slipnet://, dnst://, masterdns://, soar://"
+                        if (dnsMode) "Импортируйте DNS-ключ или подписку"
                         else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, tots://, jorey://, TURN"
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

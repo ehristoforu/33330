@@ -148,7 +148,7 @@ fun DnsTab(
                 fontWeight = FontWeight.Bold,
             )
             if (dnsProfiles.isEmpty()) {
-                HintText("Импортируйте ключ stormdns://, cottendns://, slipnet://, dnst://, masterdns:// или soar:// в «Профилях».")
+                HintText("Импортируйте DNS-ключ во вкладке «Профили».")
             } else {
                 dnsProfiles.forEach { profile ->
                     val on = selectedProfile?.id == profile.id
