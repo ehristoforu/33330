@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -9,7 +11,7 @@ val slipnetConfigKey = run {
     val raw = if (fromEnv.isNotEmpty()) {
         fromEnv
     } else {
-        val props = java.util.Properties()
+        val props = Properties()
         val file = rootProject.file("local.properties")
         if (file.exists()) file.inputStream().use { props.load(it) }
         props.getProperty("CONFIG_ENCRYPTION_KEY")?.trim().orEmpty()
