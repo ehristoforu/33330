@@ -7,14 +7,8 @@ import java.io.File
 
 object BuiltinBridges {
     private const val ASSET = "builtin-bridges.json"
-    private const val TTL_MS = 2L * 24 * 60 * 60 * 1000
 
     private fun cacheFile(ctx: Context) = File(ctx.cacheDir, "updated-bridges.json")
-
-    fun isOutdated(ctx: Context): Boolean {
-        val file = cacheFile(ctx)
-        return !file.isFile || System.currentTimeMillis() - file.lastModified() > TTL_MS
-    }
 
     fun strings(ctx: Context, key: String): List<String> {
         val array = read(ctx).optJSONArray(key) ?: return emptyList()
@@ -26,18 +20,12 @@ object BuiltinBridges {
     fun meek(ctx: Context): List<String> = strings(ctx, "meek")
     fun webtunnel(ctx: Context): List<String> = strings(ctx, "webtunnel")
 
-    fun refreshFromMoat(ctx: Context): Result<Unit> = runCatching {
-        val fresh = Moat.fetchSettings(ctx).getOrThrow()
+    fun updateFromGroups(ctx: Context, groups: Map<String, List<String>>) {
         val extra = JSONObject()
-        for ((key, lines) in fresh) {
+        for ((key, lines) in groups) {
             if (lines.isNotEmpty()) extra.put(key, JSONArray(lines))
         }
-        if (extra.length() == 0) throw IllegalStateException("Moat не вернул мостов")
-        store(ctx, merge(read(ctx), extra))
-    }
-
-    fun markChecked(ctx: Context) {
-        runCatching { store(ctx, read(ctx)) }
+        if (extra.length() > 0) store(ctx, merge(read(ctx), extra))
     }
 
     private fun read(ctx: Context): JSONObject {

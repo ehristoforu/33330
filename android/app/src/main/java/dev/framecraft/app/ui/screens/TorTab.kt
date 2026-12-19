@@ -86,16 +86,15 @@ fun TorTab(
 
     fun fetchAuto() {
         busy = true
-        val srcLabel = TorBridges.AUTO_SOURCES.firstOrNull { it.first == s.torAutoSource }?.second ?: "Moat"
-        status = "Ищу мосты: $srcLabel…"
+        status = "Ищу мосты…"
         haptics.tick()
         scope.launch {
             val res = withContext(Dispatchers.IO) {
-                TorBridges.fetchAuto(ctx, s.torAutoCount, s.torAutoTestBeforeUse, s.torAutoSource)
+                TorBridges.fetchAuto(ctx)
             }
             res.onSuccess {
                 saveAuto(it)
-                status = "Авто: ${it.bridges.size} мостов (${it.source})"
+                status = "Авто: ${it.bridges.size} мостов (${TorBridges.sourceLabel(it.source)})"
                 haptics.confirm()
             }.onFailure {
                 status = "Авто не вышло: ${it.message}"
@@ -144,7 +143,7 @@ fun TorTab(
     val (stateLabel, stateTone) = connectionStatus(core)
     val running = core.running || core.connected
     val transportSummary = when (transport) {
-        TorTransport.AUTO -> "Авто-мосты · ${auto.bridges.size} шт"
+        TorTransport.AUTO -> if (auto.bridges.isEmpty()) "Авто · подбирает сам" else "Авто · ${auto.bridges.size} мостов"
         TorTransport.CUSTOM -> "Свои мосты · ${activeGroup.ifBlank { "группа не выбрана" }}"
         else -> "Транспорт ${TorTransport.label(transport)}"
     }
@@ -243,19 +242,14 @@ fun TorTab(
                 }
                 Text(
                     if (auto.bridges.isEmpty()) {
-                        "Мосты ещё не получены · источник: ${TorBridges.AUTO_SOURCES.firstOrNull { it.first == s.torAutoSource }?.second ?: "Moat"}"
+                        "Мосты ещё не получены · загрузятся автоматически"
                     } else {
-                        val src = when (auto.source) {
-                            TorBridges.SRC_IGARECK, TorBridges.SRC_SCRIPTZTEAM, TorBridges.SRC_REPO -> "РЕПО"
-                            "webview" -> "браузер"
-                            "page" -> "сайт"
-                            else -> "Moat"
-                        }
-                        "${auto.bridges.size} мостов · $src · $autoAge"
+                        "${auto.bridges.size} мостов · ${TorBridges.sourceLabel(auto.source)} · $autoAge"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
+                HintText("Сам собирает мосты из Moat, РЕПО и сайта, сначала пробует добытые, затем остальные транспорты и переключается при недоступности.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppPrimaryButton(
                         text = if (auto.bridges.isEmpty()) "Получить" else "Обновить",
@@ -279,7 +273,6 @@ fun TorTab(
                 if (status.isNotBlank()) {
                     Text(status, style = MaterialTheme.typography.labelSmall, color = colors.primary)
                 }
-                AutoSettings(vm)
             }
         }
 
@@ -369,74 +362,6 @@ fun TorTab(
             onDismiss = { showExitPicker = false },
             onPick = { vm.setTorExit(it) },
         )
-    }
-}
-
-@Composable
-private fun AutoSettings(vm: AppViewModel) {
-    val cfg by vm.cfg.collectAsStateWithLifecycle()
-    val s = cfg.settings
-    val haptics = rememberHaptics(s.hapticsEnabled)
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Источник мостов", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            TorBridges.AUTO_SOURCES.forEach { (id, label) ->
-                ProtocolChip(label, s.torAutoSource == id, modifier = Modifier.weight(1f)) {
-                    haptics.tick()
-                    vm.setAutoSettings(source = id)
-                }
-            }
-        }
-        Text("Сколько брать", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(2, 4, 6, 8).forEach { n ->
-                ProtocolChip("$n", s.torAutoCount == n, modifier = Modifier.weight(1f)) {
-                    haptics.tick()
-                    vm.setAutoSettings(count = n)
-                }
-            }
-        }
-        Text("Обновлять кэш", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(24 to "24 ч", 48 to "48 ч", 96 to "4 дн").forEach { (h, label) ->
-                ProtocolChip(label, s.torAutoTtlHours == h, modifier = Modifier.weight(1f)) {
-                    haptics.tick()
-                    vm.setAutoSettings(ttlHours = h)
-                }
-            }
-        }
-        Text("Таймаут застоя", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf(20, 30, 45).forEach { sec ->
-                ProtocolChip("$sec с", s.torAutoStallSeconds == sec, modifier = Modifier.weight(1f)) {
-                    haptics.tick()
-                    vm.setAutoSettings(stallSeconds = sec)
-                }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                Text("Проверять мосты перед сохранением", style = MaterialTheme.typography.bodyMedium)
-                HintText("Только отвечающие попадут в авто-кэш")
-            }
-            Switch(checked = s.torAutoTestBeforeUse, onCheckedChange = { vm.setAutoSettings(testBeforeUse = it) })
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            AppSecondaryButton(
-                text = "Сбросить кэш",
-                onClick = {
-                    haptics.reject()
-                    vm.clearAutoBridges()
-                },
-                modifier = Modifier.weight(1f),
-            )
-            AppSecondaryButton(
-                text = if (s.torExplicitFailover) "Фейловер: вкл" else "Фейловер: выкл",
-                onClick = { vm.setAutoSettings(explicitFailover = !s.torExplicitFailover) },
-                modifier = Modifier.weight(1f),
-            )
-        }
     }
 }
 

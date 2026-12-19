@@ -1,19 +1,19 @@
 package dev.framecraft.app.tor
 
 import android.content.Context
+import dev.framecraft.app.data.AppConfig
+import dev.framecraft.app.data.AutoBridgeCache
+import dev.framecraft.app.data.FrameCraftStore
+import dev.framecraft.app.tunnel.CoreController
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 object TorBridges {
     const val PAGE = "https://bridges.torproject.org/bridges/ru?transport=webtunnel"
-
-    const val SRC_MOAT = "moat"
-    const val SRC_REPO = "repo"
-    const val SRC_IGARECK = "igareck"
-    const val SRC_SCRIPTZTEAM = "scriptzteam"
     const val IGARECK_URL =
         "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/refs/heads/main/TOR-BRIDGES/TOR_BRIDGES_WEBTUNNEL.txt"
     const val SCRIPTZTEAM_URL =
@@ -21,15 +21,15 @@ object TorBridges {
 
     val REPO_URLS = listOf(IGARECK_URL, SCRIPTZTEAM_URL)
 
-    val AUTO_SOURCES = listOf(
-        SRC_MOAT to "Moat",
-        SRC_REPO to "РЕПО",
-    )
+    val AUTO_KINDS = listOf("webtunnel", "snowflake", "obfs4", "meek", "vanilla")
+    const val AUTO_PER_KIND = 4
+    const val AUTO_TTL_MS = 12L * 60 * 60 * 1000
 
-    fun normalizeSource(source: String): String = when (source.lowercase().trim()) {
-        SRC_REPO, SRC_IGARECK, SRC_SCRIPTZTEAM -> SRC_REPO
-        else -> SRC_MOAT
+    private val refreshPool = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "framecraft-auto-refresh").apply { isDaemon = true }
     }
+    @Volatile private var refreshInFlight = false
+    @Volatile var autoCacheListener: ((AutoBridgeCache) -> Unit)? = null
 
     const val AMP_BROKER = "https://snowflake-broker.torproject.net/"
     const val AMP_CACHE = "https://cdn.ampproject.org/"
@@ -173,40 +173,120 @@ object TorBridges {
 
     data class AutoFetch(val bridges: List<String>, val source: String)
 
+    private data class SourceEntry(val origin: String, val lines: List<String>)
+
+    fun organize(lines: Iterable<String>): List<String> {
+        val grouped = LinkedHashMap<String, LinkedHashSet<String>>()
+        for (raw in lines) {
+            val line = raw.trim()
+            val kind = kindOf(line) ?: continue
+            if (kind !in AUTO_KINDS) continue
+            val bucket = grouped.getOrPut(kind) { LinkedHashSet() }
+            if (bucket.size < AUTO_PER_KIND) bucket += line
+        }
+        return AUTO_KINDS.flatMap { kind -> grouped[kind].orEmpty() }
+    }
+
+    fun sourceLabel(source: String): String {
+        val parts = source.lowercase().split('+').map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return "авто"
+        val labels = LinkedHashSet<String>()
+        for (part in parts) {
+            labels += when (part) {
+                "moat", "defaults" -> "Moat"
+                "repo", "igareck", "scriptzteam" -> "РЕПО"
+                "page" -> "сайт"
+                "webview" -> "браузер"
+                "auto" -> "авто"
+                "fallback" -> "резерв"
+                "builtin" -> "встроенные"
+                else -> part
+            }
+        }
+        return labels.joinToString(" + ")
+    }
+
     fun fetchAuto(
         ctx: Context,
-        count: Int = 4,
-        testBeforeUse: Boolean = true,
-        source: String = SRC_MOAT,
+        allowMeek: Boolean = true,
+        timeoutMs: Int = 6_000,
     ): Result<AutoFetch> = runCatching {
-        val candidates = LinkedHashSet<String>()
-        var origin = normalizeSource(source)
-        if (origin == SRC_REPO) {
+        val app = ctx.applicationContext
+        val tasks: List<Callable<SourceEntry>> = buildList {
+            add(Callable {
+                val groups = Moat.fetchSettings(app, allowMeek, timeoutMs).getOrNull()
+                if (groups != null) {
+                    BuiltinBridges.updateFromGroups(app, groups)
+                    SourceEntry("moat", groups.values.flatten())
+                } else {
+                    SourceEntry("moat", emptyList())
+                }
+            })
             for (url in REPO_URLS) {
-                fetchWebtunnel(url).getOrNull()?.let { lines ->
-                    if (lines.isNotEmpty()) candidates += lines
+                add(Callable {
+                    SourceEntry("repo", fetchWebtunnel(url, timeoutMs).getOrDefault(emptyList()))
+                })
+            }
+            add(Callable {
+                SourceEntry("page", fetchPage(timeoutMs).getOrDefault(emptyList()))
+            })
+        }
+        val pool = Executors.newFixedThreadPool(tasks.size) { r ->
+            Thread(r, "framecraft-bridges").apply { isDaemon = true }
+        }
+        try {
+            val futures = tasks.map { pool.submit(it) }
+            val waitMs = if (allowMeek) 20_000L else 9_000L
+            val merged = mutableListOf<String>()
+            val origins = LinkedHashSet<String>()
+            for (future in futures) {
+                val entry = runCatching { future.get(waitMs, TimeUnit.MILLISECONDS) }.getOrNull() ?: continue
+                if (entry.lines.isNotEmpty()) {
+                    origins += entry.origin
+                    merged += entry.lines
                 }
             }
-            if (candidates.isEmpty()) origin = SRC_MOAT
+            val lines = organize(merged)
+            if (lines.isEmpty()) throw IllegalStateException("источники мостов не ответили")
+            AutoFetch(lines, origins.joinToString("+"))
+        } finally {
+            pool.shutdownNow()
         }
-        if (candidates.isEmpty()) {
-            Moat.fetch(ctx).onSuccess { if (it.isNotEmpty()) { candidates += it; origin = SRC_MOAT } }
-        }
-        if (candidates.isEmpty()) {
-            fetchPage().onSuccess { if (it.isNotEmpty()) { candidates += it; origin = "page" } }
-        }
-        if (candidates.isEmpty()) throw IllegalStateException("источник мостов не ответил")
+    }
 
-        val lines = candidates.toList()
-        if (!testBeforeUse) return@runCatching AutoFetch(lines.take(count), origin)
-
-        val alive = test(lines, 2500).filter { it.ms != null }.take(count)
-        if (alive.isEmpty()) {
-            throw IllegalStateException(
-                "получено ${lines.size} мостов, но ни один не отвечает на ${targetOf(lines.first())}",
-            )
+    fun refreshAutoAsync(ctx: Context, cfg: AppConfig) {
+        val cache = cfg.autoBridges
+        val fresh = cache.bridges.isNotEmpty() &&
+            System.currentTimeMillis() - cache.fetchedAtMs < AUTO_TTL_MS
+        if (fresh || refreshInFlight) return
+        refreshInFlight = true
+        val app = ctx.applicationContext
+        refreshPool.execute {
+            try {
+                val res = fetchAuto(app, allowMeek = false)
+                res.onSuccess { fetched ->
+                    val saved = AutoBridgeCache(
+                        bridges = fetched.bridges,
+                        fetchedAtMs = System.currentTimeMillis(),
+                        source = fetched.source,
+                        lastTestedAtMs = System.currentTimeMillis(),
+                        lastAliveCount = fetched.bridges.size,
+                    )
+                    val listener = autoCacheListener
+                    if (listener != null) listener(saved) else FrameCraftStore(app).saveAutoCache(saved)
+                    CoreController.log(
+                        "[tor] авто: найдено ${fetched.bridges.size} мостов (${sourceLabel(fetched.source)})",
+                    )
+                }
+                res.onFailure { e ->
+                    if (cache.bridges.isEmpty()) {
+                        CoreController.log("[tor] авто: фоновая загрузка мостов не удалась: ${e.message ?: "ошибка"}")
+                    }
+                }
+            } finally {
+                refreshInFlight = false
+            }
         }
-        AutoFetch(alive.map { it.bridge.raw }, origin)
     }
 
     fun fetchWebtunnel(url: String, timeoutMs: Int = 15_000): Result<List<String>> = runCatching {
@@ -239,9 +319,6 @@ object TorBridges {
             add("fronts=${AMP_FRONTS.joinToString(",")}")
         }.joinToString(" ")
     }
-
-    private fun targetOf(line: String): String =
-        parse(line)?.let { b -> target(b).let { (h, p) -> "$h:$p" } } ?: line.take(32)
 
     private fun splitAddress(address: String): Pair<String, Int>? {
         val v6 = address.startsWith("[")

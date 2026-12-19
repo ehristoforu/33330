@@ -48,6 +48,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _cfg = MutableStateFlow(store.load())
     val cfg: StateFlow<AppConfig> = _cfg
 
+    init {
+        dev.framecraft.app.tor.TorBridges.autoCacheListener = { cache ->
+            _cfg.value = store.saveAutoCache(cache)
+        }
+    }
+
     val core: StateFlow<CoreState> = CoreController.state
     val logs: StateFlow<List<LogEntry>> = CoreController.logs
     val lastFatalError: StateFlow<String?> = CoreController.lastFatalError
@@ -520,28 +526,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _cfg.value = store.setCustomBridgeSet(id)
     }
 
-    fun setAutoSettings(
-        count: Int? = null,
-        ttlHours: Int? = null,
-        stallSeconds: Int? = null,
-        testBeforeUse: Boolean? = null,
-        failoverOrder: String? = null,
-        explicitFailover: Boolean? = null,
-        customFailoverSets: Boolean? = null,
-        source: String? = null,
-    ) = updateSettings { s ->
-        s.copy(
-            torAutoCount = count?.coerceIn(1, 8) ?: s.torAutoCount,
-            torAutoTtlHours = ttlHours?.coerceIn(1, 720) ?: s.torAutoTtlHours,
-            torAutoStallSeconds = stallSeconds?.coerceIn(10, 300) ?: s.torAutoStallSeconds,
-            torAutoTestBeforeUse = testBeforeUse ?: s.torAutoTestBeforeUse,
-            torAutoFailoverOrder = failoverOrder ?: s.torAutoFailoverOrder,
-            torExplicitFailover = explicitFailover ?: s.torExplicitFailover,
-            torCustomFailoverSets = customFailoverSets ?: s.torCustomFailoverSets,
-            torAutoSource = source?.let { dev.framecraft.app.tor.TorBridges.normalizeSource(it) } ?: s.torAutoSource,
-        )
-    }
-
     fun saveBridgeSet(set: dev.framecraft.app.data.BridgeSet) {
         _cfg.value = store.upsertBridgeSet(set)
     }
@@ -559,10 +543,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshAutoBridges(ctx: Context, onDone: (Boolean) -> Unit = {}) {
-        val s = _cfg.value.settings
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                dev.framecraft.app.tor.TorBridges.fetchAuto(ctx, s.torAutoCount, s.torAutoTestBeforeUse, s.torAutoSource)
+                dev.framecraft.app.tor.TorBridges.fetchAuto(ctx)
             }
             res.onSuccess { fetched ->
                 saveAutoBridges(

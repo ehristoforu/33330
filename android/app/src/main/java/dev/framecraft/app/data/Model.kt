@@ -266,14 +266,6 @@ data class AppSettings(
     val torExit: String = "",
     val hapticsEnabled: Boolean = true,
     val torCustomBridgeSetId: String = "",
-    val torAutoCount: Int = 4,
-    val torAutoTtlHours: Int = 48,
-    val torAutoStallSeconds: Int = 30,
-    val torAutoTestBeforeUse: Boolean = true,
-    val torAutoFailoverOrder: String = "auto,custom,snowflake-amp,snowflake,obfs4,meek,direct",
-    val torExplicitFailover: Boolean = false,
-    val torCustomFailoverSets: Boolean = false,
-    val torAutoSource: String = "moat", // moat|repo
     val torMasking: Boolean = true,
     val torPadding: Boolean = true,
     val torReducedPadding: Boolean = false,
@@ -384,14 +376,6 @@ data class AppConfig(
             put("torExit", settings.torExit)
             put("hapticsEnabled", settings.hapticsEnabled)
             put("torCustomBridgeSetId", settings.torCustomBridgeSetId)
-            put("torAutoCount", settings.torAutoCount)
-            put("torAutoTtlHours", settings.torAutoTtlHours)
-            put("torAutoStallSeconds", settings.torAutoStallSeconds)
-            put("torAutoTestBeforeUse", settings.torAutoTestBeforeUse)
-            put("torAutoFailoverOrder", settings.torAutoFailoverOrder)
-            put("torExplicitFailover", settings.torExplicitFailover)
-            put("torCustomFailoverSets", settings.torCustomFailoverSets)
-            put("torAutoSource", settings.torAutoSource)
             put("torMasking", settings.torMasking)
             put("torPadding", settings.torPadding)
             put("torReducedPadding", settings.torReducedPadding)
@@ -507,17 +491,6 @@ data class AppConfig(
                     torExit = s.optString("torExit"),
                     hapticsEnabled = s.optBoolean("hapticsEnabled", true),
                     torCustomBridgeSetId = customSetId,
-                    torAutoCount = s.optInt("torAutoCount", 4).coerceIn(1, 8),
-                    torAutoTtlHours = s.optInt("torAutoTtlHours", 48).coerceIn(1, 720),
-                    torAutoStallSeconds = s.optInt("torAutoStallSeconds", 30).coerceIn(10, 300),
-                    torAutoTestBeforeUse = s.optBoolean("torAutoTestBeforeUse", true),
-                    torAutoFailoverOrder = s.optString("torAutoFailoverOrder", "auto,custom,snowflake-amp,snowflake,obfs4,meek,direct"),
-                    torExplicitFailover = s.optBoolean("torExplicitFailover", false),
-                    torCustomFailoverSets = s.optBoolean("torCustomFailoverSets", false),
-                    torAutoSource = when (s.optString("torAutoSource", "moat")) {
-                        "igareck", "scriptzteam", "repo" -> "repo"
-                        else -> "moat"
-                    },
                     torMasking = s.optBoolean("torMasking", true),
                     torPadding = s.optBoolean("torPadding", true),
                     torReducedPadding = s.optBoolean("torReducedPadding", false),

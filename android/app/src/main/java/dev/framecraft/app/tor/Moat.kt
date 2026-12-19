@@ -22,18 +22,23 @@ object Moat {
     private val PREFERENCE = listOf(IPtProxy.Webtunnel, IPtProxy.Snowflake, IPtProxy.Obfs4, "meek")
     private const val USER_AGENT = "Mozilla/5.0 (Android 14; Mobile) FrameCraft"
 
-    fun fetch(ctx: Context): Result<List<String>> = fetchSettings(ctx).map { groups ->
-        val lines = PREFERENCE.firstNotNullOfOrNull { key -> groups[key]?.takeIf { it.isNotEmpty() } }
-            ?: throw IllegalStateException("Moat не вернул мостов")
-        lines
-    }
+    fun fetch(ctx: Context, allowMeek: Boolean = true, timeoutMs: Int = 20_000): Result<List<String>> =
+        fetchSettings(ctx, allowMeek, timeoutMs).map { groups ->
+            val lines = PREFERENCE.firstNotNullOfOrNull { key -> groups[key]?.takeIf { it.isNotEmpty() } }
+                ?: throw IllegalStateException("Moat не вернул мостов")
+            lines
+        }
 
-    fun fetchSettings(ctx: Context): Result<Map<String, List<String>>> = runCatching {
+    fun fetchSettings(
+        ctx: Context,
+        allowMeek: Boolean = true,
+        timeoutMs: Int = 20_000,
+    ): Result<Map<String, List<String>>> = runCatching {
         val body = JSONObject()
             .put("country", JSONObject.NULL)
             .put("transports", JSONArray(TRANSPORTS))
             .toString()
-        val text = withNetwork(ctx, 20_000) { client ->
+        val text = withNetwork(ctx, timeoutMs, allowMeek) { client ->
             val settings = request(client, BASE + "settings", body)
             if (parse(settings).isEmpty()) request(client, BASE + "defaults", body) else settings
         }
@@ -50,10 +55,18 @@ object Moat {
         out
     }
 
-    private fun <T> withNetwork(ctx: Context, timeoutMs: Int, block: (OkHttpClient) -> T): T {
+    private fun <T> withNetwork(
+        ctx: Context,
+        timeoutMs: Int,
+        allowMeek: Boolean,
+        block: (OkHttpClient) -> T,
+    ): T {
         val direct = runCatching { block(directClient(timeoutMs)) }
         if (direct.isSuccess) return direct.getOrThrow()
         val directError = direct.exceptionOrNull() ?: IllegalStateException("Moat недоступен")
+        if (!allowMeek) {
+            throw IllegalStateException("Moat недоступен: ${directError.message ?: directError.javaClass.simpleName}")
+        }
         return runCatching { withMeek(ctx, timeoutMs, block) }.getOrElse { meekError ->
             throw IllegalStateException(
                 "Moat недоступен: ${directError.message ?: directError.javaClass.simpleName}; " +
@@ -86,11 +99,12 @@ object Moat {
                 PasswordAuthentication(config, "\u0000".toCharArray())
         })
         try {
+            val timeout = timeoutMs.coerceIn(8_000, 20_000).toLong()
             val client = OkHttpClient.Builder()
                 .proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port)))
-                .connectTimeout(30, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .writeTimeout(30, TimeUnit.SECONDS)
+                .connectTimeout(timeout, TimeUnit.MILLISECONDS)
+                .readTimeout(timeout, TimeUnit.MILLISECONDS)
+                .writeTimeout(timeout, TimeUnit.MILLISECONDS)
                 .build()
             return block(client)
         } finally {

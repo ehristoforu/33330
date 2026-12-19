@@ -28,7 +28,7 @@ object TorBoot {
                 CoreController.log("[tor] Tor слушает SOCKS на порту $port")
                 return
             }
-            Thread.sleep(500)
+            Thread.sleep(100)
         }
         throw IllegalStateException("Tor не открыл SocksPort" + logTail())
     }
@@ -57,15 +57,15 @@ object TorBoot {
         while (System.currentTimeMillis() < end) {
             checkCancel()
             attempt++
-            val err = probe(port)
+            val err = probe(port, 6000)
             if (err == null) {
                 CoreController.log("[tor] SOCKS готов (попытка $attempt)")
                 return
             }
-            if (attempt <= 3 || attempt % 15 == 0) {
+            if (attempt <= 3 || attempt % 30 == 0) {
                 CoreController.log("[tor] SOCKS пока не готов (попытка $attempt): $err")
             }
-            Thread.sleep(2000)
+            Thread.sleep(400)
         }
         throw IllegalStateException("Tor не принимает SOCKS через 180 с" + logTail())
     }
@@ -137,7 +137,7 @@ object TorBoot {
                         if (lastPhase.isNotBlank()) " · ${lastPhase.take(160)}" else "",
                 )
             }
-            Thread.sleep(1500)
+            Thread.sleep(300)
         }
         throw IllegalStateException("Tor не загрузился (bootstrap $lastPct%)" + logTail())
     }

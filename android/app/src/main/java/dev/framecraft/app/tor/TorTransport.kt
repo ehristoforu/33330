@@ -54,43 +54,60 @@ data class TorSpec(
 }
 
 object TorPlanner {
-    fun build(ctx: Context, cfg: AppConfig, p: Profile): TorSpec {
-        val mode = TorTransport.normalize(
-            p.torTransport.ifBlank { cfg.settings.torTransport },
-            p.torBridges.isNotBlank() || p.torBridgeSetId.isNotBlank() || p.torBridgeGroup.isNotBlank(),
-        )
-        return specFor(ctx, cfg, p, mode)
-    }
+    fun modeFor(cfg: AppConfig, p: Profile): TorTransport = TorTransport.normalize(
+        p.torTransport.ifBlank { cfg.settings.torTransport },
+        p.torBridges.isNotBlank() || p.torBridgeSetId.isNotBlank() || p.torBridgeGroup.isNotBlank(),
+    )
+
+    fun build(ctx: Context, cfg: AppConfig, p: Profile): TorSpec =
+        specFor(ctx, cfg, p, modeFor(cfg, p))
 
     fun specFor(ctx: Context, cfg: AppConfig, p: Profile, mode: TorTransport): TorSpec {
+        if (mode == TorTransport.AUTO) {
+            return autoSpecs(ctx, cfg).firstOrNull() ?: tune(cfg, snowflakeSpec(ctx))
+        }
         val spec = when (mode) {
-            TorTransport.AUTO -> autoSpec(ctx, cfg)
             TorTransport.CUSTOM -> customSpec(cfg, p)
             TorTransport.SNOWFLAKE -> snowflakeSpec(ctx)
             TorTransport.SNOWFLAKE_AMP -> snowflakeAmpSpec(ctx)
             TorTransport.OBFS4 -> builtinSpec(ctx, TorTransport.OBFS4, BuiltinBridges.obfs4(ctx), IPtProxy.Obfs4, "obfs4")
             TorTransport.MEEK -> builtinSpec(ctx, TorTransport.MEEK, BuiltinBridges.meek(ctx), IPtProxy.MeekLite, "meek_lite")
             TorTransport.DIRECT -> TorSpec(TorTransport.DIRECT, null, "", emptyList(), false, "direct")
+            TorTransport.AUTO -> snowflakeSpec(ctx)
         }
         return tune(cfg, spec)
+    }
+
+    fun autoSpecs(ctx: Context, cfg: AppConfig): List<TorSpec> = autoSpecs(cfg)
+
+    fun autoSpecs(cfg: AppConfig): List<TorSpec> {
+        val lines = cfg.autoBridges.bridges.map { it.trim() }.filter { TorBridges.kindOf(it) != null }
+        if (lines.isEmpty()) return emptyList()
+        val grouped = lines.groupBy { TorBridges.kindOf(it) ?: "" }
+        return TorBridges.AUTO_KINDS.mapNotNull { kind ->
+            val selected = grouped[kind]?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val plugin = when (kind) {
+                "webtunnel" -> IPtProxy.Webtunnel
+                "obfs4" -> IPtProxy.Obfs4
+                "snowflake" -> IPtProxy.Snowflake
+                "meek" -> IPtProxy.MeekLite
+                "vanilla" -> null
+                else -> return@mapNotNull null
+            }
+            tune(cfg, TorSpec(TorTransport.AUTO, plugin, pluginKeyFor(plugin), selected, false, "auto"))
+        }
+    }
+
+    fun builtinWebtunnelSpec(ctx: Context): TorSpec? {
+        val lines = BuiltinBridges.webtunnel(ctx)
+        if (lines.isEmpty()) return null
+        return TorSpec(TorTransport.AUTO, IPtProxy.Webtunnel, "webtunnel", lines, false, "builtin")
     }
 
     private fun tune(cfg: AppConfig, spec: TorSpec): TorSpec =
         if (cfg.settings.torMasking && cfg.settings.torIatJunk && spec.bridges.isNotEmpty()) {
             spec.copy(bridges = TorBridges.applyIat(spec.bridges, 2))
         } else spec
-
-    private fun autoSpec(ctx: Context, cfg: AppConfig): TorSpec {
-        val bridges = cfg.autoBridges.bridges.filter { TorBridges.kindOf(it) != null }
-        if (bridges.isEmpty()) return snowflakeSpec(ctx)
-        val kind = listOf("webtunnel", "snowflake", "obfs4", "meek", "vanilla")
-            .firstOrNull { candidate -> bridges.any { TorBridges.kindOf(it) == candidate } }
-            ?: TorBridges.kindOf(bridges.first())
-            ?: return snowflakeSpec(ctx)
-        val selected = bridges.filter { TorBridges.kindOf(it) == kind }
-        val plugin = pluginForKind(kind)
-        return TorSpec(TorTransport.AUTO, plugin, pluginKeyFor(plugin), selected, false, "auto")
-    }
 
     private fun customSpec(cfg: AppConfig, p: Profile): TorSpec = customSpecs(cfg, p).first()
 

@@ -56,7 +56,7 @@ object TorEngine {
         cancelled = false
         resetAddrs()
         val s = spec ?: TorPlanner.build(ctx, cfg, p)
-        CoreController.log("[tor] попытка: ${s.label} · мостов ${s.bridges.size} · ${s.source}")
+        CoreController.log("[tor] попытка: ${s.label} · мостов ${s.bridges.size}")
         startAttempt(ctx, s, p, cfg, stallTimeoutSec)
     }
 
@@ -88,9 +88,9 @@ object TorEngine {
             while (System.currentTimeMillis() < end) {
                 val phase = runCatching { old.getInfo("status/bootstrap-phase") }.getOrNull()
                 if (phase.isNullOrBlank()) break
-                Thread.sleep(150)
+                Thread.sleep(50)
             }
-            Thread.sleep(200)
+            Thread.sleep(100)
         }
         resetAddrs()
     }
@@ -105,7 +105,7 @@ object TorEngine {
             runCatching { c.stop(plugin) }
             if (plugin == IPtProxy.Snowflake) TorSpecWriter.configureSnowflake(c, spec)
             c.start(plugin, null)
-            val deadline = System.currentTimeMillis() + 15_000
+            val deadline = System.currentTimeMillis() + 10_000
             while (System.currentTimeMillis() < deadline) {
                 checkCancel()
                 val port = c.port(plugin)
@@ -113,10 +113,10 @@ object TorEngine {
                     ptPort = port.toInt()
                     break
                 }
-                Thread.sleep(200)
+                Thread.sleep(50)
             }
-            if (ptPort == 0) throw IllegalStateException("Транспорт ${spec.pluginKey} не открыл порт${TorBoot.logTail()}")
-            CoreController.log("[tor] транспорт ${spec.pluginKey} на 127.0.0.1:$ptPort")
+            if (ptPort == 0) throw IllegalStateException("${spec.label}: транспорт ${spec.pluginKey} не открыл порт${TorBoot.logTail()}")
+            CoreController.log("[tor] ${spec.label} · транспорт ${spec.pluginKey} на 127.0.0.1:$ptPort")
         }
 
         TorSpecWriter.writeTorrc(ctx, spec, p, ptPort, cfg.settings)
@@ -210,7 +210,7 @@ object TorEngine {
                     runCatching {
                         val end = System.currentTimeMillis() + 60_000
                         while (svc.torControlConnection == null && System.currentTimeMillis() < end) {
-                            Thread.sleep(300)
+                            Thread.sleep(50)
                         }
                     }
                     latch.countDown()

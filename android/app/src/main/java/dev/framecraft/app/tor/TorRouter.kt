@@ -2,14 +2,22 @@ package dev.framecraft.app.tor
 
 import android.content.Context
 import dev.framecraft.app.data.AppConfig
-import dev.framecraft.app.data.AutoBridgeCache
 import dev.framecraft.app.data.Profile
-import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.tunnel.CoreController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 object TorRouter {
+    const val STALL_TIMEOUT_SECONDS = 30
+
+    private val AUTO_FALLBACK = listOf(
+        TorTransport.SNOWFLAKE_AMP,
+        TorTransport.SNOWFLAKE,
+        TorTransport.OBFS4,
+        TorTransport.MEEK,
+        TorTransport.DIRECT,
+    )
+
     enum class Phase { IDLE, FETCHING, STARTING, BOOTSTRAPPING, CONNECTED, RECONNECTING, FAILED }
 
     data class State(
@@ -39,6 +47,7 @@ object TorRouter {
 
     fun markConnected() {
         connectedAt = if (connectedAt > 0) connectedAt else System.currentTimeMillis()
+        CoreController.setTorProgress(100)
         _state.value = _state.value.copy(
             phase = Phase.CONNECTED,
             progress = 100,
@@ -63,62 +72,49 @@ object TorRouter {
     ): Result<Unit> = runCatching {
         cancelled = false
         connectedAt = 0L
-        var active = cfg
-        val mode = TorTransport.normalize(profile.torTransport.ifBlank { cfg.settings.torTransport }, false)
+        val mode = TorPlanner.modeFor(cfg, profile)
+        val label = TorTransport.label(mode)
+        if (mode == TorTransport.AUTO) TorBridges.refreshAutoAsync(ctx, cfg)
 
-        if (mode != TorTransport.DIRECT && BuiltinBridges.isOutdated(ctx)) {
-            _state.value = _state.value.copy(phase = Phase.FETCHING, message = "Обновляю мосты")
-            val refreshed = BuiltinBridges.refreshFromMoat(ctx)
-            if (refreshed.isSuccess) {
-                CoreController.log("[tor] встроенные мосты обновлены")
-            } else {
-                BuiltinBridges.markChecked(ctx)
-                CoreController.log("[tor] обновление мостов: ${refreshed.exceptionOrNull()?.message ?: "ошибка"}")
-            }
-        }
-
-        if (mode == TorTransport.AUTO) {
-            active = ensureAutoCache(ctx, cfg)
-        }
-
-        val baseSpecs = candidates(ctx, active, profile)
+        val baseSpecs = candidates(ctx, cfg, profile, mode)
         if (baseSpecs.isEmpty()) throw IllegalStateException("нет доступных транспортов")
-        val specs = if (lastGoodKey.isBlank()) baseSpecs else
-            baseSpecs.sortedBy { if (specKey(it) == lastGoodKey) 0 else 1 }
+        val specs = orderSpecs(baseSpecs, mode)
+        CoreController.setTorProgress(-1)
         _state.value = State(
             phase = Phase.STARTING,
             attempts = specs.size,
-            message = "Подготовка",
+            transport = label,
+            message = "Подготовка · $label",
         )
 
         var lastError = ""
         specs.forEachIndexed { index, spec ->
             checkCancelled()
             val attempt = index + 1
+            CoreController.setTorProgress(-1)
             _state.value = _state.value.copy(
                 phase = Phase.STARTING,
                 attempt = attempt,
                 attempts = specs.size,
-                transport = spec.label,
+                transport = label,
                 bridgeCount = spec.bridges.size,
                 progress = -1,
                 lastError = lastError,
-                message = "Попытка $attempt/${specs.size} · ${spec.label}",
+                message = "Попытка $attempt/${specs.size} · $label",
             )
-            val stall = active.settings.torAutoStallSeconds
-            val res = TorEngine.start(ctx, profile, active, stall, spec)
+            val res = TorEngine.start(ctx, profile, cfg, STALL_TIMEOUT_SECONDS, spec)
             if (res.isSuccess) {
                 lastGoodKey = specKey(spec)
                 onReady()
                 markConnected()
-                CoreController.log("[tor] подключено · ${spec.label} · мостов ${spec.bridges.size}")
+                CoreController.log("[tor] подключено · $label · мостов ${spec.bridges.size}")
                 return@runCatching
             }
             val err = res.exceptionOrNull()
             if (err is TorEngine.TorCancelled || cancelled) throw Cancelled()
             lastError = err?.message ?: "неизвестная ошибка"
-            CoreController.log("[tor] ${spec.label}: $lastError")
-            _state.value = _state.value.copy(lastError = lastError)
+            CoreController.log("[tor] $label: $lastError")
+            _state.value = _state.value.copy(lastError = lastError, message = lastError)
             TorEngine.hardStop(ctx)
         }
         lastGoodKey = ""
@@ -129,87 +125,46 @@ object TorRouter {
     private fun specKey(spec: TorSpec): String =
         "${spec.mode.id}:${spec.pluginKey}:${spec.bridges.firstOrNull().orEmpty()}"
 
-    private fun ensureAutoCache(ctx: Context, cfg: AppConfig): AppConfig {
-        val cache = cfg.autoBridges
-        val fresh = cache.bridges.isNotEmpty() &&
-            System.currentTimeMillis() - cache.fetchedAtMs < cfg.settings.torAutoTtlHours * 3_600_000L
-        if (fresh) return cfg
-
-        _state.value = _state.value.copy(phase = Phase.FETCHING, message = "Получаю мосты")
-        val fetched = TorBridges.fetchAuto(
-            ctx,
-            cfg.settings.torAutoCount,
-            cfg.settings.torAutoTestBeforeUse,
-            cfg.settings.torAutoSource,
-        ).getOrNull()
-
-        if (fetched == null || fetched.bridges.isEmpty()) {
-            CoreController.log("[tor] авто: не удалось обновить мосты, беру кэш")
-            return cfg
+    private fun orderSpecs(specs: List<TorSpec>, mode: TorTransport): List<TorSpec> {
+        if (lastGoodKey.isBlank()) return specs
+        if (mode != TorTransport.AUTO) {
+            return specs.sortedBy { if (specKey(it) == lastGoodKey) 0 else 1 }
         }
-        val saved = FrameCraftStore(ctx).saveAutoCache(
-            AutoBridgeCache(
-                bridges = fetched.bridges,
-                fetchedAtMs = System.currentTimeMillis(),
-                source = fetched.source,
-                lastTestedAtMs = System.currentTimeMillis(),
-                lastAliveCount = fetched.bridges.size,
-            ),
-        )
-        CoreController.log("[tor] авто: ${fetched.bridges.size} мостов (${fetched.source})")
-        return saved
+        val index = specs.indexOfFirst { it.source == "auto" && specKey(it) == lastGoodKey }
+        if (index <= 0) return specs
+        val chosen = specs[index]
+        return listOf(chosen) + specs.filterIndexed { i, _ -> i != index }
     }
 
-    private fun candidates(ctx: Context, cfg: AppConfig, p: Profile): List<TorSpec> {
-        val primary = TorPlanner.build(ctx, cfg, p)
-        val out = if (primary.mode == TorTransport.CUSTOM) {
-            runCatching { TorPlanner.customSpecs(cfg, p) }.getOrElse { listOf(primary) }.toMutableList()
-        } else {
-            mutableListOf(primary)
-        }
-        val mode = primary.mode
-        val allowFallback = mode == TorTransport.AUTO ||
-            (mode == TorTransport.CUSTOM && cfg.settings.torCustomFailoverSets) ||
-            cfg.settings.torExplicitFailover
-        if (!allowFallback) return out
+    private fun candidates(
+        ctx: Context,
+        cfg: AppConfig,
+        p: Profile,
+        mode: TorTransport,
+    ): List<TorSpec> = when (mode) {
+        TorTransport.AUTO -> autoCandidates(ctx, cfg, p)
+        TorTransport.CUSTOM -> runCatching { TorPlanner.customSpecs(cfg, p) }
+            .getOrElse { listOf(TorPlanner.specFor(ctx, cfg, p, mode)) }
+            .ifEmpty { listOf(TorPlanner.specFor(ctx, cfg, p, mode)) }
+        else -> listOf(TorPlanner.specFor(ctx, cfg, p, mode))
+    }
 
-        val order = cfg.settings.torAutoFailoverOrder.split(',').map { it.trim() }
-        for (token in order) {
-            val target = runCatching { TorTransport.valueOf(token.uppercase().replace('-', '_')) }
-                .getOrNull() ?: continue
-            if (target == mode || target == TorTransport.AUTO) continue
-            if (out.any { it.mode == target }) continue
-            runCatching { TorPlanner.specFor(ctx, cfg, p, target) }
-                .onSuccess { if (it.bridges.isNotEmpty() || it.plugin == null) out += it }
+    private fun autoCandidates(ctx: Context, cfg: AppConfig, p: Profile): List<TorSpec> {
+        val out = mutableListOf<TorSpec>()
+        val fetched = TorPlanner.autoSpecs(ctx, cfg)
+        out += fetched
+        if (fetched.none { it.pluginKey == "webtunnel" }) {
+            TorPlanner.builtinWebtunnelSpec(ctx)?.let { out += it }
         }
-
-        if (mode == TorTransport.CUSTOM && cfg.settings.torCustomFailoverSets &&
-            p.torBridgeGroup.isNotBlank()
-        ) {
-            val group = cfg.profiles
-                .filter { it.torBridgeGroup == p.torBridgeGroup && it.torBridges.isNotBlank() }
-                .sortedBy { if (it.id == p.id) 0 else 1 }
-            for (bp in group) {
-                if (out.any { it.bridges == listOf(bp.torBridges.trim()) }) continue
-                runCatching { TorPlanner.specFor(ctx, cfg, bp, TorTransport.CUSTOM) }
-                    .onSuccess { out += it }
-            }
+        runCatching { TorPlanner.customSpecs(cfg, p) }.getOrNull().orEmpty()
+            .filter { it.bridges.isNotEmpty() }
+            .forEach { out += it.copy(mode = TorTransport.AUTO) }
+        for (target in AUTO_FALLBACK) {
+            val spec = runCatching { TorPlanner.specFor(ctx, cfg, p, target) }.getOrNull() ?: continue
+            if (target != TorTransport.DIRECT && spec.bridges.isEmpty()) continue
+            out += spec.copy(mode = TorTransport.AUTO)
         }
-        if (mode == TorTransport.CUSTOM && cfg.settings.torCustomFailoverSets) {
-            for (set in cfg.bridgeSets) {
-                if (set.id == cfg.settings.torCustomBridgeSetId || set.bridges.isEmpty()) continue
-                val plugin = runCatching { TorPlanner.pluginFor(set.bridges) }.getOrNull()
-                out += TorSpec(
-                    TorTransport.CUSTOM,
-                    plugin,
-                    TorPlanner.pluginKeyFor(plugin),
-                    set.bridges,
-                    false,
-                    set.name,
-                )
-            }
-        }
-        return out
+        return out.distinctBy { "${it.pluginKey}|${it.amp}|${it.bridges.firstOrNull().orEmpty()}" }
     }
 
     private fun checkCancelled() {

@@ -24,7 +24,7 @@ object TorSpecWriter {
         c.snowflakeSqsUrl = ""
         c.snowflakeSqsCreds = ""
         CoreController.log(
-            "[tor] Snowflake: broker=${c.snowflakeBrokerUrl} fronts=${c.snowflakeFrontDomains}" +
+            "[tor] ${spec.label} · Snowflake: broker=${c.snowflakeBrokerUrl} fronts=${c.snowflakeFrontDomains}" +
                 if (spec.amp) " AMP=${c.snowflakeAmpCacheUrl}" else "",
         )
     }
