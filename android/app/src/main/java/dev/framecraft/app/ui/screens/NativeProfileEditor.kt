@@ -86,6 +86,7 @@ fun nativeProfileSummary(profile: Profile): List<Pair<String, String>> {
     fun teamAuth(withLinks: Boolean = false): String = when {
         NativeSchema.isTeams(cfg) -> "VK Teams (без аккаунта)"
         protocol == "freeturn" && cfg.optString("provider", "vk") == "direct" -> "Напрямую"
+        protocol == "qwdtt" -> if (cfg.optString("vk_access_token").isNotBlank()) "Аккаунт VK (токен)" else "Аккаунт VK (нужен вход)"
         cfg.optString("vk_access_token").isNotBlank() -> "Аккаунт VK (токен)"
         NativeSchema.hashesFrom(cfg).isNotEmpty() -> "Аккаунт VK (хэшей: ${NativeSchema.hashesFrom(cfg).size})"
         withLinks && cfg.optString("links").isNotBlank() -> "Аккаунт VK (ссылок: ${cfg.optString("links").split('\n', ',').count { it.isNotBlank() }})"

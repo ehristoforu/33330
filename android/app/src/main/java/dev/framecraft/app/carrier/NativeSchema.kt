@@ -291,20 +291,10 @@ private val qwdttFields = listOf(
     text("server", "Сервер", "Сервер"),
     number("server_port", "Порт сервера", "Сервер", min = 1, max = 65535, default = "56000"),
     secret("password", "Пароль", "Сервер"),
-    multiline(
-        "hashes", "Хэши VK (по одному в строке)", "Вход",
-        hint = "Ссылки на звонки VK или их идентификаторы. Не нужны для VK Teams.",
-        array = true, visible = { !schemaTeams(it) },
-    ),
     secret(
         "vk_access_token", "VK access token", "Вход",
-        hint = "Необязательно. Если задан, TURN берётся из аккаунта VK.",
+        hint = "Аккаунт VK использует собственные звонки (TURN). Войдите в VK или вставьте токен.",
         visible = { !schemaTeams(it) },
-    ),
-    choice(
-        "hash_source", "Источник хэшей", "Вход",
-        options = choices("manual" to "Вручную", "auto" to "Из аккаунта VK"),
-        default = "manual", visible = { !schemaTeams(it) },
     ),
     choice(
         "mode", "Режим туннеля", "Протокол",
@@ -1320,16 +1310,7 @@ object NativeSchema {
 
     fun workerValues(profile: Profile, cfg: JSONObject): List<Int> = when (protocolKey(profile)) {
         "qwdtt", "wdtt" -> {
-            val token = cfg.optString("vk_access_token").isNotBlank() || profile.vkAccessToken.isNotBlank()
-            val max = if (isTeams(cfg)) {
-                27
-            } else if (token) {
-                162
-            } else {
-                val source = cfg.optString("hash_source", "manual")
-                val count = hashesFrom(cfg).size.coerceAtLeast(1)
-                if (source == "auto" || source == "auto_js") 162 else (count * 27).coerceAtMost(162).coerceAtLeast(9)
-            }
+            val max = if (isTeams(cfg)) 27 else 162
             (9..max step 9).toList()
         }
         "csqtt" -> listOf(5) + (10..100 step 10).toList()

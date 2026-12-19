@@ -14,8 +14,8 @@ class TurnAccountHelper private constructor(
     fun lostReason(): String? = if (process.isAlive) null else "Помощник TURN завершился"
 
     fun applyEnvironment(env: MutableMap<String, String>) {
-        env["FRAMECRAFT_TURN_ACCOUNT_URL"] = url
-        env["FRAMECRAFT_TURN_ACCOUNT_KEY"] = key
+        env["RAWLINE_TURN_ACCOUNT_URL"] = url
+        env["RAWLINE_TURN_ACCOUNT_KEY"] = key
     }
 
     override fun close() {

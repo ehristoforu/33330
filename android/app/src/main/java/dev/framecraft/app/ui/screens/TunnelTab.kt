@@ -73,6 +73,12 @@ fun TunnelTab(
     val nativeCfg = if (active != null && nativeProtocol) NativeSchema.initialConfig(active) else null
     val nativeTeams = nativeCfg?.let { NativeSchema.isTeams(it) } == true
     val effectiveActive = if (active != null) effective ?: active else null
+    val vkAuthorized = cfg.settings.vkAccountToken.isNotBlank() ||
+        effectiveActive?.vkAccessToken?.isNotBlank() == true ||
+        nativeCfg?.optString("vk_access_token").orEmpty().isNotBlank()
+    val maxAuthorized = cfg.settings.maxAccountToken.isNotBlank() ||
+        effectiveActive?.maxToken?.isNotBlank() == true ||
+        nativeCfg?.optString("max_token").orEmpty().isNotBlank()
 
     var profileMenu by remember { mutableStateOf(false) }
     var connectCancelArmed by remember { mutableStateOf(false) }
@@ -113,7 +119,7 @@ fun TunnelTab(
                 val hasToken = effectiveActive.vkAccessToken.isNotBlank() || cfg.optString("vk_access_token").isNotBlank()
                 val hasHashes = NativeSchema.hashesFrom(cfg).isNotEmpty() || effectiveActive.invite.isNotBlank()
                 effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank() ||
-                    (!nativeTeams && !hasToken && !hasHashes)
+                    (!nativeTeams && (if (protocol == "qwdtt") !hasToken else (!hasToken && !hasHashes)))
             }
             protocol == "mrtt" -> effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
             protocol == "freeturn" -> {
@@ -391,19 +397,24 @@ fun TunnelTab(
                 if (protocol in setOf("qwdtt", "csqtt", "wdttplus", "freeturn") && provider != "direct" && !nativeTeams) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         AppSecondaryButton(
-                            text = "Войти в VK",
+                            text = if (vkAuthorized) "VK: обновить" else "Войти в VK",
                             onClick = onVkLogin,
                             modifier = Modifier.weight(1f),
                         )
-                        AppSecondaryButton(
-                            text = "Создать звонок",
-                            onClick = { vm.createVkCallForActive { } },
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (protocol != "qwdtt") {
+                            AppSecondaryButton(
+                                text = "Создать звонок",
+                                onClick = { vm.createVkCallForActive { } },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 } else if (protocol == "mrtt" && provider != "teams") {
                     AppSecondaryButton(
-                        text = if (provider == "max") "Войти в MAX" else "Войти в VK",
+                        text = when {
+                            provider == "max" -> if (maxAuthorized) "MAX: обновить" else "Войти в MAX"
+                            else -> if (vkAuthorized) "VK: обновить" else "Войти в VK"
+                        },
                         onClick = if (provider == "max") onMaxLogin else onVkLogin,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -425,7 +436,11 @@ fun TunnelTab(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppSecondaryButton(
-                        text = if (active.provider == "vk") "Войти в VK" else "Войти в MAX",
+                        text = if (active.provider == "vk") {
+                            if (vkAuthorized) "VK: обновить" else "Войти в VK"
+                        } else {
+                            if (maxAuthorized) "MAX: обновить" else "Войти в MAX"
+                        },
                         onClick = if (active.provider == "vk") onVkLogin else onMaxLogin,
                         modifier = Modifier.weight(1f),
                     )

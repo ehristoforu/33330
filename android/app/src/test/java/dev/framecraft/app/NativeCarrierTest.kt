@@ -79,11 +79,14 @@ class NativeCarrierTest {
             invite = "https://vk.com/call/join/abcdefghijklmnop",
             workers = 9,
         )
-        val q = JSONObject(NativeCarrierRegistry.buildConfig(base, 1080, 1081, creds))
+        val q = JSONObject(NativeCarrierRegistry.buildConfig(base.copy(vkAccessToken = "tok-account"), 1080, 1081, creds))
         assertEquals("qwdtt", q.getString("type"))
         assertEquals("wg", q.getString("mode"))
         assertEquals("srv.example:56000", q.getString("peer"))
-        assertEquals(1, q.getJSONArray("hashes").length())
+        assertEquals(0, q.getJSONArray("hashes").length())
+        assertEquals("manual", q.getString("hash_source"))
+        assertEquals("tok-account", q.getJSONObject("turn_account").getString("token"))
+        assertFalse(q.has("vk_auth"))
 
         val cs = JSONObject(NativeCarrierRegistry.buildConfig(base.copy(protocol = "csqtt", vkAccessToken = "tok"), 1080, 1081, creds))
         assertEquals("csqtt", cs.getString("type"))
@@ -102,6 +105,7 @@ class NativeCarrierTest {
             protocol = "qwdtt",
             server = Server("srv.example", 56000, 56003, "pw"),
             invite = "https://vk.com/call/join/abcdefghijklmnop",
+            vkAccessToken = "tok-wg",
         )
         val wg = JSONObject(NativeCarrierRegistry.buildConfig(base, 1080, 1081, creds))
         assertEquals("wg", wg.getString("mode"))
@@ -170,9 +174,14 @@ class NativeCarrierTest {
             server = Server("srv.example", 56000, 56003, "pw"),
             invite = "https://vk.com/call/join/abcdefghijklmnop",
             carrierConfig = cfg.toString(),
+            vkAccessToken = "tok-full",
             workers = 18,
         )
         val f = JSONObject(NativeCarrierRegistry.buildConfig(full, 1080, 1081, creds))
+        assertEquals("tok-full", f.getJSONObject("turn_account").getString("token"))
+        assertEquals(0, f.getJSONArray("hashes").length())
+        assertEquals("manual", f.getString("hash_source"))
+        assertFalse(f.has("vk_auth"))
         assertEquals("srv.example:56009", f.getString("peer"))
         assertEquals("raw", f.getString("mode"))
         assertEquals(56009, f.getInt("raw_port"))
@@ -189,7 +198,32 @@ class NativeCarrierTest {
     }
 
     @Test
-    fun qwdttManualHashesOverrideAccountToken() {
+    fun qwdttPingUsesDtlsPortAndProbeConfig() {
+        val profile = Profile(
+            id = "dev-ping",
+            protocol = "qwdtt",
+            server = Server("srv.example", 56000, 56003, "pw"),
+            vkAccessToken = "tok-ping",
+            carrierConfig = JSONObject().put("mode", "raw").put("raw_port", 56009).toString(),
+        )
+        val base = JSONObject(NativeCarrierRegistry.buildConfig(profile, 1080, 1081, creds))
+        assertEquals("srv.example:56009", base.getString("peer"))
+        val probe = dev.framecraft.app.carrier.QwdttPing.prepareProbeConfig(base, "srv.example", 56000)
+        assertTrue(probe.getBoolean("probe_only"))
+        assertTrue(probe.getBoolean("interactive_captcha"))
+        assertEquals(9, probe.getInt("workers"))
+        assertEquals("srv.example:56000", probe.getString("peer"))
+        assertEquals("tok-ping", probe.getJSONObject("turn_account").getString("token"))
+        assertEquals(0, probe.getJSONArray("hashes").length())
+        assertEquals(42L, dev.framecraft.app.carrier.QwdttPing.parseResult("PING_RESULT|42"))
+        assertNull(dev.framecraft.app.carrier.QwdttPing.parseResult("PING_RESULT|bad"))
+        assertTrue(dev.framecraft.app.carrier.QwdttPing.authorized("[VK Auth] Success"))
+        assertTrue(dev.framecraft.app.carrier.QwdttPing.authorized("[VK Auth] Using cached credentials"))
+        assertFalse(dev.framecraft.app.carrier.QwdttPing.authorized("ping"))
+    }
+
+    @Test
+    fun qwdttAccountModeAlwaysUsesAccountAndRejectsAnonymousOnly() {
         val profile = Profile(
             id = "dev-hashes",
             protocol = "qwdtt",
@@ -198,18 +232,24 @@ class NativeCarrierTest {
             vkAccessToken = "tok-account",
             workers = 18,
         )
-        val manual = JSONObject(NativeCarrierRegistry.buildConfig(profile, 1080, 1081, creds))
-        assertFalse(manual.has("turn_account"))
-        assertEquals(1, manual.getJSONArray("hashes").length())
-        assertEquals("abcdefghijklmnopqrst", manual.getJSONArray("hashes").getString(0))
+        val manualCfg = JSONObject().put("hash_source", "manual").put("hashes", JSONArray().put("abcdefghijklmnopqrst"))
+        val manual = JSONObject(NativeCarrierRegistry.buildConfig(profile.copy(carrierConfig = manualCfg.toString()), 1080, 1081, creds))
+        assertEquals("tok-account", manual.getJSONObject("turn_account").getString("token"))
+        assertEquals(0, manual.getJSONArray("hashes").length())
+        assertEquals("manual", manual.getString("hash_source"))
+        assertFalse(manual.has("vk_auth"))
         assertEquals(18, manual.getInt("workers"))
 
         val accountCfg = JSONObject().put("hash_source", "auto")
-        val accountProfile = profile.copy(carrierConfig = accountCfg.toString())
-        val account = JSONObject(NativeCarrierRegistry.buildConfig(accountProfile, 1080, 1081, creds))
+        val account = JSONObject(NativeCarrierRegistry.buildConfig(profile.copy(carrierConfig = accountCfg.toString()), 1080, 1081, creds))
         assertTrue(account.has("turn_account"))
         assertEquals(0, account.getJSONArray("hashes").length())
         assertEquals("tok-account", account.getJSONObject("turn_account").getString("token"))
+
+        val anonymousOnly = profile.copy(vkAccessToken = "", carrierConfig = manualCfg.toString())
+        val failed = runCatching { NativeCarrierRegistry.buildConfig(anonymousOnly, 1080, 1081, creds) }
+        assertTrue(failed.isFailure)
+        assertTrue(failed.exceptionOrNull()?.message.orEmpty().contains("аккаунт VK"))
     }
 
     @Test
@@ -285,10 +325,12 @@ class NativeCarrierTest {
 
         val legacyCfg = JSONObject().put("legacy", true).put("engine", "qwdtt").put("mode", "wg")
             .put("hashes", JSONArray().put("abcdefghijklmnop"))
-        val legacy = base.copy(protocol = "wdttplus", carrierConfig = legacyCfg.toString())
+        val legacy = base.copy(protocol = "wdttplus", carrierConfig = legacyCfg.toString(), vkAccessToken = "tok-legacy")
         assertEquals(CarrierKind.QWDTT, NativeCarrierRegistry.kindForProfile(legacy))
         val qcfg = JSONObject(NativeCarrierRegistry.buildConfig(legacy, 1080, 1081, creds))
         assertEquals("qwdtt", qcfg.getString("type"))
+        assertEquals("tok-legacy", qcfg.getJSONObject("turn_account").getString("token"))
+        assertEquals(0, qcfg.getJSONArray("hashes").length())
     }
 
     @Test

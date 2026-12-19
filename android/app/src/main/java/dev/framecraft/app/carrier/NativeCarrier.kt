@@ -231,21 +231,14 @@ object NativeCarrierRegistry {
         val rawMode = cfg.optString("mode", "wg").ifBlank { "wg" }.lowercase() in setOf("raw", "rawtun")
         val rawPort = cfg.optInt("raw_port", profile.server.rawPort).takeIf { it in 1..65535 } ?: profile.server.rawPort
         val directPort = cfg.optInt("direct_port", 56002).takeIf { it in 1..65535 } ?: 56002
-        val hashes = NativeSchema.hashesFrom(cfg).take(6)
         val token = profile.vkAccessToken.ifBlank { cfg.optString("vk_access_token") }.trim()
         val hashSource = cfg.optString("hash_source", "manual").ifBlank { "manual" }
-        val accountRequested = hashSource == "auto" || hashSource == "auto_js"
-        val accountMode = !teams && token.isNotBlank() && (accountRequested || hashes.isEmpty())
-        require(teams || accountMode || hashes.isNotEmpty()) { "qWDTT: добавьте хэши VK, войдите в аккаунт или выберите VK Teams" }
-        if (!teams && !accountMode) {
-            require(hashes.all { it.length >= 16 && it.none(Char::isWhitespace) }) { "qWDTT: некорректный хэш звонка" }
+        val accountMode = !teams
+        if (accountMode) {
+            require(token.isNotBlank()) { "qWDTT: войдите в аккаунт VK" }
+            require(token.length <= 4096 && token.none(Char::isWhitespace)) { "qWDTT: неверный VK токен" }
         }
-        val maxWorkers = when {
-            teams -> 27
-            accountMode -> 162
-            hashes.isNotEmpty() -> (hashes.size * 27).coerceAtMost(162)
-            else -> 27
-        }
+        val maxWorkers = if (accountMode) 162 else 27
         val workers = normalizeWorkers(cfg.optInt("workers", profile.workers), maxWorkers)
         val obfs = cfg.optString("obfs", "audio").ifBlank { "audio" }
         require(obfs in setOf("audio", "video")) { "qWDTT: неверная обфускация" }
@@ -257,7 +250,7 @@ object NativeCarrierRegistry {
         val turnTransport = when {
             cfg.has("turn_transport") -> cfg.optString("turn_transport").lowercase().let { if (it == "udp") "udp" else "tcp" }
             cfg.has("turn_tcp") -> if (cfg.optBoolean("turn_tcp", true)) "tcp" else "udp"
-            else -> if (teams || accountMode) "tcp" else "tcp"
+            else -> "tcp"
         }
         val device = cfg.optString("device_id").ifBlank { deviceId }
         require(device.isNotBlank() && device.none { it == '|' || it == '\n' || it == '\r' }) { "qWDTT: неверный идентификатор устройства" }
@@ -268,8 +261,8 @@ object NativeCarrierRegistry {
             .put("server_port", port)
             .put("peer", hostPort(host, if (rawMode) rawPort else port))
             .put("password", password)
-            .put("hashes", JSONArray(if (teams || accountMode) emptyList<String>() else hashes))
-            .put("hash_source", if (accountMode || hashSource == "auto" || hashSource == "auto_js") "manual" else hashSource)
+            .put("hashes", JSONArray())
+            .put("hash_source", if (accountMode) "manual" else hashSource)
             .put("mode", if (rawMode) "raw" else "wg")
             .put("raw_port", rawPort)
             .put("direct_port", directPort)
@@ -289,12 +282,9 @@ object NativeCarrierRegistry {
         if (teams) {
             o.put("vk_auth", "teams")
             o.remove("turn_account")
-        } else if (accountMode) {
+        } else {
             o.put("turn_account", JSONObject().put("provider", "vk").put("token", token).put("device_id", device))
             o.remove("vk_auth")
-        } else {
-            o.remove("vk_auth")
-            o.remove("turn_account")
         }
         return o
     }

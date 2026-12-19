@@ -67,9 +67,10 @@ object ProfileCompat {
             val cfg = NativeSchema.initialConfig(p)
             val teams = NativeSchema.isTeams(cfg)
             if (protocol in setOf("qwdtt", "csqtt", "wdttplus") && !teams) {
-                val hashes = NativeSchema.hashesFrom(cfg)
                 val token = p.vkAccessToken.ifBlank { cfg.optString("vk_access_token") }
-                if (hashes.isEmpty() && p.invite.isBlank() && token.isBlank()) {
+                if (protocol == "qwdtt") {
+                    if (token.isBlank()) out += "войдите в аккаунт VK (qWDTT работает через звонки аккаунта)"
+                } else if (token.isBlank() && NativeSchema.hashesFrom(cfg).isEmpty() && p.invite.isBlank()) {
                     out += "войдите в аккаунт VK, добавьте хэши или выберите VK Teams"
                 }
             }

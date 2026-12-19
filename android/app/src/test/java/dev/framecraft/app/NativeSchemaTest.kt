@@ -23,7 +23,7 @@ class NativeSchemaTest {
         assertEquals(listOf(9, 18, 27), NativeSchema.workerValues(profile, teams))
 
         val hashes = JSONObject().put("hashes", JSONArray().put("abcdefghijklmnop"))
-        assertEquals((9..27 step 9).toList(), NativeSchema.workerValues(profile, hashes))
+        assertEquals((9..162 step 9).toList(), NativeSchema.workerValues(profile, hashes))
 
         val account = JSONObject().put("vk_access_token", "tok")
         val accountValues = NativeSchema.workerValues(profile, account)
