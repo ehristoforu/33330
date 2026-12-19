@@ -49,8 +49,8 @@ object ProfileCompat {
                 out += "OpenFlux: импортируйте ссылку openflux://"
             }
             if (p.protocol == "olcrtc" && p.carrierConfig.isBlank()) out += "olcRTC: импортируйте ссылку olcrtc://"
-            if (p.protocol == "s3bypass" && p.carrierConfig.isBlank()) out += "S3 Bypass: импортируйте профиль"
-            if (p.protocol == "aivpn" && p.carrierConfig.isBlank()) out += "AIVPN: импортируйте ссылку aivpn://"
+            if (p.protocol == "s3bypass" && p.carrierConfig.isBlank()) out += "S3-профиль: импортируйте профиль"
+            if (p.protocol == "aivpn" && p.carrierConfig.isBlank()) out += "AI-профиль: импортируйте ссылку aivpn://"
             if (p.protocol == "sstp" && p.carrierConfig.isBlank()) out += "SSTP: импортируйте ссылку sstp://"
             if (p.protocol == "tots" && p.carrierConfig.isBlank()) out += "ToTS: импортируйте ссылку tots://"
             if (p.protocol == "jorey" && p.carrierConfig.isBlank()) out += "Jorey: импортируйте ссылку jorey://"

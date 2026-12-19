@@ -50,7 +50,7 @@ fun BaseTelegramCard(vm: AppViewModel) {
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Telegram-прокси", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Telegram-сервис", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
                     "127.0.0.1:${if (status.port > 0) status.port else s.tgProxyPort} · " +
                         when {
@@ -82,7 +82,7 @@ fun BaseTelegramCard(vm: AppViewModel) {
         }
         if (!TgProxy.available) {
             Text(
-                "Движок Telegram-прокси недоступен",
+                "Модуль Telegram-сервиса недоступен",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )

@@ -17,8 +17,8 @@ object TgProxyNotify {
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
-            val ch = NotificationChannel(CHANNEL, "Telegram-прокси", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Постоянная работа локального Telegram-прокси"
+            val ch = NotificationChannel(CHANNEL, "Telegram-сервис", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Постоянная работа локального Telegram-сервиса"
                 setShowBadge(false)
             }
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
@@ -43,7 +43,7 @@ object TgProxyNotify {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(context, CHANNEL)
-            .setContentTitle("FrameCraft · Telegram-прокси")
+            .setContentTitle("FrameCraft · Telegram-сервис")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentIntent(open)

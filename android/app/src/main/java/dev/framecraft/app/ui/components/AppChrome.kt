@@ -137,7 +137,7 @@ fun StatusStrip(
             val t = tor.transport.ifBlank { "Авто" }
             "Tor · $t" + if (tor.bridgeCount > 0) " (${tor.bridgeCount})" else ""
         }
-        isBase -> "Base · локальный прокси"
+        isBase -> "Base · локальный профиль"
         isDns -> "DNS · туннель"
         else -> {
             val carrier = core.activeCarrier.ifBlank { "turn" }.uppercase()

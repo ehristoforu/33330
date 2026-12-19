@@ -100,7 +100,7 @@ object BaseDiagnostics {
             if (strategy == null) {
                 startError = "нет стратегии"
             } else if (!DesyncProxy.available) {
-                startError = "libdesync.so не загружена"
+                startError = "движок Base не загружен"
             } else if (BaseEngine.start(context, strategy, strategy.sni.ifBlank { host }) != 0) {
                 startError = "BaseEngine.start вернул ошибку"
             } else if (!BaseEngine.waitSocks(2500)) {
@@ -123,7 +123,7 @@ object BaseDiagnostics {
         val stats = if (launched) parseStats(BaseEngine.statsJson()) else null
         if (launched && !wasRunning) BaseEngine.stop()
         val lines = ArrayList<String>()
-        lines += "libdesync: ${if (DesyncProxy.available) "загружена" else "недоступна"}"
+        lines += "движок Base: ${if (DesyncProxy.available) "загружен" else "недоступен"}"
         lines += "стратегия: ${strategy?.label ?: "не выбрана"}"
         lines += "SOCKS 127.0.0.1:${BaseEngine.PORT}: ${if (wasRunning) "уже запущен" else if (launched) "поднялся" else "не поднялся"}"
         if (startError.isNotBlank()) lines += "старт: $startError"

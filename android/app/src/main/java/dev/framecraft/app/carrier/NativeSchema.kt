@@ -537,7 +537,7 @@ private val freeturnFields = listOf(
     text("turn_host", "TURN-сервер (необязательно)", "Транспорт"),
     multiline(
         "wg_config", "Конфигурация WireGuard или AmneziaWG", "Протокол",
-        hint = "Пусто: свой VPN-профиль в цепочке",
+        hint = "Пусто: свой профиль в цепочке",
     ),
     jsonField("kcp", "KCP (JSON)", "Дополнительно", visible = { it.optString("tunnel_mode", "udp") == "tcp" }),
 )
@@ -1434,8 +1434,8 @@ object NativeSchema {
         "cottendns" -> "CottenDNS"
         "soar" -> "Soar"
         "slipnet" -> "SlipNet"
-        "s3bypass" -> "S3 Bypass"
-        "aivpn" -> "AIVPN"
+        "s3bypass" -> "S3-профиль"
+        "aivpn" -> "AI-профиль"
         "sstp" -> "SSTP"
         "tots" -> "ToTS"
         "jorey" -> "Jorey"

@@ -69,7 +69,7 @@ object BaseStrategyBuilder {
             "split-disorder",
             "TLS split + disorder",
             "-s1+s -d3+s --autottl 3:3-12",
-            "Базовый обход для TLS/YouTube.",
+            "Базовый профиль для TLS/YouTube.",
         ),
         StrategyTemplate(
             "fake-google",

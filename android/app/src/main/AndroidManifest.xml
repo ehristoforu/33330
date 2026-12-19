@@ -54,7 +54,7 @@
             android:exported="false"
             android:theme="@style/Theme.FrameCraft" />
 
-        <!-- Тот же процесс: TorService отдаёт LocalBinder, с прокси из :tor
+        <!-- Тот же процесс: TorService отдаёт LocalBinder, с локальным сервисом из :tor
              control-соединение и SocksPort недоступны. -->
         <service
             android:name="org.torproject.jni.TorService"
@@ -78,7 +78,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="persistent local telegram proxy" />
+                android:value="persistent local telegram service" />
         </service>
 
         <service

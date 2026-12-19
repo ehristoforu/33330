@@ -909,7 +909,7 @@ object LinkParser {
         val cfg = JSONObject().put("type", "aivpn").put("key", key).put("mask", "auto")
             .put("polymorphic", false).put("adaptive_level", 0)
         return Profile(
-            name = "AIVPN $host",
+            name = "AI-профиль $host",
             server = Server(host = host, port = port),
             protocol = "aivpn", method = "raw",
             invite = key,

@@ -68,7 +68,7 @@ class TgProxyService : Service() {
     }
 
     private fun promote() {
-        val notif = TgProxyNotify.build(this, "Telegram-прокси работает")
+        val notif = TgProxyNotify.build(this, "Telegram-сервис работает")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -88,11 +88,11 @@ class TgProxyService : Service() {
         }
         active = true
         if (!TgProxy.available) {
-            TgProxyNotify.update(this, "Движок Telegram-прокси недоступен")
+            TgProxyNotify.update(this, "Движок Telegram-сервиса недоступен")
             return
         }
         if (TgProxy.running && TgProxy.probePort()) {
-            TgProxyNotify.update(this, "Telegram-прокси работает · 127.0.0.1:${TgProxy.activePort}")
+            TgProxyNotify.update(this, "Telegram-сервис работает · 127.0.0.1:${TgProxy.activePort}")
             return
         }
         if (TgProxy.running) TgProxy.stop()
@@ -102,10 +102,10 @@ class TgProxyService : Service() {
         if (manualStop) return
         val rc = TgProxy.start(this, s, secret)
         if (rc == 0) {
-            TgProxyNotify.update(this, "Telegram-прокси работает · 127.0.0.1:${TgProxy.activePort}")
+            TgProxyNotify.update(this, "Telegram-сервис работает · 127.0.0.1:${TgProxy.activePort}")
         } else {
             val err = TgProxy.status.value.message.ifBlank { "код $rc" }
-            TgProxyNotify.update(this, "Ошибка Telegram-прокси: $err")
+            TgProxyNotify.update(this, "Ошибка Telegram-сервиса: $err")
         }
     }
 

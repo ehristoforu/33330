@@ -130,7 +130,7 @@ object NativeCarrierRegistry {
             CarrierKind.AIVPN -> aivpnConfig(profile)
             CarrierKind.SSTP -> sstpConfig(profile)
             CarrierKind.JOREY -> joreyConfig(profile, socksPort, udpPort)
-            CarrierKind.TOTS -> error("ToTS запускается через VpnService TUN")
+            CarrierKind.TOTS -> error("ToTS запускается через системный TUN-сервис")
         }
         if (kind != CarrierKind.WDTTPLUS && kind != CarrierKind.JOREY && kind != CarrierKind.TOTS) {
             o.put("socks", "127.0.0.1:$socksPort")
@@ -683,12 +683,12 @@ object NativeCarrierRegistry {
     private fun s3BypassConfig(profile: Profile): JSONObject {
         val o = NativeSchema.initialConfig(profile)
         o.put("type", "s3bypass")
-        val storage = o.optJSONObject("storage") ?: error("S3 Bypass: нет storage")
+        val storage = o.optJSONObject("storage") ?: error("S3-профиль: нет storage")
         require(storage.optString("bucket").isNotBlank() && storage.optString("accessKey").isNotBlank() && storage.optString("secretKey").isNotBlank()) {
-            "S3 Bypass: заполните bucket, accessKey, secretKey"
+            "S3-профиль: заполните bucket, accessKey, secretKey"
         }
         require(storage.optString("endpoint").isNotBlank() || storage.optString("region").isNotBlank()) {
-            "S3 Bypass: укажите endpoint или region"
+            "S3-профиль: укажите endpoint или region"
         }
         return o
     }
@@ -696,20 +696,20 @@ object NativeCarrierRegistry {
     private fun aivpnConfig(profile: Profile): JSONObject {
         val o = NativeSchema.initialConfig(profile)
         val key = o.optString("key").trim()
-        require(key.startsWith("aivpn://", true)) { "AIVPN: некорректный ключ" }
+        require(key.startsWith("aivpn://", true)) { "AI-профиль: некорректный ключ" }
         val payload = runCatching {
             val raw = key.substring(8).trimEnd('=')
             JSONObject(String(java.util.Base64.getUrlDecoder().decode(raw), Charsets.UTF_8))
-        }.getOrNull() ?: error("AIVPN: некорректный ключ")
-        require(payload.optString("s").isNotBlank() && payload.optString("k").isNotBlank()) { "AIVPN: некорректный ключ" }
+        }.getOrNull() ?: error("AI-профиль: некорректный ключ")
+        require(payload.optString("s").isNotBlank() && payload.optString("k").isNotBlank()) { "AI-профиль: некорректный ключ" }
         val mask = o.optString("mask", "auto").ifBlank { "auto" }
         require(mask in setOf(
             "auto", "webrtc_zoom_v3", "quic_https_v2", "webrtc_yandex_telemost_v1",
             "webrtc_vk_teams_v1", "webrtc_sberjazz_v1", "telegram_calls_v1", "whatsapp_voip_v1",
             "vk_video_v1", "sber_salute_v1", "avito_api_v1",
-        )) { "AIVPN: неизвестная маска" }
+        )) { "AI-профиль: неизвестная маска" }
         val adaptive = o.optInt("adaptive_level", 0)
-        require(adaptive in 0..3) { "AIVPN: неверный уровень адаптации" }
+        require(adaptive in 0..3) { "AI-профиль: неверный уровень адаптации" }
         val admin = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
         val dnsValue = o.opt("dns")
         val dnsList = when (dnsValue) {
@@ -718,7 +718,7 @@ object NativeCarrierRegistry {
             else -> emptyList()
         }
         require(dnsList.size <= 4 && dnsList.all { it.matches(Regex("^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$")) }) {
-            "AIVPN: DNS — до четырёх IPv4-адресов"
+            "AI-профиль: DNS — до четырёх IPv4-адресов"
         }
         o.put("type", "aivpn")
         o.put("key", key)

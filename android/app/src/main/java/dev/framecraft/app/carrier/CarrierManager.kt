@@ -46,7 +46,7 @@ object CarrierManager {
         stop()
         val kind = NativeCarrierRegistry.kindForProfile(profile)
             ?: error("Native carrier для протокола «${profile.protocol}» не поддерживается")
-        require(kind != CarrierKind.TOTS) { "ToTS запускается через TUN VpnService" }
+        require(kind != CarrierKind.TOTS) { "ToTS запускается через системный TUN-сервис" }
         val binary = NativeCarrierRegistry.executable(context, kind)
             ?: error("Библиотека ${kind.executable} не найдена (протокол ${kind.protocol})")
         val tcpPort = ServerSocket(0).use { it.localPort }

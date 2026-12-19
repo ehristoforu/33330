@@ -177,14 +177,14 @@ fun SettingsDialog(
                     if (category == 1) {
                         Text("Сеть и соединение", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         SettingSwitchRow(
-                            title = "Блокировать IPv6",
+                            title = "Отключать IPv6",
                             subtitle = "Исключить утечки IPv6",
                             checked = s.blockIPv6,
                             onCheckedChange = { v -> vm.updateSettings { it.copy(blockIPv6 = v) } },
                         )
                         SettingSwitchRow(
                             title = "Kill switch",
-                            subtitle = "Блокировать интернет при отключении",
+                            subtitle = "Приостанавливать интернет при отключении",
                             checked = s.killSwitch,
                             onCheckedChange = { v ->
                                 vm.updateSettings { it.copy(killSwitch = v) }
@@ -236,7 +236,7 @@ fun SettingsDialog(
                     if (category == 2) {
                         BackgroundAccessSection()
                         Text(
-                            "Telegram-прокси работает в отдельном фоновом сервисе и автоматически восстанавливается после сна, смены сети и обновления приложения.",
+                            "Telegram-сервис работает в отдельном фоновом сервисе и автоматически восстанавливается после сна, смены сети и обновления приложения.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

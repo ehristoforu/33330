@@ -81,7 +81,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
         else -> "Turn"
     }
     val protocolLabel = when (cfg.settings.netMode) {
-        "base" -> "Desync"
+        "base" -> "Base"
         "tor" -> listOfNotNull("Tor", activeProfile?.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
         "dns" -> activeProfile?.let { "${it.protocol} · ${it.name}" } ?: core.activeCarrier.ifBlank { "DNS" }
         else -> activeProfile?.let { p ->

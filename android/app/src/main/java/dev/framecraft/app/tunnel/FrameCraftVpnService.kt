@@ -180,7 +180,7 @@ class FrameCraftVpnService : VpnService() {
             Telemetry.reset()
             if (stopping) return@thread
             if (!DesyncProxy.available) {
-                fatal("libdesync.so не загружена")
+                fatal("движок Base не загружен")
                 return@thread
             }
             val s = cfg.settings
@@ -254,7 +254,7 @@ class FrameCraftVpnService : VpnService() {
             )
             if (s.tgProxyEnabled) {
                 TgProxyService.start(this)
-                CoreController.log("[base] Telegram-прокси: сервис запущен")
+                CoreController.log("[base] Telegram-сервис: сервис запущен")
             }
             CoreController.updatePipeline(
                 carrier = PipelineStepState.OK,
@@ -332,10 +332,10 @@ class FrameCraftVpnService : VpnService() {
         applyRouting(builder, routing)
         applyRoutingPackages(builder, routing)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
-            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
         } ?: run {
-            fatal("VpnService.establish() вернул null")
+            fatal("TUN: establish() вернул null")
             return
         }
         tun = fd
@@ -516,10 +516,10 @@ class FrameCraftVpnService : VpnService() {
         applyRouting(builder, routing)
         applyRoutingPackages(builder, routing)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
-            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
         } ?: run {
-            fatal("VpnService.establish() вернул null")
+            fatal("TUN: establish() вернул null")
             return
         }
         tun = fd
@@ -580,10 +580,10 @@ class FrameCraftVpnService : VpnService() {
             dns.forEach { runCatching { builder.addDnsServer(it) } }
             applyRoutingPackages(builder, cfg.settings.routing)
             val fd = runCatching { builder.establish() }.getOrElse { error ->
-                fatal("VpnService.establish(): ${error.message ?: error.javaClass.simpleName}")
+                fatal("TUN: establish(): ${error.message ?: error.javaClass.simpleName}")
                 return@thread
             } ?: run {
-                fatal("VpnService.establish() вернул null")
+                fatal("TUN: establish() вернул null")
                 return@thread
             }
             tun = fd
@@ -683,11 +683,11 @@ class FrameCraftVpnService : VpnService() {
         applyRoutingPackages(builder, routing)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             CarrierManager.stop()
-            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
         } ?: run {
             CarrierManager.stop()
-            fatal("VpnService.establish() вернул null")
+            fatal("TUN: establish() вернул null")
             return
         }
         tun = fd
@@ -986,10 +986,10 @@ class FrameCraftVpnService : VpnService() {
         applyRoutingPackages(builder, split)
 
         val fd = runCatching { builder.establish() }.getOrElse { e ->
-            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
         } ?: run {
-            fatal("VpnService.establish() вернул null")
+            fatal("TUN: establish() вернул null")
             return
         }
         tun = fd
@@ -1037,10 +1037,10 @@ class FrameCraftVpnService : VpnService() {
         runCatching { builder.addDisallowedApplication(packageName) }
 
         val fd = runCatching { builder.establish() }.getOrElse { e ->
-            fatal("VpnService.establish(): ${e.message ?: e.javaClass.simpleName}")
+            fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
         } ?: run {
-            fatal("VpnService.establish() вернул null")
+            fatal("TUN: establish() вернул null")
             return
         }
         tun = fd
@@ -1111,7 +1111,7 @@ class FrameCraftVpnService : VpnService() {
             @Suppress("DEPRECATION")
             startForeground(NOTIF_ID, notif)
         }
-        CoreController.log("[killswitch] интернет заблокирован без соединения")
+        CoreController.log("[killswitch] интернет приостановлен без соединения")
         return true
     }
 
@@ -1132,10 +1132,10 @@ class FrameCraftVpnService : VpnService() {
         )
         return Notification.Builder(this, CHANNEL)
             .setContentTitle("FrameCraft")
-            .setContentText("Интернет заблокирован: соединение выключено")
+            .setContentText("Доступ приостановлен: соединение выключено")
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentIntent(pi)
-            .addAction(Notification.Action.Builder(null, "Отключить блокировку", unlock).build())
+            .addAction(Notification.Action.Builder(null, "Возобновить доступ", unlock).build())
             .setOngoing(true)
             .build()
     }

@@ -25,7 +25,7 @@ fun BackgroundAccessBanner(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            "Система ограничивает фоновую работу — прокси может остановиться после сворачивания.",
+            "Система ограничивает фоновую работу — сервис может остановиться после сворачивания.",
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
@@ -53,7 +53,7 @@ fun BackgroundAccessSection(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Фоновая работа", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.primary)
         Text(
-            if (restricted) "Ограничена системой: разрешите автозапуск и работу в фоне, чтобы Telegram-прокси не останавливался."
+            if (restricted) "Ограничена системой: разрешите автозапуск и работу в фоне, чтобы Telegram-сервис не останавливался."
             else "Ограничений батареи нет. Дополнительно можно включить автозапуск в прошивке.",
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,

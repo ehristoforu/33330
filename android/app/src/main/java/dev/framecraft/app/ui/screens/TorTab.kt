@@ -327,7 +327,7 @@ fun TorTab(
                 )
             }
             if (s.torMasking) {
-                HintText("Padding добавляет случайный трафик против анализа; IAT обфусцирует тайминги obfs4.")
+                HintText("Padding добавляет случайный трафик; IAT меняет интервалы obfs4.")
                 TorSwitchRow(
                     title = "Padding соединений",
                     subtitle = "ConnectionPadding 1",
@@ -342,7 +342,7 @@ fun TorTab(
                 )
                 TorSwitchRow(
                     title = "Только порты 80/443",
-                    subtitle = "FascistFirewall: строгие порты для сетей с блокировками",
+                    subtitle = "FascistFirewall: строгие порты для ограниченных сетей",
                     checked = s.torFirewallPorts,
                     onChange = { v -> vm.updateSettings { it.copy(torFirewallPorts = v) } },
                 )
