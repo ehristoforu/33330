@@ -20,12 +20,10 @@ object TorBoot {
             if (addr != null) {
                 val p = addr.substringAfterLast(':').toIntOrNull() ?: port
                 onSocks(addr, p)
-                CoreController.log("[tor] Tor слушает SOCKS на $addr")
                 return
             }
             if (port > 0) {
                 onSocks("127.0.0.1:$port", port)
-                CoreController.log("[tor] Tor слушает SOCKS на порту $port")
                 return
             }
             Thread.sleep(100)
@@ -45,9 +43,6 @@ object TorBoot {
         if (addr != null) {
             val port = addr.substringAfterLast(':').toIntOrNull() ?: TorEngine.DNS_PORT
             onDns(addr, port)
-            CoreController.log("[tor] Tor слушает DNS на $addr")
-        } else {
-            CoreController.log("[tor] DNSPort не поднят, DNS через SOCKS")
         }
     }
 
@@ -74,7 +69,7 @@ object TorBoot {
             val err = probe(port, 5000)
             if (err == null) {
                 val suffix = if (attempt > 1) " · проверок $attempt" else ""
-                CoreController.log("[tor] SOCKS готов$suffix")
+                CoreController.log("[tor] SOCKS готов · 127.0.0.1:$port$suffix")
                 return
             }
             if (attempt == 1 || now - lastLog >= 15_000) {
@@ -124,7 +119,6 @@ object TorBoot {
         val end = System.currentTimeMillis() + 15 * 60_000
         var lastPct = -1
         var lastChange = System.currentTimeMillis()
-        var lastHeartbeat = 0L
         var lastPhaseKey = ""
         var lastPhase = ""
         while (System.currentTimeMillis() < end) {
@@ -146,27 +140,9 @@ object TorBoot {
                 changed = true
                 CoreController.log("[tor] bootstrap: $lastPhase")
             }
-            if (changed) {
-                lastChange = now
-                lastHeartbeat = now
-            }
-            if (pct >= 100) {
-                CoreController.log("[tor] bootstrap 100%")
-                return
-            }
+            if (changed) lastChange = now
+            if (pct >= 100) return
             val stalledSec = (now - lastChange) / 1000
-            if (raw.isNotEmpty() && now - lastHeartbeat >= 30_000) {
-                lastHeartbeat = now
-                val label = buildString {
-                    if (lastPct >= 0) append("$lastPct%")
-                    val tag = parsed?.tag.orEmpty()
-                    if (tag.isNotBlank()) {
-                        if (isNotEmpty()) append(" · ")
-                        append(tag)
-                    }
-                }.ifBlank { lastPhase.take(80) }
-                CoreController.log("[tor] bootstrap без прогресса ${stalledSec}с · $label")
-            }
             if (stallTimeoutSec > 0 && stalledSec >= stallTimeoutSec) {
                 val where = if (lastPct >= 0) " на $lastPct%" else ""
                 throw TorEngine.TorStalled(

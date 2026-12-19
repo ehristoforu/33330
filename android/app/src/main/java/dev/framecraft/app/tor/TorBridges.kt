@@ -176,15 +176,19 @@ object TorBridges {
     private data class SourceEntry(val origin: String, val lines: List<String>)
 
     fun organize(lines: Iterable<String>): List<String> {
-        val grouped = LinkedHashMap<String, LinkedHashSet<String>>()
+        val grouped = LinkedHashMap<String, MutableMap<String, String>>()
         for (raw in lines) {
             val line = raw.trim()
             val kind = kindOf(line) ?: continue
             if (kind !in AUTO_KINDS) continue
-            val bucket = grouped.getOrPut(kind) { LinkedHashSet() }
-            if (bucket.size < AUTO_PER_KIND) bucket += line
+            val b = parse(line) ?: continue
+            val bucket = grouped.getOrPut(kind) { LinkedHashMap() }
+            if (bucket.size >= AUTO_PER_KIND) continue
+            val key = b.fingerprint.takeIf { it.isNotBlank() }
+                ?: listOf(b.host, b.port.toString(), b.url, b.fronts.sorted().joinToString(",")).joinToString("|")
+            bucket.putIfAbsent("$kind|$key", line)
         }
-        return AUTO_KINDS.flatMap { kind -> grouped[kind].orEmpty() }
+        return AUTO_KINDS.flatMap { kind -> grouped[kind]?.values.orEmpty() }
     }
 
     fun sourceLabel(source: String): String {

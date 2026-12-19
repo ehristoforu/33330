@@ -15,6 +15,7 @@ import org.torproject.jni.TorService
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 object TorEngine {
     const val SOCKS_PORT = 9050
@@ -34,7 +35,8 @@ object TorEngine {
     @Volatile private var bound = false
     @Volatile private var torService: TorService? = null
     private var conn: ServiceConnection? = null
-    private var statusReceiver: android.content.BroadcastReceiver? = null
+    private val runGen = AtomicLong(0)
+    @Volatile private var pluginActive = false
 
     @Volatile private var cancelled = false
 
@@ -52,12 +54,13 @@ object TorEngine {
         stallTimeoutSec: Int = 0,
         spec: TorSpec? = null,
     ): Result<Unit> = runCatching {
-        if (bound || torService != null) hardStop(ctx)
+        if (bound || torService != null || conn != null) hardStop(ctx)
         cancelled = false
+        val gen = runGen.incrementAndGet()
         resetAddrs()
         val s = spec ?: TorPlanner.build(ctx, cfg, p)
         CoreController.log("[tor] попытка: ${s.label} · мостов ${s.bridges.size}")
-        startAttempt(ctx, s, p, cfg, stallTimeoutSec)
+        startAttempt(ctx, s, p, cfg, stallTimeoutSec, gen)
     }
 
     private fun resetAddrs() {
@@ -67,35 +70,32 @@ object TorEngine {
         dnsAddr = "127.0.0.1:$DNS_PORT"
     }
 
-    private fun checkCancel() {
-        if (cancelled) throw TorCancelled()
+    private fun checkCancel(gen: Long) {
+        if (cancelled || runGen.get() != gen) throw TorCancelled()
     }
 
     fun hardStop(ctx: Context) {
         cancelled = true
-        runCatching { controller?.stop(IPtProxy.Snowflake) }
-        runCatching { controller?.stop(IPtProxy.Obfs4) }
-        runCatching { controller?.stop(IPtProxy.MeekLite) }
-        runCatching { controller?.stop(IPtProxy.Webtunnel) }
-        conn?.let { runCatching { ctx.unbindService(it) } }
+        runGen.incrementAndGet()
+        val c = controller
+        if (pluginActive) {
+            pluginActive = false
+            runCatching { c?.stop(IPtProxy.Snowflake) }
+            runCatching { c?.stop(IPtProxy.Obfs4) }
+            runCatching { c?.stop(IPtProxy.MeekLite) }
+            runCatching { c?.stop(IPtProxy.Webtunnel) }
+        }
+        val oldConn = conn
         conn = null
         bound = false
-        val old = torService
-        runCatching { ctx.stopService(Intent(ctx, TorService::class.java)) }
+        val oldService = torService
         torService = null
-        if (old != null) {
-            val end = System.currentTimeMillis() + 5_000
-            while (System.currentTimeMillis() < end) {
-                val phase = runCatching { old.getInfo("status/bootstrap-phase") }.getOrNull()
-                if (phase.isNullOrBlank()) break
-                Thread.sleep(50)
-            }
-            Thread.sleep(100)
-        }
+        if (oldConn != null) runCatching { ctx.unbindService(oldConn) }
+        if (oldService != null) runCatching { ctx.stopService(Intent(ctx, TorService::class.java)) }
         resetAddrs()
     }
 
-    private fun startAttempt(ctx: Context, spec: TorSpec, p: Profile, cfg: AppConfig, stallTimeoutSec: Int) {
+    private fun startAttempt(ctx: Context, spec: TorSpec, p: Profile, cfg: AppConfig, stallTimeoutSec: Int, gen: Long) {
         var ptPort = 0
         val plugin = spec.plugin
         if (plugin != null) {
@@ -104,10 +104,11 @@ object TorEngine {
             )
             runCatching { c.stop(plugin) }
             if (plugin == IPtProxy.Snowflake) TorSpecWriter.configureSnowflake(c, spec)
+            pluginActive = true
             c.start(plugin, null)
             val deadline = System.currentTimeMillis() + 10_000
             while (System.currentTimeMillis() < deadline) {
-                checkCancel()
+                checkCancel(gen)
                 val port = c.port(plugin)
                 if (port in 1..65535) {
                     ptPort = port.toInt()
@@ -120,22 +121,26 @@ object TorEngine {
         }
 
         TorSpecWriter.writeTorrc(ctx, spec, p, ptPort, cfg.settings)
-        bindTor(ctx)
+        bindTor(ctx, gen)
+        checkCancel(gen)
         val svc = torService ?: throw IllegalStateException("TorService недоступен")
-        TorBoot.waitSocks(svc, ::checkCancel) { addr, port ->
+        TorBoot.waitSocks(svc, { checkCancel(gen) }) { addr, port ->
             socksAddr = addr
             socksPort = port
         }
-        TorBoot.waitBootstrap(svc, stallTimeoutSec, ::checkCancel) { pct ->
+        checkCancel(gen)
+        TorBoot.waitBootstrap(svc, stallTimeoutSec, { checkCancel(gen) }) { pct ->
             CoreController.setTorProgress(pct)
             TorRouter.onProgress(pct)
         }
-        TorBoot.waitReady(socksPort, ::checkCancel, svc)
+        checkCancel(gen)
+        TorBoot.waitReady(socksPort, { checkCancel(gen) }, svc)
+        checkCancel(gen)
         TorBoot.refreshDns(svc) { addr, port ->
             dnsAddr = addr
             dnsPort = port
         }
-        CoreController.log("[tor] SOCKS $socksAddr готов")
+        checkCancel(gen)
     }
 
     fun probe(timeoutMs: Int = 20_000): String? = TorBoot.probe(socksPort, timeoutMs)
@@ -155,17 +160,12 @@ object TorEngine {
     private fun newController(ctx: Context): Controller? {
         val events = object : OnTransportEvents {
             override fun connected(name: String?) {
-                dev.framecraft.app.tunnel.CoreController.log("[tor] PT $name подключён")
             }
 
             override fun error(name: String?, error: Exception?) {
-                dev.framecraft.app.tunnel.CoreController.log("[tor] PT $name: ${error?.message ?: "неизвестно"}")
             }
 
             override fun stopped(name: String?, error: Exception?) {
-                if (error != null) {
-                    dev.framecraft.app.tunnel.CoreController.log("[tor] PT $name: ${error.message}")
-                }
             }
         }
         for (base in listOf(ctx.filesDir, ctx.noBackupFilesDir, ctx.cacheDir)) {
@@ -187,83 +187,67 @@ object TorEngine {
         "lyrebird ${IPtProxy.lyrebirdVersion()}, snowflake ${IPtProxy.snowflakeVersion()}"
     }.getOrElse { "IPtProxy не загрузился: ${it.message}" }
 
-    private fun bindTor(ctx: Context) {
+    private fun bindTor(ctx: Context, gen: Long) {
         if (bound && torService != null) return
-        conn?.let { runCatching { ctx.unbindService(it) } }
+        val oldConn = conn
         conn = null
         bound = false
         torService = null
-        registerTorStatus(ctx)
+        if (oldConn != null) runCatching { ctx.unbindService(oldConn) }
         val latch = CountDownLatch(1)
         val sc = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                if (cancelled || runGen.get() != gen) {
+                    latch.countDown()
+                    return
+                }
                 val svc = (binder as? TorService.LocalBinder)?.getService()
                 if (svc == null) {
-                    dev.framecraft.app.tunnel.CoreController.log(
-                        "[tor] binder ${binder?.javaClass?.name} не LocalBinder",
-                    )
+                    CoreController.log("[tor] binder ${binder?.javaClass?.name} не LocalBinder")
                     latch.countDown()
                     return
                 }
                 torService = svc
-                Thread {
-                    runCatching {
-                        val end = System.currentTimeMillis() + 60_000
-                        while (svc.torControlConnection == null && System.currentTimeMillis() < end) {
-                            Thread.sleep(50)
-                        }
-                    }
-                    latch.countDown()
-                }.start()
+                latch.countDown()
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
-                bound = false
-                torService = null
+                if (runGen.get() == gen) {
+                    bound = false
+                    torService = null
+                }
             }
         }
         val started = ctx.bindService(Intent(ctx, TorService::class.java), sc, Context.BIND_AUTO_CREATE)
-        conn = sc
         if (!started) throw IllegalStateException("bindService TorService вернул false")
-        if (!latch.await(60, TimeUnit.SECONDS)) {
-            throw IllegalStateException("TorService не подключился за 60 с")
+        conn = sc
+        if (cancelled || runGen.get() != gen) {
+            if (conn === sc) conn = null
+            runCatching { ctx.unbindService(sc) }
+            throw TorCancelled()
         }
+        val bindEnd = System.currentTimeMillis() + 60_000
+        var connected = false
+        while (System.currentTimeMillis() < bindEnd) {
+            checkCancel(gen)
+            if (latch.await(100, TimeUnit.MILLISECONDS)) {
+                connected = true
+                break
+            }
+        }
+        checkCancel(gen)
+        if (!connected) throw IllegalStateException("TorService не подключился за 60 с")
         val svc = torService ?: throw IllegalStateException("TorService вернул не локальный binder")
+        val ctrlEnd = System.currentTimeMillis() + 60_000
+        while (svc.torControlConnection == null && System.currentTimeMillis() < ctrlEnd) {
+            checkCancel(gen)
+            Thread.sleep(50)
+        }
+        checkCancel(gen)
         if (svc.torControlConnection == null) {
             throw IllegalStateException("TorService не открыл ControlSocket за 60 с")
         }
         bound = true
-        dev.framecraft.app.tunnel.CoreController.log("[tor] TorService подключён")
-    }
-
-    private fun registerTorStatus(ctx: Context) {
-        if (statusReceiver != null) return
-        runCatching { TorService.setBroadcastPackageName(ctx.packageName) }
-        val r = object : android.content.BroadcastReceiver() {
-            override fun onReceive(c: Context?, intent: Intent?) {
-                if (cancelled || torService == null) return
-                if (intent?.action == TorService.ACTION_ERROR) {
-                    val msg = intent.getStringExtra("android.intent.extra.TEXT") ?: return
-                    dev.framecraft.app.tunnel.CoreController.log("[ERR] Tor: $msg")
-                    return
-                }
-                val status = intent?.getStringExtra(TorService.EXTRA_STATUS) ?: return
-                if (status.equals("OFF", true) || status.equals("STOPPING", true)) return
-                dev.framecraft.app.tunnel.CoreController.log("[tor] статус: $status")
-            }
-        }
-        runCatching {
-            androidx.core.content.ContextCompat.registerReceiver(
-                ctx,
-                r,
-                android.content.IntentFilter().apply {
-                    addAction(TorService.ACTION_STATUS)
-                    addAction(TorService.ACTION_ERROR)
-                },
-                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
-            statusReceiver = r
-        }
     }
 
     fun stop(ctx: Context) {

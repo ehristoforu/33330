@@ -6,9 +6,10 @@ import dev.framecraft.app.data.Profile
 import dev.framecraft.app.tunnel.CoreController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.atomic.AtomicLong
 
 object TorRouter {
-    const val STALL_TIMEOUT_SECONDS = 90
+    const val STALL_TIMEOUT_SECONDS = 45
 
     private val AUTO_FALLBACK = listOf(
         TorTransport.SNOWFLAKE,
@@ -38,6 +39,8 @@ object TorRouter {
     val state: StateFlow<State> = _state
 
     @Volatile private var cancelled = false
+    @Volatile private var runId = 0L
+    private val runSeq = AtomicLong(0)
     private var connectedAt = 0L
     private var lastGoodKey = ""
 
@@ -57,6 +60,7 @@ object TorRouter {
     }
 
     fun stop() {
+        runId = runSeq.incrementAndGet()
         cancelled = true
         TorEngine.cancel()
         connectedAt = 0L
@@ -70,6 +74,8 @@ object TorRouter {
         profile: Profile,
         onReady: () -> Unit,
     ): Result<Unit> = runCatching {
+        val run = runSeq.incrementAndGet()
+        runId = run
         cancelled = false
         connectedAt = 0L
         val mode = TorPlanner.modeFor(cfg, profile)
@@ -89,7 +95,7 @@ object TorRouter {
 
         var lastError = ""
         specs.forEachIndexed { index, spec ->
-            checkCancelled()
+            checkCancelled(run)
             val attempt = index + 1
             CoreController.setTorProgress(-1)
             _state.value = _state.value.copy(
@@ -103,6 +109,7 @@ object TorRouter {
                 message = "Попытка $attempt/${specs.size} · $label",
             )
             val res = TorEngine.start(ctx, profile, cfg, STALL_TIMEOUT_SECONDS, spec)
+            checkCancelled(run)
             if (res.isSuccess) {
                 lastGoodKey = specKey(spec)
                 onReady()
@@ -111,10 +118,11 @@ object TorRouter {
                 return@runCatching
             }
             val err = res.exceptionOrNull()
-            if (err is TorEngine.TorCancelled || cancelled) throw Cancelled()
+            if (err is TorEngine.TorCancelled || cancelled || runId != run) throw Cancelled()
             lastError = err?.message ?: "неизвестная ошибка"
             CoreController.log("[tor] $label: $lastError")
             _state.value = _state.value.copy(lastError = lastError, message = "Переподключение · $label")
+            if (cancelled || runId != run) throw Cancelled()
             TorEngine.hardStop(ctx)
         }
         lastGoodKey = ""
@@ -167,8 +175,8 @@ object TorRouter {
         return out.distinctBy { "${it.pluginKey}|${it.amp}|${it.bridges.firstOrNull().orEmpty()}" }
     }
 
-    private fun checkCancelled() {
-        if (cancelled || Thread.currentThread().isInterrupted) throw Cancelled()
+    private fun checkCancelled(run: Long) {
+        if (cancelled || runId != run || Thread.currentThread().isInterrupted) throw Cancelled()
     }
 
     fun isConnected(): Boolean = _state.value.phase == Phase.CONNECTED
