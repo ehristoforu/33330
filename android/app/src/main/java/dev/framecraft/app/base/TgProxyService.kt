@@ -24,10 +24,6 @@ class TgProxyService : Service() {
     private val ops = Executors.newSingleThreadExecutor { r ->
         Thread(r, "tg-proxy-ops").apply { isDaemon = true }
     }
-    @Volatile private var active = false
-    @Volatile private var manualStop = false
-    @Volatile private var screenOn = true
-    @Volatile private var lastNetworkAt = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private val networkCheckScheduled = AtomicBoolean(false)
     private val networkCheck = Runnable {
@@ -40,6 +36,11 @@ class TgProxyService : Service() {
     private var opTaskQueued = false
     private var lastAttemptAt = 0L
     private var failCount = 0
+
+    @Volatile private var active = false
+    @Volatile private var manualStop = false
+    @Volatile private var screenOn = true
+    @Volatile private var lastNetworkAt = 0L
     private var watchdog: Thread? = null
     private var keepAlive: Thread? = null
     private var netCallback: ConnectivityManager.NetworkCallback? = null
@@ -70,8 +71,9 @@ class TgProxyService : Service() {
         active = true
         startLoops()
         when (action) {
-            ACTION_RESTART -> requestEnsure(forceRestart = true, reason = "ручной перезапуск")
+            ACTION_RESTART -> requestEnsure(forceRestart = true, reason = "перезапуск")
             ACTION_CHECK -> requestEnsure(forceRestart = false, reason = "проверка")
+            ACTION_SYNC -> requestEnsure(forceRestart = false, reason = "синхронизация")
             else -> requestEnsure(forceRestart = false, reason = "запуск")
         }
         return Service.START_STICKY
@@ -81,10 +83,16 @@ class TgProxyService : Service() {
         runCatching { FrameCraftStore(this).load().settings.tgProxyEnabled }.getOrDefault(false)
 
     private fun promote() {
-        val notif = TgProxyNotify.build(this, "Telegram-сервис работает")
+        val text = when {
+            TgProxy.running && TgProxy.activePort > 0 -> "Telegram-сервис работает · 127.0.0.1:${TgProxy.activePort}"
+            TgProxy.status.value.starting -> "Telegram-сервис запускается"
+            else -> "Telegram-сервис"
+        }
+        val notif = TgProxyNotify.build(this, text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
+            @Suppress("DEPRECATION")
             startForeground(NOTIF_ID, notif)
         }
     }
@@ -114,7 +122,7 @@ class TgProxyService : Service() {
                         }
                     }
                     if (stop) break
-                    ensureProxy(reason, restart)
+                    ensureProxy(restart, reason)
                 }
             }
         }.onFailure {
@@ -122,48 +130,46 @@ class TgProxyService : Service() {
         }
     }
 
-    private fun ensureProxy(reason: String, forceRestart: Boolean) {
+    private fun ensureProxy(forceRestart: Boolean, reason: String) {
         if (!active || manualStop) return
         if (!isEnabled()) {
-            active = false
-            TgProxy.stop()
-            stopForeground(Service.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            requestStop()
             return
         }
         if (!TgProxy.available) {
-            TgProxyNotify.update(this, "Движок Telegram-сервиса недоступен")
+            val why = TgProxy.unavailableReason.ifBlank { "библиотека не загружена" }
+            TgProxyNotify.update(this, "Движок Telegram-сервиса недоступен: $why")
             return
         }
-        if (!forceRestart && TgProxy.isHealthy(1200)) {
+        if (!forceRestart && TgProxy.isHealthy(1000)) {
             failCount = 0
             TgProxyNotify.update(this, "Telegram-сервис работает · 127.0.0.1:${TgProxy.activePort}")
             return
         }
         val now = System.currentTimeMillis()
         if (!forceRestart) {
-            val cooldown = if (failCount <= 0) 4_000L else minOf(300_000L, 5_000L * (1L shl failCount.coerceAtMost(6)))
+            val cooldown = if (failCount <= 0) 3000L else minOf(60_000L, 3000L * (1L shl failCount.coerceAtMost(4)))
             if (now - lastAttemptAt < cooldown) return
         }
         lastAttemptAt = now
-        if (forceRestart || TgProxy.running || TgProxy.activePort > 0) {
-            TgProxy.markRestart()
-            TgProxy.stop()
-        }
         val cfg = runCatching { FrameCraftStore(this).load() }.getOrNull() ?: return
         val s = cfg.settings
         val secret = TgProxy.ensureSecret(s) { value ->
             FrameCraftStore(this).updateSettings { it.copy(tgProxySecret = value) }
         }
         if (!active || manualStop) return
-        val rc = TgProxy.start(this, s, secret)
+        val effective = s.copy(tgProxySecret = secret)
+        val rc = if (forceRestart) {
+            TgProxy.restart(this, effective, secret)
+        } else {
+            TgProxy.start(this, effective, secret)
+        }
         if (rc == 0) {
             failCount = 0
-            lastAttemptAt = System.currentTimeMillis()
             TgProxyNotify.update(this, "Telegram-сервис работает · 127.0.0.1:${TgProxy.activePort}")
         } else {
             failCount++
-            val err = TgProxy.status.value.message.ifBlank { "код $rc" }
+            val err = TgProxy.status.value.error.ifBlank { "код $rc" }
             TgProxyNotify.update(this, "Ошибка Telegram-сервиса: $err")
         }
     }
@@ -226,7 +232,7 @@ class TgProxyService : Service() {
         if (now - lastNetworkAt < 3000L) return
         lastNetworkAt = now
         if (networkCheckScheduled.compareAndSet(false, true)) {
-            mainHandler.postDelayed(networkCheck, 2500L)
+            mainHandler.postDelayed(networkCheck, 1800L)
         }
     }
 
@@ -256,7 +262,7 @@ class TgProxyService : Service() {
                     }
                     PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
                         if (TgProxy.running) runCatching { TgProxy.onNetworkChanged() }
-                        if (!TgProxy.isHealthy(1200)) requestEnsure(false, "энергосбережение")
+                        requestEnsure(false, "энергосбережение")
                     }
                 }
             }
@@ -280,6 +286,8 @@ class TgProxyService : Service() {
     }
 
     private fun requestStop() {
+        manualStop = true
+        active = false
         mainHandler.post { doStop() }
     }
 
@@ -290,7 +298,11 @@ class TgProxyService : Service() {
         watchdog = null
         keepAlive?.interrupt()
         keepAlive = null
-        runCatching { ops.execute { runCatching { TgProxy.stop() } } }
+        runCatching {
+            ops.execute { runCatching { TgProxy.stop() } }
+        }.onFailure {
+            runCatching { TgProxy.stop() }
+        }
         stopForeground(Service.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -328,7 +340,8 @@ class TgProxyService : Service() {
         const val ACTION_STOP = "dev.framecraft.app.tg.STOP"
         const val ACTION_CHECK = "dev.framecraft.app.tg.CHECK"
         const val ACTION_RESTART = "dev.framecraft.app.tg.RESTART"
-        private const val WATCHDOG_MS = 120_000L
+        const val ACTION_SYNC = "dev.framecraft.app.tg.SYNC"
+        private const val WATCHDOG_MS = 60_000L
         private const val KEEPALIVE_MOBILE_MS = 45_000L
         private const val KEEPALIVE_WIFI_MS = 75_000L
 
@@ -340,40 +353,28 @@ class TgProxyService : Service() {
             }
         }
 
-        fun start(context: Context) {
+        fun start(context: Context) = send(context, ACTION_START)
+
+        fun sync(context: Context) {
             val inst = instance
             if (inst != null && inst.active) {
-                inst.requestEnsure(false, "запуск")
-                return
+                inst.requestEnsure(false, "синхронизация")
+            } else {
+                send(context, ACTION_SYNC)
             }
-            send(context, ACTION_START)
         }
 
-        fun check(context: Context) {
-            val inst = instance
-            if (inst != null && inst.active) {
-                inst.requestEnsure(false, "проверка")
-                return
-            }
-            send(context, ACTION_CHECK)
-        }
+        fun check(context: Context) = send(context, ACTION_CHECK)
 
-        fun restart(context: Context) {
-            val inst = instance
-            if (inst != null && inst.active) {
-                inst.requestEnsure(true, "ручной перезапуск")
-                return
-            }
-            send(context, ACTION_RESTART)
-        }
+        fun restart(context: Context) = send(context, ACTION_RESTART)
 
         fun stop(context: Context) {
             val inst = instance
             if (inst != null) {
                 inst.requestStop()
-                return
+            } else {
+                runCatching { TgProxy.stop() }
             }
-            runCatching { TgProxy.stop() }
             runCatching { context.stopService(Intent(context, TgProxyService::class.java)) }
         }
 
@@ -383,9 +384,9 @@ class TgProxyService : Service() {
             val inst = instance
             if (inst != null && inst.active) {
                 inst.requestEnsure(false, "приложение")
-                return
+            } else {
+                send(context, ACTION_START)
             }
-            send(context, ACTION_START)
         }
     }
 }

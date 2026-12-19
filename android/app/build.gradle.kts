@@ -102,7 +102,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     // Tor и pluggable transports (как в Orbot, GPL-3.0).
     implementation("info.guardianproject:tor-android:0.4.8.16")
-    implementation("net.java.dev.jna:jna:5.14.0@aar")
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation("com.netzarchitekten:IPtProxy:5.10.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     testImplementation("junit:junit:4.13.2")

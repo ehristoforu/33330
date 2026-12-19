@@ -30,15 +30,15 @@ object TgProxyNotify {
             context, 10, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val stop = PendingIntent.getService(
+        val stop = PendingIntent.getForegroundService(
             context, 11, Intent(context, TgProxyService::class.java).setAction(TgProxyService.ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val check = PendingIntent.getService(
+        val check = PendingIntent.getForegroundService(
             context, 12, Intent(context, TgProxyService::class.java).setAction(TgProxyService.ACTION_CHECK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val restart = PendingIntent.getService(
+        val restart = PendingIntent.getForegroundService(
             context, 13, Intent(context, TgProxyService::class.java).setAction(TgProxyService.ACTION_RESTART),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
