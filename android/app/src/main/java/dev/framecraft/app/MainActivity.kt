@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.tunnel.ConnectionCooldown
+import dev.framecraft.app.tunnel.CoreController
 import dev.framecraft.app.tunnel.FrameCraftVpnService
 import dev.framecraft.app.ui.FrameCraftApp
 import dev.framecraft.app.ui.components.LocalShowHints
@@ -174,6 +175,12 @@ class MainActivity : ComponentActivity() {
 
     private fun stopSession() {
         ConnectionCooldown.arm()
-        startService(Intent(this, FrameCraftVpnService::class.java).setAction(FrameCraftVpnService.ACTION_STOP))
+        val sent = runCatching {
+            startService(Intent(this, FrameCraftVpnService::class.java).setAction(FrameCraftVpnService.ACTION_STOP))
+        }.isSuccess
+        if (!sent) {
+            CoreController.stop(preserveError = false)
+            vm.notify("Отключено")
+        }
     }
 }

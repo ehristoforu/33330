@@ -16,6 +16,9 @@ class CarrierProcess private constructor(
     @Volatile var lastError: String = ""
         private set
 
+    @Volatile var fatalReason: String = ""
+        private set
+
     fun isAlive(): Boolean = process.isAlive
 
     fun turnAccountLostReason(): String? = turnAccount?.lostReason()
@@ -23,10 +26,12 @@ class CarrierProcess private constructor(
     fun stop() {
         runCatching { turnAccount?.close() }
         runCatching { process.destroy() }
-        if (!process.waitFor(2, TimeUnit.SECONDS)) {
+        val exited = runCatching { process.waitFor(800, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+        if (!exited) {
             runCatching { process.destroyForcibly() }
+            runCatching { process.waitFor(300, TimeUnit.MILLISECONDS) }
         }
-        configFile.parentFile?.deleteRecursively()
+        runCatching { configFile.parentFile?.deleteRecursively() }
     }
 
     companion object {
@@ -115,9 +120,15 @@ class CarrierProcess private constructor(
                 Thread({
                     runCatching {
                         process.inputStream.bufferedReader().forEachLine { line ->
-                            val clean = NativeCarrierRegistry.redact(line)
+                            val clean = NativeCarrierRegistry.redact(CarrierOutput.clean(line))
+                            if (clean.isBlank()) return@forEachLine
                             if (kind == CarrierKind.QWDTT && NativeCarrierRegistry.isNoisyLog(clean)) return@forEachLine
-                            cp.lastError = clean.takeLast(300)
+                            if (CarrierOutput.isFatal(clean)) {
+                                cp.fatalReason = CarrierOutput.readable(clean).takeLast(200)
+                                cp.lastError = cp.fatalReason
+                            } else if (CarrierOutput.isError(clean)) {
+                                cp.lastError = CarrierOutput.readable(clean).takeLast(200)
+                            }
                             onLog(clean)
                         }
                     }

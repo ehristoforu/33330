@@ -119,9 +119,21 @@ class DnsAutoTest {
         val c = Profile(id = "c", protocol = "nostr")
         val items = listOf(a, b, c)
         assertEquals(listOf("b", "a", "c"), DnsRouter.order(items, "", "b").map { it.id })
-        assertEquals(listOf("b", "c"), DnsRouter.order(items, "a", "").map { it.id })
-        assertEquals(listOf("a", "b"), DnsRouter.order(items, "c", "").map { it.id })
+        assertEquals(listOf("a", "b", "c"), DnsRouter.order(items, "", "z").map { it.id })
+        assertEquals(listOf("b", "c", "a"), DnsRouter.order(items, "a", "").map { it.id })
+        assertEquals(listOf("c", "a", "b"), DnsRouter.order(items, "b", "").map { it.id })
+        assertEquals(listOf("a", "b", "c"), DnsRouter.order(items, "c", "").map { it.id })
         assertEquals(listOf("a", "c"), DnsRouter.order(listOf(a, c), "b", "").map { it.id })
-        assertEquals(emptyList<String>(), DnsRouter.order(listOf(a), "a", "").map { it.id })
+        assertEquals(listOf("a"), DnsRouter.order(listOf(a), "a", "").map { it.id })
+    }
+
+    @Test
+    fun prioritizesSharedDnsKeysOverSlipnetSsh() {
+        val text = """
+            ${slipnetLink("dnstt_ssh")}
+            ${whiteLink("cottendns", "cottendns", "c.example.com")}
+        """.trimIndent()
+        val parsed = DnsAutoKeys.parseText(text, null)
+        assertEquals(listOf("cottendns", "slipnet"), parsed.profiles.map { it.protocol })
     }
 }

@@ -1,10 +1,15 @@
 package dev.framecraft.app.dns
 
 import android.content.Context
+import dev.framecraft.app.carrier.CarrierCancelled
+import dev.framecraft.app.carrier.CarrierManager
+import dev.framecraft.app.carrier.CarrierRaceEvent
+import dev.framecraft.app.carrier.CarrierRacePhase
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.SlipnetCrypto
+import dev.framecraft.app.network.FrameCraftNetworkHelper
 import dev.framecraft.app.tunnel.CoreController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +32,10 @@ object DnsRouter {
 
     class Cancelled : Exception("отменено")
 
+    private const val AUTO_CONCURRENCY = 4
+    private const val AUTO_READY_TIMEOUT_MS = 36_000L
+    private const val MANUAL_READY_TIMEOUT_MS = 90_000L
+
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
 
@@ -40,7 +49,6 @@ object DnsRouter {
         runId = runSeq.incrementAndGet()
         cancelled = true
         connectedAt = 0L
-        lastGoodId = ""
         _state.value = State()
     }
 
@@ -49,7 +57,7 @@ object DnsRouter {
         if (rotateFrom.isNotBlank()) {
             val index = candidates.indexOfFirst { it.id == rotateFrom }
             if (index < 0) return candidates
-            return candidates.drop(index + 1) + candidates.take(index)
+            return candidates.drop(index + 1) + candidates.take(index + 1)
         }
         if (lastGood.isBlank()) return candidates
         val index = candidates.indexOfFirst { it.id == lastGood }
@@ -60,8 +68,12 @@ object DnsRouter {
     private fun buildCandidates(cfg: AppConfig, manual: Profile?): List<Profile> {
         val out = mutableListOf<Profile>()
         if (cfg.settings.dnsAuto) out += DnsAutoKeys.profiles(cfg.autoDns.keys)
-        if (manual != null) out += manual
+        if (manual != null && (!cfg.settings.dnsAuto || out.isEmpty())) out += manual
         return out.distinctBy { it.id }
+    }
+
+    private fun checkCancelled(run: Long) {
+        if (cancelled || runId != run || Thread.currentThread().isInterrupted) throw Cancelled()
     }
 
     fun connect(
@@ -122,69 +134,108 @@ object DnsRouter {
         }
         val candidates = order(base, rotateFrom, if (rotateFrom.isBlank()) lastGoodId else "")
         if (candidates.isEmpty()) {
-            val message = "DNS: нет других ключей для переключения"
+            val message = "DNS: нет ключей для переключения"
             _state.value = State(phase = Phase.FAILED, message = message, lastError = message)
             throw IllegalStateException(message)
         }
         if (rotateFrom.isNotBlank()) lastGoodId = ""
 
-        CoreController.log("[dns] роутер: кандидатов ${candidates.size}")
+        val auto = effective.settings.dnsAuto
+        val concurrency = if (auto) AUTO_CONCURRENCY else 1
+        val timeoutMs = if (auto) AUTO_READY_TIMEOUT_MS else MANUAL_READY_TIMEOUT_MS
+        CoreController.log("[dns] роутер: кандидатов ${candidates.size} · параллельно до $concurrency")
         _state.value = State(
             phase = Phase.STARTING,
             attempts = candidates.size,
-            message = "Попытка 1/${candidates.size}",
+            message = "Запуск проверки ключей…",
         )
-        var lastError = ""
-        candidates.forEachIndexed { index, profile ->
-            checkCancelled(run)
-            val display = profile.name.ifBlank { profile.protocol }
-            _state.value = State(
-                phase = Phase.STARTING,
-                attempt = index + 1,
-                attempts = candidates.size,
-                profileId = profile.id,
-                profileName = display,
-                protocol = profile.protocol,
-                message = "Попытка ${index + 1}/${candidates.size} · $display",
-                lastError = lastError,
-            )
-            CoreController.log("[dns] роутер: ${index + 1}/${candidates.size} · $display (${profile.protocol})")
-            val res: Result<Unit> = try {
-                start(profile)
-            } catch (t: Throwable) {
-                if (t is Cancelled) throw t
-                Result.failure(t)
-            }
-            checkCancelled(run)
-            if (res.isSuccess) {
-                lastGoodId = profile.id
-                connectedAt = System.currentTimeMillis()
-                _state.value = _state.value.copy(
-                    phase = Phase.CONNECTED,
-                    profileId = profile.id,
-                    profileName = display,
-                    protocol = profile.protocol,
-                    connectedSinceMs = connectedAt,
-                    lastError = "",
-                    message = "Подключено · $display",
-                )
-                CoreController.log("[dns] роутер: подключено · $display")
-                return@runCatching profile
-            }
-            val err = res.exceptionOrNull()
-            if (err is Cancelled || cancelled || runId != run) throw Cancelled()
-            lastError = err?.message?.takeIf { it.isNotBlank() } ?: "ошибка подключения"
-            CoreController.log("[dns] роутер: $display — $lastError")
-            _state.value = _state.value.copy(lastError = lastError, message = "Сбой ключа · $display")
+
+        val dns = runCatching { FrameCraftNetworkHelper.dnsServers(ctx) }
+            .getOrDefault(emptyList())
+            .ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
+        val race = CarrierManager.race(
+            context = ctx,
+            profiles = candidates,
+            dns = dns,
+            timeoutMs = timeoutMs,
+            concurrency = concurrency,
+            isCancelled = { cancelled || runId != run },
+        ) { event -> handleRaceEvent(run, event) }
+        checkCancelled(run)
+        val winner = race.getOrElse { e ->
+            if (e is CarrierCancelled) throw Cancelled()
+            val message = e.message?.takeIf { it.isNotBlank() } ?: _state.value.lastError.ifBlank { "DNS-ключи недоступны" }
+            lastGoodId = ""
+            _state.value = _state.value.copy(phase = Phase.FAILED, message = message, lastError = message)
+            throw IllegalStateException(message)
         }
+        checkCancelled(run)
+
+        val display = winner.name.ifBlank { winner.protocol }
+        _state.value = _state.value.copy(
+            phase = Phase.STARTING,
+            profileId = winner.id,
+            profileName = display,
+            protocol = winner.protocol,
+            message = "Подключение · $display",
+            lastError = "",
+        )
+        CoreController.log("[dns] роутер: выбран ключ · $display (${winner.protocol})")
+        val res: Result<Unit> = try {
+            start(winner)
+        } catch (t: Throwable) {
+            if (t is Cancelled) throw t
+            Result.failure(t)
+        }
+        checkCancelled(run)
+        if (res.isSuccess) {
+            lastGoodId = winner.id
+            connectedAt = System.currentTimeMillis()
+            _state.value = _state.value.copy(
+                phase = Phase.CONNECTED,
+                profileId = winner.id,
+                profileName = display,
+                protocol = winner.protocol,
+                connectedSinceMs = connectedAt,
+                lastError = "",
+                message = "Подключено · $display",
+            )
+            CoreController.log("[dns] роутер: подключено · $display")
+            return@runCatching winner
+        }
+        val err = res.exceptionOrNull()
+        if (err is Cancelled || cancelled || runId != run) throw Cancelled()
+        runCatching { CarrierManager.stop() }
         lastGoodId = ""
-        val message = lastError.ifBlank { "DNS-ключи недоступны" }
-        _state.value = _state.value.copy(phase = Phase.FAILED, message = message, lastError = lastError)
+        val message = err?.message?.takeIf { it.isNotBlank() } ?: "ошибка подключения"
+        _state.value = _state.value.copy(phase = Phase.FAILED, message = message, lastError = message)
+        CoreController.log("[dns] роутер: $display — $message")
         throw IllegalStateException(message)
     }
 
-    private fun checkCancelled(run: Long) {
-        if (cancelled || runId != run || Thread.currentThread().isInterrupted) throw Cancelled()
+    private fun handleRaceEvent(run: Long, event: CarrierRaceEvent) {
+        if (cancelled || runId != run) return
+        val display = event.profile.name.ifBlank { event.profile.protocol }
+        when (event.phase) {
+            CarrierRacePhase.STARTING -> {
+                _state.value = _state.value.copy(
+                    phase = Phase.STARTING,
+                    attempt = event.attempt,
+                    attempts = event.attempts,
+                    profileId = event.profile.id,
+                    profileName = display,
+                    protocol = event.profile.protocol,
+                    message = "Проверка ${event.attempt}/${event.attempts} · $display",
+                )
+                CoreController.log("[dns] роутер: ${event.attempt}/${event.attempts} · $display (${event.profile.protocol})")
+            }
+            CarrierRacePhase.FAILED -> {
+                val err = event.error.ifBlank { "ошибка подключения" }
+                _state.value = _state.value.copy(lastError = err, message = "Сбой ключа · $display")
+                CoreController.log("[dns] роутер: $display — $err")
+            }
+            CarrierRacePhase.CONNECTED -> Unit
+        }
     }
 
     fun isConnected(): Boolean = _state.value.phase == Phase.CONNECTED

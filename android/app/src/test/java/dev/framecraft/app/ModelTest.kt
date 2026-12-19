@@ -105,7 +105,7 @@ class ModelTest {
                     .put("profileId", "p1")
                     .put("bridges", org.json.JSONArray().put("meek 1.1.1.1:443 url=https://x"))))
         val cfg = AppConfig.fromJson(o)
-        assertEquals(5, cfg.version)
+        assertEquals(6, cfg.version)
         val bridges = cfg.profiles.filter { it.carrier == "tor" }
         assertEquals(2, bridges.size)
         assertTrue(bridges.all { it.torBridgeGroup == "Мои мосты" })
@@ -253,5 +253,18 @@ class ModelTest {
         assertEquals("CottenDNS+SlipNet", back.autoDns.source)
         assertEquals(3, back.autoDns.skippedLocked)
         assertTrue(AppConfig.fromJson(JSONObject().put("version", 3)).settings.dnsAuto)
+    }
+
+    @Test
+    fun v5ConfigEnablesTgRemoteHideDeadByDefault() {
+        val old = JSONObject()
+            .put("version", 5)
+            .put("settings", JSONObject().put("tgRemoteHideDead", false))
+        val migrated = AppConfig.fromJson(old)
+        assertEquals(6, migrated.version)
+        assertTrue(migrated.settings.tgRemoteHideDead)
+
+        val fresh = AppConfig.fromJson(JSONObject().put("version", 6).put("settings", JSONObject().put("tgRemoteHideDead", false)))
+        assertEquals(false, fresh.settings.tgRemoteHideDead)
     }
 }

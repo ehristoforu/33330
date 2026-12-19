@@ -342,7 +342,7 @@ data class AppSettings(
     val tgRemoteTimeoutSec: Int = 5,
     val tgRemoteConcurrency: Int = 8,
     val tgRemoteAutoCheck: Boolean = true,
-    val tgRemoteHideDead: Boolean = false,
+    val tgRemoteHideDead: Boolean = true,
     val routing: SplitTunnel = SplitTunnel(),
 )
 
@@ -386,7 +386,7 @@ data class ManagedHost(
 }
 
 data class AppConfig(
-    val version: Int = 5,
+    val version: Int = 6,
     val activeId: String = "",
     val settings: AppSettings = AppSettings(),
     val profiles: List<Profile> = emptyList(),
@@ -526,7 +526,7 @@ data class AppConfig(
                 ?: SplitTunnel()
 
             return AppConfig(
-                version = 5,
+                version = 6,
                 activeId = o.optString("activeId"),
                 settings = AppSettings(
                     theme = s.optString("theme", "system"),
@@ -599,7 +599,7 @@ data class AppConfig(
                     tgRemoteTimeoutSec = s.optInt("tgRemoteTimeoutSec", 5).coerceIn(3, 12),
                     tgRemoteConcurrency = s.optInt("tgRemoteConcurrency", 8).coerceIn(1, 12),
                     tgRemoteAutoCheck = s.optBoolean("tgRemoteAutoCheck", true),
-                    tgRemoteHideDead = s.optBoolean("tgRemoteHideDead", false),
+                    tgRemoteHideDead = if (oldVersion < 6) true else s.optBoolean("tgRemoteHideDead", true),
                     routing = routing,
                 ),
                 profiles = migratedProfiles,

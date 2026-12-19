@@ -17,6 +17,8 @@ import android.net.NetworkRequest
 import android.net.VpnService
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
@@ -43,6 +45,8 @@ import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.dns.DnsRouter
 import java.net.InetAddress
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 class FrameCraftVpnService : VpnService() {
@@ -78,6 +82,12 @@ class FrameCraftVpnService : VpnService() {
     @Volatile private var dnsActiveId = ""
     @Volatile private var dnsSession = 0
     @Volatile private var dnsRotating = false
+    private val control = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "framecraft-service-control").apply { isDaemon = true }
+    }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val lifecycleSeq = AtomicLong(0L)
+    private val nativeLock = Any()
 
     override fun onCreate() {
         super.onCreate()
@@ -96,18 +106,16 @@ class FrameCraftVpnService : VpnService() {
         if (intent?.action == ACTION_STOP) {
             ConnectionCooldown.arm()
             userStopped = true
+            stopping = true
             cancelReconnect()
-            stopTunnel(preserveError = false)
-            val s = currentSettings()
-            if (s.killSwitch && startBlocker()) return START_STICKY
-            stopSelf()
+            runCatching { DnsRouter.stop() }
+            val gen = lifecycleSeq.incrementAndGet()
+            dispatchStop(gen, preserveError = false, allowKillSwitch = true)
             return START_NOT_STICKY
         }
         userStopped = false
         cancelReconnect()
-        closeBlocker()
-        stopTunnel(preserveError = false)
-        stopping = false
+        val gen = lifecycleSeq.incrementAndGet()
         val notif = notification("Подключение…")
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -115,7 +123,24 @@ class FrameCraftVpnService : VpnService() {
             @Suppress("DEPRECATION")
             startForeground(NOTIF_ID, notif)
         }
+        if (!control.isShutdown) {
+            control.execute {
+                if (userStopped || gen != lifecycleSeq.get()) return@execute
+                runCatching { handleStart(gen) }.onFailure { t ->
+                    if (!userStopped && gen == lifecycleSeq.get()) {
+                        fatal(t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName)
+                    }
+                }
+            }
+        }
+        return START_STICKY
+    }
 
+    private fun handleStart(gen: Long) {
+        closeBlocker()
+        stopTunnel(preserveError = false)
+        if (userStopped || gen != lifecycleSeq.get()) return
+        stopping = false
         val cfg = FrameCraftStore(this).load()
         appSettings = cfg.settings
         acquireLocks(cfg.settings)
@@ -123,34 +148,34 @@ class FrameCraftVpnService : VpnService() {
             val tp = torProfileFor(cfg)
             if (tp == null) {
                 fatal("нет Tor-профиля")
-                return START_NOT_STICKY
+                return
             }
             startTor(tp, cfg)
-            return START_STICKY
+            return
         }
         if (cfg.settings.netMode == "base") {
             startBase(cfg)
-            return START_STICKY
+            return
         }
         val vpnProfiles = cfg.profiles.filter { it.compatibleWithMode(cfg.settings.netMode) }
         val p = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
         val autoDns = cfg.settings.netMode == "dns" && cfg.settings.dnsAuto
         if (p == null && autoDns) {
             startDns(null, cfg)
-            return START_STICKY
+            return
         }
         if (p == null) {
             fatal("нет активного профиля")
-            return START_NOT_STICKY
+            return
         }
         if (p.carrier == "tor") {
             startTor(p, cfg)
-            return START_STICKY
+            return
         }
         if (p.protocol.equals("tots", ignoreCase = true)) {
             val effective = FrameCraftStore(this).effectiveProfile(p, cfg)
             startTots(effective, cfg)
-            return START_STICKY
+            return
         }
         if (NativeCarrierRegistry.isNativeProtocol(p.protocol)) {
             val effective = FrameCraftStore(this).effectiveProfile(p, cfg)
@@ -159,7 +184,7 @@ class FrameCraftVpnService : VpnService() {
             } else {
                 startNativeCarrier(effective, cfg)
             }
-            return START_STICKY
+            return
         }
         CoreController.start(this, p, 9000) { ip, dns, mtu ->
             openTun(cfg.settings.routing, ip, dns, mtu, cfg.settings.blockIPv6)
@@ -174,7 +199,19 @@ class FrameCraftVpnService : VpnService() {
                 fatal(err)
             }
         }
-        return START_STICKY
+    }
+
+    private fun dispatchStop(gen: Long, preserveError: Boolean, allowKillSwitch: Boolean) {
+        if (control.isShutdown) return
+        control.execute {
+            runCatching { stopTunnel(preserveError) }
+            val s = currentSettings()
+            mainHandler.post {
+                if (gen != lifecycleSeq.get() || !userStopped) return@post
+                if (allowKillSwitch && s.killSwitch && startBlocker()) return@post
+                stopSelf()
+            }
+        }
     }
 
     private fun torProfileFor(cfg: dev.framecraft.app.data.AppConfig): Profile? {
@@ -699,7 +736,7 @@ class FrameCraftVpnService : VpnService() {
             Telemetry.reset()
             if (dnsStale(session)) return@thread
             val res = DnsRouter.connect(this, cfg, manual) { candidate ->
-                establishDnsCandidate(candidate, cfg, auto, session)
+                establishDnsCandidate(candidate, cfg, session)
             }
             res.onSuccess { connected ->
                 if (dnsStale(session)) return@onSuccess
@@ -725,12 +762,7 @@ class FrameCraftVpnService : VpnService() {
         return profiles.firstOrNull { it.id == cfg.activeId } ?: profiles.firstOrNull()
     }
 
-    private fun establishDnsCandidate(
-        p: Profile,
-        cfg: AppConfig,
-        auto: Boolean,
-        session: Int,
-    ): Result<Unit> {
+    private fun establishDnsCandidate(p: Profile, cfg: AppConfig, session: Int): Result<Unit> {
         if (dnsStale(session)) return Result.failure(DnsRouter.Cancelled())
         CoreController.beginPipeline(cfg.settings.connectionPipelineEnabled, provider = PipelineStepState.RUNNING)
         CoreController.markConnecting(p.name.ifBlank { p.protocol }, "dns", p.protocol)
@@ -740,16 +772,15 @@ class FrameCraftVpnService : VpnService() {
                 IllegalStateException("hev-tunnel: ${dev.framecraft.app.tor.HevTunnel.loadError.ifBlank { "библиотека не загружена" }}"),
             )
         }
-        val dns = dev.framecraft.app.network.FrameCraftNetworkHelper.dnsServers(this)
-            .ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
-        val started = CarrierManager.start(this, p, dns, readyTimeoutMs = if (auto) 25_000L else 90_000L)
-        if (started.isFailure) {
-            if (dnsStale(session)) return Result.failure(DnsRouter.Cancelled())
-            CarrierManager.stop()
-            return Result.failure(IllegalStateException(started.exceptionOrNull()?.message ?: "carrier ${p.protocol} не запустился"))
-        }
         if (dnsStale(session)) return Result.failure(DnsRouter.Cancelled())
-        val socksPort = started.getOrThrow()
+        if (!CarrierManager.isRunning()) {
+            val err = CarrierManager.state.value.error.ifBlank { "carrier ${p.protocol} не запустился" }
+            return Result.failure(IllegalStateException(err))
+        }
+        val socksPort = CarrierManager.currentSocksPort()
+        if (socksPort !in 1..65535) {
+            return Result.failure(IllegalStateException("carrier ${p.protocol}: порт SOCKS5 недоступен"))
+        }
         val opened = openNativeTunResult(p, cfg, socksPort)
         if (opened.isFailure) {
             if (!dnsStale(session)) stopNativeSession()
@@ -846,7 +877,7 @@ class FrameCraftVpnService : VpnService() {
                 CoreController.beginPipeline(cfg.settings.connectionPipelineEnabled, provider = PipelineStepState.RUNNING)
                 Telemetry.reset()
                 val res = DnsRouter.connect(this@FrameCraftVpnService, cfg, manual, rotateFrom = failedId) { candidate ->
-                    establishDnsCandidate(candidate, cfg, auto = true, session = session)
+                    establishDnsCandidate(candidate, cfg, session)
                 }
                 res.onSuccess { connected ->
                     if (dnsStale(session)) return@onSuccess
@@ -869,29 +900,35 @@ class FrameCraftVpnService : VpnService() {
     }
 
     private fun cleanupNativeTun(fd: ParcelFileDescriptor? = null) {
-        hevOn = false
-        runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
-        if (fd != null) {
-            if (tun === fd) tun = null
-            runCatching { fd.close() }
-        } else {
-            runCatching { tun?.close() }
-            tun = null
+        synchronized(nativeLock) {
+            hevOn = false
+            runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
+            if (fd != null) {
+                if (tun === fd) tun = null
+                runCatching { fd.close() }
+            } else {
+                runCatching { tun?.close() }
+                tun = null
+            }
         }
     }
 
     private fun stopNativeSession() {
-        hevOn = false
-        runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
-        runCatching { CarrierManager.stop() }
-        runCatching { tun?.close() }
-        tun = null
-        ProbeRunner.reset()
+        synchronized(nativeLock) {
+            hevOn = false
+            runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
+            runCatching { CarrierManager.stop() }
+            runCatching { tun?.close() }
+            tun = null
+            ProbeRunner.reset()
+        }
     }
 
-    private fun openNativeTunResult(p: Profile, cfg: AppConfig, socksPort: Int): Result<Unit> {
+    private fun openNativeTunResult(p: Profile, cfg: AppConfig, socksPort: Int): Result<Unit> = synchronized(nativeLock) {
         if (tun != null || stopping) {
-            return Result.failure(if (stopping) DnsRouter.Cancelled() else IllegalStateException("TUN уже открыт"))
+            return@synchronized Result.failure(
+                if (stopping) DnsRouter.Cancelled() else IllegalStateException("TUN уже открыт"),
+            )
         }
         val mtu = p.mtu.takeIf { it in 1281..1500 } ?: 1500
         val builder = Builder()
@@ -909,18 +946,18 @@ class FrameCraftVpnService : VpnService() {
         applyRouting(builder, routing)
         applyRoutingPackages(builder, routing)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
-            return Result.failure(IllegalStateException("TUN: establish(): ${e.message ?: e.javaClass.simpleName}"))
-        } ?: return Result.failure(IllegalStateException("TUN: establish() вернул null"))
+            return@synchronized Result.failure(IllegalStateException("TUN: establish(): ${e.message ?: e.javaClass.simpleName}"))
+        } ?: return@synchronized Result.failure(IllegalStateException("TUN: establish() вернул null"))
         tun = fd
         onTunUp()
         hevOn = false
         if (!sleepQuietly(NATIVE_FD_LISTEN_MS)) {
             cleanupNativeTun(fd)
-            return Result.failure(DnsRouter.Cancelled())
+            return@synchronized Result.failure(DnsRouter.Cancelled())
         }
         if (stopping || userStopped) {
             cleanupNativeTun(fd)
-            return Result.failure(DnsRouter.Cancelled())
+            return@synchronized Result.failure(DnsRouter.Cancelled())
         }
         val creds = CarrierManager.currentCredentials()
         val rc = runCatching {
@@ -930,22 +967,23 @@ class FrameCraftVpnService : VpnService() {
             )
         }.getOrElse { e ->
             cleanupNativeTun(fd)
-            return Result.failure(IllegalStateException("hev не запустился: ${e.message ?: e.javaClass.simpleName}"))
+            return@synchronized Result.failure(IllegalStateException("hev не запустился: ${e.message ?: e.javaClass.simpleName}"))
         }
         if (rc != 0) {
             cleanupNativeTun(fd)
-            return Result.failure(IllegalStateException("hev вернул код $rc"))
+            return@synchronized Result.failure(IllegalStateException("hev вернул код $rc"))
         }
         hevOn = true
+        val tag = if (NativeCarrierRegistry.isDnsProtocol(p.protocol)) "dns" else "carrier"
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
-        CoreController.log("[carrier] ${p.protocol}: hev-socks5-tunnel запущен на SOCKS 127.0.0.1:$socksPort")
+        CoreController.log("[$tag] ${p.protocol}: hev-socks5-tunnel запущен на SOCKS 127.0.0.1:$socksPort")
         updateNotification("${p.protocol} подключён")
-        CoreController.log("[carrier] ${p.protocol}: TUN готов · MTU $mtu")
+        CoreController.log("[$tag] ${p.protocol}: TUN готов · MTU $mtu")
         startTorStats()
         if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
             ProbeRunner.runTor(socksPort, creds?.username.orEmpty(), creds?.password.orEmpty())
         }
-        return Result.success(Unit)
+        Result.success(Unit)
     }
 
     private fun startTorStats() {
@@ -1291,8 +1329,10 @@ class FrameCraftVpnService : VpnService() {
         updateNotification("Подключено · ${wg.address}")
     }
 
+    @Synchronized
     private fun stopTunnel(preserveError: Boolean) {
         stopping = true
+        runCatching { DnsRouter.stop() }
         synchronized(this) {
             baseSession += 1
             dnsSession += 1
@@ -1310,33 +1350,37 @@ class FrameCraftVpnService : VpnService() {
         releaseLocks()
         watchdog?.interrupt()
         watchdog = null
-        if (hevOn) {
+        synchronized(nativeLock) {
+            val hadHev = hevOn
             hevOn = false
-            runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
+            if (hadHev) runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
+            runCatching { BaseEngine.stop() }
+            baseActiveId = ""
+            val currentBridge = bridge
+            bridge = null
+            runCatching { currentBridge?.stop() }
+            CoreController.onWgConf = null
+            runCatching { dev.framecraft.app.tor.TorRouter.stop() }
+            runCatching { dev.framecraft.app.tor.TorEngine.hardStop(this) }
+            runCatching { CarrierManager.stop() }
+            totsSession = null
+            runCatching { TotsRunner.stop() }
+            runCatching { tun?.close() }
+            tun = null
+            ProbeRunner.reset()
         }
-        BaseEngine.stop()
-        baseActiveId = ""
-        bridge?.stop()
-        bridge = null
-        CoreController.onWgConf = null
-        runCatching { dev.framecraft.app.tor.TorRouter.stop() }
-        runCatching { DnsRouter.stop() }
-        runCatching { dev.framecraft.app.tor.TorEngine.hardStop(this) }
-        runCatching { CarrierManager.stop() }
-        totsSession = null
-        runCatching { TotsRunner.stop() }
-        runCatching { tun?.close() }
-        tun = null
-        ProbeRunner.reset()
-        CoreController.stop(preserveError = preserveError)
+        runCatching { CoreController.stop(preserveError = preserveError) }
     }
 
     override fun onRevoke() {
+        userStopped = true
+        stopping = true
         blocking = false
         cancelReconnect()
         closeBlocker()
-        stopTunnel(preserveError = false)
-        stopSelf()
+        runCatching { DnsRouter.stop() }
+        val gen = lifecycleSeq.incrementAndGet()
+        dispatchStop(gen, preserveError = false, allowKillSwitch = false)
     }
 
     private fun startBlocker(): Boolean {
@@ -1393,6 +1437,8 @@ class FrameCraftVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        lifecycleSeq.incrementAndGet()
+        stopping = true
         cancelReconnect()
         netCallback?.let { cb ->
             runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
@@ -1402,11 +1448,24 @@ class FrameCraftVpnService : VpnService() {
         idleReceiver = null
         blocking = false
         closeBlocker()
-        stopTunnel(preserveError = CoreController.state.value.error.isNotBlank())
+        runCatching { DnsRouter.stop() }
+        val preserve = CoreController.state.value.error.isNotBlank()
+        if (!control.isShutdown) {
+            runCatching {
+                control.execute { runCatching { stopTunnel(preserve) } }
+            }
+        }
+        control.shutdown()
         super.onDestroy()
     }
 
     private fun fatal(msg: String) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (!control.isShutdown) {
+                runCatching { control.execute { fatal(msg) } }
+            }
+            return
+        }
         CoreController.failPipeline()
         CoreController.log("FATAL: $msg")
         updateNotification("Ошибка: $msg")
@@ -1573,9 +1632,12 @@ class FrameCraftVpnService : VpnService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (userStopped || !currentSettings().keepConnected) {
+            userStopped = true
+            stopping = true
             cancelReconnect()
-            stopTunnel(preserveError = false)
-            stopSelf()
+            runCatching { DnsRouter.stop() }
+            val gen = lifecycleSeq.incrementAndGet()
+            dispatchStop(gen, preserveError = false, allowKillSwitch = false)
         }
         super.onTaskRemoved(rootIntent)
     }

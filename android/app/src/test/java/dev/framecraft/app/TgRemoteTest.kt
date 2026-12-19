@@ -191,6 +191,7 @@ class TgRemoteTest {
         assertEquals("local", cfg.settings.tgProxyMode)
         assertEquals(TG_REMOTE_SOURCE_URL, cfg.settings.tgRemoteSourceUrl)
         assertTrue(cfg.settings.tgRemoteAutoRefresh)
+        assertTrue(cfg.settings.tgRemoteHideDead)
         assertEquals(TgRemoteCache(), cfg.tgRemote)
     }
 }

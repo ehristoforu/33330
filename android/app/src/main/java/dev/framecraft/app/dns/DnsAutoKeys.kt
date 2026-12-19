@@ -118,8 +118,8 @@ object DnsAutoKeys {
         val unique = rawLinks.map { cleanLink(it) }
             .filter { it.contains("://") && !it.endsWith("://") }
             .distinct()
-        val keys = mutableListOf<String>()
-        val profiles = mutableListOf<Profile>()
+        val entries = mutableListOf<Pair<String, Profile>>()
+        val identities = mutableSetOf<String>()
         var skippedLocked = 0
         var invalid = 0
         for (link in unique) {
@@ -144,14 +144,29 @@ object DnsAutoKeys {
                 invalid++
                 continue
             }
-            if (keys.size >= MAX_KEYS) break
-            keys += link
-            profiles += parsed.copy(
+            val identity = parsed.protocol + "|" + parsed.carrierConfig
+            if (!identities.add(identity)) continue
+            if (entries.size >= MAX_KEYS) break
+            entries += link to parsed.copy(
                 id = stableId(link),
                 name = parsed.name.ifBlank { "${parsed.protocol} / ${parsed.server.host}" },
             )
         }
-        return Parsed(keys, profiles, skippedLocked, invalid)
+        val ordered = entries.sortedBy { priority(it.second) }
+        return Parsed(
+            keys = ordered.map { it.first },
+            profiles = ordered.map { it.second },
+            skippedLocked = skippedLocked,
+            invalid = invalid,
+        )
+    }
+
+
+    private fun priority(profile: Profile): Int {
+        if (!profile.protocol.equals("slipnet", ignoreCase = true)) return 0
+        val cfg = runCatching { org.json.JSONObject(profile.carrierConfig) }.getOrNull() ?: return 2
+        val backend = cfg.optJSONObject("backend")?.optString("type").orEmpty().lowercase()
+        return if (backend == "ssh") 2 else 1
     }
 
     fun profiles(keys: List<String>): List<Profile> =

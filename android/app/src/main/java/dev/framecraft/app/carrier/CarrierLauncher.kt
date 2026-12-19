@@ -1,0 +1,91 @@
+package dev.framecraft.app.carrier
+
+import android.content.Context
+import dev.framecraft.app.data.Profile
+import dev.framecraft.app.tunnel.CoreController
+import java.io.File
+import java.net.DatagramSocket
+import java.net.ServerSocket
+
+internal class CarrierLaunch(
+    val profile: Profile,
+    val kind: CarrierKind,
+    val process: CarrierProcess,
+    val dir: File,
+    val tcpPort: Int,
+    val creds: CarrierBridgeCredentials,
+) {
+    fun close() {
+        runCatching { process.stop() }
+        runCatching { dir.deleteRecursively() }
+    }
+}
+
+internal object CarrierLauncher {
+    fun createLaunch(context: Context, profile: Profile, dns: List<String>): CarrierLaunch {
+        val kind = NativeCarrierRegistry.kindForProfile(profile)
+            ?: error("Native carrier для протокола «${profile.protocol}» не поддерживается")
+        require(kind != CarrierKind.TOTS) { "ToTS запускается через системный TUN-сервис" }
+        val binary = NativeCarrierRegistry.executable(context, kind)
+            ?: error("Библиотека ${kind.executable} не найдена (протокол ${kind.protocol})")
+        val tcpPort = ServerSocket(0).use { it.localPort }
+        val udpPort = DatagramSocket(0).use { it.localPort }
+        val creds = if (kind == CarrierKind.JOREY) CarrierBridgeCredentials("", "") else CarrierBridgeCredentials.fresh()
+        val dir = File(context.noBackupFilesDir, "carriers/${kind.protocol}-${System.nanoTime()}")
+        if (!dir.mkdirs() && !dir.isDirectory) error("Не удалось создать каталог carrier")
+        try {
+            val stateDir = File(dir, "state").apply { mkdirs() }
+            val freeturnState = if (kind == CarrierKind.FREETURN || kind == CarrierKind.FREETURN_TCP) {
+                File(dir, "freeturn").apply { mkdirs() }
+            } else {
+                stateDir
+            }
+            val config = NativeCarrierRegistry.buildConfig(
+                profile = profile,
+                socksPort = tcpPort,
+                udpPort = udpPort,
+                credentials = creds,
+                dns = dns,
+                deviceId = profile.id,
+                systemDns = dns,
+                stateDir = freeturnState.absolutePath,
+                privateDir = context.noBackupFilesDir.absolutePath,
+            )
+            val isDns = NativeCarrierRegistry.isDnsProtocol(profile.protocol)
+            val onLog: (String) -> Unit = { line ->
+                if (line.isNotBlank() && !isDns) CoreController.log("[${kind.protocol}] $line")
+            }
+            val cp = CarrierProcess.start(binary, kind, config, dir, onLog = onLog).getOrElse { e ->
+                runCatching { dir.deleteRecursively() }
+                throw e
+            }
+            return CarrierLaunch(profile, kind, cp, dir, tcpPort, creds)
+        } catch (t: Throwable) {
+            runCatching { dir.deleteRecursively() }
+            throw t
+        }
+    }
+
+    fun awaitReady(launch: CarrierLaunch, timeoutMs: Long, isCancelled: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (isCancelled()) return false
+            if (launch.process.fatalReason.isNotBlank()) return false
+            if (!launch.process.isAlive()) return false
+            if (SocksProbe.handshake(launch.tcpPort, launch.creds.username, launch.creds.password)) return true
+            try {
+                Thread.sleep(120)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+        return false
+    }
+
+    fun failureReason(launch: CarrierLaunch, timeoutMs: Long): String {
+        val reason = launch.process.lastError.ifBlank { launch.process.fatalReason }
+        return reason.ifBlank { CarrierOutput.timeoutReason(timeoutMs) }
+    }
+
+}

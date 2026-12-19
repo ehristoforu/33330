@@ -710,6 +710,7 @@ object LinkParser {
         require(type in DNS_TYPES) { "DNS-туннель: неизвестный тип $type" }
         require(domain.isNotBlank() && domain.length <= 253 && domain.none { it.isWhitespace() || it == '/' }) { "DNS-туннель: неверный домен" }
         cfg.put("type", type)
+        if (!cfg.has("domain")) cfg.put("domain", domain)
         val host = if (domain.contains(',')) domain.substringBefore(',') else domain
         return Profile(
             name = name.ifBlank { "$protocol / ${domain.substringBefore(',')}" },
@@ -846,7 +847,7 @@ object LinkParser {
             "dnstt" to ("dnstt" to "socks"), "dnstt_ssh" to ("dnstt" to "ssh"),
             "vaydns" to ("vaydns" to "socks"), "vaydns_ssh" to ("vaydns" to "ssh"),
             "ss" to ("slipstream" to "socks"), "slipstream_ssh" to ("slipstream" to "ssh"),
-        )[field(1)] ?: throw IllegalArgumentException("slipnet: неизвестный тип")
+        )[field(1).lowercase()] ?: throw IllegalArgumentException("slipnet: неизвестный тип")
         val (type, backendType) = pair
         val cfg = JSONObject().put("type", type).put("domain", field(3))
         if (field(22) == "doh" && field(21).startsWith("https://")) {
@@ -856,7 +857,8 @@ object LinkParser {
         }
         if (type != "slipstream") cfg.put("pubkey", field(11))
         if (type == "slipstream") {
-            cfg.put("authoritative", resolverSource.split(',').any { parseResolverToken(it)?.flag == "1" })
+            val resolverAuthoritative = resolverSource.split(',').any { parseResolverToken(it)?.flag == "1" }
+            cfg.put("authoritative", field(5) == "1" || resolverAuthoritative)
             field(6).toIntOrNull()?.let { cfg.put("keep_alive_interval", it) }
             if (field(7) in setOf("bbr", "dcubic")) cfg.put("congestion_control", field(7))
         }
