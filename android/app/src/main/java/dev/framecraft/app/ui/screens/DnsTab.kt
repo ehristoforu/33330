@@ -48,6 +48,7 @@ import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.connectionStatus
+import dev.framecraft.app.ui.components.rememberConnectCooldown
 import java.util.UUID
 
 @Composable
@@ -99,6 +100,7 @@ fun DnsTab(
 
     val colors = MaterialTheme.colorScheme
     val (stateLabel, stateTone) = connectionStatus(core)
+    val cooldown = rememberConnectCooldown()
 
     Column(
         modifier = Modifier
@@ -122,7 +124,12 @@ fun DnsTab(
             secondaryLabel = "Профили",
             secondaryIcon = Icons.Filled.FolderOpen,
             onSecondary = onOpenProfiles,
-            primaryLabel = if (core.running) "Отмена" else "Подключить",
+            primaryLabel = when {
+                core.running -> "Отмена"
+                cooldown > 0 -> "Подождите $cooldown с"
+                else -> "Подключить"
+            },
+            primaryEnabled = core.running || cooldown == 0,
             primaryIcon = if (core.running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
             primaryContainerColor = if (core.running) colors.error else colors.primary,
             primaryContentColor = if (core.running) colors.onError else colors.onPrimary,

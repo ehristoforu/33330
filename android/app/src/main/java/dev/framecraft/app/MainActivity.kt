@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.data.compatibleWithMode
+import dev.framecraft.app.tunnel.ConnectionCooldown
 import dev.framecraft.app.tunnel.FrameCraftVpnService
 import dev.framecraft.app.ui.FrameCraftApp
 import dev.framecraft.app.ui.components.LocalShowHints
@@ -27,10 +28,15 @@ class MainActivity : ComponentActivity() {
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            ContextCompat.startForegroundService(
-                this,
-                Intent(this, FrameCraftVpnService::class.java).setAction(FrameCraftVpnService.ACTION_START),
-            )
+            val wait = ConnectionCooldown.remainingSeconds()
+            if (wait > 0) {
+                vm.notify("Подождите $wait с после отключения")
+            } else {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, FrameCraftVpnService::class.java).setAction(FrameCraftVpnService.ACTION_START),
+                )
+            }
         } else {
             vm.notify("Разрешение не выдано")
         }
@@ -105,6 +111,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startSessionNow() {
+        val wait = ConnectionCooldown.remainingSeconds()
+        if (wait > 0) {
+            vm.notify("Подождите $wait с после отключения")
+            return
+        }
         if (vm.cfg.value.settings.netMode == "tor" || vm.cfg.value.settings.netMode == "base") {
             val prep = VpnService.prepare(this)
             if (prep != null) {
@@ -155,6 +166,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopSession() {
+        ConnectionCooldown.arm()
         startService(Intent(this, FrameCraftVpnService::class.java).setAction(FrameCraftVpnService.ACTION_STOP))
     }
 }

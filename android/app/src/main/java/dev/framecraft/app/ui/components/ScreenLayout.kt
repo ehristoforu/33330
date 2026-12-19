@@ -24,6 +24,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,8 +37,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.framecraft.app.tunnel.ConnectionCooldown
 import dev.framecraft.app.tunnel.CoreState
 import dev.framecraft.app.ui.theme.FrameCraftColors
+import kotlinx.coroutines.delay
 
 @Composable
 fun AppScreenHeader(
@@ -181,6 +189,20 @@ fun AppSecondaryButton(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+fun rememberConnectCooldown(): Int {
+    val until by ConnectionCooldown.untilMs.collectAsStateWithLifecycle()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(until) {
+        now = System.currentTimeMillis()
+        while (now < until) {
+            delay(150L)
+            now = System.currentTimeMillis()
+        }
+    }
+    return if (until > now) ((until - now + 999L) / 1000L).toInt() else 0
 }
 
 @Composable

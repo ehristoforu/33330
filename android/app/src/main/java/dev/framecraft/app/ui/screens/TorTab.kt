@@ -47,6 +47,7 @@ import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.connectionStatus
+import dev.framecraft.app.ui.components.rememberConnectCooldown
 import dev.framecraft.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -142,6 +143,7 @@ fun TorTab(
     val colors = MaterialTheme.colorScheme
     val (stateLabel, stateTone) = connectionStatus(core)
     val running = core.running || core.connected
+    val cooldown = rememberConnectCooldown()
     val transportSummary = when (transport) {
         TorTransport.AUTO -> if (auto.bridges.isEmpty()) "Авто · подбирает сам" else "Авто · ${auto.bridges.size} мостов"
         TorTransport.CUSTOM -> "Свои мосты · ${activeGroup.ifBlank { "группа не выбрана" }}"
@@ -173,8 +175,10 @@ fun TorTab(
             primaryLabel = when {
                 core.connected -> "Отключить"
                 core.running -> "Отменить"
+                cooldown > 0 -> "Подождите $cooldown с"
                 else -> "Подключить Tor"
             },
+            primaryEnabled = running || cooldown == 0,
             primaryIcon = if (running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
             primaryContainerColor = if (running) colors.error else colors.primary,
             primaryContentColor = if (running) colors.onError else colors.onPrimary,

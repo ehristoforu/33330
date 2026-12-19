@@ -825,6 +825,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnect() {
+        dev.framecraft.app.tunnel.ConnectionCooldown.arm()
         CoreController.stop(preserveError = false)
         _message.value = "Отключено"
     }

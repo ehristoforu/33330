@@ -48,6 +48,7 @@ import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.connectionStatus
+import dev.framecraft.app.ui.components.rememberConnectCooldown
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -78,6 +79,7 @@ fun TunnelTab(
 
     val tunnelRunning = core.connected
     val tunnelConnecting = core.running && !core.connected
+    val cooldown = rememberConnectCooldown()
 
     LaunchedEffect(tunnelConnecting, tunnelRunning) {
         connectCancelArmed = false
@@ -191,9 +193,10 @@ fun TunnelTab(
                 tunnelConnecting && !connectCancelArmed -> "Подключение…"
                 tunnelConnecting -> "Отмена"
                 tunnelRunning -> "Остановить"
+                cooldown > 0 -> "Подождите $cooldown с"
                 else -> "Подключить"
             },
-            primaryEnabled = (active != null && !secretsMissing && !tunnelConnecting) || runningOrCancel,
+            primaryEnabled = (active != null && !secretsMissing && !tunnelConnecting && cooldown == 0) || runningOrCancel,
             primaryIcon = if (runningOrCancel) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
             primaryContainerColor = buttonColor,
             primaryContentColor = if (runningOrCancel) colors.onError else colors.onPrimary,

@@ -84,6 +84,7 @@ class FrameCraftVpnService : VpnService() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_STOP) {
+            ConnectionCooldown.arm()
             userStopped = true
             stopTunnel(preserveError = false)
             val s = appSettings ?: FrameCraftStore(this).load().settings

@@ -37,6 +37,7 @@ import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.connectionStatus
+import dev.framecraft.app.ui.components.rememberConnectCooldown
 import dev.framecraft.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,6 +87,7 @@ fun BaseTab(
         vm.notify(msg)
     }
     val (stateLabel, stateTone) = connectionStatus(core)
+    val cooldown = rememberConnectCooldown()
     val heroTitle = currentStrategy?.label ?: when {
         auto -> "Авто-подбор"
         customActive -> "Своя команда"
@@ -164,8 +166,10 @@ fun BaseTab(
             primaryLabel = when {
                 core.connected -> "Стоп"
                 core.running -> "Отмена"
+                cooldown > 0 -> "Подождите $cooldown с"
                 else -> "Запустить"
             },
+            primaryEnabled = running || cooldown == 0,
             primaryIcon = if (running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
             primaryContainerColor = if (running) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             primaryContentColor = if (running) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
