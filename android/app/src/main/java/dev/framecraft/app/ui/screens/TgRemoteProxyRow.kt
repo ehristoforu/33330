@@ -118,7 +118,7 @@ private fun openInTelegram(ctx: Context, proxy: TgRemoteProxy, haptics: Haptics)
     }
 }
 
-private fun openUrlOrCopy(ctx: Context, url: String) {
+internal fun openUrlOrCopy(ctx: Context, url: String) {
     val opened = runCatching {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.isSuccess

@@ -205,7 +205,7 @@ object BaseProbe {
         }
     }
 
-    private fun youtubeSignatureError(text: String): String {
+    private fun youtubeSignatureError(text: String): String? {
         if (captchaForm.containsMatchIn(text) || webChallenge.containsMatchIn(text)) return "captcha_or_consent"
         val html = htmlMarker.containsMatchIn(text)
         val bootstrap = text.contains("ytcfg.set") || text.contains("ytinitialdata") || text.contains("<ytd-app")
@@ -213,7 +213,7 @@ object BaseProbe {
         return if (html && bootstrap && identity) null else "not_youtube_html"
     }
 
-    private fun discordSignatureError(text: String): String {
+    private fun discordSignatureError(text: String): String? {
         if (captchaForm.containsMatchIn(text) || webChallenge.containsMatchIn(text)) return "captcha_or_consent"
         val html = htmlMarker.containsMatchIn(text)
         val identity = discordTitle.containsMatchIn(text)
