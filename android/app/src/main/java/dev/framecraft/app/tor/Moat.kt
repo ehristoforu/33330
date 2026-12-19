@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.Authenticator
 import java.net.InetSocketAddress
@@ -15,42 +16,60 @@ import java.util.concurrent.TimeUnit
 
 object Moat {
     private const val BASE = "https://bridges.torproject.org/moat/circumvention/"
-    private const val MEEK_CONFIG = "url=https://1723079976.rsc.cdn77.org;front=www.phpmyadmin.net"
+    private const val DEFAULT_MEEK_CONFIG = "url=https://1603026938.rsc.cdn77.org;front=www.phpmyadmin.net"
     private const val JSON_API = "application/vnd.api+json"
+    private val TRANSPORTS = listOf(IPtProxy.Webtunnel, IPtProxy.Snowflake, IPtProxy.Obfs4)
+    private val PREFERENCE = listOf(IPtProxy.Webtunnel, IPtProxy.Snowflake, IPtProxy.Obfs4, "meek")
+    private const val USER_AGENT = "Mozilla/5.0 (Android 14; Mobile) FrameCraft"
 
-    fun fetch(ctx: Context): Result<List<String>> = runCatching {
-        val text = withMeek(ctx, 20_000) { client ->
-            val body = JSONObject()
-                .put("country", JSONObject.NULL)
-                .put(
-                    "transports",
-                    org.json.JSONArray(
-                        listOf(IPtProxy.Webtunnel, IPtProxy.Snowflake, IPtProxy.Obfs4),
-                    ),
-                )
-                .toString()
-            val settings = request(client, BASE + "settings", body)
-            if (parse(settings).isEmpty()) request(client, BASE + "defaults", body) else settings
-        }
-        val lines = parse(text)
-        if (lines.isEmpty()) throw IllegalStateException("Moat не вернул мостов")
+    fun fetch(ctx: Context): Result<List<String>> = fetchSettings(ctx).map { groups ->
+        val lines = PREFERENCE.firstNotNullOfOrNull { key -> groups[key]?.takeIf { it.isNotEmpty() } }
+            ?: throw IllegalStateException("Moat не вернул мостов")
         lines
     }
 
-    fun fetchBuiltin(ctx: Context): Result<JSONObject> = runCatching {
-        val text = withMeek(ctx, 12_000) { client ->
-            val req = Request.Builder()
-                .url(BASE + "builtin")
-                .header("Accept", JSON_API)
-                .get()
-                .build()
-            client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) throw IllegalStateException("Moat HTTP ${resp.code}")
-                body
-            }
+    fun fetchSettings(ctx: Context): Result<Map<String, List<String>>> = runCatching {
+        val body = JSONObject()
+            .put("country", JSONObject.NULL)
+            .put("transports", JSONArray(TRANSPORTS))
+            .toString()
+        val text = withNetwork(ctx, 20_000) { client ->
+            val settings = request(client, BASE + "settings", body)
+            if (parse(settings).isEmpty()) request(client, BASE + "defaults", body) else settings
         }
-        JSONObject(text)
+        val groups = parse(text)
+        if (groups.values.all { it.isEmpty() }) throw IllegalStateException("Moat не вернул мостов")
+        groups
+    }
+
+    fun fetchBuiltin(ctx: Context): Result<JSONObject> = fetchSettings(ctx).map { groups ->
+        val out = JSONObject()
+        for ((key, lines) in groups) {
+            if (lines.isNotEmpty()) out.put(key, JSONArray(lines))
+        }
+        out
+    }
+
+    private fun <T> withNetwork(ctx: Context, timeoutMs: Int, block: (OkHttpClient) -> T): T {
+        val direct = runCatching { block(directClient(timeoutMs)) }
+        if (direct.isSuccess) return direct.getOrThrow()
+        val directError = direct.exceptionOrNull() ?: IllegalStateException("Moat недоступен")
+        return runCatching { withMeek(ctx, timeoutMs, block) }.getOrElse { meekError ->
+            throw IllegalStateException(
+                "Moat недоступен: ${directError.message ?: directError.javaClass.simpleName}; " +
+                    "meek: ${meekError.message ?: meekError.javaClass.simpleName}",
+            )
+        }
+    }
+
+    private fun directClient(timeoutMs: Int): OkHttpClient {
+        val timeout = timeoutMs.coerceIn(3_000, 12_000).toLong()
+        return OkHttpClient.Builder()
+            .connectTimeout(timeout, TimeUnit.MILLISECONDS)
+            .readTimeout(timeout, TimeUnit.MILLISECONDS)
+            .writeTimeout(timeout, TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
     }
 
     private fun <T> withMeek(ctx: Context, timeoutMs: Int, block: (OkHttpClient) -> T): T {
@@ -61,15 +80,17 @@ object Moat {
         val port = waitPort(controller, IPtProxy.MeekLite, timeoutMs)
         if (port <= 0) throw IllegalStateException("meek не открыл порт")
 
+        val config = meekConfig(ctx)
         Authenticator.setDefault(object : Authenticator() {
             override fun getPasswordAuthentication(): PasswordAuthentication =
-                PasswordAuthentication(MEEK_CONFIG, "\u0000".toCharArray())
+                PasswordAuthentication(config, "\u0000".toCharArray())
         })
         try {
             val client = OkHttpClient.Builder()
                 .proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port)))
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
                 .build()
             return block(client)
         } finally {
@@ -78,9 +99,18 @@ object Moat {
         }
     }
 
+    private fun meekConfig(ctx: Context): String {
+        val line = BuiltinBridges.meek(ctx).firstOrNull() ?: return DEFAULT_MEEK_CONFIG
+        val bridge = TorBridges.parse(line) ?: return DEFAULT_MEEK_CONFIG
+        val url = bridge.url.takeIf { it.isNotBlank() } ?: return DEFAULT_MEEK_CONFIG
+        val front = bridge.fronts.firstOrNull()
+        return if (front.isNullOrBlank()) "url=$url" else "url=$url;front=$front"
+    }
+
     private fun request(client: OkHttpClient, url: String, body: String): String {
         val req = Request.Builder()
             .url(url)
+            .header("User-Agent", USER_AGENT)
             .header("Content-Type", JSON_API)
             .header("Accept", JSON_API)
             .post(body.toRequestBody(JSON_API.toMediaType()))
@@ -92,23 +122,27 @@ object Moat {
         }
     }
 
-    private fun parse(text: String): List<String> {
-        if (text.isBlank()) return emptyList()
-        val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
-        val settings = root.optJSONArray("settings") ?: return emptyList()
-        val webtunnel = mutableListOf<String>()
-        val other = mutableListOf<String>()
+    private fun parse(text: String): Map<String, List<String>> {
+        if (text.isBlank()) return emptyMap()
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyMap()
+        val settings = root.optJSONArray("settings") ?: return emptyMap()
+        val out = LinkedHashMap<String, MutableList<String>>()
         for (i in 0 until settings.length()) {
-            val bridge = settings.optJSONObject(i)?.optJSONObject("bridges") ?: continue
-            val type = bridge.optString("type")
-            val strings = bridge.optJSONArray("bridge_strings") ?: continue
+            val bridges = settings.optJSONObject(i)?.optJSONObject("bridges") ?: continue
+            val type = normalizeType(bridges.optString("type"))
+            val strings = bridges.optJSONArray("bridge_strings") ?: continue
+            val lines = out.getOrPut(type) { mutableListOf() }
             for (j in 0 until strings.length()) {
                 val line = strings.optString(j).trim()
-                if (line.isEmpty()) continue
-                if (type == IPtProxy.Webtunnel) webtunnel.add(line) else other.add(line)
+                if (line.isNotEmpty() && line !in lines) lines.add(line)
             }
         }
-        return if (webtunnel.isNotEmpty()) webtunnel else other
+        return out.filterValues { it.isNotEmpty() }
+    }
+
+    private fun normalizeType(type: String): String = when (type.lowercase()) {
+        "meek", "meek_lite", "meek-azure" -> "meek"
+        else -> type.lowercase()
     }
 
     private fun waitPort(controller: IPtProxy.Controller, name: String, timeoutMs: Int): Int {

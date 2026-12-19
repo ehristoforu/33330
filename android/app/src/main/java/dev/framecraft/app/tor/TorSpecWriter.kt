@@ -6,7 +6,6 @@ import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.tunnel.CoreController
 import org.torproject.jni.TorService
-import java.io.File
 
 object TorSpecWriter {
     fun configureSnowflake(c: Controller, spec: TorSpec) {
@@ -33,7 +32,6 @@ object TorSpecWriter {
     fun writeTorrc(ctx: Context, spec: TorSpec, p: Profile, ptPort: Int, s: AppSettings) {
         val torrc = buildString {
             appendLine("AvoidDiskWrites 1")
-            appendLine("SocksPort auto")
             appendLine("DNSPort ${TorEngine.DNS_PORT}")
             appendLine("SafeSocks 0")
             appendLine("TestSocks 0")
@@ -46,7 +44,6 @@ object TorSpecWriter {
             appendLine("DormantClientTimeout 10 minutes")
             appendLine("DormantCanceledByStartup 1")
             appendLine("DisableNetwork 0")
-            appendLine("DataDirectory ${File(ctx.filesDir, "tor").absolutePath}")
             if (spec.bridges.isNotEmpty()) {
                 appendLine("UseBridges 1")
                 if (spec.plugin != null && ptPort > 0) {
@@ -62,8 +59,9 @@ object TorSpecWriter {
                 appendLine("StrictNodes 1")
             }
         }
-        val defaults = runCatching { TorService.getDefaultsTorrc(ctx).readText() }.getOrDefault("")
-        TorService.getTorrc(ctx).writeText(defaults + "\n" + torrc + "\n")
+        val file = TorService.getTorrc(ctx)
+        file.parentFile?.mkdirs()
+        file.writeText(torrc)
         CoreController.log("[tor] torrc записан, запускаю TorService")
     }
 

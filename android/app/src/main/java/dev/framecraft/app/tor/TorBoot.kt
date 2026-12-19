@@ -108,9 +108,11 @@ object TorBoot {
         val end = System.currentTimeMillis() + 15 * 60_000
         var lastPct = -1
         var lastChange = System.currentTimeMillis()
+        var lastHeartbeat = 0L
+        var lastPhase = ""
         while (System.currentTimeMillis() < end) {
             checkCancel()
-            val phase = runCatching { svc.getInfo("status/bootstrap-phase") }.getOrNull().orEmpty()
+            val phase = runCatching { svc.getInfo("status/bootstrap-phase") }.getOrNull().orEmpty().trim()
             val pct = Regex("PROGRESS=(\\d+)").find(phase)?.groupValues?.get(1)?.toIntOrNull() ?: -1
             if (pct != lastPct && pct >= 0) {
                 lastPct = pct
@@ -120,11 +122,20 @@ object TorBoot {
             }
             if (pct >= 100) return
             val stalledSec = (System.currentTimeMillis() - lastChange) / 1000
-            if (stallTimeoutSec > 0 && stalledSec >= stallTimeoutSec) {
-                throw TorEngine.TorStalled("застой bootstrap на $lastPct% дольше $stallTimeoutSec с")
+            val now = System.currentTimeMillis()
+            if (phase != lastPhase && phase.isNotEmpty()) {
+                lastPhase = phase
+                CoreController.log("[tor] bootstrap: ${phase.take(180)}")
+                lastHeartbeat = now
+            } else if (phase.isNotEmpty() && now - lastHeartbeat >= 15_000) {
+                lastHeartbeat = now
+                CoreController.log("[tor] bootstrap без прогресса ${stalledSec}с: ${phase.take(180)}")
             }
-            if (stalledSec == 45L) {
-                CoreController.log("[tor] bootstrap стоит на $lastPct% — мост не отвечает")
+            if (stallTimeoutSec > 0 && stalledSec >= stallTimeoutSec) {
+                throw TorEngine.TorStalled(
+                    "застой bootstrap на $lastPct% дольше $stallTimeoutSec с" +
+                        if (lastPhase.isNotBlank()) " · ${lastPhase.take(160)}" else "",
+                )
             }
             Thread.sleep(1500)
         }

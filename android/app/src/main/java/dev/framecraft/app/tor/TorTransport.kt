@@ -83,8 +83,13 @@ object TorPlanner {
     private fun autoSpec(ctx: Context, cfg: AppConfig): TorSpec {
         val bridges = cfg.autoBridges.bridges.filter { TorBridges.kindOf(it) != null }
         if (bridges.isEmpty()) return snowflakeSpec(ctx)
-        val plugin = pluginFor(bridges)
-        return TorSpec(TorTransport.AUTO, plugin, pluginKeyFor(plugin), bridges, false, "auto")
+        val kind = listOf("webtunnel", "snowflake", "obfs4", "meek", "vanilla")
+            .firstOrNull { candidate -> bridges.any { TorBridges.kindOf(it) == candidate } }
+            ?: TorBridges.kindOf(bridges.first())
+            ?: return snowflakeSpec(ctx)
+        val selected = bridges.filter { TorBridges.kindOf(it) == kind }
+        val plugin = pluginForKind(kind)
+        return TorSpec(TorTransport.AUTO, plugin, pluginKeyFor(plugin), selected, false, "auto")
     }
 
     private fun customSpec(cfg: AppConfig, p: Profile): TorSpec = customSpecs(cfg, p).first()

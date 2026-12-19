@@ -52,6 +52,7 @@ object TorEngine {
         stallTimeoutSec: Int = 0,
         spec: TorSpec? = null,
     ): Result<Unit> = runCatching {
+        if (bound || torService != null) hardStop(ctx)
         cancelled = false
         resetAddrs()
         val s = spec ?: TorPlanner.build(ctx, cfg, p)
@@ -79,10 +80,18 @@ object TorEngine {
         conn?.let { runCatching { ctx.unbindService(it) } }
         conn = null
         bound = false
-        torService = null
+        val old = torService
         runCatching { ctx.stopService(Intent(ctx, TorService::class.java)) }
-        val end = System.currentTimeMillis() + 3000
-        while (torService != null && System.currentTimeMillis() < end) Thread.sleep(100)
+        torService = null
+        if (old != null) {
+            val end = System.currentTimeMillis() + 10_000
+            while (System.currentTimeMillis() < end) {
+                val phase = runCatching { old.getInfo("status/bootstrap-phase") }.getOrNull()
+                if (phase.isNullOrBlank()) break
+                Thread.sleep(150)
+            }
+            Thread.sleep(200)
+        }
         resetAddrs()
     }
 
@@ -145,9 +154,19 @@ object TorEngine {
 
     private fun newController(ctx: Context): Controller? {
         val events = object : OnTransportEvents {
-            override fun connected(name: String?) {}
-            override fun error(name: String?, error: Exception?) {}
-            override fun stopped(name: String?, error: Exception?) {}
+            override fun connected(name: String?) {
+                dev.framecraft.app.tunnel.CoreController.log("[tor] PT $name подключён")
+            }
+
+            override fun error(name: String?, error: Exception?) {
+                dev.framecraft.app.tunnel.CoreController.log("[tor] PT $name ошибка: ${error?.message ?: "неизвестно"}")
+            }
+
+            override fun stopped(name: String?, error: Exception?) {
+                if (error != null) {
+                    dev.framecraft.app.tunnel.CoreController.log("[tor] PT $name остановлен: ${error.message}")
+                }
+            }
         }
         for (base in listOf(ctx.filesDir, ctx.noBackupFilesDir, ctx.cacheDir)) {
             val dir = File(base, "iptproxy").apply { mkdirs() }
@@ -169,7 +188,11 @@ object TorEngine {
     }.getOrElse { "IPtProxy не загрузился: ${it.message}" }
 
     private fun bindTor(ctx: Context) {
-        if (bound) return
+        if (bound && torService != null) return
+        conn?.let { runCatching { ctx.unbindService(it) } }
+        conn = null
+        bound = false
+        torService = null
         registerTorStatus(ctx)
         val latch = CountDownLatch(1)
         val sc = object : ServiceConnection {
@@ -199,12 +222,16 @@ object TorEngine {
                 torService = null
             }
         }
-        ctx.bindService(Intent(ctx, TorService::class.java), sc, Context.BIND_AUTO_CREATE)
+        val started = ctx.bindService(Intent(ctx, TorService::class.java), sc, Context.BIND_AUTO_CREATE)
         conn = sc
+        if (!started) throw IllegalStateException("bindService TorService вернул false")
         if (!latch.await(60, TimeUnit.SECONDS)) {
             throw IllegalStateException("TorService не подключился за 60 с")
         }
-        if (torService == null) throw IllegalStateException("TorService вернул не локальный binder")
+        val svc = torService ?: throw IllegalStateException("TorService вернул не локальный binder")
+        if (svc.torControlConnection == null) {
+            throw IllegalStateException("TorService не открыл ControlSocket за 60 с")
+        }
         bound = true
         dev.framecraft.app.tunnel.CoreController.log("[tor] TorService подключён")
     }

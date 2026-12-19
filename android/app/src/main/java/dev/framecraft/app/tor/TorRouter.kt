@@ -64,10 +64,20 @@ object TorRouter {
         cancelled = false
         connectedAt = 0L
         var active = cfg
+        val mode = TorTransport.normalize(profile.torTransport.ifBlank { cfg.settings.torTransport }, false)
 
-        if (TorTransport.normalize(profile.torTransport.ifBlank { cfg.settings.torTransport }, false) ==
-            TorTransport.AUTO
-        ) {
+        if (mode != TorTransport.DIRECT && BuiltinBridges.isOutdated(ctx)) {
+            _state.value = _state.value.copy(phase = Phase.FETCHING, message = "Обновляю мосты")
+            val refreshed = BuiltinBridges.refreshFromMoat(ctx)
+            if (refreshed.isSuccess) {
+                CoreController.log("[tor] встроенные мосты обновлены")
+            } else {
+                BuiltinBridges.markChecked(ctx)
+                CoreController.log("[tor] обновление мостов: ${refreshed.exceptionOrNull()?.message ?: "ошибка"}")
+            }
+        }
+
+        if (mode == TorTransport.AUTO) {
             active = ensureAutoCache(ctx, cfg)
         }
 
@@ -95,7 +105,7 @@ object TorRouter {
                 lastError = lastError,
                 message = "Попытка $attempt/${specs.size} · ${spec.label}",
             )
-            val stall = if (attempt < specs.size) active.settings.torAutoStallSeconds else 0
+            val stall = active.settings.torAutoStallSeconds
             val res = TorEngine.start(ctx, profile, active, stall, spec)
             if (res.isSuccess) {
                 lastGoodKey = specKey(spec)
