@@ -56,7 +56,7 @@ object MirrlyEngine {
 
     private val lib: MirrlyLibrary? get() = loaded.first
 
-    private val profiles = listOf("chrome155", "chrome", "firefox", "safari")
+    private val profiles = listOf("chrome155", "chrome", "firefox", "safari", "randomized")
 
     @Volatile private var started = false
     @Volatile private var generation = 0L
@@ -85,6 +85,7 @@ object MirrlyEngine {
 
     fun start(context: Context, port: Int, secret: String, s: AppSettings): Int {
         val l = lib ?: return -3
+        started = false
         safe(Unit) { it.SetCfProxyCacheDir(context.cacheDir.absolutePath) }
         safe(0) { it.SetPoolSize(8) }
         safe(0) { it.SetMtprotoStandbyPerActiveSlot(2) }
@@ -94,7 +95,11 @@ object MirrlyEngine {
         safe(Unit) { it.SetTlsRecordPaddingEnabled(flag(s.tgProxyPadding)) }
         safe(Unit) { it.SetTlsSplitAllDomainsEnabled(flag(s.tgProxySplitAll)) }
         val wanted = s.tgProxyFingerprint.trim()
-        val fingerprintList = if (wanted.isBlank() || wanted.equals("auto", true)) profiles else listOf(wanted)
+        val fingerprintList = if (wanted.isBlank() || wanted.equals("auto", true)) {
+            profiles
+        } else {
+            (listOf(wanted) + profiles).distinct()
+        }
         for (profile in fingerprintList) {
             if (safe(-1) { it.SetTlsFingerprintProfile(profile) } == 0) break
         }
@@ -112,6 +117,7 @@ object MirrlyEngine {
         safe(0) { it.SetSocketBufferSizes(buf, buf) }
         safe(Unit) { it.SetScreenState(if (screenOn) 1 else 0, 0) }
         safe(Unit) { it.SetNetworkGeneration(generation) }
+        safe(Unit) { it.SetSecret(secret) }
         val rc = runCatching { l.StartProxy("127.0.0.1", port, DC_IPS, secret, 0) }.getOrElse { -4 }
         if (rc == 0) {
             started = true

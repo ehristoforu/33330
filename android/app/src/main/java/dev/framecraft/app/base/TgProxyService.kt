@@ -26,9 +26,12 @@ class TgProxyService : Service() {
     }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val networkCheckScheduled = AtomicBoolean(false)
+    @Volatile private var pendingForceNetwork = false
     private val networkCheck = Runnable {
+        val force = pendingForceNetwork
+        pendingForceNetwork = false
         networkCheckScheduled.set(false)
-        handleNetworkChange()
+        handleNetworkChange(force)
     }
     private val opLock = Any()
     private var opPending = false
@@ -58,7 +61,11 @@ class TgProxyService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
-        promote()
+        if (!promote() && action != ACTION_STOP) {
+            TgProxyNotify.wake(this, 1500L)
+            stopSelf()
+            return Service.START_NOT_STICKY
+        }
         if (action == ACTION_STOP) {
             doStop()
             return Service.START_NOT_STICKY
@@ -82,19 +89,21 @@ class TgProxyService : Service() {
     private fun isEnabled(): Boolean =
         runCatching { FrameCraftStore(this).load().settings.tgProxyEnabled }.getOrDefault(false)
 
-    private fun promote() {
+    private fun promote(): Boolean {
         val text = when {
             TgProxy.running && TgProxy.activePort > 0 -> "Telegram-сервис работает · 127.0.0.1:${TgProxy.activePort}"
             TgProxy.status.value.starting -> "Telegram-сервис запускается"
             else -> "Telegram-сервис"
         }
         val notif = TgProxyNotify.build(this, text)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            @Suppress("DEPRECATION")
-            startForeground(NOTIF_ID, notif)
-        }
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                @Suppress("DEPRECATION")
+                startForeground(NOTIF_ID, notif)
+            }
+        }.isSuccess
     }
 
     private fun requestEnsure(forceRestart: Boolean, reason: String) {
@@ -218,32 +227,47 @@ class TgProxyService : Service() {
     private fun registerNetwork() {
         if (netCallback != null) return
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        var currentNetwork: Network? = null
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = onNetworkEvent()
-            override fun onLost(network: Network) = onNetworkEvent()
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = onNetworkEvent()
+            override fun onAvailable(network: Network) {
+                val changed = currentNetwork != null && currentNetwork != network
+                currentNetwork = network
+                onNetworkEvent(force = changed)
+            }
+            override fun onLost(network: Network) {
+                if (currentNetwork == network) currentNetwork = null
+                onNetworkEvent(force = true)
+            }
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                onNetworkEvent(force = false)
+            }
         }
         runCatching { cm.registerDefaultNetworkCallback(cb) }
         netCallback = cb
     }
 
-    private fun onNetworkEvent() {
+    private fun onNetworkEvent(force: Boolean) {
+        if (force) pendingForceNetwork = true
         val now = System.currentTimeMillis()
-        if (now - lastNetworkAt < 3000L) return
+        if (!force && now - lastNetworkAt < 3000L) return
         lastNetworkAt = now
         if (networkCheckScheduled.compareAndSet(false, true)) {
-            mainHandler.postDelayed(networkCheck, 1800L)
+            mainHandler.postDelayed(networkCheck, if (force) 1200L else 1800L)
         }
     }
 
-    private fun handleNetworkChange() {
+    private fun handleNetworkChange(forceRestart: Boolean = false) {
         if (!active || manualStop) return
         if (!isEnabled()) {
             requestStop()
             return
         }
         if (TgProxy.running) runCatching { TgProxy.onNetworkChanged() }
-        if (!TgProxy.isHealthy(1500)) requestEnsure(false, "смена сети")
+        if (forceRestart && TgProxy.running) {
+            requestEnsure(forceRestart = true, reason = "смена сети")
+        } else if (!TgProxy.isHealthy(1500)) {
+            requestEnsure(false, "смена сети")
+        }
     }
 
     private fun registerScreenReceiver() {
@@ -280,6 +304,7 @@ class TgProxyService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (active && !manualStop && isEnabled()) {
+            requestEnsure(false, "задача закрыта")
             TgProxyNotify.wake(this, 1500L)
         }
         super.onTaskRemoved(rootIntent)
@@ -321,7 +346,12 @@ class TgProxyService : Service() {
         screenReceiver?.let { r -> runCatching { unregisterReceiver(r) } }
         screenReceiver = null
         ops.shutdownNow()
-        runCatching { TgProxy.stop() }
+        val shouldStop = manualStop || !isEnabled()
+        if (shouldStop) {
+            runCatching { TgProxy.stop() }
+        } else {
+            TgProxyNotify.wake(this, 1500L)
+        }
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -350,6 +380,8 @@ class TgProxyService : Service() {
         private fun send(context: Context, action: String) {
             runCatching {
                 ContextCompat.startForegroundService(context, Intent(context, TgProxyService::class.java).setAction(action))
+            }.onFailure {
+                if (action != ACTION_STOP) TgProxyNotify.wake(context, 1500L)
             }
         }
 

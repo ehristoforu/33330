@@ -8,5 +8,6 @@ class FrameCraftApp : Application() {
         super.onCreate()
         HevTunnel.ensure(this)
         CrashGuard.install(this)
+        dev.framecraft.app.base.TgProxyService.ensureStarted(this)
     }
 }

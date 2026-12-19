@@ -88,7 +88,7 @@ object TgProxy {
             )
             return 0
         }
-        if (running || activePort > 0) stopLocked()
+        if (running || activePort > 0 || MirrlyEngine.isStarted) stopLocked()
         _status.value = _status.value.copy(
             running = false,
             starting = true,
@@ -113,9 +113,9 @@ object TgProxy {
                 break
             }
             val nativeError = MirrlyEngine.lastStartError()
-            lastError = nativeError.ifBlank { "код $rc" }
+            if (nativeError.isNotBlank()) lastError = nativeError
             runCatching { MirrlyEngine.stop() }
-            if (rc != -3) break
+            if (rc == -3) break
         }
         if (chosen > 0) {
             running = true
