@@ -1,0 +1,27 @@
+[[strategy]]
+id = "real-13-disoob-sld"
+name = "DisOOB SLD"
+description = "DisOOB с якорем SLD и TTL 2."
+tags = ["tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+ports = [443]
+weight = 86
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-q1",
+  "-r1+sl",
+  "-s0+sl",
+  "--disorder-ttl",
+  "2",
+]

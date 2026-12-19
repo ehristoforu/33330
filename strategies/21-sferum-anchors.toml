@@ -1,0 +1,32 @@
+[[strategy]]
+id = "real-21-sferum-anchors"
+name = "Sferum anchors"
+description = "Fake Sferum с якорями SNI/SLD."
+tags = ["tls", "universal"]
+protocol = "tls"
+sni = "www.sferum.ru"
+ports = [443]
+weight = 87
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-n",
+  "{sni}",
+  "-Qr,d",
+  "-l",
+  "{blob:tls_sferum}",
+  "-f-1",
+  "-t5",
+  "-s0+sd",
+  "-s3+sd",
+  "-s-1+se",
+]

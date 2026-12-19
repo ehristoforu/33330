@@ -1,0 +1,62 @@
+[[strategy]]
+id = "real-01-universal-cascade"
+name = "Универсальный каскад"
+description = "QUIC, Discord UDP, HTTP и TLS-цепочка с fake/autottl."
+tags = ["tls", "quic", "udp", "universal"]
+protocol = "any"
+sni = "www.google.com"
+weight = 98
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-o1",
+  "-s1+s",
+  "-d3+s",
+  "-r1+sl",
+  "-At,s",
+  "-Kt",
+  "-r1+sl",
+  "-d1",
+  "-s3+s",
+  "-At,s",
+  "-Kt",
+  "-d1",
+  "-s3+s",
+  "-At,s",
+  "-Kt",
+  "-o1",
+  "-r1+sl",
+  "-At,s",
+  "-Kt",
+  "-n",
+  "google.com",
+  "-Qr,d",
+  "-l",
+  "{blob:tls_google}",
+  "--tls-pad",
+  "1500",
+  "-r1+sl",
+  "-f-1",
+  "-t6",
+]

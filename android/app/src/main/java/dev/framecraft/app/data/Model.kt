@@ -283,6 +283,8 @@ data class AppSettings(
     val baseStrategyWifi: String = "",
     val baseStrategyMobile: String = "",
     val baseProbeHost: String = "www.google.com",
+    val baseTestProfile: String = "quick",
+    val baseTestDomains: List<String> = emptyList(),
     val tgProxyEnabled: Boolean = false,
     val tgProxyPort: Int = 1443,
     val tgProxySecret: String = "",
@@ -393,6 +395,8 @@ data class AppConfig(
             put("baseStrategyWifi", settings.baseStrategyWifi)
             put("baseStrategyMobile", settings.baseStrategyMobile)
             put("baseProbeHost", settings.baseProbeHost)
+            put("baseTestProfile", settings.baseTestProfile)
+            put("baseTestDomains", JSONArray(settings.baseTestDomains))
             put("tgProxyEnabled", settings.tgProxyEnabled)
             put("tgProxyPort", settings.tgProxyPort)
             put("tgProxySecret", settings.tgProxySecret)
@@ -508,6 +512,10 @@ data class AppConfig(
                     baseStrategyWifi = s.optString("baseStrategyWifi"),
                     baseStrategyMobile = s.optString("baseStrategyMobile"),
                     baseProbeHost = s.optString("baseProbeHost", "www.google.com"),
+                    baseTestProfile = s.optString("baseTestProfile", "quick"),
+                    baseTestDomains = s.optJSONArray("baseTestDomains")?.let { a ->
+                        List(a.length()) { i -> a.optString(i) }.map { it.trim() }.filter { it.isNotEmpty() }
+                    } ?: emptyList(),
                     tgProxyEnabled = s.optBoolean("tgProxyEnabled", false),
                     tgProxyPort = s.optInt("tgProxyPort", 1443).coerceIn(1024, 65535),
                     tgProxySecret = s.optString("tgProxySecret"),

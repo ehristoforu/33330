@@ -1,0 +1,32 @@
+[[strategy]]
+id = "real-19-sochi-oob-t6"
+name = "Sochi OOB T6"
+description = "Fake Sochi Park + OOB split TTL 6."
+tags = ["tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+ports = [443]
+weight = 89
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-n",
+  "{sni}",
+  "-Qr,d",
+  "-l",
+  "{blob:tls_sochi_park}",
+  "-f-1",
+  "-t6",
+  "-o1",
+  "-r1+sl",
+  "-s0+sl",
+]

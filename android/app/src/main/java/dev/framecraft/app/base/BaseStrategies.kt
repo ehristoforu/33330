@@ -26,7 +26,10 @@ data class BaseStrategy(
 object BaseStrategies {
     private const val ASSET_LIST = "base/strategies.list"
     private const val ASSET_BLOBS = "base/blobs"
+    private const val ASSET_LISTS = "base/lists"
     private const val BLOBS_DIR = "base_blobs"
+    private const val LISTS_DIR = "base_lists"
+    private const val DYNAMIC_FILE = "base_dynamic.toml"
     private const val USER_FILE = "strategies.toml"
     const val MAX_USER_STRATEGIES = 32
 
@@ -73,12 +76,30 @@ object BaseStrategies {
         }.getOrNull().orEmpty()
         val user = runCatching { File(context.filesDir, USER_FILE).takeIf { it.isFile }?.readText() }
             .getOrNull()?.let { parse(it) }.orEmpty()
-        val list = (builtin.filter { b -> user.none { it.id == b.id } } + user)
-            .takeUnless { it.isEmpty() }
+        val dynamic = runCatching { File(context.filesDir, DYNAMIC_FILE).takeIf { it.isFile }?.readText() }
+            .getOrNull()?.let { parse(it) }.orEmpty()
+        val merged = linkedMapOf<String, BaseStrategy>()
+        builtin.forEach { merged[it.id] = it }
+        dynamic.forEach { merged[it.id] = it }
+        user.forEach { merged[it.id] = it }
+        val list = merged.values.toList().takeUnless { it.isEmpty() }
             ?: loadLegacy(context)
         cache = list
         return list
     }
+
+    fun saveDynamic(context: Context, strategy: BaseStrategy?) {
+        val file = File(context.filesDir, DYNAMIC_FILE)
+        runCatching {
+            if (strategy == null) file.delete() else file.writeText(formatToml(strategy))
+        }
+        reload()
+    }
+
+    fun dynamic(context: Context): BaseStrategy? =
+        runCatching { File(context.filesDir, DYNAMIC_FILE).takeIf { it.isFile }?.readText() }
+            .getOrNull()?.let { parse(it).firstOrNull { s -> s.id == BaseMlAnalyzer.DYNAMIC_ID } }
+
 
     fun saveUser(context: Context, text: String): Int {
         val parsed = parse(text)
@@ -326,13 +347,53 @@ object BaseStrategies {
 
     private fun expand(context: Context, command: String, sni: String): String {
         val withSni = command.replace("{sni}", sni.ifBlank { "www.google.com" })
-        val blob = Regex("""(?:^|\s)(?:-l|--fake-data2?)\s+\{blob:([^}]+)\}""")
-        val withBlobs = blob.replace(withSni) { m ->
+        ensureAssets(context)
+        val blobs = Regex("""(?:(?:^|\s)(?:-l|--fake-data2?)\s+)?\{blob:([^}]+)}""")
+        val withBlobs = blobs.replace(withSni) { m ->
+            val full = m.value
             val name = m.groupValues[1].trim()
             val path = blobPath(context, name)
-            if (path == null) "" else m.value.substringBefore("{blob:") + path
+            if (path != null) full.substringBefore("{blob:") + path else ""
         }
-        return Regex("""\{blob:[^}]+\}""").replace(withBlobs, "")
+        val lists = Regex("""(?:(?:^|\s)(?:-H|--hosts)\s+)?\{listfile:([^}]+)}""")
+        val withLists = lists.replace(withBlobs) { m ->
+            val full = m.value
+            val name = m.groupValues[1].trim()
+            val path = listPath(context, name)
+            if (path != null) full.substringBefore("{listfile:") + path else ""
+        }
+        return Regex("""\{(?:blob|listfile):[^}]+}""").replace(withLists, "")
+    }
+
+    private fun ensureAssets(context: Context) {
+        ensureBlobs(context)
+        ensureLists(context)
+    }
+
+    private fun ensureLists(context: Context) {
+        val dir = File(context.filesDir, LISTS_DIR)
+        val assets = runCatching { context.assets.list(ASSET_LISTS)?.toList().orEmpty() }
+            .getOrDefault(emptyList())
+        if (dir.isDirectory && assets.isNotEmpty() && dir.list()?.size == assets.size) return
+        dir.mkdirs()
+        for (name in assets) {
+            runCatching {
+                context.assets.open("$ASSET_LISTS/$name").use { input ->
+                    File(dir, name).outputStream().use { input.copyTo(it) }
+                }
+            }
+        }
+    }
+
+    private fun listPath(context: Context, raw: String): String? {
+        val name = raw.trim()
+        if (name.isEmpty() || name.contains('/') || name.contains('\\') || name.contains("..")) return null
+        val candidates = listOf(name, "$name.txt")
+        for (candidate in candidates) {
+            val out = File(File(context.filesDir, LISTS_DIR), candidate)
+            if (out.isFile && out.length() > 0) return out.absolutePath
+        }
+        return null
     }
 
     private fun ensureBlobs(context: Context) {

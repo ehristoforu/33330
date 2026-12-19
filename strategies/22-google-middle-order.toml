@@ -1,0 +1,32 @@
+[[strategy]]
+id = "real-22-google-middle-order"
+name = "Google middle SNI"
+description = "Fake Google с OOB/split по середине SNI."
+tags = ["tls", "universal", "youtube"]
+protocol = "tls"
+sni = "www.google.com"
+domains = ["youtube.com", "googlevideo.com"]
+ports = [443]
+weight = 91
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-r1+sl",
+  "-s1",
+  "-s0+sl",
+  "-o2+sl",
+  "-f-1",
+  "-t6",
+  "-n",
+  "{sni}",
+  "-Qr,d",
+]

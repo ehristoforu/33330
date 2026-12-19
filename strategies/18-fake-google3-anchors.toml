@@ -1,0 +1,35 @@
+[[strategy]]
+id = "real-18-fake-google3-anchors"
+name = "Fake Google3 anchors"
+description = "Fake Google3 с якорями SNI/SLD."
+tags = ["tls", "youtube", "universal"]
+protocol = "tls"
+sni = "www.youtube.com"
+ports = [443]
+weight = 91
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-n",
+  "{sni}",
+  "-Qr,d",
+  "-l",
+  "{blob:tls_google3}",
+  "-f-1",
+  "--autottl",
+  "2:3-12",
+  "-t6",
+  "-r1+sl",
+  "-s0+sd",
+  "-s3+sd",
+  "-s-1+se",
+]

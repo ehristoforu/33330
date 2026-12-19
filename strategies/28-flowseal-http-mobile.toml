@@ -1,0 +1,50 @@
+[[strategy]]
+id = "flowseal-http-mobile"
+name = "Flowseal mobile lightweight"
+description = "Лёгкий мобильный каскад с доменным списком Flowseal."
+tags = ["tls", "quic", "mobile"]
+protocol = "any"
+sni = "www.google.com"
+domains = ["youtube.com", "googlevideo.com"]
+ports = [443]
+weight = 82
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a5",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-V443",
+  "-H",
+  "{listfile:flowseal_google}",
+  "-r1+sl",
+  "-s0+sl",
+  "-s-1+se",
+  "-At,s",
+  "-Kt",
+  "-d1",
+  "-s3+s",
+  "-At,s",
+  "-Kt",
+  "-o1",
+  "-r1+sl",
+  "-d0+sl",
+]

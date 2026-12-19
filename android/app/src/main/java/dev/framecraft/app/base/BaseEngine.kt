@@ -7,7 +7,7 @@ import java.net.Socket
 object BaseEngine {
     const val HOST = "127.0.0.1"
     const val PORT = 1080
-    private const val SMART_BUDGET_MS = 30_000L
+    private const val SMART_BUDGET_MS = 18_000L
 
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
     private val lock = Any()
@@ -16,9 +16,10 @@ object BaseEngine {
     fun isRunning(): Boolean = running.get()
 
     fun start(context: Context, strategy: BaseStrategy, sni: String = "www.google.com"): Int {
+        if (!DesyncProxy.available) return -2
         val args = BaseStrategies.argsFor(context, strategy, HOST, PORT, sni)
         synchronized(lock) {
-            if (running.get()) return -1
+            if (running.get() || worker?.isAlive == true) return -1
             running.set(true)
             val t = Thread({
                 runCatching { DesyncProxy.jniStartProxy(args) }
@@ -32,10 +33,17 @@ object BaseEngine {
     }
 
     fun stop() {
+        val w: Thread?
         synchronized(lock) {
             running.set(false)
+            w = worker
             runCatching { DesyncProxy.jniStopProxy() }
-            worker?.join(3000)
+            val deadline = System.currentTimeMillis() + 4000
+            while (w != null && w.isAlive && System.currentTimeMillis() < deadline) {
+                w.join(80)
+                if (w.isAlive) runCatching { DesyncProxy.jniStopProxy() }
+            }
+            if (w != null && w.isAlive) w.interrupt()
             worker = null
         }
     }
@@ -106,7 +114,9 @@ object BaseEngine {
         probeHost: String,
         progress: (String) -> Unit = {},
     ): String? {
-        val all = BaseStrategies.candidates(context)
+        val dynamic = runCatching { BaseMlAnalyzer.refresh(context) }.getOrNull()
+        val staticList = BaseStrategies.candidates(context)
+        val all = (listOfNotNull(dynamic) + staticList.filter { it.id != dynamic?.id }).distinctBy { it.id }
         if (all.isEmpty()) {
             progress("BASE|стратегии не найдены")
             return null
@@ -114,9 +124,10 @@ object BaseEngine {
         val results = ArrayList<BaseProbeResult>()
         val deadline = System.currentTimeMillis() + SMART_BUDGET_MS
         for ((pi, phase) in BaseSmartPicker.phases.withIndex()) {
-            for (s in BaseSmartPicker.candidatesFor(all, phase)) {
+            val candidates = BaseSmartPicker.candidatesFor(all, phase, limit = 5)
+            for (s in candidates) {
                 if (System.currentTimeMillis() > deadline) break
-                progress("Умный подбор ${pi + 1}/3 · ${phase.name} · ${s.label}")
+                progress("Подбор ${pi + 1}/3 · ${phase.name} · ${s.label}")
                 val t0 = System.currentTimeMillis()
                 val started = start(context, s, s.sni.ifBlank { probeHost }) == 0 && waitSocks(1500)
                 val download = if (started) {
@@ -124,14 +135,13 @@ object BaseEngine {
                         host = phase.host,
                         path = phase.path,
                         minBytes = phase.minBytes,
-                        timeoutMs = 4500,
+                        timeoutMs = 3000,
                     )
                 } else {
                     null
                 }
                 val pq = if (download?.ok == true && phase.requiresPq) {
-                    progress("PQ-TLS 1.8 КБ · ${phase.host}")
-                    BaseProbe.pqTls(phase.host, timeoutMs = 4500)
+                    BaseProbe.pqTls(phase.host, timeoutMs = 3000)
                 } else {
                     null
                 }
@@ -155,6 +165,7 @@ object BaseEngine {
                     errorKind = errorKind,
                 )
                 results += result
+                BaseMlAnalyzer.recordResult(context, s, result)
                 progress(
                     buildString {
                         append(if (ok) "OK" else "FAIL")
@@ -167,9 +178,9 @@ object BaseEngine {
                         append(" · ${ms} мс")
                     },
                 )
-                if (results.count { it.ok } >= 3) break
+                if (results.count { it.ok } >= 2) break
             }
-            if (results.count { it.ok } >= 3) break
+            if (results.count { it.ok } >= 2) break
         }
         val best = BaseSmartPicker.rank(results)
         if (best != null) {
@@ -204,7 +215,7 @@ object BaseEngine {
             pq?.ok != true -> pq?.errorKind ?: "pq_failed"
             else -> ""
         }
-        return BaseProbeResult(
+        val result = BaseProbeResult(
             id = strategy.id,
             phase = 0,
             ok = ok,
@@ -213,6 +224,8 @@ object BaseEngine {
             pqOk = pq?.ok == true,
             errorKind = errorKind,
         )
+        BaseMlAnalyzer.recordResult(context, strategy, result)
+        return result
     }
 
     fun batchPick(

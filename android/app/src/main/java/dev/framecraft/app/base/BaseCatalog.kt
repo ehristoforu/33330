@@ -31,7 +31,7 @@ object BaseCatalog {
             val n = out.size + 1
             out += BaseStrategy(
                 id = "bbd-$n",
-                name = "ByeByeDPI #$n",
+                name = "Стратегия #$n",
                 description = line.take(120),
                 tags = listOf("catalog"),
                 protocol = "any",

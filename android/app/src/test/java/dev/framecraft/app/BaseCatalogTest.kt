@@ -20,7 +20,7 @@ class BaseCatalogTest {
         assertEquals("bbd-1", list[0].id)
         assertEquals("bbd-2", list[1].id)
         assertEquals(listOf("-s1+s", "--mss", "1200"), list[0].args)
-        assertEquals("ByeByeDPI #1", list[0].name)
+        assertEquals("Стратегия #1", list[0].name)
         assertTrue(list[0].tags.contains("catalog"))
     }
 

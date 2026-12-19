@@ -2,10 +2,27 @@ package dev.framecraft.app.base
 
 import android.content.Context
 import dev.framecraft.app.data.AppSettings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.security.SecureRandom
+
+data class TgProxyStatus(
+    val running: Boolean = false,
+    val port: Int = 0,
+    val message: String = "",
+    val restarts: Int = 0,
+    val updatedAtMs: Long = 0L,
+)
 
 object TgProxy {
     val available: Boolean get() = MirrlyEngine.available
+
+    private val _status = MutableStateFlow(TgProxyStatus())
+    val status: StateFlow<TgProxyStatus> = _status.asStateFlow()
 
     @Volatile var running: Boolean = false
         private set
@@ -18,7 +35,7 @@ object TgProxy {
         for (port in candidates.distinct()) {
             if (port !in 1..65535) continue
             val ok = runCatching {
-                java.net.ServerSocket().use { it.reuseAddress = true; it.bind(java.net.InetSocketAddress("127.0.0.1", port), 1) }
+                ServerSocket().use { it.reuseAddress = true; it.bind(InetSocketAddress("127.0.0.1", port), 1) }
                 true
             }.getOrDefault(false)
             if (ok) return port
@@ -40,13 +57,45 @@ object TgProxy {
         activePort = port
         val rc = runCatching { MirrlyEngine.start(context, port, secret, s) }.getOrDefault(-4)
         running = rc == 0
+        val err = if (rc == 0) "" else (MirrlyEngine.lastStartError().ifBlank { "код $rc" })
+        _status.value = TgProxyStatus(
+            running = running,
+            port = if (running) port else 0,
+            message = if (running) "запущен на 127.0.0.1:$port" else err,
+            restarts = _status.value.restarts,
+            updatedAtMs = System.currentTimeMillis(),
+        )
         return rc
     }
 
     fun stop(): Int {
         val rc = runCatching { MirrlyEngine.stop() }.getOrDefault(-1)
         running = false
+        activePort = 0
+        _status.value = _status.value.copy(
+            running = false,
+            port = 0,
+            message = "остановлен",
+            updatedAtMs = System.currentTimeMillis(),
+        )
         return rc
+    }
+
+    fun markRestart() {
+        _status.value = _status.value.copy(
+            restarts = _status.value.restarts + 1,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+    }
+
+    fun probePort(port: Int = activePort, timeoutMs: Int = 1500): Boolean {
+        if (port <= 0) return false
+        return runCatching {
+            Socket().use {
+                it.connect(InetSocketAddress("127.0.0.1", port), timeoutMs)
+                true
+            }
+        }.getOrDefault(false)
     }
 
     fun stats(): String = MirrlyEngine.stats()

@@ -1,0 +1,30 @@
+[[strategy]]
+id = "real-23-quic-google-pad-anchors"
+name = "QUIC Google + SLD"
+description = "QUIC fake/upgrade Google и split по SLD."
+tags = ["quic", "youtube", "tls"]
+protocol = "any"
+sni = "www.youtube.com"
+weight = 93
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:quic_google2}",
+  "-a4",
+  "--fake-data2",
+  "{blob:quic_google3}",
+  "--udp-fake2",
+  "1",
+  "--udp-pad",
+  "32:1200:1300",
+  "-An",
+  "-Kt",
+  "-r1+sl",
+  "-s0+sl",
+  "-s-1+se",
+]

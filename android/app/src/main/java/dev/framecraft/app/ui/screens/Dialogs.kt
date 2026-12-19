@@ -98,16 +98,15 @@ fun SettingsDialog(
         ?: cfg.profiles.firstOrNull { it.compatibleWithMode(cfg.settings.netMode) }
     val vkOk = s.vkAccountToken.isNotBlank() || active?.vkAccessToken?.isNotBlank() == true
     val maxOk = s.maxAccountToken.isNotBlank() || active?.maxToken?.isNotBlank() == true
+    val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val categories = listOf("Основные", "Соединение", "Telegram", "Аккаунты", "О сервисе")
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .navigationBarsPadding(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding(),
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
@@ -119,257 +118,175 @@ fun SettingsDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Настройки", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Закрыть")
-                    }
+                    IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Закрыть") }
                 }
                 Spacer(Modifier.height(8.dp))
                 var category by remember { mutableStateOf(0) }
-                val categories = listOf("Основные", "Соединение", "Аккаунты", "О сервисе")
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    categories.take(2).forEachIndexed { i, label ->
+                    categories.take(3).forEachIndexed { i, label ->
                         ProtocolChip(label, category == i, modifier = Modifier.weight(1f)) { category = i }
                     }
                 }
+                Spacer(Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    categories.drop(2).forEachIndexed { i, label ->
-                        ProtocolChip(label, category == i + 2, modifier = Modifier.weight(1f)) { category = i + 2 }
+                    categories.drop(3).forEachIndexed { i, label ->
+                        ProtocolChip(label, category == i + 3, modifier = Modifier.weight(1f)) { category = i + 3 }
                     }
+                    Spacer(Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 500.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (category == 0) {
-                    Text("Обновления", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    UpdateSection()
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Text("Оформление", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Text("Тема оформления", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("system" to "Сист.", "light" to "Свет.", "dark" to "Тёмн.").forEach { (k, label) ->
-                            ProtocolChip(label = label, selected = s.theme == k, modifier = Modifier.weight(1f)) {
-                                vm.setTheme(k)
+                        Text("Обновления", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        UpdateSection()
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Text("Оформление", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("system" to "Системная", "light" to "Светлая", "dark" to "Тёмная").forEach { (k, label) ->
+                                ProtocolChip(label, s.theme == k, modifier = Modifier.weight(1f)) { vm.setTheme(k) }
                             }
                         }
-                    }
-
-                    val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                    if (supportsDynamic) {
+                        if (supportsDynamic) {
+                            SettingSwitchRow(
+                                title = "Динамические цвета",
+                                subtitle = "Material You",
+                                checked = s.dynamicColor,
+                                onCheckedChange = { vm.setDynamicColor(it) },
+                            )
+                        }
                         SettingSwitchRow(
-                            title = "Динамические цвета",
-                            subtitle = "Material You (из обоев системы)",
-                            checked = s.dynamicColor,
-                            onCheckedChange = { vm.setDynamicColor(it) },
+                            title = "Виброотклик",
+                            subtitle = "Короткая вибрация на нажатия",
+                            checked = s.hapticsEnabled,
+                            onCheckedChange = { vm.setHaptics(it) },
                         )
-                    }
-                    if (!s.dynamicColor || !supportsDynamic) {
-                        Text("Цветовая палитра", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            PaletteCircle("indigo", "Индиго", 0xFF4F46E5, s.palette) { vm.setPalette("indigo") }
-                            PaletteCircle("forest", "Изумруд", 0xFF059669, s.palette) { vm.setPalette("forest") }
-                            PaletteCircle("espresso", "Янтарь", 0xFFB45309, s.palette) { vm.setPalette("espresso") }
-                            PaletteCircle("mono", "Моно", 0xFF374151, s.palette) { vm.setPalette("mono") }
+                        Text("Роль интерфейса", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ProtocolChip("Пользователь", s.interfaceRole == "user", modifier = Modifier.weight(1f)) {
+                                vm.updateSettings { it.copy(interfaceRole = "user") }
+                            }
+                            ProtocolChip("Админ", s.interfaceRole != "user", modifier = Modifier.weight(1f)) {
+                                vm.updateSettings { it.copy(interfaceRole = "admin") }
+                            }
                         }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Text("Интерфейс", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    SettingSwitchRow(
-                        title = "Подсказки",
-                        subtitle = "Расширенные описания на экранах",
-                        checked = s.showHints,
-                        showSubtitleAlways = true,
-                        onCheckedChange = { v -> vm.updateSettings { it.copy(showHints = v) } },
-                    )
-                    SettingSwitchRow(
-                        title = "Виброотклик",
-                        subtitle = "Короткая вибрация на переключения и кнопки",
-                        checked = s.hapticsEnabled,
-                        onCheckedChange = { vm.setHaptics(it) },
-                    )
-                    Text("В режиме пользователя вкладка «Серверы» скрыта.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProtocolChip("Пользователь", s.interfaceRole == "user", modifier = Modifier.weight(1f)) {
-                            vm.updateSettings { it.copy(interfaceRole = "user") }
-                        }
-                        ProtocolChip("Админ", s.interfaceRole != "user", modifier = Modifier.weight(1f)) {
-                            vm.updateSettings { it.copy(interfaceRole = "admin") }
-                        }
-                    }
-
                     }
                     if (category == 1) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Text("Сеть и соединение", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    SettingSwitchRow(
-                        title = "Логи при подключении",
-                        subtitle = "Переключаться на вкладку «Логи» при старте",
-                        checked = s.autoSwitchToLogs,
-                        onCheckedChange = { v -> vm.updateSettings { it.copy(autoSwitchToLogs = v) } },
-                    )
-                    SettingSwitchRow(
-                        title = "Схема подключения",
-                        subtitle = "Этапы Провайдер → Канал → Auth → TUN в логах",
-                        checked = s.connectionPipelineEnabled,
-                        onCheckedChange = { v -> vm.updateSettings { it.copy(connectionPipelineEnabled = v) } },
-                    )
-                    SettingSwitchRow(
-                        title = "Блокировать IPv6",
-                        subtitle = "Предотвращает утечку IPv6 мимо IPv4-туннеля",
-                        checked = s.blockIPv6,
-                        onCheckedChange = { v -> vm.updateSettings { it.copy(blockIPv6 = v) } },
-                    )
-                    SettingSwitchRow(
-                        title = "Kill switch",
-                        subtitle = "Блокировать интернет, когда соединение выключено (по умолчанию выкл.)",
-                        checked = s.killSwitch,
-                        onCheckedChange = { v ->
-                            vm.updateSettings { it.copy(killSwitch = v) }
-                            if (!v) {
-                                runCatching {
-                                    ctx.startService(
-                                        Intent(ctx, dev.framecraft.app.tunnel.FrameCraftVpnService::class.java)
-                                            .setAction(dev.framecraft.app.tunnel.FrameCraftVpnService.ACTION_UNBLOCK),
-                                    )
+                        Text("Сеть и соединение", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        SettingSwitchRow(
+                            title = "Блокировать IPv6",
+                            subtitle = "Исключить утечки IPv6",
+                            checked = s.blockIPv6,
+                            onCheckedChange = { v -> vm.updateSettings { it.copy(blockIPv6 = v) } },
+                        )
+                        SettingSwitchRow(
+                            title = "Kill switch",
+                            subtitle = "Блокировать интернет при отключении",
+                            checked = s.killSwitch,
+                            onCheckedChange = { v ->
+                                vm.updateSettings { it.copy(killSwitch = v) }
+                                if (!v) {
+                                    runCatching {
+                                        ctx.startService(
+                                            Intent(ctx, dev.framecraft.app.tunnel.FrameCraftVpnService::class.java)
+                                                .setAction(dev.framecraft.app.tunnel.FrameCraftVpnService.ACTION_UNBLOCK),
+                                        )
+                                    }
                                 }
-                            }
-                        },
-                    )
-                    Text("Уровень логов", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("info" to "Info", "debug" to "Debug").forEach { (k, label) ->
-                            ProtocolChip(label, s.logLevel == k, modifier = Modifier.weight(1f)) {
-                                vm.setLogLevel(k)
+                            },
+                        )
+                        SettingSwitchRow(
+                            title = "Держать соединение",
+                            subtitle = "Переподключаться при обрыве и смене сети",
+                            checked = s.keepConnected,
+                            onCheckedChange = { v -> vm.updateSettings { it.copy(keepConnected = v) } },
+                        )
+                        SettingSwitchRow(
+                            title = "Удерживать в фоне",
+                            subtitle = "Wakelock и Wi-Fi lock во время сессии",
+                            checked = s.wakeLockEnabled || s.wifiLockEnabled,
+                            onCheckedChange = { v ->
+                                vm.updateSettings { it.copy(wakeLockEnabled = v, wifiLockEnabled = v) }
+                            },
+                        )
+                        SettingSwitchRow(
+                            title = "Автозапуск при загрузке",
+                            subtitle = "Подключаться после перезагрузки",
+                            checked = s.autoConnect,
+                            onCheckedChange = { v -> vm.updateSettings { it.copy(autoConnect = v) } },
+                        )
+                        SettingSwitchRow(
+                            title = "Проверка сети после подключения",
+                            subtitle = "Проверка доступности и скорости",
+                            checked = s.probeEnabled,
+                            onCheckedChange = { v ->
+                                vm.updateSettings { it.copy(probeEnabled = v, autoProbeAfterConnect = v) }
+                            },
+                        )
+                        Text("Уровень логов", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("info" to "Info", "debug" to "Debug").forEach { (k, label) ->
+                                ProtocolChip(label, s.logLevel == k, modifier = Modifier.weight(1f)) { vm.setLogLevel(k) }
                             }
                         }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Text("Фон и удержание", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    SettingSwitchRow(
-                        title = "Держать соединение",
-                        subtitle = "Переподключаться при обрыве и смене сети",
-                        checked = s.keepConnected,
-                        onCheckedChange = { v -> vm.updateSettings { it.copy(keepConnected = v) } },
-                    )
-                    SettingSwitchRow(
-                        title = "Не давать процессору спать",
-                        subtitle = "Wakelock, чтобы keepalive не останавливался в фоне",
-                        checked = s.wakeLockEnabled,
-                        onCheckedChange = { v -> vm.updateSettings { it.copy(wakeLockEnabled = v) } },
-                    )
-                    SettingSwitchRow(
-                        title = "Wi-Fi lock",
-                        subtitle = "Не экономить Wi-Fi при выключенном экране",
-                        checked = s.wifiLockEnabled,
-                        onCheckedChange = { v -> vm.updateSettings { it.copy(wifiLockEnabled = v) } },
-                    )
-                    SettingSwitchRow(
-                        title = "Автозапуск при загрузке",
-                        subtitle = "Подключаться после перезагрузки устройства",
-                        checked = s.autoConnect,
-                        onCheckedChange = { v -> vm.updateSettings { it.copy(autoConnect = v) } },
-                    )
-                    SettingSwitchRow(
-                        title = "Проверка после подключения",
-                        subtitle = "Интернет, IP, страна, пинг и скорость",
-                        checked = s.probeEnabled,
-                        onCheckedChange = { v -> vm.updateSettings { it.copy(probeEnabled = v) } },
-                    )
-                    SettingSwitchRow(
-                        title = "Авто-тест скорости",
-                        subtitle = "Запускать проверку сразу после подключения",
-                        checked = s.autoProbeAfterConnect,
-                        onCheckedChange = { v -> vm.updateSettings { it.copy(autoProbeAfterConnect = v) } },
-                    )
-                    SettingSwitchRow(
-                        title = "Авто-выбор лучшего профиля",
-                        subtitle = "По минимальному пингу перед подключением",
-                        checked = s.autoPickBestProfile,
-                        onCheckedChange = { v -> vm.updateSettings { it.copy(autoPickBestProfile = v) } },
-                    )
-                    Text("Максимальная пауза переподключения", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(10, 30, 60, 120).forEach { sec ->
-                            ProtocolChip("${sec}с", s.reconnectMaxBackoffSeconds == sec, modifier = Modifier.weight(1f)) {
-                                vm.updateSettings { it.copy(reconnectMaxBackoffSeconds = sec) }
-                            }
-                        }
-                    }
-                    val pm = ctx.getSystemService(PowerManager::class.java)
-                    val exempt = pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true
-                    OutlinedButton(
-                        onClick = {
-                            runCatching {
-                                ctx.startActivity(
-                                    Intent(
-                                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                        Uri.parse("package:${ctx.packageName}"),
-                                    ),
-                                )
-                            }.onFailure {
-                                runCatching {
-                                    ctx.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(46.dp),
-                    ) {
-                        Text(if (exempt) "Батарея: ограничений нет" else "Разрешить работу в фоне", fontWeight = FontWeight.SemiBold)
-                    }
-
                     }
                     if (category == 2) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Text("Аккаунты (VK / MAX)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    HintText("Токены шифруются Android Keystore и подставляются в профили автоматически.")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(onClick = onVkLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(46.dp)) {
-                            Text(if (vkOk) "VK: обнов." else "Войти в VK", maxLines = 1, fontWeight = FontWeight.SemiBold)
-                        }
-                        if (vkOk) {
-                            OutlinedButton(onClick = { vm.clearAuthToken("vk") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(46.dp)) {
-                                Text("Выйти")
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(onClick = onMaxLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(46.dp)) {
-                            Text(if (maxOk) "MAX: обнов." else "Войти в MAX", maxLines = 1, fontWeight = FontWeight.SemiBold)
-                        }
-                        if (maxOk) {
-                            OutlinedButton(onClick = { vm.clearAuthToken("max") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(46.dp)) {
-                                Text("Выйти")
-                            }
-                        }
-                    }
-
+                        BackgroundAccessSection()
+                        Text(
+                            "Telegram-прокси работает в отдельном фоновом сервисе и автоматически восстанавливается после сна, смены сети и обновления приложения.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "Включение и ссылка — на главном экране Base.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     if (category == 3) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Text("О сервисе", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Text("FrameCraft v${BuildConfig.VERSION_NAME} · AGPL-3.0-or-later", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    HintText("TURN (VK/OK/MAX/Jitsi/Manual), Direct UDP/TCP, S3, room, RTP-ChaCha / SRTP, raw TUN.")
-                    OutlinedButton(
-                        onClick = {
-                            val report = "FrameCraft v${BuildConfig.VERSION_NAME}\nAndroid API ${Build.VERSION.SDK_INT}\n" +
-                                "ABI: ${Build.SUPPORTED_ABIS.firstOrNull() ?: "?"}\n" +
-                                "Device: ${Build.MANUFACTURER} ${Build.MODEL}"
-                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("FrameCraft System Report", report))
-                            Toast.makeText(ctx, "Системный отчёт скопирован", Toast.LENGTH_SHORT).show()
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Скопировать системный отчёт") }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Text("Аккаунты (VK / MAX)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        HintText("Токены хранятся в Android Keystore.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = onVkLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(46.dp)) {
+                                Text(if (vkOk) "VK: обновить" else "Войти в VK", maxLines = 1, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (vkOk) {
+                                OutlinedButton(onClick = { vm.clearAuthToken("vk") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(46.dp)) {
+                                    Text("Выйти")
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = onMaxLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(46.dp)) {
+                                Text(if (maxOk) "MAX: обновить" else "Войти в MAX", maxLines = 1, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (maxOk) {
+                                OutlinedButton(onClick = { vm.clearAuthToken("max") }, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(46.dp)) {
+                                    Text("Выйти")
+                                }
+                            }
+                        }
+                    }
+                    if (category == 4) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Text("О сервисе", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("FrameCraft v${BuildConfig.VERSION_NAME} · AGPL-3.0-or-later", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        OutlinedButton(
+                            onClick = {
+                                val report = "FrameCraft v${BuildConfig.VERSION_NAME}\nAndroid API ${Build.VERSION.SDK_INT}\n" +
+                                    "ABI: ${Build.SUPPORTED_ABIS.firstOrNull() ?: "?"}\n" +
+                                    "Device: ${Build.MANUFACTURER} ${Build.MODEL}"
+                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("FrameCraft System Report", report))
+                                Toast.makeText(ctx, "Системный отчёт скопирован", Toast.LENGTH_SHORT).show()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Скопировать системный отчёт") }
                     }
                 }
 

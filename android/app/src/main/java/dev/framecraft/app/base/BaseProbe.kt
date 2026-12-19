@@ -40,7 +40,7 @@ data class ClientHelloInfo(
 
 object BaseProbe {
     const val DEFAULT_MIN_BYTES = 24 * 1024
-    const val PQ_TLS_TARGET_SIZE = 1850
+    const val PQ_TLS_TARGET_SIZE = 1820
     private const val MAX_TLS_RECORD = 16384
     private const val EXT_SERVER_NAME = 0x0000
     private const val EXT_ALPN = 0x0010
@@ -176,6 +176,29 @@ object BaseProbe {
             }
         } catch (t: Throwable) {
             BasePqTlsResult(false, errorKind = errorKind(t))
+        }
+    }
+
+    fun udpDnsProbe(timeoutMs: Int = 700, dnsServer: String = "1.1.1.1"): Boolean {
+        val query = byteArrayOf(
+            0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x03, 'w'.code.toByte(), 'w'.code.toByte(), 'w'.code.toByte(),
+            0x06, 'g'.code.toByte(), 'o'.code.toByte(), 'o'.code.toByte(), 'g'.code.toByte(), 'l'.code.toByte(), 'e'.code.toByte(),
+            0x03, 'c'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte(),
+            0x00, 0x00, 0x01, 0x00, 0x01,
+        )
+        return try {
+            java.net.DatagramSocket().use { socket ->
+                socket.soTimeout = timeoutMs.coerceIn(100, 3000)
+                val addr = java.net.InetAddress.getByName(dnsServer)
+                socket.send(java.net.DatagramPacket(query, query.size, addr, 53))
+                val buf = ByteArray(256)
+                val reply = java.net.DatagramPacket(buf, buf.size)
+                socket.receive(reply)
+                reply.length >= 12
+            }
+        } catch (_: Throwable) {
+            false
         }
     }
 

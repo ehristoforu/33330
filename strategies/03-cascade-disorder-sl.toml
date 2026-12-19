@@ -1,0 +1,40 @@
+[[strategy]]
+id = "real-03-cascade-disorder-sl"
+name = "Каскад disorder SLD"
+description = "QUIC и disorder-цепочка по якорю SLD."
+tags = ["tls", "quic", "universal"]
+protocol = "any"
+sni = "www.google.com"
+weight = 92
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-d1",
+  "-s3+s",
+  "-At,s",
+  "-Kt",
+  "-r1+sl",
+  "-d1",
+  "-d0+sl",
+]

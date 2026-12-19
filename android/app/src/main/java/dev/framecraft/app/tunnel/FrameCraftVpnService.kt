@@ -24,11 +24,13 @@ import dev.framecraft.app.MainActivity
 import dev.framecraft.app.base.BaseDiagnostics
 import dev.framecraft.app.base.BaseEngine
 import dev.framecraft.app.base.BaseProbe
-import dev.framecraft.app.base.BaseSmartPicker
+import dev.framecraft.app.base.BaseMlAnalyzer
 import dev.framecraft.app.base.BaseStrategies
+import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.base.DesyncProxy
 import dev.framecraft.app.base.TgProxy
+import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.carrier.CarrierManager
 import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.carrier.TotsRunner
@@ -185,7 +187,11 @@ class FrameCraftVpnService : VpnService() {
             val wifi = BaseSmartPicker.isWifi(this)
             val netLabel = BaseSmartPicker.networkLabel(wifi)
             val host = s.baseProbeHost.ifBlank { "www.google.com" }
-            var strategy = resolveBaseStrategy(BaseSmartPicker.storedId(s, wifi))
+            val mlStrategy = runCatching { BaseMlAnalyzer.refresh(this) }.getOrNull()
+            mlStrategy?.let { CoreController.log("[base] ML-анализ: ${it.description}") }
+            val storedId = BaseSmartPicker.storedId(s, wifi).ifBlank { BaseMlAnalyzer.DYNAMIC_ID }
+            var strategy = resolveBaseStrategy(storedId)
+                ?: mlStrategy
                 ?: run {
                     fatal("нет доступных стратегий")
                     return@thread
@@ -210,7 +216,6 @@ class FrameCraftVpnService : VpnService() {
                 BaseEngine.waitSocks()
             if (!started) {
                 BaseEngine.stop()
-                if (TgProxy.running) TgProxy.stop()
                 val alternatives = BaseStrategies.candidates(this)
                     .filter { it.id != strategy.id }
                     .take(3)
@@ -247,12 +252,9 @@ class FrameCraftVpnService : VpnService() {
                 carrier = PipelineStepState.RUNNING,
                 auth = PipelineStepState.RUNNING,
             )
-            if (s.tgProxyEnabled && TgProxy.available) {
-                val secret = TgProxy.ensureSecret(s) { v ->
-                    FrameCraftStore(this).updateSettings { it.copy(tgProxySecret = v) }
-                }
-                val rc = TgProxy.start(this, s, secret)
-                CoreController.log("[base] Telegram WS: код $rc")
+            if (s.tgProxyEnabled) {
+                TgProxyService.start(this)
+                CoreController.log("[base] Telegram-прокси: сервис запущен")
             }
             CoreController.updatePipeline(
                 carrier = PipelineStepState.OK,
@@ -282,7 +284,6 @@ class FrameCraftVpnService : VpnService() {
         val download = if (socks) BaseProbe.download(host, timeoutMs = 4500) else null
         val pq = if (download?.ok == true) BaseProbe.pqTls(host, timeoutMs = 4500) else null
         BaseEngine.stop()
-        if (TgProxy.running) TgProxy.stop()
         val ms = System.currentTimeMillis() - t0
         val ok = download?.ok == true
         val detail = when {
@@ -293,6 +294,19 @@ class FrameCraftVpnService : VpnService() {
             else -> "${BaseDiagnostics.errorLabel(download.errorKind)} · ${download.bytes} Б"
         }
         CoreController.log("[base] проба ${if (ok) "OK" else "FAIL"} · ${strategy.label} · $detail · $ms мс")
+        BaseMlAnalyzer.recordResult(
+            this,
+            strategy,
+            dev.framecraft.app.base.BaseProbeResult(
+                id = strategy.id,
+                phase = 0,
+                ok = ok,
+                ms = ms,
+                downloadedBytes = download?.bytes ?: 0L,
+                pqOk = pq?.ok == true,
+                errorKind = download?.errorKind ?: "",
+            ),
+        )
         return ok
     }
 
@@ -885,40 +899,67 @@ class FrameCraftVpnService : VpnService() {
     }
 
     private fun applyRouting(builder: Builder, split: dev.framecraft.app.data.SplitTunnel) {
-        val cidrs = BypassRoutes.parseCidrs(split.cidrs)
-        if (cidrs.isEmpty()) {
+        val resolved = runCatching { DomainRouteResolver.resolve(this, split.domains) }.getOrDefault(emptyList())
+        val all = BypassRoutes.parseCidrs(split.cidrs + resolved)
+        val v4 = all.filter { it.family == 4 }
+        val v6 = all.filter { it.family == 6 }
+        if (Build.VERSION.SDK_INT >= 33) {
             builder.addRoute("0.0.0.0", 0)
-        } else if (Build.VERSION.SDK_INT >= 33) {
-            builder.addRoute("0.0.0.0", 0)
-            cidrs.forEach { c ->
+            all.forEach { c ->
                 runCatching {
-                    builder.excludeRoute(IpPrefix(InetAddress.getByName(c.toAddressString()), c.prefix))
+                    builder.excludeRoute(IpPrefix(InetAddress.getByAddress(c.bytes), c.prefix))
                 }
             }
         } else {
-            BypassRoutes.allowedRoutesExcluding(cidrs).forEach { c ->
-                runCatching { builder.addRoute(c.toAddressString(), c.prefix) }
+            if (v4.isEmpty()) {
+                builder.addRoute("0.0.0.0", 0)
+            } else {
+                val allowed = BypassRoutes.allowedRoutesExcluding(v4, 4)
+                if (allowed.isEmpty()) {
+                    builder.addRoute("0.0.0.0", 0)
+                } else {
+                    allowed.forEach { c -> runCatching { builder.addRoute(c.toAddressString(), c.prefix) } }
+                }
             }
+        }
+        if (split.domains.isNotEmpty()) {
+            CoreController.log("[routing] домены: ${split.domains.size} · IP: ${resolved.size}")
+        }
+        if (split.cidrs.isNotEmpty()) {
+            CoreController.log("[routing] CIDR: ${split.cidrs.size} · IPv4 ${v4.size} · IPv6 ${v6.size}")
         }
     }
 
     private fun applyRoutingPackages(builder: Builder, split: dev.framecraft.app.data.SplitTunnel) {
         when (split.mode) {
             "include" -> {
-                val targets = split.packages.filter { it != packageName }
+                val targets = split.packages.filter { it != packageName }.distinct()
                 if (targets.isEmpty()) {
-                    runCatching { builder.addDisallowedApplication(packageName) }
+                    disallowAllApps(builder)
                 } else {
-                    targets.forEach { runCatching { builder.addAllowedApplication(it) } }
+                    targets.forEach { pkg ->
+                        runCatching { builder.addAllowedApplication(pkg) }
+                            .onFailure { CoreController.log("[routing] приложение не найдено: $pkg") }
+                    }
                 }
             }
             "exclude" -> {
                 runCatching { builder.addDisallowedApplication(packageName) }
-                split.packages.filter { it != packageName }.forEach {
-                    runCatching { builder.addDisallowedApplication(it) }
+                split.packages.filter { it != packageName }.distinct().forEach { pkg ->
+                    runCatching { builder.addDisallowedApplication(pkg) }
                 }
             }
             else -> runCatching { builder.addDisallowedApplication(packageName) }
+        }
+    }
+
+    private fun disallowAllApps(builder: Builder) {
+        runCatching { builder.addDisallowedApplication(packageName) }
+        val installed = runCatching {
+            packageManager.getInstalledApplications(0).map { it.packageName }
+        }.getOrDefault(emptyList())
+        installed.filter { it != packageName }.forEach { pkg ->
+            runCatching { builder.addDisallowedApplication(pkg) }
         }
     }
 
@@ -1025,7 +1066,6 @@ class FrameCraftVpnService : VpnService() {
         }
         BaseEngine.stop()
         baseActiveId = ""
-        if (TgProxy.running) TgProxy.stop()
         bridge?.stop()
         bridge = null
         CoreController.onWgConf = null

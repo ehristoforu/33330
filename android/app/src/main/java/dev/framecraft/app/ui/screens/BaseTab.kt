@@ -2,8 +2,6 @@ package dev.framecraft.app.ui.screens
 
 import android.os.Handler
 import android.os.Looper
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,11 +10,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,18 +25,22 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.base.BaseCheckCache
+import dev.framecraft.app.base.BaseDiagnostics
 import dev.framecraft.app.base.BaseEngine
+import dev.framecraft.app.base.BaseMlAnalyzer
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseStrategy
+import dev.framecraft.app.base.BaseTestCache
+import dev.framecraft.app.base.TgProxyBackground
 import dev.framecraft.app.ui.components.AppScreenHeader
+import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.connectionStatus
 import dev.framecraft.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
 @Composable
 fun BaseTab(
     vm: AppViewModel,
@@ -59,6 +60,9 @@ fun BaseTab(
     var smartLog by remember { mutableStateOf("") }
     var showPicker by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
+    var showCatalog by remember { mutableStateOf(false) }
+    var diagReport by remember { mutableStateOf("") }
+    var diagBusy by remember { mutableStateOf(false) }
     val wifi = BaseSmartPicker.isWifi(ctx)
     val netLabel = BaseSmartPicker.networkLabel(wifi)
     var lastCheck by remember(netLabel) {
@@ -69,69 +73,45 @@ fun BaseTab(
     val currentStrategy = strategies.firstOrNull { it.id == currentId }
     val customActive = currentId.startsWith("cmd:") && currentId.removePrefix("cmd:").isNotBlank()
     val host = s.baseProbeHost.ifBlank { "www.google.com" }
-
-    fun commandForId(id: String): String = when {
-        id.startsWith("cmd:") -> id.removePrefix("cmd:")
-        else -> strategies.firstOrNull { it.id == id }?.command
-            ?: BaseStrategies.commandFor(ctx, id).orEmpty()
+    val dynamicStrategy = strategies.firstOrNull { it.id == BaseMlAnalyzer.DYNAMIC_ID }
+    var custom by remember { mutableStateOf("") }
+    LaunchedEffect(currentId, strategies) {
+        custom = baseCommandFor(ctx, strategies, currentId)
     }
 
-    var custom by remember { mutableStateOf(commandForId(currentId)) }
-
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val text = withContext(Dispatchers.IO) {
-                    runCatching {
-                        ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                    }.getOrNull()
-                }
-                if (text.isNullOrBlank()) {
-                    status = "Файл не прочитан"
-                } else {
-                    val n = withContext(Dispatchers.IO) {
-                        val trimmed = text.trimStart()
-                        if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-                            BaseStrategies.importUserJson(ctx, text)
-                        } else {
-                            BaseStrategies.saveUser(ctx, text)
-                        }
-                    }
-                    strategies = BaseStrategies.load(ctx)
-                    status = if (n > 0) "Импортировано стратегий: $n" else "Неверный формат TOML/JSON"
-                }
-            }
-        }
+    val launchImport = rememberStrategyImportAction(ctx) { msg, n ->
+        if (n > 0) strategies = BaseStrategies.load(ctx)
+        status = msg
+        vm.notify(msg)
     }
-    val exporter = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
-                            it.write(BaseStrategies.exportUserJson(ctx))
-                        }
-                        true
-                    }.getOrDefault(false)
-                }
-                status = if (ok) "JSON сохранён" else "Не удалось сохранить JSON"
-            }
-        }
-    }
-
-    val colors = MaterialTheme.colorScheme
     val (stateLabel, stateTone) = connectionStatus(core)
     val heroTitle = currentStrategy?.label ?: if (customActive) "Своя команда" else "Стратегия не выбрана"
     val heroSubtitle = when {
         core.error.isNotBlank() && !core.running -> "Ошибка: ${core.error}"
-        s.baseAuto -> "Автопилот 24 КБ + PQ-TLS · $netLabel"
+        s.baseAuto -> "Автопилот · $netLabel · ${dynamicStrategy?.tags?.firstOrNull { it.startsWith("template:") }?.removePrefix("template:") ?: "ML"}"
         customActive -> "Своя команда · $netLabel"
         currentStrategy != null -> "Стратегия сети «$netLabel»"
-        else -> "Выберите стратегию для запуска"
+        else -> "Выберите стратегию"
     }
     val diagEnabled = !running || (s.netMode == "base" && core.connected)
+    val currentMeta = buildString {
+        if (currentStrategy != null) {
+            if (currentStrategy.description.isNotBlank()) append(currentStrategy.description)
+            if (currentStrategy.tags.isNotEmpty()) {
+                if (isNotEmpty()) append(" · ")
+                append(currentStrategy.tags.filterNot { it.startsWith("template:") }.joinToString(" "))
+            }
+        } else if (customActive) {
+            append(custom)
+        }
+        if (dynamicStrategy != null && currentStrategy?.id == BaseMlAnalyzer.DYNAMIC_ID) {
+            if (isNotEmpty()) append("\n")
+            append(dynamicStrategy.description)
+        }
+    }
+    val quickResult = remember(strategies, currentId) {
+        currentId.takeIf { it.isNotBlank() }?.let { id -> BaseTestCache.latestFor(ctx, id) }
+    }
 
     fun selectStrategy(st: BaseStrategy) {
         haptics.tick()
@@ -139,7 +119,16 @@ fun BaseTab(
             BaseSmartPicker.withStrategy(x, wifi, st.id).copy(baseStrategy = st.id, baseAuto = false)
         }
         custom = st.command
-        status = "Выбрана для «$netLabel»: ${st.label}"
+        status = "Выбрана: ${st.label}"
+        vm.notify(status)
+    }
+
+    fun refreshStrategiesAndPick(id: String) {
+        strategies = BaseStrategies.load(ctx)
+        vm.updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, id) }
+        custom = baseCommandFor(ctx, strategies, id)
+        lastCheck = BaseCheckCache.summary(BaseCheckCache.latest(ctx, netLabel))
+        smartLog = "Сохранено для «$netLabel»: ${strategies.firstOrNull { it.id == id }?.label ?: id}"
     }
 
     Column(
@@ -160,7 +149,7 @@ fun BaseTab(
             statusLabel = stateLabel,
             statusTone = stateTone,
             secondaryLabel = "Стратегии",
-            secondaryIcon = Icons.Filled.Settings,
+            secondaryIcon = Icons.Filled.PowerSettingsNew,
             secondaryEnabled = !core.running,
             onSecondary = {
                 haptics.tick()
@@ -172,17 +161,21 @@ fun BaseTab(
                 else -> "Запустить"
             },
             primaryIcon = if (running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
-            primaryContainerColor = if (running) colors.error else colors.primary,
-            primaryContentColor = if (running) colors.onError else colors.onPrimary,
+            primaryContainerColor = if (running) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            primaryContentColor = if (running) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
             onPrimary = {
                 haptics.tick()
                 if (running) onDisconnect() else onConnect()
             },
         )
 
-        ProbeCard(vm = vm)
+        if (s.tgProxyEnabled && TgProxyBackground.isRestricted(ctx)) {
+            AppSectionCard(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BackgroundAccessBanner()
+            }
+        }
 
-        BaseAutopilotCard(
+        BaseStrategyCard(
             netLabel = netLabel,
             host = host,
             auto = s.baseAuto,
@@ -192,11 +185,12 @@ fun BaseTab(
             },
             autoEnabled = !core.running,
             currentLabel = currentStrategy?.label,
+            currentMeta = currentMeta,
             customActive = customActive,
             custom = custom,
-            onCustomChange = {
-                custom = it
-                val id = "cmd:$it"
+            onCustomChange = { value ->
+                custom = value
+                val id = "cmd:$value"
                 vm.updateSettings { st ->
                     BaseSmartPicker.withStrategy(st, wifi, id).copy(baseStrategy = id, baseAuto = false)
                 }
@@ -208,96 +202,99 @@ fun BaseTab(
             onSmartPick = {
                 haptics.tick()
                 smartRunning = true
-                smartLog = "Запуск…"
+                smartLog = "ML-анализ сети и подбор…"
                 scope.launch {
                     val id = withContext(Dispatchers.IO) {
                         BaseEngine.smartPick(ctx, host) { line -> main.post { smartLog = line } }
                     }
                     smartRunning = false
                     if (id == null) {
-                        smartLog = "Умный подбор: ничего не подошло"
+                        smartLog = "Ничего не подошло"
                     } else {
                         vm.updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, id) }
-                        strategies = BaseStrategies.load(ctx)
-                        custom = commandForId(id)
-                        lastCheck = BaseCheckCache.summary(BaseCheckCache.latest(ctx, netLabel))
+                        refreshStrategiesAndPick(id)
                         smartLog = "Сохранено для «$netLabel»: " +
-                            (strategies.firstOrNull { it.id == id }?.label ?: id)
+                            (BaseStrategies.load(ctx).firstOrNull { it.id == id }?.label ?: id)
                     }
                 }
             },
             smartEnabled = !core.running && strategies.isNotEmpty(),
-        )
-
-        BaseStrategiesCard(
-            total = strategies.size,
-            current = currentStrategy,
-            customActive = customActive,
-            custom = custom,
-            status = status,
-            running = running,
-            onAdd = { showCreate = true },
-            onExport = { exporter.launch("framecraft-base-strategies.json") },
-            onImport = {
-                importer.launch(
-                    arrayOf("text/*", "application/json", "application/toml", "application/octet-stream"),
-                )
-            },
-        )
-
-        BaseDiagnosticsCard(
-            strategy = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null,
-            host = host,
-            enabled = diagEnabled,
-        )
-
-        BaseCatalogCard(
-            engineBusy = running,
-            host = host,
-            onSaved = { st ->
-                strategies = BaseStrategies.load(ctx)
-                vm.updateSettings { x ->
-                    BaseSmartPicker.withStrategy(x, wifi, st.id).copy(baseStrategy = st.id, baseAuto = false)
+            onPick = { showPicker = true },
+            onCreate = { showCreate = true },
+            onCatalog = { showCatalog = true },
+            onDiagnostics = {
+                val target = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null
+                diagBusy = true
+                diagReport = "Проверка…"
+                scope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        BaseDiagnostics.run(ctx, target, host, 3500)
+                    }
+                    diagReport = res.text()
+                    diagBusy = false
                 }
-                custom = st.command
-                status = "Каталог: выбрана ${st.label}"
             },
+            diagEnabled = diagEnabled && !diagBusy,
+        )
+
+        BaseTabTestCard(
+            vm = vm,
+            strategy = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null,
+            skipBuildCheck = customActive,
+            engineBusy = running,
+            lastResult = quickResult,
+            status = status,
+            onImport = launchImport,
         )
 
         BaseTelegramCard(vm)
     }
 
-    if (showPicker) {
-        StrategyPickerDialog(
-            strategies = strategies,
-            selectedId = currentId,
-            onPick = { st ->
-                if (!core.running) {
-                    selectStrategy(st)
-                    showPicker = false
-                }
-            },
-            onDismiss = { showPicker = false },
-        )
-    }
-    if (showCreate) {
-        StrategyCreateDialog(
-            onDismiss = { showCreate = false },
-            onCreate = { text ->
-                val n = runCatching { BaseStrategies.saveUser(ctx, text) }.getOrDefault(0)
-                if (n > 0) {
-                    strategies = BaseStrategies.load(ctx)
-                    status = "Добавлено стратегий: $n · всего ${BaseStrategies.userStrategies(ctx).size}/${BaseStrategies.MAX_USER_STRATEGIES}"
-                }
-                n > 0
-            },
-            onPickFile = {
-                showCreate = false
-                importer.launch(arrayOf("text/*", "application/toml", "application/octet-stream"))
-            },
-            engineBusy = running,
-            probeHost = host,
-            existingCount = BaseStrategies.userStrategies(ctx).size,
-        )
-    }
+    BasePickerOverlay(
+        show = showPicker,
+        strategies = strategies,
+        selectedId = currentId,
+        running = core.running,
+        onPick = { st ->
+            selectStrategy(st)
+            showPicker = false
+        },
+        onDismiss = { showPicker = false },
+    )
+    BaseCreateOverlay(
+        show = showCreate,
+        vm = vm,
+        host = host,
+        existingCount = BaseStrategies.userStrategies(ctx).size,
+        engineBusy = running,
+        onCreate = { text ->
+            val n = runCatching { BaseStrategies.saveUser(ctx, text) }.getOrDefault(0)
+            if (n > 0) {
+                strategies = BaseStrategies.load(ctx)
+                status = "Добавлено: $n"
+            }
+            n > 0
+        },
+        onPickFile = {
+            showCreate = false
+            launchImport()
+        },
+        onSelectSaved = { st ->
+            strategies = BaseStrategies.load(ctx)
+            selectStrategy(st)
+        },
+        onDismiss = { showCreate = false },
+    )
+    BaseCatalogOverlay(
+        show = showCatalog,
+        vm = vm,
+        host = host,
+        engineBusy = running,
+        onSaved = { st ->
+            strategies = BaseStrategies.load(ctx)
+            selectStrategy(st)
+        },
+        onDismiss = { showCatalog = false },
+    )
+    BaseDiagnosticsOverlay(report = diagReport, onDismiss = { diagReport = "" })
 }

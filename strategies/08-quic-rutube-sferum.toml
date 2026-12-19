@@ -1,11 +1,12 @@
 [[strategy]]
-id = "quic-rutube-sferum"
-name = "QUIC Rutube + TLS Sferum"
-description = "QUIC Rutube и TLS-фейк Sferum."
-tags = ["quic", "tls"]
-protocol = "udp"
-sni = "sferum.ru"
-weight = 35
+id = "real-08-quic-rutube-sferum"
+name = "QUIC Rutube + Sferum"
+description = "QUIC Rutube и fake TLS Sferum."
+tags = ["quic", "udp", "tls"]
+protocol = "any"
+sni = "rutube.ru"
+weight = 88
+enabled = true
 args = [
   "-T1.5:16384",
   "-W0.8:2:16384",

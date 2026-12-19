@@ -14,9 +14,9 @@ class BaseProbeTest {
     fun buildsPqClientHelloOfRequestedSize() {
         val hello = BaseProbe.buildClientHello("www.youtube.com", BaseProbe.PQ_TLS_TARGET_SIZE)
         val info = BaseProbe.inspectClientHello(hello)
-        assertEquals(1850, info.totalSize)
-        assertEquals(1845, info.recordLength)
-        assertEquals(1841, info.handshakeLength)
+        assertEquals(1820, info.totalSize)
+        assertEquals(1815, info.recordLength)
+        assertEquals(1811, info.handshakeLength)
         assertEquals("www.youtube.com", info.sni)
         assertTrue(info.extensionTypes.contains(0x0000))
         assertTrue(info.extensionTypes.contains(0x0010))

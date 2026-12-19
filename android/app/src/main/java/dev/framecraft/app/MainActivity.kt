@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         handleIntent(intent)
+        dev.framecraft.app.base.TgProxyService.ensureStarted(this)
         setContent {
             val cfg by vm.cfg.collectAsStateWithLifecycle()
             FrameCraftTheme(

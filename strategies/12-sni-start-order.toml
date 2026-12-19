@@ -1,0 +1,26 @@
+[[strategy]]
+id = "real-12-sni-start-order"
+name = "SNI start + order"
+description = "OOB-старт SNI и disorder по SLD."
+tags = ["tls", "universal"]
+protocol = "tls"
+sni = "www.google.com"
+ports = [443]
+weight = 87
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-o1",
+  "-r1+sl",
+  "-s0+sl",
+  "-d0+sl",
+]

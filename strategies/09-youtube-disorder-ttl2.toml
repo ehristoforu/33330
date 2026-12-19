@@ -1,0 +1,27 @@
+[[strategy]]
+id = "real-09-youtube-disorder-ttl2"
+name = "YouTube disorder TTL 2"
+description = "SLD split + disorder с TTL 2."
+tags = ["youtube", "tls"]
+protocol = "tls"
+sni = "www.youtube.com"
+ports = [443]
+weight = 90
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-r1+sl",
+  "-d1",
+  "-d0+sl",
+  "--disorder-ttl",
+  "2",
+]

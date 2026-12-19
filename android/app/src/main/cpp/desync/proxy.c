@@ -45,6 +45,7 @@
 #define RFD_COUNT 2
 
 int server_fd, res_fds[RFD_COUNT];
+volatile int framecraft_proxy_quit = 0;
 
 static void on_cancel(int sig) {
     shutdown(server_fd, SHUT_RDWR);
@@ -1252,6 +1253,10 @@ int on_ignore(struct poolhd *pool, struct eval *val, int etype)
 int start_event_loop(int srvfd)
 {
     server_fd = srvfd;
+    if (framecraft_proxy_quit) {
+        close(srvfd);
+        return 0;
+    }
     
     struct poolhd *pool = init_pool(params.max_open * 3 + 1);
     if (!pool) {
@@ -1265,6 +1270,7 @@ int start_event_loop(int srvfd)
     }
     pool->hup_flag = &hup_pending;
     pool->on_hup_cb = &dump_all_cache;
+    pool->brk = framecraft_proxy_quit != 0;
     loop_event(pool);
     
     LOG(LOG_S, "exit\n");

@@ -1,0 +1,28 @@
+[[strategy]]
+id = "real-24-light-fast"
+name = "Лёгкий быстрый"
+description = "Минимум групп и OOB-старт, низкая нагрузка."
+tags = ["tls", "universal", "mobile"]
+protocol = "tls"
+sni = "www.google.com"
+ports = [443]
+weight = 84
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-o1",
+  "-r-5+se",
+  "-At,s",
+  "-Kt",
+  "-d1",
+  "-s3+s",
+]

@@ -1,0 +1,28 @@
+[[strategy]]
+id = "real-11-youtube-anchors-ttl2"
+name = "YouTube якоря SD/SLD"
+description = "Disorder по якорям SD/SLD/SE с TTL 2."
+tags = ["youtube", "tls"]
+protocol = "tls"
+sni = "www.youtube.com"
+ports = [443]
+weight = 90
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-d1",
+  "-d2+sd",
+  "-d2+sl",
+  "-d-3+se",
+  "--disorder-ttl",
+  "2",
+]

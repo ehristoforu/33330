@@ -15,6 +15,7 @@
 int main(int argc, char **argv);
 
 extern int server_fd;
+extern volatile int framecraft_proxy_quit;
 static pthread_mutex_t proxy_mutex = PTHREAD_MUTEX_INITIALIZER;
 static int proxy_started;
 static int proxy_running;
@@ -34,6 +35,7 @@ Java_dev_framecraft_app_base_DesyncProxy_jniStartProxy(JNIEnv *env, __attribute_
         return -1;
     }
     proxy_started = 1;
+    framecraft_proxy_quit = 0;
     pthread_mutex_unlock(&proxy_mutex);
 
     int argc = (*env)->GetArrayLength(env, args);
@@ -89,7 +91,11 @@ JNIEXPORT jint JNICALL
 Java_dev_framecraft_app_base_DesyncProxy_jniStopProxy(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jobject thiz) {
     LOG(LOG_S, "send shutdown to proxy");
     pthread_mutex_lock(&proxy_mutex);
-    int result = proxy_running && server_fd >= 0 ? shutdown(server_fd, SHUT_RDWR) : -1;
+    framecraft_proxy_quit = 1;
+    int result = 0;
+    if (proxy_running && server_fd >= 0) {
+        result = shutdown(server_fd, SHUT_RDWR);
+    }
     pthread_mutex_unlock(&proxy_mutex);
     return result;
 }
