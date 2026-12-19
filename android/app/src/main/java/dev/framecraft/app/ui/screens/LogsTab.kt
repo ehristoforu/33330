@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,7 +46,6 @@ import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.tunnel.LogSeverity
 import dev.framecraft.app.ui.components.AppScreenHeader
-import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.SegmentedModeSwitch
@@ -217,12 +215,6 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                     ConnectionPipelineCard(pipeline = pipeline)
                 }
                 LogGraphsCard(telemetry = telemetry, probe = probe, connected = core.connected)
-                AppSecondaryButton(
-                    text = "Открыть полные логи",
-                    onClick = { viewMode = "logs" },
-                    icon = Icons.Outlined.Terminal,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         } else {
             if (fatalText != null) {
