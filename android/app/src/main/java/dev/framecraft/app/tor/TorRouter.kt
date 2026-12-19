@@ -8,13 +8,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 object TorRouter {
-    const val STALL_TIMEOUT_SECONDS = 30
+    const val STALL_TIMEOUT_SECONDS = 90
 
     private val AUTO_FALLBACK = listOf(
-        TorTransport.SNOWFLAKE_AMP,
         TorTransport.SNOWFLAKE,
         TorTransport.OBFS4,
         TorTransport.MEEK,
+        TorTransport.SNOWFLAKE_AMP,
         TorTransport.DIRECT,
     )
 
@@ -114,7 +114,7 @@ object TorRouter {
             if (err is TorEngine.TorCancelled || cancelled) throw Cancelled()
             lastError = err?.message ?: "неизвестная ошибка"
             CoreController.log("[tor] $label: $lastError")
-            _state.value = _state.value.copy(lastError = lastError, message = lastError)
+            _state.value = _state.value.copy(lastError = lastError, message = "Переподключение · $label")
             TorEngine.hardStop(ctx)
         }
         lastGoodKey = ""

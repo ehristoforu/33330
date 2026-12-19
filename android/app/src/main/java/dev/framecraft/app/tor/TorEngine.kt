@@ -84,7 +84,7 @@ object TorEngine {
         runCatching { ctx.stopService(Intent(ctx, TorService::class.java)) }
         torService = null
         if (old != null) {
-            val end = System.currentTimeMillis() + 10_000
+            val end = System.currentTimeMillis() + 5_000
             while (System.currentTimeMillis() < end) {
                 val phase = runCatching { old.getInfo("status/bootstrap-phase") }.getOrNull()
                 if (phase.isNullOrBlank()) break
@@ -130,7 +130,7 @@ object TorEngine {
             CoreController.setTorProgress(pct)
             TorRouter.onProgress(pct)
         }
-        TorBoot.waitReady(socksPort, ::checkCancel)
+        TorBoot.waitReady(socksPort, ::checkCancel, svc)
         TorBoot.refreshDns(svc) { addr, port ->
             dnsAddr = addr
             dnsPort = port
@@ -159,12 +159,12 @@ object TorEngine {
             }
 
             override fun error(name: String?, error: Exception?) {
-                dev.framecraft.app.tunnel.CoreController.log("[tor] PT $name ошибка: ${error?.message ?: "неизвестно"}")
+                dev.framecraft.app.tunnel.CoreController.log("[tor] PT $name: ${error?.message ?: "неизвестно"}")
             }
 
             override fun stopped(name: String?, error: Exception?) {
                 if (error != null) {
-                    dev.framecraft.app.tunnel.CoreController.log("[tor] PT $name остановлен: ${error.message}")
+                    dev.framecraft.app.tunnel.CoreController.log("[tor] PT $name: ${error.message}")
                 }
             }
         }
@@ -241,12 +241,14 @@ object TorEngine {
         runCatching { TorService.setBroadcastPackageName(ctx.packageName) }
         val r = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context?, intent: Intent?) {
+                if (cancelled || torService == null) return
                 if (intent?.action == TorService.ACTION_ERROR) {
                     val msg = intent.getStringExtra("android.intent.extra.TEXT") ?: return
                     dev.framecraft.app.tunnel.CoreController.log("[ERR] Tor: $msg")
                     return
                 }
                 val status = intent?.getStringExtra(TorService.EXTRA_STATUS) ?: return
+                if (status.equals("OFF", true) || status.equals("STOPPING", true)) return
                 dev.framecraft.app.tunnel.CoreController.log("[tor] статус: $status")
             }
         }
@@ -265,15 +267,6 @@ object TorEngine {
     }
 
     fun stop(ctx: Context) {
-        runCatching { controller?.stop(IPtProxy.Snowflake) }
-        runCatching { controller?.stop(IPtProxy.Obfs4) }
-        runCatching { controller?.stop(IPtProxy.MeekLite) }
-        runCatching { controller?.stop(IPtProxy.Webtunnel) }
-        conn?.let { runCatching { ctx.unbindService(it) } }
-        conn = null
-        bound = false
-        torService = null
-        statusReceiver?.let { runCatching { ctx.unregisterReceiver(it) } }
-        statusReceiver = null
+        hardStop(ctx)
     }
 }
