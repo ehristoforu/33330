@@ -6,7 +6,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.AppSettings
+import dev.framecraft.app.base.TgProxyService
+import dev.framecraft.app.carrier.CarrierKind
 import dev.framecraft.app.carrier.NativeCarrierRegistry
+import dev.framecraft.app.carrier.QwdttPing
 import dev.framecraft.app.carrier.NativeSchema
 import dev.framecraft.app.data.LinkParser
 import dev.framecraft.app.data.ManagedHost
@@ -196,26 +199,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun encodeProfile(p: Profile, passphrase: String = ""): String =
         LinkParser.encode(p, passphrase)
 
-    fun ensureBuiltinDnsProfiles() {
-        val app = getApplication<Application>()
-        val prefs = app.getSharedPreferences("dns_mode", android.content.Context.MODE_PRIVATE)
-        if (prefs.getBoolean("seeded", false)) return
-        val data = dev.framecraft.app.data.DnsCatalog.builtinKeys(app)
+    fun removeBuiltinDnsProfiles() {
         val cfg = store.load()
-        val profiles = cfg.profiles.toMutableList()
-        for (item in data) {
-            val id = "dns-builtin-${item.id}"
-            if (profiles.any { it.id == id }) continue
-            val parsed = runCatching { dev.framecraft.app.data.LinkParser.parse(item.key) }.getOrNull() ?: continue
-            profiles.add(parsed.copy(id = id, name = parsed.name.ifBlank { item.name }))
-        }
+        val seeded = cfg.profiles.filter { it.id.startsWith("dns-builtin-") }.map { it.id }.toSet()
+        if (seeded.isEmpty()) return
+        val profiles = cfg.profiles.filterNot { it.id in seeded }
         val next = cfg.copy(
             profiles = profiles,
-            activeId = cfg.activeId.ifBlank { profiles.firstOrNull()?.id.orEmpty() },
+            activeId = if (cfg.activeId in seeded) profiles.firstOrNull()?.id.orEmpty() else cfg.activeId,
         )
         store.save(next)
         _cfg.value = store.load()
-        prefs.edit().putBoolean("seeded", true).apply()
     }
 
     fun saveProfile(p: Profile) {
@@ -304,9 +298,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         viewModelScope.launch {
-            val results = withContext(Dispatchers.IO) {
-                list.map { p -> p to FrameCraftNetworkHelper.pingProfile(p) }
-            }
+            val results = list.map { p -> p to pingOne(p) }
             _pings.value = _pings.value + results.associate { (p, r) ->
                 p.id to r.fold(
                     onSuccess = { "$it мс" },
@@ -332,9 +324,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         viewModelScope.launch {
-            val results = withContext(Dispatchers.IO) {
-                list.map { p -> p to FrameCraftNetworkHelper.pingProfile(p) }
-            }
+            val results = list.map { p -> p to pingOne(p) }
             _pings.value = _pings.value + results.associate { (p, r) ->
                 p.id to r.fold(
                     onSuccess = { "$it мс" },
@@ -348,11 +338,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private suspend fun pingOne(p: Profile): Result<Long> = withContext(Dispatchers.IO) {
+        val eff = effectiveProfile(p)
+        if (NativeCarrierRegistry.kindForProfile(eff) == CarrierKind.QWDTT) {
+            QwdttPing.measure(getApplication(), eff)
+        } else {
+            FrameCraftNetworkHelper.pingProfile(eff)
+        }
+    }
+
     fun pingProfile(p: Profile) {
         if (_pinging.value.contains(p.id)) return
         _pinging.value = _pinging.value + p.id
         viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) { FrameCraftNetworkHelper.pingProfile(p) }
+            val res = pingOne(p)
             _pings.value = _pings.value + (p.id to res.fold(
                 onSuccess = { "${it} мс" },
                 onFailure = { "Ошибка: ${it.message?.take(32) ?: "нет ответа"}" },
@@ -405,7 +404,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     cfg.put("prefer_teams", false)
                     if (protocol in setOf("qwdtt", "csqtt", "wdttplus", "freeturn")) {
                         cfg.put("vk_access_token", token)
-                        if (protocol == "qwdtt") cfg.put("hash_source", "auto")
                         if (protocol == "csqtt") {
                             cfg.put("hash_source", "auto_js")
                             cfg.put("vk_anon_path", "auto_js")
@@ -505,6 +503,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         _cfg.value = store.updateSettings(transform)
+    }
+
+    fun resetSettingsToDefaults() {
+        val app = getApplication<Application>()
+        val previous = _cfg.value.settings
+        _cfg.value = store.updateSettings { current ->
+            AppSettings(
+                vkAccountToken = current.vkAccountToken,
+                maxAccountToken = current.maxAccountToken,
+            )
+        }
+        if (previous.tgProxyEnabled) TgProxyService.stop(app)
+        _message.value = "Настройки сброшены до значений по умолчанию"
     }
 
     fun setNetMode(mode: String) {

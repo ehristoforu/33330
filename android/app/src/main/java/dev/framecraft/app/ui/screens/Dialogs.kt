@@ -100,6 +100,7 @@ fun SettingsDialog(
     val maxOk = s.maxAccountToken.isNotBlank() || active?.maxToken?.isNotBlank() == true
     val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val categories = listOf("Основные", "Соединение", "Telegram", "Аккаунты", "О сервисе")
+    var confirmReset by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -173,6 +174,14 @@ fun SettingsDialog(
                                 vm.updateSettings { it.copy(interfaceRole = "admin") }
                             }
                         }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Text("Сброс", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        HintText("Вернуть тему, сеть, Base, Telegram и остальные параметры к значениям по умолчанию. Профили и входы в аккаунты сохранятся.")
+                        OutlinedButton(
+                            onClick = { confirmReset = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) { Text("Сбросить настройки", fontWeight = FontWeight.SemiBold) }
                     }
                     if (category == 1) {
                         Text("Сеть и соединение", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -298,6 +307,21 @@ fun SettingsDialog(
                 ) { Text("Готово", fontWeight = FontWeight.Bold) }
             }
         }
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Сбросить настройки?", fontWeight = FontWeight.Bold) },
+            text = { Text("Все параметры приложения вернутся к значениям по умолчанию. Профили, серверы и входы в аккаунты сохранятся.") },
+            confirmButton = {
+                Button(onClick = {
+                    confirmReset = false
+                    vm.resetSettingsToDefaults()
+                    onDismiss()
+                }) { Text("Сбросить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Отмена") } },
+        )
     }
 }
 
@@ -439,7 +463,7 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     label = {
                         Text(
                             if (mode == "sub") "https://... (ссылка на подписку)"
-                            else if (netMode == "dns") "stormdns://, cottendns://, slipnet://, dnst://, masterdns://, soar:// или JSON"
+                            else if (netMode == "dns") "DNS-ключ (dnst://, masterdns://, soar:// и др.) или JSON"
                             else if (netMode == "tor") "Ссылка профиля, конфигурация или JSON"
                             else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, tots://, jorey:// или JSON"
                         )

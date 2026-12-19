@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -61,20 +62,20 @@ class TgProxyService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
-        if (!promote() && action != ACTION_STOP) {
-            TgProxyNotify.wake(this, 1500L)
-            stopSelf()
-            return Service.START_NOT_STICKY
-        }
         if (action == ACTION_STOP) {
             doStop()
             return Service.START_NOT_STICKY
         }
-        manualStop = false
         if (!isEnabled()) {
             doStop()
             return Service.START_NOT_STICKY
         }
+        if (!promote()) {
+            TgProxyNotify.wake(this, 1500L)
+            stopSelf()
+            return Service.START_NOT_STICKY
+        }
+        manualStop = false
         active = true
         startLoops()
         when (action) {
@@ -224,25 +225,40 @@ class TgProxyService : Service() {
             !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
 
+    private fun isVpnNetwork(network: Network): Boolean = runCatching {
+        getSystemService(ConnectivityManager::class.java)
+            ?.getNetworkCapabilities(network)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }.getOrDefault(false)
+
     private fun registerNetwork() {
         if (netCallback != null) return
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val physical = java.util.Collections.synchronizedSet(mutableSetOf<Network>())
         var currentNetwork: Network? = null
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                val changed = currentNetwork != null && currentNetwork != network
+                if (isVpnNetwork(network)) return
+                val previous = currentNetwork
+                physical.add(network)
                 currentNetwork = network
-                onNetworkEvent(force = changed)
+                onNetworkEvent(force = previous != null && previous != network)
             }
             override fun onLost(network: Network) {
-                if (currentNetwork == network) currentNetwork = null
+                if (isVpnNetwork(network)) return
+                physical.remove(network)
+                if (currentNetwork == network) currentNetwork = synchronized(physical) { physical.firstOrNull() }
                 onNetworkEvent(force = true)
             }
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (isVpnNetwork(network) || network != currentNetwork) return
                 onNetworkEvent(force = false)
             }
         }
-        runCatching { cm.registerDefaultNetworkCallback(cb) }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        runCatching { cm.registerNetworkCallback(request, cb) }
         netCallback = cb
     }
 
