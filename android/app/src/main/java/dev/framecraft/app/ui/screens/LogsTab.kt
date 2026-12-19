@@ -93,6 +93,12 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
         } ?: core.activeCarrier.ifBlank { "Turn" }
     }
 
+    val headerSubtitle = (listOf(modeLabel) + protocolLabel.split(" · "))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .joinToString(" · ")
+
     val filtered = remember(logs, query) {
         if (query.isBlank()) logs
         else logs.filter { e ->
@@ -107,9 +113,9 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
         }
     }
 
-    val fullText = remember(logs, core, telemetry, probe, modeLabel, protocolLabel) {
+    val fullText = remember(logs, core, telemetry, probe, headerSubtitle) {
         buildString {
-            appendLine("FrameCraft logs · $modeLabel · $protocolLabel")
+            appendLine("FrameCraft logs · $headerSubtitle")
             if (core.connected) {
                 appendLine(
                     "[STATUS] IP=${core.ip} MTU=${core.mtu} ${core.activeCarrier}/${core.activeProvider} " +
@@ -164,7 +170,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
     ) {
         AppScreenHeader(
             title = "Логи",
-            subtitle = "$modeLabel · $protocolLabel",
+            subtitle = headerSubtitle,
         ) {
             IconButton(onClick = { vm.runDiagnostics(context); onOpenDiagnostics() }) {
                 Icon(Icons.Rounded.NetworkCheck, contentDescription = "Диагностика", tint = colors.primary)

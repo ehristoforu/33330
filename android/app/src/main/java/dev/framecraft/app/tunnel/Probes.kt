@@ -84,35 +84,60 @@ object ProbeRunner {
             var error = ""
             try {
                 val start = System.currentTimeMillis()
-                val probe = Socks5Wire.request(
-                    socksPort, socksUser, socksPass,
-                    "https://cp.cloudflare.com/generate_204",
-                    maxBody = 64,
-                    connectTimeoutMs = 8_000,
-                    readTimeoutMs = 12_000,
-                    totalTimeoutMs = 15_000,
-                )
-                if (probe.code !in 200..399) throw IOException("HTTP ${probe.code}")
-                val ping = System.currentTimeMillis() - start
-                val trace = Socks5Wire.request(
-                    socksPort, socksUser, socksPass,
-                    "https://www.cloudflare.com/cdn-cgi/trace",
-                    maxBody = 8192,
-                    connectTimeoutMs = 8_000,
-                    readTimeoutMs = 12_000,
-                    totalTimeoutMs = 15_000,
-                )
-                if (trace.code !in 200..299) throw IOException("HTTP ${trace.code}")
-                val f = fields(String(trace.body, Charsets.UTF_8).replace('\n', '|'))
+                var ping: Long? = null
+                var fallbackPing: Long? = null
+                var lastError: Throwable? = null
+                for (url in ProbePolicy.connectivityUrls) {
+                    val result = runCatching {
+                        Socks5Wire.request(
+                            socksPort, socksUser, socksPass,
+                            url,
+                            maxBody = 64,
+                            connectTimeoutMs = 8_000,
+                            readTimeoutMs = 12_000,
+                            totalTimeoutMs = 15_000,
+                        )
+                    }
+                    val response = result.getOrNull()
+                    if (response != null) {
+                        val elapsed = System.currentTimeMillis() - start
+                        if (ProbePolicy.isPreferred(response.code)) {
+                            ping = elapsed
+                            break
+                        }
+                        if (ProbePolicy.isReachableResponse(response.code) && fallbackPing == null) {
+                            fallbackPing = elapsed
+                        }
+                    } else {
+                        lastError = result.exceptionOrNull()
+                    }
+                }
+                val pingMs = ping ?: fallbackPing
+                    ?: throw (lastError ?: IOException("HTTP недоступен"))
+                val trace = runCatching {
+                    Socks5Wire.request(
+                        socksPort, socksUser, socksPass,
+                        ProbePolicy.traceUrl,
+                        maxBody = 8192,
+                        connectTimeoutMs = 8_000,
+                        readTimeoutMs = 12_000,
+                        totalTimeoutMs = 15_000,
+                    )
+                }.getOrNull()
+                val traceInfo = if (trace != null && trace.code in 200..299) {
+                    ProbePolicy.parseTrace(String(trace.body, Charsets.UTF_8))
+                } else {
+                    "" to ""
+                }
                 if (attempt == probeAttempt.get()) {
-                    CoreController.log("[probe] интернет OK · ping $ping мс")
-                    Telemetry.onProbeResult(ping, true)
+                    CoreController.log("[probe] интернет OK · ping $pingMs мс")
+                    Telemetry.onProbeResult(pingMs, true)
                     _state.value = _state.value.copy(
                         running = true,
                         internet = true,
-                        pingMs = ping,
-                        exitIp = f["ip"].orEmpty(),
-                        exitCountry = f["loc"].orEmpty().uppercase(),
+                        pingMs = pingMs,
+                        exitIp = traceInfo.first,
+                        exitCountry = traceInfo.second,
                         updatedAtMs = System.currentTimeMillis(),
                     )
                 }
