@@ -100,10 +100,13 @@ object CarrierManager {
         _state.value = CarrierState(protocol = kind.protocol, message = "Запуск ${kind.protocol}")
         CoreController.log("[$label] ${kind.protocol}: запуск ${kind.executable}")
         CoreController.updatePipeline(provider = PipelineStepState.RUNNING)
-        val launch = CarrierLauncher.createLaunch(context, profile, dns).onFailure { e ->
+        val launch = try {
+            CarrierLauncher.createLaunch(context, profile, dns)
+        } catch (e: Throwable) {
             _state.value = CarrierState(protocol = kind.protocol, error = e.message ?: "Ошибка запуска")
             CoreController.failPipeline()
-        }.getOrThrow()
+            throw e
+        }
         CoreController.log("[$label] ${kind.protocol}: ожидание SOCKS5")
         val ready = CarrierLauncher.awaitReady(launch, readyTimeoutMs) { false }
         if (!ready) {
