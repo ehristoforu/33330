@@ -399,6 +399,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     cfg.put("prefer_teams", false)
                     if (protocol in setOf("qwdtt", "csqtt", "wdttplus", "freeturn")) {
                         cfg.put("vk_access_token", token)
+                        if (protocol == "qwdtt") cfg.put("hash_source", "auto")
                         if (protocol == "csqtt") {
                             cfg.put("hash_source", "auto_js")
                             cfg.put("vk_anon_path", "auto_js")

@@ -170,6 +170,30 @@ class NativeCarrierTest {
     }
 
     @Test
+    fun qwdttManualHashesOverrideAccountToken() {
+        val profile = Profile(
+            id = "dev-hashes",
+            protocol = "qwdtt",
+            server = Server("srv.example", 56000, 56003, "pw"),
+            invite = "abcdefghijklmnopqrst",
+            vkAccessToken = "tok-account",
+            workers = 18,
+        )
+        val manual = JSONObject(NativeCarrierRegistry.buildConfig(profile, 1080, 1081, creds))
+        assertFalse(manual.has("turn_account"))
+        assertEquals(1, manual.getJSONArray("hashes").length())
+        assertEquals("abcdefghijklmnopqrst", manual.getJSONArray("hashes").getString(0))
+        assertEquals(18, manual.getInt("workers"))
+
+        val accountCfg = JSONObject().put("hash_source", "auto")
+        val accountProfile = profile.copy(carrierConfig = accountCfg.toString())
+        val account = JSONObject(NativeCarrierRegistry.buildConfig(accountProfile, 1080, 1081, creds))
+        assertTrue(account.has("turn_account"))
+        assertEquals(0, account.getJSONArray("hashes").length())
+        assertEquals("tok-account", account.getJSONObject("turn_account").getString("token"))
+    }
+
+    @Test
     fun csqttVariantsTeamsAndFields() {
         val base = Profile(
             id = "cs1",

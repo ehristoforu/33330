@@ -233,8 +233,9 @@ object NativeCarrierRegistry {
         val directPort = cfg.optInt("direct_port", 56002).takeIf { it in 1..65535 } ?: 56002
         val hashes = NativeSchema.hashesFrom(cfg).take(6)
         val token = profile.vkAccessToken.ifBlank { cfg.optString("vk_access_token") }.trim()
-        val accountMode = !teams && token.isNotBlank()
         val hashSource = cfg.optString("hash_source", "manual").ifBlank { "manual" }
+        val accountRequested = hashSource == "auto" || hashSource == "auto_js"
+        val accountMode = !teams && token.isNotBlank() && (accountRequested || hashes.isEmpty())
         require(teams || accountMode || hashes.isNotEmpty()) { "qWDTT: добавьте хэши VK, войдите в аккаунт или выберите VK Teams" }
         if (!teams && !accountMode) {
             require(hashes.all { it.length >= 16 && it.none(Char::isWhitespace) }) { "qWDTT: некорректный хэш звонка" }
