@@ -71,7 +71,7 @@ class BaseStrategiesFormatTest {
         val back = BaseStrategies.importJson(json)
         assertEquals(listOf("a", "b"), back.map { it.id })
         assertEquals(listOf("-s1+h", "-d3+s"), back[0].args)
-        assertEquals("a", back[0].name)
+        assertEquals("A", back[0].name)
     }
 
     @Test
