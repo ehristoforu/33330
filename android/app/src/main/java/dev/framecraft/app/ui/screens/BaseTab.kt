@@ -54,7 +54,7 @@ fun BaseTab(
     val haptics = rememberHaptics(s.hapticsEnabled)
     val scope = rememberCoroutineScope()
     val main = remember { Handler(Looper.getMainLooper()) }
-    var strategies by remember { mutableStateOf(BaseStrategies.load(ctx)) }
+    var strategies by remember { mutableStateOf(BaseStrategies.load(ctx).distinctBy { it.id }) }
     var status by remember { mutableStateOf("") }
     var smartRunning by remember { mutableStateOf(false) }
     var smartLog by remember { mutableStateOf("") }
@@ -69,26 +69,31 @@ fun BaseTab(
         mutableStateOf(BaseCheckCache.summary(BaseCheckCache.latest(ctx, netLabel)))
     }
     val running = core.running || core.connected
+    val auto = s.baseAuto
     val currentId = BaseSmartPicker.storedId(s, wifi)
     val currentStrategy = strategies.firstOrNull { it.id == currentId }
-    val customActive = currentId.startsWith("cmd:") && currentId.removePrefix("cmd:").isNotBlank()
+        ?.takeUnless { auto && it.id == BaseMlAnalyzer.DYNAMIC_ID }
+    val customActive = !auto && currentId.startsWith("cmd:") && currentId.removePrefix("cmd:").isNotBlank()
     val host = s.baseProbeHost.ifBlank { "www.google.com" }
-    val dynamicStrategy = strategies.firstOrNull { it.id == BaseMlAnalyzer.DYNAMIC_ID }
     var custom by remember { mutableStateOf("") }
     LaunchedEffect(currentId, strategies) {
         custom = baseCommandFor(ctx, strategies, currentId)
     }
 
     val launchImport = rememberStrategyImportAction(ctx) { msg, n ->
-        if (n > 0) strategies = BaseStrategies.load(ctx)
+        if (n > 0) strategies = BaseStrategies.load(ctx).distinctBy { it.id }
         status = msg
         vm.notify(msg)
     }
     val (stateLabel, stateTone) = connectionStatus(core)
-    val heroTitle = currentStrategy?.label ?: if (customActive) "Своя команда" else "Стратегия не выбрана"
+    val heroTitle = currentStrategy?.label ?: when {
+        auto -> "Авто-подбор"
+        customActive -> "Своя команда"
+        else -> "Стратегия не выбрана"
+    }
     val heroSubtitle = when {
         core.error.isNotBlank() && !core.running -> "Ошибка: ${core.error}"
-        s.baseAuto -> "Автопилот · $netLabel · ${dynamicStrategy?.tags?.firstOrNull { it.startsWith("template:") }?.removePrefix("template:") ?: "ML"}"
+        auto -> "Авто-режим · $netLabel"
         customActive -> "Своя команда · $netLabel"
         currentStrategy != null -> "Стратегия сети «$netLabel»"
         else -> "Выберите стратегию"
@@ -104,13 +109,10 @@ fun BaseTab(
         } else if (customActive) {
             append(custom)
         }
-        if (dynamicStrategy != null && currentStrategy?.id == BaseMlAnalyzer.DYNAMIC_ID) {
-            if (isNotEmpty()) append("\n")
-            append(dynamicStrategy.description)
-        }
     }
-    val quickResult = remember(strategies, currentId) {
-        currentId.takeIf { it.isNotBlank() }?.let { id -> BaseTestCache.latestFor(ctx, id) }
+    val quickResult = remember(strategies, currentId, auto) {
+        if (auto) null
+        else currentId.takeIf { it.isNotBlank() }?.let { id -> BaseTestCache.latestFor(ctx, id) }
     }
 
     fun selectStrategy(st: BaseStrategy) {
@@ -123,12 +125,19 @@ fun BaseTab(
         vm.notify(status)
     }
 
-    fun refreshStrategiesAndPick(id: String) {
-        strategies = BaseStrategies.load(ctx)
-        vm.updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, id) }
-        custom = baseCommandFor(ctx, strategies, id)
-        lastCheck = BaseCheckCache.summary(BaseCheckCache.latest(ctx, netLabel))
-        smartLog = "Сохранено для «$netLabel»: ${strategies.firstOrNull { it.id == id }?.label ?: id}"
+    fun openStrategyPicker() {
+        if (core.running || auto) return
+        haptics.tick()
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching { BaseMlAnalyzer.refresh(ctx, probeReachability = false) }
+                BaseStrategies.load(ctx).distinctBy { it.id }
+            }
+            strategies = loaded
+            custom = baseCommandFor(ctx, strategies, currentId)
+            lastCheck = BaseCheckCache.summary(BaseCheckCache.latest(ctx, netLabel))
+            showPicker = true
+        }
     }
 
     Column(
@@ -150,11 +159,8 @@ fun BaseTab(
             statusTone = stateTone,
             secondaryLabel = "Стратегии",
             secondaryIcon = Icons.Filled.PowerSettingsNew,
-            secondaryEnabled = !core.running,
-            onSecondary = {
-                haptics.tick()
-                showPicker = true
-            },
+            secondaryEnabled = !core.running && !auto,
+            onSecondary = { openStrategyPicker() },
             primaryLabel = when {
                 core.connected -> "Стоп"
                 core.running -> "Отмена"
@@ -178,13 +184,16 @@ fun BaseTab(
         BaseStrategyCard(
             netLabel = netLabel,
             host = host,
-            auto = s.baseAuto,
+            auto = auto,
             onAutoChange = { v ->
                 haptics.tick()
                 vm.updateSettings { it.copy(baseAuto = v) }
+                smartLog = ""
+                status = if (v) "Авто-режим: подбор при сбое и смене сети" else "Выберите стратегию вручную"
+                vm.notify(status)
             },
             autoEnabled = !core.running,
-            currentLabel = currentStrategy?.label,
+            currentLabel = currentStrategy?.label ?: if (auto) "Авто-подбор" else null,
             currentMeta = currentMeta,
             customActive = customActive,
             custom = custom,
@@ -195,14 +204,14 @@ fun BaseTab(
                     BaseSmartPicker.withStrategy(st, wifi, id).copy(baseStrategy = id, baseAuto = false)
                 }
             },
-            customEnabled = !core.running,
+            customEnabled = !core.running && !auto,
             smartRunning = smartRunning,
             smartLog = smartLog,
             lastCheck = lastCheck,
             onSmartPick = {
                 haptics.tick()
                 smartRunning = true
-                smartLog = "ML-анализ сети и подбор…"
+                smartLog = "Подбор стратегии…"
                 scope.launch {
                     try {
                         val id = withContext(Dispatchers.IO) {
@@ -211,10 +220,15 @@ fun BaseTab(
                         if (id == null) {
                             smartLog = "Ничего не подошло"
                         } else {
-                            vm.updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, id) }
-                            refreshStrategiesAndPick(id)
-                            smartLog = "Сохранено для «$netLabel»: " +
-                                (BaseStrategies.load(ctx).firstOrNull { it.id == id }?.label ?: id)
+                            strategies = withContext(Dispatchers.IO) { BaseStrategies.load(ctx).distinctBy { it.id } }
+                            vm.updateSettings { st ->
+                                BaseSmartPicker.withStrategy(st, wifi, id).copy(baseStrategy = id, baseAuto = false)
+                            }
+                            custom = baseCommandFor(ctx, strategies, id)
+                            lastCheck = BaseCheckCache.summary(BaseCheckCache.latest(ctx, netLabel))
+                            smartLog = "Выбрано: ${strategies.firstOrNull { it.id == id }?.label ?: id}"
+                            status = smartLog
+                            vm.notify(status)
                         }
                     } catch (t: Throwable) {
                         smartLog = "Ошибка подбора: ${t.message ?: t.javaClass.simpleName}"
@@ -223,8 +237,8 @@ fun BaseTab(
                     }
                 }
             },
-            smartEnabled = !core.running && strategies.isNotEmpty(),
-            onPick = { showPicker = true },
+            smartEnabled = !core.running && !auto && strategies.isNotEmpty(),
+            onPick = { openStrategyPicker() },
             onCreate = { showCreate = true },
             onCatalog = { showCatalog = true },
             onDiagnostics = {
@@ -279,7 +293,7 @@ fun BaseTab(
         onCreate = { text ->
             val n = runCatching { BaseStrategies.saveUser(ctx, text) }.getOrDefault(0)
             if (n > 0) {
-                strategies = BaseStrategies.load(ctx)
+                strategies = BaseStrategies.load(ctx).distinctBy { it.id }
                 status = "Добавлено: $n"
             }
             n > 0
@@ -289,7 +303,7 @@ fun BaseTab(
             launchImport()
         },
         onSelectSaved = { st ->
-            strategies = BaseStrategies.load(ctx)
+            strategies = BaseStrategies.load(ctx).distinctBy { it.id }
             selectStrategy(st)
         },
         onDismiss = { showCreate = false },
@@ -300,7 +314,7 @@ fun BaseTab(
         host = host,
         engineBusy = running,
         onSaved = { st ->
-            strategies = BaseStrategies.load(ctx)
+            strategies = BaseStrategies.load(ctx).distinctBy { it.id }
             selectStrategy(st)
         },
         onDismiss = { showCatalog = false },

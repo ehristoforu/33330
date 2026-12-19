@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.base.BaseMlAnalyzer
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.base.BaseStrategyTester
@@ -45,14 +46,15 @@ fun StrategyPickerDialog(
     }
     val filtered = remember(strategies, query, cached) {
         val q = query.trim().lowercase()
-        strategies.filter { s ->
+        strategies.distinctBy { it.id }.filter { s ->
             q.isEmpty() ||
                 s.label.lowercase().contains(q) ||
                 s.id.lowercase().contains(q) ||
                 s.description.lowercase().contains(q) ||
                 s.tags.any { it.lowercase().contains(q) }
         }.sortedWith(
-            compareByDescending<BaseStrategy> { cached[it.id]?.ratio ?: -1.0 }
+            compareByDescending<BaseStrategy> { it.id == BaseMlAnalyzer.DYNAMIC_ID }
+                .thenByDescending { cached[it.id]?.ratio ?: -1.0 }
                 .thenBy { cached[it.id]?.avgMs?.takeIf { ms -> ms > 0 } ?: Long.MAX_VALUE }
                 .thenBy { cached[it.id]?.oob ?: false }
                 .thenByDescending { it.weight },
@@ -94,7 +96,6 @@ fun StrategyPickerDialog(
                                 )
                                 val meta = buildList {
                                     if (scoreLabel.isNotBlank()) add(scoreLabel)
-                                    if (st.id == "ml-dynamic") add("ML")
                                     if (st.tags.isNotEmpty()) {
                                         val tags = st.tags.filterNot { it.startsWith("template:") }
                                         if (tags.isNotEmpty()) add(tags.joinToString(" "))

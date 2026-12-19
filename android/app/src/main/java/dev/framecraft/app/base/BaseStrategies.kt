@@ -82,8 +82,8 @@ object BaseStrategies {
         builtin.forEach { merged[it.id] = it }
         dynamic.forEach { merged[it.id] = it }
         user.forEach { merged[it.id] = it }
-        val list = merged.values.toList().takeUnless { it.isEmpty() }
-            ?: loadLegacy(context)
+        val list = merged.values.toList().distinctBy { it.id }.takeUnless { it.isEmpty() }
+            ?: loadLegacy(context).distinctBy { it.id }
         cache = list
         return list
     }
@@ -221,6 +221,7 @@ object BaseStrategies {
 
     fun candidates(context: Context): List<BaseStrategy> =
         load(context).filter { it.enabled && it.args.isNotEmpty() }
+            .distinctBy { it.id }
             .sortedByDescending { it.weight }
 
     fun parseToml(text: String): List<BaseStrategy> = parse(text)

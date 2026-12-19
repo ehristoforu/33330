@@ -90,14 +90,16 @@ object BaseEngine {
         log: (String) -> Unit,
     ): String? {
         val strategies = BaseStrategies.candidates(context)
+            .filter { it.id != BaseMlAnalyzer.DYNAMIC_ID }
+            .distinctBy { it.id }
         if (strategies.isEmpty()) {
-            log("BASE|стратегии не найдены")
+            log("стратегии не найдены")
             return null
         }
         for ((i, s) in strategies.withIndex()) {
-            log("BASE|проверка ${i + 1}/${strategies.size}: ${s.label}")
+            log("проверка ${i + 1}/${strategies.size}: ${s.label}")
             if (start(context, s, s.sni.ifBlank { probeHost }) != 0) {
-                log("BASE|движок не поднялся")
+                log("движок не поднялся")
                 BaseEngine.stop()
                 continue
             }
@@ -111,7 +113,7 @@ object BaseEngine {
                     pq.ok -> " · PQ-TLS OK"
                     else -> " · PQ-TLS ${BaseDiagnostics.errorLabel(pq.errorKind)}"
                 }
-                log("BASE|подходит ${s.label}: ${download.bytes} Б$pqNote")
+                log("подходит ${s.label}: ${download.bytes} Б$pqNote")
                 return s.id
             }
             val why = when {
@@ -120,32 +122,62 @@ object BaseEngine {
                 download.errorKind.isNotBlank() -> BaseDiagnostics.errorLabel(download.errorKind)
                 else -> "проба не прошла"
             }
-            log("BASE|не подошла ${s.label}: $why")
+            log("не подошла ${s.label}: $why")
             Thread.sleep(150)
         }
-        log("BASE|ни одна стратегия не прошла проверку")
+        log("ни одна стратегия не прошла проверку")
         return null
     }
+
+    fun autoPick(
+        context: Context,
+        probeHost: String,
+        excludeId: String = "",
+        progress: (String) -> Unit = {},
+    ): String? = pickWithProbes(
+        context = context,
+        probeHost = probeHost,
+        includeMl = false,
+        excludeId = excludeId,
+        progress = progress,
+    )
 
     fun smartPick(
         context: Context,
         probeHost: String,
         progress: (String) -> Unit = {},
+    ): String? = pickWithProbes(
+        context = context,
+        probeHost = probeHost,
+        includeMl = true,
+        excludeId = "",
+        progress = progress,
+    )
+
+    private fun pickWithProbes(
+        context: Context,
+        probeHost: String,
+        includeMl: Boolean,
+        excludeId: String,
+        progress: (String) -> Unit,
     ): String? {
-        val dynamic = runCatching { BaseMlAnalyzer.refresh(context) }.getOrNull()
+        val dynamic = if (includeMl) runCatching { BaseMlAnalyzer.refresh(context) }.getOrNull() else null
         val staticList = BaseStrategies.candidates(context)
-        val all = (listOfNotNull(dynamic) + staticList.filter { it.id != dynamic?.id }).distinctBy { it.id }
+        val all = (listOfNotNull(dynamic) + staticList)
+            .filter { it.id != excludeId && it.enabled && it.args.isNotEmpty() }
+            .filter { includeMl || it.id != BaseMlAnalyzer.DYNAMIC_ID }
+            .distinctBy { it.id }
         if (all.isEmpty()) {
-            progress("BASE|стратегии не найдены")
+            progress("стратегии не найдены")
             return null
         }
         val results = ArrayList<BaseProbeResult>()
         val deadline = System.currentTimeMillis() + SMART_BUDGET_MS
         for ((pi, phase) in BaseSmartPicker.phases.withIndex()) {
-            val candidates = BaseSmartPicker.candidatesFor(all, phase, limit = 5)
+            val candidates = BaseSmartPicker.candidatesFor(all, phase, limit = 5).distinctBy { it.id }
             for (s in candidates) {
                 if (System.currentTimeMillis() > deadline) break
-                progress("Подбор ${pi + 1}/3 · ${phase.name} · ${s.label}")
+                progress("подбор ${pi + 1}/3 · ${phase.name} · ${s.label}")
                 val t0 = System.currentTimeMillis()
                 val started = start(context, s, s.sni.ifBlank { probeHost }) == 0 && waitSocks(1500)
                 val download = if (started) {
@@ -209,7 +241,7 @@ object BaseEngine {
                 BaseCheckCache.record(context, network, chosen)
             }
         }
-        progress(if (best == null) "Умный подбор: ничего не подошло" else "Умный подбор: найдено $best")
+        progress(if (best == null) "подбор: ничего не подошло" else "подбор: выбрана $best")
         return best
     }
 

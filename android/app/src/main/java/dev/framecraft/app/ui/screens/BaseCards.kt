@@ -66,6 +66,14 @@ fun BaseStrategyCard(
                 Switch(checked = auto, enabled = autoEnabled, onCheckedChange = onAutoChange)
             }
         }
+        Text(
+            if (auto) "Авто: стратегия подбирается и меняется при сбое и смене сети"
+            else "Ручной выбор: выберите стратегию (ML — первая в списке)",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (currentMeta.isNotBlank()) {
             Text(currentMeta, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
