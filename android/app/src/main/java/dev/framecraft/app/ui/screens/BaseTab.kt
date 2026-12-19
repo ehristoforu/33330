@@ -1,7 +1,5 @@
 package dev.framecraft.app.ui.screens
 
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +24,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.base.BaseCheckCache
 import dev.framecraft.app.base.BaseDiagnostics
-import dev.framecraft.app.base.BaseEngine
 import dev.framecraft.app.base.BaseMlAnalyzer
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategies
@@ -54,14 +51,10 @@ fun BaseTab(
     val ctx = LocalContext.current
     val haptics = rememberHaptics(s.hapticsEnabled)
     val scope = rememberCoroutineScope()
-    val main = remember { Handler(Looper.getMainLooper()) }
     var strategies by remember { mutableStateOf(BaseStrategies.load(ctx).distinctBy { it.id }) }
     var status by remember { mutableStateOf("") }
-    var smartRunning by remember { mutableStateOf(false) }
-    var smartLog by remember { mutableStateOf("") }
     var showPicker by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
-    var showCatalog by remember { mutableStateOf(false) }
     var diagReport by remember { mutableStateOf("") }
     var diagBusy by remember { mutableStateOf(false) }
     val wifi = BaseSmartPicker.isWifi(ctx)
@@ -192,7 +185,6 @@ fun BaseTab(
             onAutoChange = { v ->
                 haptics.tick()
                 vm.updateSettings { it.copy(baseAuto = v) }
-                smartLog = ""
                 status = if (v) "Авто-режим: подбор при сбое и смене сети" else "Выберите стратегию вручную"
                 vm.notify(status)
             },
@@ -209,42 +201,9 @@ fun BaseTab(
                 }
             },
             customEnabled = !core.running && !auto,
-            smartRunning = smartRunning,
-            smartLog = smartLog,
             lastCheck = lastCheck,
-            onSmartPick = {
-                haptics.tick()
-                smartRunning = true
-                smartLog = "Подбор стратегии…"
-                scope.launch {
-                    try {
-                        val id = withContext(Dispatchers.IO) {
-                            BaseEngine.smartPick(ctx, host, progress = { line -> main.post { smartLog = line } })
-                        }
-                        if (id == null) {
-                            smartLog = "Ничего не подошло"
-                        } else {
-                            strategies = withContext(Dispatchers.IO) { BaseStrategies.load(ctx).distinctBy { it.id } }
-                            vm.updateSettings { st ->
-                                BaseSmartPicker.withStrategy(st, wifi, id).copy(baseStrategy = id, baseAuto = false)
-                            }
-                            custom = baseCommandFor(ctx, strategies, id)
-                            lastCheck = BaseCheckCache.summary(BaseCheckCache.latest(ctx, netLabel))
-                            smartLog = "Выбрано: ${strategies.firstOrNull { it.id == id }?.label ?: id}"
-                            status = smartLog
-                            vm.notify(status)
-                        }
-                    } catch (t: Throwable) {
-                        smartLog = "Ошибка подбора: ${t.message ?: t.javaClass.simpleName}"
-                    } finally {
-                        smartRunning = false
-                    }
-                }
-            },
-            smartEnabled = !core.running && !auto && strategies.isNotEmpty(),
             onPick = { openStrategyPicker() },
             onCreate = { showCreate = true },
-            onCatalog = { showCatalog = true },
             onDiagnostics = {
                 val target = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null
                 diagBusy = true
@@ -311,17 +270,6 @@ fun BaseTab(
             selectStrategy(st)
         },
         onDismiss = { showCreate = false },
-    )
-    BaseCatalogOverlay(
-        show = showCatalog,
-        vm = vm,
-        host = host,
-        engineBusy = running,
-        onSaved = { st ->
-            strategies = BaseStrategies.load(ctx).distinctBy { it.id }
-            selectStrategy(st)
-        },
-        onDismiss = { showCatalog = false },
     )
     BaseDiagnosticsOverlay(report = diagReport, onDismiss = { diagReport = "" })
 }

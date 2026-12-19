@@ -40,6 +40,8 @@ class BaseCatalogTest {
         assertEquals("cat-1", list[0].id)
         assertEquals(12, list[0].weight)
         assertEquals(listOf("-s1+s", "-d3+s"), list[0].args)
+        assertTrue(list[0].tags.contains("catalog"))
+        assertTrue(BaseCatalog.isReserve(list[0]))
     }
 
     @Test

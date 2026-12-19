@@ -36,14 +36,9 @@ fun BaseStrategyCard(
     custom: String,
     onCustomChange: (String) -> Unit,
     customEnabled: Boolean,
-    smartRunning: Boolean,
-    smartLog: String,
     lastCheck: String,
-    onSmartPick: () -> Unit,
-    smartEnabled: Boolean,
     onPick: () -> Unit,
     onCreate: () -> Unit,
-    onCatalog: () -> Unit,
     onDiagnostics: () -> Unit,
     diagEnabled: Boolean,
 ) {
@@ -80,23 +75,14 @@ fun BaseStrategyCard(
         if (lastCheck.isNotBlank()) {
             Text("Последняя проверка: $lastCheck", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 2)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            AppPrimaryButton(
-                text = if (smartRunning) "Подбор…" else "Умный подбор",
-                onClick = onSmartPick,
-                enabled = smartEnabled && !smartRunning,
-                modifier = Modifier.weight(1f),
-            )
-            AppSecondaryButton(
-                text = "Выбрать",
-                onClick = onPick,
-                enabled = customEnabled,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        AppPrimaryButton(
+            text = "Выбрать",
+            onClick = onPick,
+            enabled = customEnabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             AppSecondaryButton(text = "Создать", onClick = onCreate, enabled = customEnabled, modifier = Modifier.weight(1f))
-            AppSecondaryButton(text = "Каталог", onClick = onCatalog, enabled = customEnabled, modifier = Modifier.weight(1f))
             AppSecondaryButton(text = "Диагностика", onClick = onDiagnostics, enabled = diagEnabled, modifier = Modifier.weight(1f))
         }
         AppSecondaryButton(
@@ -116,9 +102,6 @@ fun BaseStrategyCard(
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 3,
             )
-        }
-        if (smartLog.isNotBlank()) {
-            Text(smartLog, style = MaterialTheme.typography.labelSmall, color = colors.primary, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }

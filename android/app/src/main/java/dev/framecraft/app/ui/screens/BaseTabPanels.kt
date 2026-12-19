@@ -136,25 +136,6 @@ fun BaseCreateOverlay(
 }
 
 @Composable
-fun BaseCatalogOverlay(
-    show: Boolean,
-    vm: AppViewModel,
-    host: String,
-    engineBusy: Boolean,
-    onSaved: (BaseStrategy) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    if (!show) return
-    BaseCatalogDialog(
-        vm = vm,
-        host = host,
-        engineBusy = engineBusy,
-        onSaved = onSaved,
-        onDismiss = onDismiss,
-    )
-}
-
-@Composable
 fun BaseDiagnosticsOverlay(report: String, onDismiss: () -> Unit) {
     if (report.isBlank()) return
     AlertDialog(

@@ -75,7 +75,7 @@ object BaseStrategies {
                 .flatMap { name -> parse(context.assets.open(name).bufferedReader().use { it.readText() }) }
         }.getOrNull().orEmpty()
         val user = runCatching { File(context.filesDir, USER_FILE).takeIf { it.isFile }?.readText() }
-            .getOrNull()?.let { parse(it) }.orEmpty()
+            .getOrNull()?.let { parse(it) }.orEmpty().filterNot { BaseCatalog.isReserve(it) }
         val dynamic = runCatching { File(context.filesDir, DYNAMIC_FILE).takeIf { it.isFile }?.readText() }
             .getOrNull()?.let { parse(it) }.orEmpty()
         val merged = linkedMapOf<String, BaseStrategy>()
@@ -102,12 +102,12 @@ object BaseStrategies {
 
 
     fun saveUser(context: Context, text: String): Int {
-        val parsed = parse(text)
+        val parsed = parse(text).filterNot { BaseCatalog.isReserve(it) }
         if (parsed.isEmpty()) return 0
         val file = File(context.filesDir, USER_FILE)
         val existing = if (file.isFile) runCatching { parse(file.readText()) }.getOrDefault(emptyList()) else emptyList()
         val ids = parsed.map { it.id }.toSet()
-        val merged = existing.filterNot { it.id in ids } + parsed
+        val merged = existing.filterNot { it.id in ids || BaseCatalog.isReserve(it) } + parsed
         val limited = if (merged.size > MAX_USER_STRATEGIES) merged.takeLast(MAX_USER_STRATEGIES) else merged
         file.writeText(limited.joinToString("\n\n") { formatToml(it) } + "\n")
         reload()
@@ -117,7 +117,7 @@ object BaseStrategies {
 
     fun userStrategies(context: Context): List<BaseStrategy> =
         runCatching { File(context.filesDir, USER_FILE).takeIf { it.isFile }?.readText() }
-            .getOrNull()?.let { parse(it) }.orEmpty()
+            .getOrNull()?.let { parse(it) }.orEmpty().filterNot { BaseCatalog.isReserve(it) }
 
     fun exportJson(strategies: List<BaseStrategy>): String {
         val array = JSONArray()

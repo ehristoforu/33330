@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 object BaseCatalog {
     const val CACHE_FILE = "base_catalog.list"
     private const val MAX_ENTRIES = 1000
+    const val RESERVE_LIMIT = 12
     const val RAW_URL =
         "https://raw.githubusercontent.com/romanvht/ByeByeDPI/master/app/src/main/assets/proxytest_strategies.list"
     const val MIRROR_URL =
@@ -18,9 +19,15 @@ object BaseCatalog {
 
     fun parseList(text: String): List<BaseStrategy> = runCatching { parseListUnsafe(text) }.getOrDefault(emptyList())
 
+    fun isReserve(strategy: BaseStrategy): Boolean =
+        strategy.id.startsWith("bbd-") ||
+            strategy.tags.any { it.equals("catalog", true) || it.equals("byebyedpi", true) }
+
     private fun parseListUnsafe(text: String): List<BaseStrategy> {
         if (text.contains("[[strategy]]")) {
-            return BaseStrategies.parseToml(text).take(MAX_ENTRIES)
+            return BaseStrategies.parseToml(text)
+                .map { it.copy(tags = (it.tags + "catalog").distinct()) }
+                .take(MAX_ENTRIES)
         }
         val seen = HashSet<String>()
         val out = ArrayList<BaseStrategy>()
@@ -51,6 +58,17 @@ object BaseCatalog {
 
     fun cached(context: Context): List<BaseStrategy> =
         cachedText(context)?.let { parseList(it) }.orEmpty()
+
+    fun reserveCandidates(context: Context, limit: Int = RESERVE_LIMIT): List<BaseStrategy> {
+        val cachedList = cached(context)
+        val list = cachedList.ifEmpty { fetch(context).getOrNull().orEmpty() }
+        return list.filter { it.enabled && it.args.isNotEmpty() }
+            .distinctBy { it.id }
+            .take(limit.coerceAtLeast(1))
+    }
+
+    fun byId(context: Context, id: String): BaseStrategy? =
+        cached(context).firstOrNull { it.id == id }
 
     fun fetch(
         context: Context,

@@ -9,6 +9,8 @@ object BaseEngine {
     const val HOST = "127.0.0.1"
     const val PORT = 1080
     private const val SMART_BUDGET_MS = 30_000L
+    private const val RESERVE_BUDGET_MS = 15_000L
+    private const val RESERVE_PROBE_TIMEOUT_MS = 2000
 
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
     private val lock = Any()
@@ -112,20 +114,6 @@ object BaseEngine {
         isCancelled = isCancelled,
     )
 
-    fun smartPick(
-        context: Context,
-        probeHost: String,
-        progress: (String) -> Unit = {},
-        isCancelled: () -> Boolean = { false },
-    ): String? = pickWithProbes(
-        context = context,
-        probeHost = probeHost,
-        includeMl = true,
-        excludeId = "",
-        progress = progress,
-        isCancelled = isCancelled,
-    )
-
     private fun pickWithProbes(
         context: Context,
         probeHost: String,
@@ -163,61 +151,30 @@ object BaseEngine {
                 break
             }
             progress("проверка ${index + 1}/${all.size}: ${s.label}")
-            val t0 = System.currentTimeMillis()
-            val socks = start(context, s, s.sni.ifBlank { primary }) == 0 && waitSocks(1800)
-            var download: BaseDownloadResult? = null
-            var targetHost = primary
-            if (socks) {
-                for (host in targets) {
-                    if (isCancelled()) break
-                    val result = BaseProbe.download(host = host, timeoutMs = 2500)
-                    if (result.ok) {
-                        download = result
-                        targetHost = host
-                        break
-                    }
-                    if (download == null) download = result
-                }
-            }
-            val pq = if (download?.ok == true && !isCancelled()) {
-                BaseProbe.pqTls(targetHost, timeoutMs = 2500)
-            } else {
-                null
-            }
-            stop()
-            val ms = System.currentTimeMillis() - t0
-            val ok = download?.ok == true
-            val errorKind = when {
-                !socks -> "start"
-                download == null -> "probe_error"
-                !download.ok -> download.errorKind
-                else -> ""
-            }
-            val result = BaseProbeResult(
-                id = s.id,
-                phase = 0,
-                ok = ok,
-                ms = ms,
-                downloadedBytes = download?.bytes ?: 0L,
-                pqOk = pq?.ok == true,
-                errorKind = errorKind,
-            )
+            val result = probeCandidate(context, s, primary, targets, 2500, isCancelled)
             results += result
             BaseMlAnalyzer.recordResult(context, s, result)
-            progress(
-                buildString {
-                    append(if (ok) "OK" else "FAIL")
-                    append(" · ${s.label}")
-                    if (ok) append(" · $targetHost")
-                    append(" · ${result.downloadedBytes} Б")
-                    if (result.pqOk) append(" · PQ OK")
-                    if (!ok) append(" · ${BaseDiagnostics.errorLabel(errorKind)}")
-                    append(" · $ms мс")
-                },
-            )
-            if (ok && results.count { it.ok } >= 2) break
+            progress(probeLine(result, s.label, result.downloadedBytes))
+            if (result.ok && results.count { it.ok } >= 2) break
         }
-        val best = BaseSmartPicker.rank(results)
+        var best = BaseSmartPicker.rank(results)
+        if (best == null && !isCancelled()) {
+            val reserves = BaseCatalog.reserveCandidates(context)
+                .filter { it.id != excludeId && it.enabled && it.args.isNotEmpty() }
+            if (reserves.isNotEmpty()) {
+                progress("резерв ByeByeDPI: ${reserves.size}")
+                val reserveDeadline = System.currentTimeMillis() + RESERVE_BUDGET_MS
+                for ((index, s) in reserves.withIndex()) {
+                    if (isCancelled() || System.currentTimeMillis() > reserveDeadline) break
+                    progress("резерв ${index + 1}/${reserves.size}: ${s.label}")
+                    val result = probeCandidate(context, s, primary, targets, RESERVE_PROBE_TIMEOUT_MS, isCancelled)
+                    results += result
+                    progress(probeLine(result, s.label, result.downloadedBytes))
+                    if (result.ok) break
+                }
+                best = BaseSmartPicker.rank(results)
+            }
+        }
         if (best != null) {
             val chosen = results.filter { it.id == best && it.ok }
                 .maxByOrNull { BaseSmartPicker.score(it) }
@@ -229,6 +186,65 @@ object BaseEngine {
         progress(if (best == null) "подбор: ничего не подошло" else "подбор: выбрана $best")
         return best
     }
+
+    private fun probeCandidate(
+        context: Context,
+        strategy: BaseStrategy,
+        primary: String,
+        targets: List<String>,
+        timeoutMs: Int,
+        isCancelled: () -> Boolean,
+    ): BaseProbeResult {
+        val t0 = System.currentTimeMillis()
+        val socks = start(context, strategy, strategy.sni.ifBlank { primary }) == 0 && waitSocks(1800)
+        var download: BaseDownloadResult? = null
+        var targetHost = primary
+        if (socks) {
+            for (host in targets) {
+                if (isCancelled()) break
+                val result = BaseProbe.download(host = host, timeoutMs = timeoutMs)
+                if (result.ok) {
+                    download = result
+                    targetHost = host
+                    break
+                }
+                if (download == null) download = result
+            }
+        }
+        val pq = if (download?.ok == true && !isCancelled()) {
+            BaseProbe.pqTls(targetHost, timeoutMs = timeoutMs)
+        } else {
+            null
+        }
+        stop()
+        val ms = System.currentTimeMillis() - t0
+        val ok = download?.ok == true
+        val errorKind = when {
+            !socks -> "start"
+            download == null -> "probe_error"
+            !download.ok -> download.errorKind
+            else -> ""
+        }
+        return BaseProbeResult(
+            id = strategy.id,
+            phase = 0,
+            ok = ok,
+            ms = ms,
+            downloadedBytes = download?.bytes ?: 0L,
+            pqOk = pq?.ok == true,
+            errorKind = errorKind,
+        )
+    }
+
+    private fun probeLine(result: BaseProbeResult, label: String, bytes: Long): String =
+        buildString {
+            append(if (result.ok) "OK" else "FAIL")
+            append(" · $label")
+            append(" · $bytes Б")
+            if (result.pqOk) append(" · PQ OK")
+            if (!result.ok) append(" · ${BaseDiagnostics.errorLabel(result.errorKind)}")
+            append(" · ${result.ms} мс")
+        }
 
     fun evaluateStrategy(
         context: Context,
