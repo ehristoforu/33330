@@ -219,7 +219,7 @@ fun BaseTab(
                 scope.launch {
                     try {
                         val id = withContext(Dispatchers.IO) {
-                            BaseEngine.smartPick(ctx, host) { line -> main.post { smartLog = line } }
+                            BaseEngine.smartPick(ctx, host, progress = { line -> main.post { smartLog = line } })
                         }
                         if (id == null) {
                             smartLog = "Ничего не подошло"
