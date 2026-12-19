@@ -1,0 +1,159 @@
+package dev.framecraft.app.base
+
+import dev.framecraft.app.data.TgRemoteProxy
+import org.json.JSONObject
+import java.net.URL
+import java.net.URLDecoder
+import java.util.Locale
+
+data class TgParsedMessage(
+    val proxies: List<TgRemoteProxy>,
+    val updatedText: String = "",
+)
+
+data class TgCheckResult(
+    val index: Int,
+    val ok: Boolean,
+    val pingMs: Long = 0L,
+    val error: String = "",
+)
+
+object TgRemoteParser {
+    private val proxyLink = Regex("""(?i)(?:tg://proxy\?|https?://(?:t\.me|telegram\.me)/proxy\?)[^\s<>"']+""")
+    private val updated = Regex("""(?i)Обновлено\s*:\s*([^<\n\r]+)""")
+    private val entity = Regex("""&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);""")
+
+    fun parseHtml(html: String): TgParsedMessage {
+        val decoded = decodeEntities(html)
+        val updatedText = updated.find(decoded)?.groupValues?.get(1)?.trim().orEmpty()
+        return TgParsedMessage(parseProxies(decoded), updatedText)
+    }
+
+    fun embedUrl(rawUrl: String): String {
+        val url = runCatching { URL(rawUrl) }.getOrNull() ?: return rawUrl
+        val parts = url.path.split('/').filter { it.isNotBlank() }
+        val cleaned = if (parts.firstOrNull() == "s") parts.drop(1) else parts
+        if (cleaned.size < 2) return rawUrl
+        val channel = cleaned.first()
+        val message = cleaned.last()
+        if (channel == "c") return rawUrl
+        return "https://t.me/$channel/$message?embed=1&mode=tme"
+    }
+
+    fun decodeEntities(text: String): String = entity.replace(text) { match ->
+        val body = match.groupValues[1]
+        when {
+            body.startsWith("#x", ignoreCase = true) -> body.substring(2).toIntOrNull(16)?.let { value -> codePoint(value) }
+            body.startsWith("#") -> body.substring(1).toIntOrNull()?.let { value -> codePoint(value) }
+            body == "amp" -> "&"
+            body == "lt" -> "<"
+            body == "gt" -> ">"
+            body == "quot" -> "\""
+            body == "apos" -> "'"
+            body == "nbsp" -> " "
+            else -> null
+        } ?: match.value
+    }
+
+    private fun codePoint(value: Int): String? {
+        if (value < 0 || value > 0x10FFFF || value in 0xD800..0xDFFF) return null
+        return String(Character.toChars(value))
+    }
+
+    fun parseProxies(text: String): List<TgRemoteProxy> {
+        val result = LinkedHashMap<String, TgRemoteProxy>()
+        for (match in proxyLink.findAll(text)) {
+            val proxy = parseProxyLink(match.value) ?: continue
+            if (proxy.key !in result) result[proxy.key] = proxy
+        }
+        return result.values.toList()
+    }
+
+    fun parseProxyLink(raw: String): TgRemoteProxy? {
+        val link = raw.trim().trimEnd('.', ',', ';', ')', ']', '}')
+        val queryStart = link.indexOf('?')
+        if (queryStart < 0) return null
+        val query = link.substring(queryStart + 1).substringBefore('#')
+        val params = HashMap<String, String>()
+        for (part in query.split('&')) {
+            if (part.isEmpty()) continue
+            val eq = part.indexOf('=')
+            if (eq <= 0) continue
+            val key = part.substring(0, eq).lowercase(Locale.US)
+            val value = percentDecode(part.substring(eq + 1))
+            params[key] = value
+        }
+        val server = params["server"]?.trim()?.lowercase(Locale.US).orEmpty()
+        if (server.isEmpty() || server.any { it.isWhitespace() || it == '/' || it == '?' || it == '#' }) return null
+        val port = params["port"]?.trim()?.toIntOrNull() ?: return null
+        if (port !in 1..65535) return null
+        val secret = params["secret"]?.trim().orEmpty()
+        if (secret.isEmpty() || secret.any { it.isWhitespace() }) return null
+        if (secret.length > 170 || secret.contains("AAAAAAAAAAAAAAAAAAAA")) return null
+        return TgRemoteProxy(server = server, port = port, secret = secret)
+    }
+
+    private fun percentDecode(value: String): String =
+        runCatching { URLDecoder.decode(value.replace("+", "%2B"), "UTF-8") }.getOrDefault(value)
+
+    fun sort(proxies: List<TgRemoteProxy>, hideDead: Boolean): List<TgRemoteProxy> {
+        val filtered = if (hideDead) proxies.filter { it.alive || !it.checked } else proxies
+        return filtered.sortedWith(
+            compareBy<TgRemoteProxy> {
+                when {
+                    it.alive -> 0
+                    !it.checked -> 1
+                    else -> 2
+                }
+            }.thenBy { if (it.alive) it.pingMs else Long.MAX_VALUE }
+                .thenBy { it.server }
+                .thenBy { it.port },
+        )
+    }
+
+    fun parseResultLine(line: String): TgCheckResult? {
+        return try {
+            val o = JSONObject(line)
+            if (!o.has("index")) null else TgCheckResult(
+                index = o.optInt("index", -1),
+                ok = o.optBoolean("ok", false),
+                pingMs = o.optLong("ping", 0L),
+                error = o.optString("error", ""),
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun buildLink(proxy: TgRemoteProxy): String =
+        "tg://proxy?server=${encode(proxy.server)}&port=${proxy.port}&secret=${encode(proxy.secret)}"
+
+    fun maskSecret(secret: String): String =
+        if (secret.length <= 8) "••••" else "${secret.take(6)}…"
+
+    private fun encode(value: String): String {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        val out = StringBuilder(bytes.size)
+        for (b in bytes) {
+            val c = b.toInt() and 0xFF
+            val ch = c.toChar()
+            if (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '-' || ch == '.' || ch == '_' || ch == '~') {
+                out.append(ch)
+            } else {
+                out.append('%').append("%02X".format(c))
+            }
+        }
+        return out.toString()
+    }
+
+    fun ageLabel(ms: Long, now: Long = System.currentTimeMillis()): String {
+        if (ms <= 0L) return "ещё не было"
+        val sec = ((now - ms) / 1000).coerceAtLeast(0)
+        return when {
+            sec < 60 -> "только что"
+            sec < 3600 -> "${sec / 60} мин назад"
+            sec < 86_400 -> "${sec / 3600} ч назад"
+            else -> "${sec / 86_400} дн назад"
+        }
+    }
+}

@@ -96,8 +96,15 @@ jobs:
         if: steps.native-carriers-cache.outputs.cache-hit != 'true'
         run: ./scripts/build-native-carriers.sh
 
+      - name: Fetch SlipNet config key
+        env:
+          CONFIG_ENCRYPTION_KEY: ${{ secrets.CONFIG_ENCRYPTION_KEY }}
+        run: ./scripts/fetch-slipnet-key.sh
+
       - name: Tests and debug APK
         working-directory: android
+        env:
+          CONFIG_ENCRYPTION_KEY: ${{ secrets.CONFIG_ENCRYPTION_KEY }}
         run: ./gradlew testDebugUnitTest assembleDebug --build-cache --parallel --stacktrace
 
       - uses: actions/upload-artifact@v4

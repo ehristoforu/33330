@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.AppSettings
+import dev.framecraft.app.data.DnsAutoCache
+import dev.framecraft.app.base.TgProxyRemote
 import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.carrier.CarrierKind
 import dev.framecraft.app.carrier.NativeCarrierRegistry
@@ -14,6 +16,9 @@ import dev.framecraft.app.carrier.NativeSchema
 import dev.framecraft.app.data.LinkParser
 import dev.framecraft.app.data.ManagedHost
 import dev.framecraft.app.data.Profile
+import dev.framecraft.app.data.SlipnetCrypto
+import dev.framecraft.app.dns.DnsAutoKeys
+import dev.framecraft.app.dns.DnsRouter
 import dev.framecraft.app.data.ProfileCompat
 import dev.framecraft.app.data.Server
 import dev.framecraft.app.data.FrameCraftStore
@@ -31,6 +36,8 @@ import dev.framecraft.app.tunnel.DiagResult
 import dev.framecraft.app.tunnel.LogEntry
 import dev.framecraft.app.tunnel.PipelineStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -55,6 +62,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         dev.framecraft.app.tor.TorBridges.autoCacheListener = { cache ->
             _cfg.value = store.saveAutoCache(cache)
         }
+        DnsAutoKeys.cacheListener = { cache ->
+            _cfg.value = store.saveDnsAutoCache(cache)
+        }
+        TgProxyRemote.cacheListener = { cache ->
+            _cfg.value = store.saveTgRemoteCache(cache)
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                delay(30_000L)
+                autoRefreshTgRemote(getApplication())
+            }
+        }
     }
 
     val core: StateFlow<CoreState> = CoreController.state
@@ -63,6 +82,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val unreadErrors: StateFlow<Int> = CoreController.unreadErrors
     val torProgress: StateFlow<Int> = CoreController.torProgress
     val torRouter: StateFlow<dev.framecraft.app.tor.TorRouter.State> = dev.framecraft.app.tor.TorRouter.state
+    val dnsRouter: StateFlow<DnsRouter.State> = DnsRouter.state
+    val tgRemoteState: StateFlow<TgProxyRemote.State> = TgProxyRemote.state
     val telemetry: StateFlow<dev.framecraft.app.tunnel.TelemetryState> = dev.framecraft.app.tunnel.Telemetry.state
     val probes: StateFlow<dev.framecraft.app.tunnel.ProbeState> = dev.framecraft.app.tunnel.ProbeRunner.state
     val pipeline: StateFlow<PipelineStatus> = CoreController.pipeline
@@ -515,8 +536,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         if (previous.tgProxyEnabled) TgProxyService.stop(app)
+        TgProxyRemote.cancel()
         _message.value = "Настройки сброшены до значений по умолчанию"
     }
+
+    fun autoRefreshTgRemote(ctx: Context) {
+        val c = _cfg.value
+        if (c.settings.tgProxyMode != "remote") return
+        runCatching { TgProxyRemote.autoRefresh(ctx, c.settings, c.tgRemote) }
+    }
+
+    fun refreshTgRemote(ctx: Context, fetch: Boolean = true, check: Boolean = true, onDone: (Boolean) -> Unit = {}) {
+        val c = _cfg.value
+        val started = runCatching { TgProxyRemote.refresh(ctx, c.settings, c.tgRemote, fetch, check) }.getOrDefault(false)
+        onDone(started)
+    }
+
+    fun cancelTgRemote() = TgProxyRemote.cancel()
 
     fun setNetMode(mode: String) {
         val updated = store.updateSettings { it.copy(netMode = mode) }
@@ -551,6 +587,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearAutoBridges() {
         _cfg.value = store.clearAutoCache()
+    }
+
+    fun setDnsAuto(enabled: Boolean) = updateSettings { it.copy(dnsAuto = enabled) }
+
+    fun saveDnsAutoCache(cache: DnsAutoCache) {
+        _cfg.value = store.saveDnsAutoCache(cache)
+    }
+
+    fun clearDnsAutoCache() {
+        _cfg.value = store.clearDnsAutoCache()
+    }
+
+    fun refreshAutoDns(ctx: Context, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { DnsAutoKeys.fetchAuto(ctx) }
+            res.onSuccess { fetched ->
+                val cache = DnsAutoKeys.cacheFrom(fetched)
+                saveDnsAutoCache(cache)
+                val extra = if (cache.skippedLocked > 0) {
+                    if (SlipnetCrypto.isConfigured()) " · slipnet-enc не расшифровано: ${cache.skippedLocked}"
+                    else " · slipnet-enc пропущено (нет ключа): ${cache.skippedLocked}"
+                } else ""
+                notify("DNS-авто: ${cache.keys.size} ключей$extra")
+                onDone(true)
+            }.onFailure {
+                notify("DNS-авто: ${it.message ?: "ошибка"}")
+                onDone(false)
+            }
+        }
     }
 
     fun refreshAutoBridges(ctx: Context, onDone: (Boolean) -> Unit = {}) {

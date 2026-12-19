@@ -127,6 +127,36 @@ data class AutoBridgeCache(
     }
 }
 
+data class DnsAutoCache(
+    val keys: List<String> = emptyList(),
+    val fetchedAtMs: Long = 0L,
+    val source: String = "",
+    val lastTestedAtMs: Long = 0L,
+    val lastAliveCount: Int = 0,
+    val skippedLocked: Int = 0,
+) {
+    fun toJson() = JSONObject().apply {
+        put("keys", JSONArray(keys))
+        put("fetchedAtMs", fetchedAtMs)
+        put("source", source)
+        put("lastTestedAtMs", lastTestedAtMs)
+        put("lastAliveCount", lastAliveCount)
+        put("skippedLocked", skippedLocked)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject) = DnsAutoCache(
+            keys = o.optJSONArray("keys")?.let { a -> List(a.length()) { a.optString(it).trim() } }
+                ?.filter { it.isNotBlank() } ?: emptyList(),
+            fetchedAtMs = o.optLong("fetchedAtMs"),
+            source = o.optString("source"),
+            lastTestedAtMs = o.optLong("lastTestedAtMs"),
+            lastAliveCount = o.optInt("lastAliveCount"),
+            skippedLocked = o.optInt("skippedLocked"),
+        )
+    }
+}
+
 data class Profile(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "",
@@ -279,6 +309,7 @@ data class AppSettings(
     val autoProbeAfterConnect: Boolean = true,
     val autoPickBestProfile: Boolean = false,
     val baseAuto: Boolean = true,
+    val dnsAuto: Boolean = true,
     val baseStrategy: String = "",
     val baseStrategyWifi: String = "",
     val baseStrategyMobile: String = "",
@@ -304,6 +335,14 @@ data class AppSettings(
     val tgProxyCdnStripe: Boolean = true,
     val tgProxyPowerSave: Boolean = true,
     val tgProxyBufferKb: Int = 256,
+    val tgProxyMode: String = "local",
+    val tgRemoteSourceUrl: String = TG_REMOTE_SOURCE_URL,
+    val tgRemoteAutoRefresh: Boolean = true,
+    val tgRemoteIntervalMin: Int = 30,
+    val tgRemoteTimeoutSec: Int = 5,
+    val tgRemoteConcurrency: Int = 8,
+    val tgRemoteAutoCheck: Boolean = true,
+    val tgRemoteHideDead: Boolean = false,
     val routing: SplitTunnel = SplitTunnel(),
 )
 
@@ -354,6 +393,8 @@ data class AppConfig(
     val managedHosts: List<ManagedHost> = emptyList(),
     val bridgeSets: List<BridgeSet> = emptyList(),
     val autoBridges: AutoBridgeCache = AutoBridgeCache(),
+    val autoDns: DnsAutoCache = DnsAutoCache(),
+    val tgRemote: TgRemoteCache = TgRemoteCache(),
 ) {
     fun toJson() = JSONObject().apply {
         put("version", version); put("activeId", activeId)
@@ -391,6 +432,7 @@ data class AppConfig(
             put("autoProbeAfterConnect", settings.autoProbeAfterConnect)
             put("autoPickBestProfile", settings.autoPickBestProfile)
             put("baseAuto", settings.baseAuto)
+            put("dnsAuto", settings.dnsAuto)
             put("baseStrategy", settings.baseStrategy)
             put("baseStrategyWifi", settings.baseStrategyWifi)
             put("baseStrategyMobile", settings.baseStrategyMobile)
@@ -416,12 +458,22 @@ data class AppConfig(
             put("tgProxyCdnStripe", settings.tgProxyCdnStripe)
             put("tgProxyPowerSave", settings.tgProxyPowerSave)
             put("tgProxyBufferKb", settings.tgProxyBufferKb)
+            put("tgProxyMode", settings.tgProxyMode)
+            put("tgRemoteSourceUrl", settings.tgRemoteSourceUrl)
+            put("tgRemoteAutoRefresh", settings.tgRemoteAutoRefresh)
+            put("tgRemoteIntervalMin", settings.tgRemoteIntervalMin)
+            put("tgRemoteTimeoutSec", settings.tgRemoteTimeoutSec)
+            put("tgRemoteConcurrency", settings.tgRemoteConcurrency)
+            put("tgRemoteAutoCheck", settings.tgRemoteAutoCheck)
+            put("tgRemoteHideDead", settings.tgRemoteHideDead)
             put("routing", settings.routing.toJson())
         })
         put("profiles", JSONArray().apply { profiles.forEach { put(it.toJson()) } })
         put("managedHosts", JSONArray().apply { managedHosts.forEach { put(it.toJson()) } })
         put("bridgeSets", JSONArray().apply { bridgeSets.forEach { put(it.toJson()) } })
         put("autoBridges", autoBridges.toJson())
+        put("autoDns", autoDns.toJson())
+        put("tgRemote", tgRemote.toJson())
     }
 
     companion object {
@@ -462,6 +514,8 @@ data class AppConfig(
             }
 
             val auto = o.optJSONObject("autoBridges")?.let { AutoBridgeCache.fromJson(it) } ?: AutoBridgeCache()
+            val autoDns = o.optJSONObject("autoDns")?.let { DnsAutoCache.fromJson(it) } ?: DnsAutoCache()
+            val tgRemote = o.optJSONObject("tgRemote")?.let { TgRemoteCache.fromJson(it) } ?: TgRemoteCache()
 
             val migratedProfiles = if (oldVersion < 4) migrateBridgeProfiles(profiles, sets) else profiles
 
@@ -508,6 +562,7 @@ data class AppConfig(
                     autoProbeAfterConnect = s.optBoolean("autoProbeAfterConnect", true),
                     autoPickBestProfile = s.optBoolean("autoPickBestProfile", false),
                     baseAuto = s.optBoolean("baseAuto", true),
+                    dnsAuto = s.optBoolean("dnsAuto", true),
                     baseStrategy = s.optString("baseStrategy"),
                     baseStrategyWifi = s.optString("baseStrategyWifi"),
                     baseStrategyMobile = s.optString("baseStrategyMobile"),
@@ -535,6 +590,16 @@ data class AppConfig(
                     tgProxyCdnStripe = s.optBoolean("tgProxyCdnStripe", true),
                     tgProxyPowerSave = s.optBoolean("tgProxyPowerSave", true),
                     tgProxyBufferKb = s.optInt("tgProxyBufferKb", 256).coerceIn(64, 2048),
+                    tgProxyMode = s.optString("tgProxyMode").let { if (it == "remote") "remote" else "local" },
+                    tgRemoteSourceUrl = s.optString("tgRemoteSourceUrl").trim().takeIf {
+                        it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/")
+                    } ?: TG_REMOTE_SOURCE_URL,
+                    tgRemoteAutoRefresh = s.optBoolean("tgRemoteAutoRefresh", true),
+                    tgRemoteIntervalMin = s.optInt("tgRemoteIntervalMin", 30).coerceIn(5, 240),
+                    tgRemoteTimeoutSec = s.optInt("tgRemoteTimeoutSec", 5).coerceIn(3, 12),
+                    tgRemoteConcurrency = s.optInt("tgRemoteConcurrency", 8).coerceIn(1, 12),
+                    tgRemoteAutoCheck = s.optBoolean("tgRemoteAutoCheck", true),
+                    tgRemoteHideDead = s.optBoolean("tgRemoteHideDead", false),
                     routing = routing,
                 ),
                 profiles = migratedProfiles,
@@ -543,6 +608,8 @@ data class AppConfig(
                 } ?: emptyList(),
                 bridgeSets = sets,
                 autoBridges = auto,
+                autoDns = autoDns,
+                tgRemote = tgRemote,
             )
         }
 

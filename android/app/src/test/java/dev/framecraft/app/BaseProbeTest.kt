@@ -3,6 +3,7 @@ package dev.framecraft.app
 import dev.framecraft.app.base.BaseProbe
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -70,5 +71,36 @@ class BaseProbeTest {
         val data = ByteArray(100) { it.toByte() }
         val read = BaseProbe.readAtMost(ByteArrayInputStream(data), 24)
         assertEquals(24L, read)
+    }
+
+    @Test
+    fun signatureRejectsStubPages() {
+        val stub = padded("<!doctype html><html><head><title>Example</title></head><body>hi</body></html>")
+        assertEquals("not_youtube_html", BaseProbe.responseSignatureError("www.youtube.com", stub))
+        assertEquals("not_discord_html", BaseProbe.responseSignatureError("discord.com", stub))
+    }
+
+    @Test
+    fun signatureAcceptsYoutubeAndDiscordPages() {
+        val youtube = padded("<html><head><title>YouTube</title></head><body><script>ytcfg.set({});</script>innertube_</body></html>")
+        assertNull(BaseProbe.responseSignatureError("www.youtube.com", youtube))
+        val discord = padded("<html><head><title>Discord</title></head><body><script>discord.com/app</script>discord.com/assets/app.js</body></html>")
+        assertNull(BaseProbe.responseSignatureError("discord.com", discord))
+    }
+
+    @Test
+    fun signatureDetectsCaptchaOrConsent() {
+        val captcha = padded("<html><body><div class='g-recaptcha'></div></body></html>")
+        assertEquals("captcha_or_consent", BaseProbe.responseSignatureError("www.youtube.com", captcha))
+    }
+
+    @Test
+    fun signatureSkipsUnknownHosts() {
+        assertNull(BaseProbe.responseSignatureError("example.com", padded("<html>anything</html>")))
+    }
+
+    private fun padded(html: String): ByteArray {
+        val size = maxOf(600, html.length)
+        return html.padEnd(size, ' ').toByteArray()
     }
 }

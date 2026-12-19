@@ -98,9 +98,15 @@ jobs:
           echo "FRAMECRAFT_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
           echo "FRAMECRAFT_KEY_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
 
+      - name: Fetch SlipNet config key
+        env:
+          CONFIG_ENCRYPTION_KEY: ${{ secrets.CONFIG_ENCRYPTION_KEY }}
+        run: ./scripts/fetch-slipnet-key.sh
+
       - name: Build release APK
         env:
           FRAMECRAFT_VERSION: ${{ inputs.version }}
+          CONFIG_ENCRYPTION_KEY: ${{ secrets.CONFIG_ENCRYPTION_KEY }}
         working-directory: android
         run: |
           if [[ "$HAS_KEYSTORE" == "1" ]]; then

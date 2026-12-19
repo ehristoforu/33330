@@ -31,6 +31,7 @@ enum class LogCategory(val title: String) {
     DNS("DNS"),
     TOR("Tor"),
     BASE("Base"),
+    TGPROXY("TG-прокси"),
     PROBE("Проба"),
     CORE("Ядро"),
     SYSTEM("Общее"),
@@ -265,6 +266,7 @@ object CoreController {
             tag == "dns" || tag in dnsTags || lower.contains("dns-профил") -> LogCategory.DNS
             tag == "tor" || lower.startsWith("[err] tor") -> LogCategory.TOR
             tag == "base" || lower.startsWith("[err] base") -> LogCategory.BASE
+            tag == "tg" || tag == "tgproxy" -> LogCategory.TGPROXY
             tag == "carrier" || tag in carrierTags -> LogCategory.CARRIER
             tag == "net" || tag == "lifecycle" || tag == "killswitch" || tag == "network" -> LogCategory.NETWORK
             tag == "ok" || tag == "info" || tag == "err" || tag == "warn" || tag == "diag" ||

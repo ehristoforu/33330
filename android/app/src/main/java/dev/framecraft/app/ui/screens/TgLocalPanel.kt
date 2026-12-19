@@ -31,6 +31,7 @@ import dev.framecraft.app.base.TgProxyStats
 import dev.framecraft.app.base.TgStatsPoint
 import dev.framecraft.app.base.TgStatsRaw
 import dev.framecraft.app.data.AppSettings
+import dev.framecraft.app.tunnel.CoreController
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
@@ -42,7 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun BaseTelegramCard(vm: AppViewModel) {
+fun TgLocalPanel(vm: AppViewModel) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val status by TgProxy.status.collectAsStateWithLifecycle()
     val s = cfg.settings
@@ -98,14 +99,17 @@ fun BaseTelegramCard(vm: AppViewModel) {
         haptics.tick()
         statusLine = if (restart) "Перезапуск…" else "Запуск…"
         scope.launch {
+            CoreController.log("[tg] локальный: " + (if (restart) "перезапуск" else "запуск") + " · порт ${effective.tgProxyPort}")
             val rc = withContext(Dispatchers.IO) {
                 if (restart) TgProxy.restart(ctx, effective, sec) else TgProxy.start(ctx, effective, sec)
             }
             if (rc == 0) {
                 runCatching { TgProxyService.start(ctx) }
+                CoreController.log("[tg] локальный: запущен · 127.0.0.1:${TgProxy.activePort}")
                 statusLine = (if (restart) "Перезапущен" else "Запущен") + " · 127.0.0.1:${TgProxy.activePort}"
             } else {
                 val err = TgProxy.status.value.error.ifBlank { "код $rc" }
+                CoreController.log("[tg] локальный: ошибка запуска: $err")
                 statusLine = "Ошибка запуска: $err"
             }
         }
@@ -118,6 +122,7 @@ fun BaseTelegramCard(vm: AppViewModel) {
         scope.launch {
             val rc = withContext(Dispatchers.IO) { TgProxy.stop() }
             runCatching { TgProxyService.stop(ctx) }
+            CoreController.log("[tg] локальный: остановлен")
             statusLine = if (rc == 0 || rc == -1) "Остановлен" else "Остановлен (код $rc)"
         }
     }
@@ -138,9 +143,11 @@ fun BaseTelegramCard(vm: AppViewModel) {
             val rc = withContext(Dispatchers.IO) { TgProxy.restart(ctx, effective, sec) }
             if (rc == 0) {
                 runCatching { TgProxyService.sync(ctx) }
+                CoreController.log("[tg] локальный: настройки применены · 127.0.0.1:${TgProxy.activePort}")
                 statusLine = "Настройки применены · 127.0.0.1:${TgProxy.activePort}"
             } else {
                 val err = TgProxy.status.value.error.ifBlank { "код $rc" }
+                CoreController.log("[tg] локальный: ошибка применения настроек: $err")
                 statusLine = "Ошибка применения: $err"
             }
         }
@@ -150,7 +157,7 @@ fun BaseTelegramCard(vm: AppViewModel) {
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Telegram-сервис", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Локальный Telegram-прокси", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         "127.0.0.1:$displayPort · " +
                             when {

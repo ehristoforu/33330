@@ -121,7 +121,9 @@ class MainActivity : ComponentActivity() {
             vm.notify("Подождите $wait с после отключения")
             return
         }
-        if (vm.cfg.value.settings.netMode == "tor" || vm.cfg.value.settings.netMode == "base") {
+        val mode = vm.cfg.value.settings.netMode
+        val autoDns = mode == "dns" && vm.cfg.value.settings.dnsAuto
+        if (mode == "tor" || mode == "base" || autoDns) {
             val prep = VpnService.prepare(this)
             if (prep != null) {
                 permissionLauncher.launch(prep)

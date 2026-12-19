@@ -51,7 +51,11 @@ fun AppTopBar(
     torProgress: Int,
     speedBps: Float,
     probe: dev.framecraft.app.tunnel.ProbeState,
+    tgOpen: Boolean,
+    tgRunning: Boolean,
+    tgBusy: Boolean,
     onModeChange: (String) -> Unit,
+    onTgClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLogs: () -> Unit,
 ) {
@@ -89,7 +93,15 @@ fun AppTopBar(
                 }
             }
 
-            NetModeSwitch(netMode, enabled = !running, onChange = onModeChange)
+            NetModeSwitch(
+                mode = netMode,
+                enabled = !running,
+                tgOpen = tgOpen,
+                tgRunning = tgRunning,
+                tgBusy = tgBusy,
+                onChange = onModeChange,
+                onTgClick = onTgClick,
+            )
 
             StatusStrip(core, netMode, tor, torProgress, speedBps, probe, onOpenLogs)
         }

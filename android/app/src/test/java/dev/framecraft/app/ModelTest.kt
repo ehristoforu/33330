@@ -232,4 +232,26 @@ class ModelTest {
         val legacy = Profile.fromJson(JSONObject().put("id", "p2").put("protocol", "qwdtt"))
         assertTrue(!legacy.preferTeams)
     }
+
+    @Test
+    fun dnsAutoCacheAndSettingRoundTrip() {
+        val cfg = AppConfig(
+            settings = dev.framecraft.app.data.AppSettings(dnsAuto = false),
+            autoDns = dev.framecraft.app.data.DnsAutoCache(
+                keys = listOf("cottendns://abc", "slipnet://def"),
+                fetchedAtMs = 456L,
+                source = "CottenDNS+SlipNet",
+                lastTestedAtMs = 789L,
+                lastAliveCount = 2,
+                skippedLocked = 3,
+            ),
+        )
+        val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
+        assertEquals(false, back.settings.dnsAuto)
+        assertEquals(2, back.autoDns.keys.size)
+        assertEquals(456L, back.autoDns.fetchedAtMs)
+        assertEquals("CottenDNS+SlipNet", back.autoDns.source)
+        assertEquals(3, back.autoDns.skippedLocked)
+        assertTrue(AppConfig.fromJson(JSONObject().put("version", 3)).settings.dnsAuto)
+    }
 }

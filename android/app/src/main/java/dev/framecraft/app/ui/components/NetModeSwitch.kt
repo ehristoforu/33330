@@ -11,7 +11,11 @@ import androidx.compose.ui.unit.dp
 fun NetModeSwitch(
     mode: String,
     enabled: Boolean = true,
+    tgOpen: Boolean = false,
+    tgRunning: Boolean = false,
+    tgBusy: Boolean = false,
     onChange: (String) -> Unit,
+    onTgClick: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -28,6 +32,16 @@ fun NetModeSwitch(
         }
         ProtocolChip("Turn", mode != "tor" && mode != "base" && mode != "dns", modifier = Modifier.weight(1f)) {
             if (enabled) onChange("tunnel")
+        }
+        val tgLabel = buildString {
+            append("TG")
+            when {
+                tgBusy -> append("…")
+                tgRunning -> append(" •")
+            }
+        }
+        ProtocolChip(tgLabel, tgOpen, modifier = Modifier.weight(1f)) {
+            onTgClick()
         }
     }
 }

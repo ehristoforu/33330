@@ -4,6 +4,21 @@ plugins {
 }
 
 val framecraftKeystore = System.getenv("FRAMECRAFT_KEYSTORE")
+val slipnetConfigKey = run {
+    val fromEnv = System.getenv("CONFIG_ENCRYPTION_KEY")?.trim().orEmpty()
+    val raw = if (fromEnv.isNotEmpty()) {
+        fromEnv
+    } else {
+        val props = java.util.Properties()
+        val file = rootProject.file("local.properties")
+        if (file.exists()) file.inputStream().use { props.load(it) }
+        props.getProperty("CONFIG_ENCRYPTION_KEY")?.trim().orEmpty()
+    }
+    if (raw.isNotEmpty() && !raw.matches(Regex("[0-9a-fA-F]{64}"))) {
+        throw org.gradle.api.GradleException("CONFIG_ENCRYPTION_KEY must be 64 hex characters")
+    }
+    raw
+}
 
 android {
     namespace = "dev.framecraft.app"
@@ -52,6 +67,7 @@ android {
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
+        buildConfigField("String", "SLIPNET_CONFIG_ENCRYPTION_KEY", "\"$slipnetConfigKey\"")
     }
 
     buildFeatures {

@@ -13,7 +13,17 @@ data class BaseProbeResult(
     val downloadedBytes: Long = 0L,
     val pqOk: Boolean = false,
     val errorKind: String = "",
-)
+    val attempts: Int = 1,
+    val successes: Int = if (ok) 1 else 0,
+) {
+    val verdict: String get() = when {
+        !ok -> "fail"
+        attempts < 2 -> "pass"
+        else -> BaseSmartPicker.classify(successes, attempts)
+    }
+
+    val unstable: Boolean get() = verdict == "unstable"
+}
 
 object BaseSmartPicker {
     data class Phase(
@@ -37,11 +47,19 @@ object BaseSmartPicker {
             .sortedByDescending { it.weight }
             .take(limit)
 
+    fun classify(successes: Int, completed: Int): String = when {
+        completed < 2 -> "cancelled"
+        successes >= 2 -> "pass"
+        successes == 1 -> "unstable"
+        else -> "fail"
+    }
+
     fun score(r: BaseProbeResult): Long {
         if (!r.ok) return Long.MIN_VALUE
         val pqScore = if (r.pqOk) 4000L else -1200L
         val byteBonus = (r.downloadedBytes.coerceIn(0L, 262144L) / 1024L) * 8L
-        return 10_000L + pqScore + byteBonus - r.ms.coerceAtMost(9_000L) - r.phase * 10L
+        val stability = if (r.unstable) -1500L else 0L
+        return 10_000L + pqScore + byteBonus + stability - r.ms.coerceAtMost(9_000L) - r.phase * 10L
     }
 
     fun rank(results: List<BaseProbeResult>): String? =

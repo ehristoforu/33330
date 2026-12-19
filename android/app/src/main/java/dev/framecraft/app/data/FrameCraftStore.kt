@@ -89,6 +89,14 @@ class FrameCraftStore(context: Context) {
 
     fun clearAutoCache(): AppConfig = saveAutoCache(AutoBridgeCache())
 
+    fun saveDnsAutoCache(cache: DnsAutoCache): AppConfig = core.update { it.copy(autoDns = cache) }
+
+    fun clearDnsAutoCache(): AppConfig = saveDnsAutoCache(DnsAutoCache())
+
+    fun saveTgRemoteCache(cache: TgRemoteCache): AppConfig = core.update { it.copy(tgRemote = cache) }
+
+    fun clearTgRemoteCache(): AppConfig = saveTgRemoteCache(TgRemoteCache())
+
     fun updateSettings(transform: (AppSettings) -> AppSettings): AppConfig = core.update { cfg ->
         cfg.copy(settings = transform(cfg.settings))
     }

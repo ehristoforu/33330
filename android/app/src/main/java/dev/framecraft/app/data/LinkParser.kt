@@ -1,6 +1,5 @@
 package dev.framecraft.app.data
 
-import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -18,7 +17,6 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 object LinkParser {
-    private const val FLAGS = Base64.NO_WRAP or Base64.NO_PADDING or Base64.URL_SAFE
 
     fun encode(profile: Profile, passphrase: String = "", includeTokens: Boolean = false): String {
         val clean = if (includeTokens) {
@@ -95,7 +93,13 @@ object LinkParser {
         return listOf(parse(text, passphrase))
     }
 
-    fun parse(rawIn: String, passphrase: String = ""): Profile {
+    fun parse(rawIn: String, passphrase: String = ""): Profile =
+        parseInternal(rawIn, passphrase, SlipnetCrypto.configuredKey())
+
+    internal fun parse(rawIn: String, slipnetKey: ByteArray?): Profile =
+        parseInternal(rawIn, "", slipnetKey)
+
+    private fun parseInternal(rawIn: String, passphrase: String, slipnetKey: ByteArray?): Profile {
         val raw = rawIn.trim().removePrefix("﻿").trim()
         val low = raw.lowercase()
         return when {
@@ -109,8 +113,10 @@ object LinkParser {
             low.startsWith("freeturn://") -> fromFreeturn(raw)
             low.startsWith("dnst://") || low.startsWith("dnstt://") || low.startsWith("vaydns://") || low.startsWith("slipstream://") -> fromDnst(raw)
             low.startsWith("slipnet://") -> fromSlipnet(raw)
+            low.startsWith("slipnet-enc://") -> fromSlipnetEnc(raw, slipnetKey)
             low.startsWith("whitedns://") -> fromWhiteDns(raw, "")
             low.startsWith("masterdns://") -> fromWhiteDns(raw, "masterdns")
+            low.startsWith("dns://") -> fromWhiteDns(raw, "masterdns")
             low.startsWith("stormdns://") -> fromWhiteDns(raw, "stormdns")
             low.startsWith("cottendns://") -> fromWhiteDns(raw, "cottendns")
             low.startsWith("soar://") -> fromWhiteDns(raw, "soar")
@@ -696,7 +702,7 @@ object LinkParser {
         )
     }
 
-    private val DNS_TYPES = setOf("dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "soar")
+    private val DNS_TYPES = setOf("dnstt", "vaydns", "slipstream", "masterdns", "stormdns", "cottendns", "soar")
     private val DNS_RECORD_TYPES = setOf("txt", "cname", "a", "aaaa", "mx", "ns", "srv", "null", "caa")
     private val DNS_BACKENDS = setOf("socks", "ssh", "shadowsocks")
 
@@ -771,24 +777,69 @@ object LinkParser {
         else -> type
     }
 
+    private data class ResolverToken(val host: String, val port: Int, val flag: String)
+
+    private fun parseResolverToken(item: String): ResolverToken? {
+        val text = item.trim()
+        if (text.isEmpty()) return null
+        if (text.startsWith("[")) {
+            val end = text.indexOf(']')
+            if (end <= 1) return null
+            val host = text.substring(1, end).trim()
+            val rest = text.substring(end + 1).trimStart(':').split(':')
+            val port = rest.getOrNull(0)?.toIntOrNull()?.coerceIn(1, 65535) ?: 53
+            return if (host.isBlank()) null else ResolverToken(host, port, rest.getOrNull(1).orEmpty())
+        }
+        val parts = text.split(':')
+        return when {
+            parts.size > 3 && parts[1].toIntOrNull() == null -> ResolverToken(text, 53, "")
+            parts.size >= 3 -> {
+                val port = parts[1].toIntOrNull()?.coerceIn(1, 65535) ?: 53
+                if (parts[0].isBlank()) null else ResolverToken(parts[0].trim(), port, parts[2].trim())
+            }
+            parts.size == 2 -> {
+                val port = parts[1].toIntOrNull()?.coerceIn(1, 65535)
+                when {
+                    port != null && parts[0].isNotBlank() -> ResolverToken(parts[0].trim(), port, "")
+                    parts[0].isBlank() && port != null -> ResolverToken(text, 53, "")
+                    else -> ResolverToken(text, 53, "")
+                }
+            }
+            else -> ResolverToken(text, 53, "")
+        }
+    }
+
+    private fun resolverText(token: ResolverToken, mode: String): String? {
+        if (token.host.isBlank()) return null
+        return if (mode == "dot") "tls://${token.host}:${if (token.port == 53) 853 else token.port}"
+        else if (token.port == 53) token.host else "${token.host}:${token.port}"
+    }
+
     private fun fromSlipnet(raw: String): Profile {
         val bytes = b64dSafe(raw.substring("slipnet://".length)) ?: throw IllegalArgumentException("slipnet: некорректный base64")
-        val f = String(bytes, Charsets.UTF_8).split('|')
+        return fromSlipnetFields(String(bytes, Charsets.UTF_8))
+    }
+
+    private fun fromSlipnetEnc(raw: String, key: ByteArray?): Profile =
+        fromSlipnetFields(SlipnetCrypto.decryptLink(raw, key))
+
+    private fun fromSlipnetFields(plain: String): Profile {
+        val f = plain.split('|')
         require(f.size >= 11) { "slipnet: короткая ссылка" }
         fun field(i: Int) = f.getOrNull(i).orEmpty()
         fun b64(i: Int) = field(i).takeIf { it.isNotEmpty() }?.let { b64dSafe(it)?.toString(Charsets.UTF_8) }.orEmpty()
         fun resolversFrom(text: String): JSONArray {
             val out = JSONArray()
             for (item in text.split(',')) {
-                val at = item.lastIndexOf(':')
-                val host = if (at > 0 && item.indexOf(':') == at) item.substring(0, at) else item.substringBefore(']').trim('[', ']')
-                val port = if (at > 0 && item.indexOf(':') == at) item.substring(at + 1).toIntOrNull() ?: 53 else 53
-                if (host.isNotBlank() && port in 1..65535) out.put(if (port == 53) host else "$host:$port")
+                val token = parseResolverToken(item) ?: continue
+                resolverText(token, field(22))?.let { out.put(it) }
             }
             return out
         }
+        val resolversHidden = field(36) == "1"
+        val resolverSource = if (resolversHidden && field(37).isNotBlank()) field(37) else field(4)
         if (field(1) == "soar") {
-            val cfg = JSONObject().put("type", "soar").put("domain", field(3)).put("pubkey", field(11)).put("resolvers", resolversFrom(field(4)))
+            val cfg = JSONObject().put("type", "soar").put("domain", field(3)).put("pubkey", field(11)).put("resolvers", resolversFrom(resolverSource))
             return dnsProfile("soar", "soar", field(2), field(3), cfg)
         }
         val pair = mapOf(
@@ -801,18 +852,11 @@ object LinkParser {
         if (field(22) == "doh" && field(21).startsWith("https://")) {
             cfg.put("resolvers", JSONArray().put(field(21)))
         } else {
-            val list = JSONArray()
-            for (item in field(4).ifEmpty { field(37) }.split(',')) {
-                val at = item.lastIndexOf(':')
-                val host = if (at > 0 && item.indexOf(':') == at) item.substring(0, at) else item.substringBefore(']').trim('[', ']')
-                val port = if (at > 0 && item.indexOf(':') == at) item.substring(at + 1).toIntOrNull() ?: 53 else 53
-                if (host.isNotBlank()) list.put(if (field(22) == "dot") "tls://$host:${if (port == 53) 853 else port}" else if (port == 53) host else "$host:$port")
-            }
-            cfg.put("resolvers", list)
+            cfg.put("resolvers", resolversFrom(resolverSource))
         }
         if (type != "slipstream") cfg.put("pubkey", field(11))
         if (type == "slipstream") {
-            cfg.put("authoritative", field(4).split(',').any { it.split(':').getOrNull(2) == "1" })
+            cfg.put("authoritative", resolverSource.split(',').any { parseResolverToken(it)?.flag == "1" })
             field(6).toIntOrNull()?.let { cfg.put("keep_alive_interval", it) }
             if (field(7) in setOf("bbr", "dcubic")) cfg.put("congestion_control", field(7))
         }
@@ -1053,23 +1097,14 @@ object LinkParser {
         return t to defaultPort
     }
 
-    private fun b64e(b: ByteArray): String = Base64.encodeToString(b, FLAGS)
+    private fun b64e(b: ByteArray): String = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(b)
 
-    private fun b64d(s: String): ByteArray {
-        return runCatching { Base64.decode(s, FLAGS) }
-            .recoverCatching { Base64.decode(s, Base64.URL_SAFE) }
-            .recoverCatching { Base64.decode(s, Base64.DEFAULT) }
-            .getOrThrow()
-    }
+    private fun b64decodeLoose(s: String): ByteArray? = decodeBase64Loose(s)
 
-    private fun b64dSafe(s: String): ByteArray? {
-        val clean = s.replace("\n", "").replace("\r", "").replace(" ", "").trim().trimEnd('=')
-        if (clean.isEmpty()) return null
-        return runCatching { Base64.decode(clean, FLAGS) }
-            .recoverCatching { Base64.decode(clean, Base64.URL_SAFE) }
-            .recoverCatching { Base64.decode(clean, Base64.DEFAULT) }
-            .getOrNull()
-    }
+    private fun b64d(s: String): ByteArray =
+        b64decodeLoose(s) ?: throw IllegalArgumentException("invalid base64")
+
+    private fun b64dSafe(s: String): ByteArray? = b64decodeLoose(s)
 
     private fun pbkdf2(pass: String, salt: ByteArray, iter: Int): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")

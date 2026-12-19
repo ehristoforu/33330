@@ -29,9 +29,7 @@ import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.base.BaseTestCache
-import dev.framecraft.app.base.TgProxyBackground
 import dev.framecraft.app.ui.components.AppScreenHeader
-import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.connectionStatus
 import dev.framecraft.app.ui.components.rememberConnectCooldown
@@ -172,12 +170,6 @@ fun BaseTab(
             },
         )
 
-        if (s.tgProxyEnabled && TgProxyBackground.isRestricted(ctx)) {
-            AppSectionCard(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                BackgroundAccessBanner()
-            }
-        }
-
         BaseStrategyCard(
             netLabel = netLabel,
             host = host,
@@ -232,8 +224,6 @@ fun BaseTab(
             status = status,
             onImport = launchImport,
         )
-
-        BaseTelegramCard(vm)
     }
 
     BasePickerOverlay(

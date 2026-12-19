@@ -129,6 +129,91 @@ static char *alloc_pktd(size_t n)
 #endif
 
 
+static uint16_t actual_tls_u16(const unsigned char *p)
+{
+    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+}
+
+static bool actual_tls_template_usable(const char *buffer, size_t len)
+{
+    const unsigned char *p = (const unsigned char *)buffer;
+    if (!p || len < 44) {
+        return false;
+    }
+    if (p[0] != 22 || p[1] != 3 || p[2] > 3) {
+        return false;
+    }
+    size_t record_end = 5u + actual_tls_u16(p + 3);
+    if (record_end > len || record_end < 44u) {
+        return false;
+    }
+    if (p[5] != 1 || p[9] != 3 || p[10] > 3) {
+        return false;
+    }
+    size_t hello_end = 9u + ((size_t)p[6] << 16) + ((size_t)p[7] << 8) + p[8];
+    if (hello_end > record_end || hello_end < 44u) {
+        return false;
+    }
+    size_t session_len = p[43];
+    if (session_len > 32u) {
+        return false;
+    }
+    size_t pos = 44u + session_len;
+    if (pos + 1u > hello_end) {
+        return false;
+    }
+    size_t cipher_len = actual_tls_u16(p + pos);
+    if (cipher_len < 2u || (cipher_len & 1u)) {
+        return false;
+    }
+    pos += 2u + cipher_len;
+    if (pos >= hello_end) {
+        return false;
+    }
+    size_t compression_len = p[pos];
+    if (compression_len < 1u) {
+        return false;
+    }
+    pos += 1u + compression_len;
+    if (pos + 2u > hello_end) {
+        return false;
+    }
+    size_t extensions_len = actual_tls_u16(p + pos);
+    pos += 2u;
+    size_t extensions_end = pos + extensions_len;
+    if (extensions_end != hello_end) {
+        return false;
+    }
+    bool has_sni = false;
+    while (pos < extensions_end) {
+        if (pos + 4u > extensions_end) {
+            return false;
+        }
+        unsigned int extension_type = actual_tls_u16(p + pos);
+        size_t extension_len = actual_tls_u16(p + pos + 2);
+        size_t first = pos + 4u;
+        size_t last = first + extension_len;
+        if (last > extensions_end) {
+            return false;
+        }
+        if (extension_type == 0u) {
+            if (has_sni || extension_len < 6u || actual_tls_u16(p + first) != extension_len - 2u) {
+                return false;
+            }
+            if (p[first + 2] != 0) {
+                return false;
+            }
+            size_t hostname_len = actual_tls_u16(p + first + 3);
+            if (hostname_len < 1u || hostname_len + 5u > extension_len) {
+                return false;
+            }
+            has_sni = true;
+        }
+        pos = last;
+    }
+    return has_sni;
+}
+
 static struct packet get_tcp_fake(const char *buffer, ssize_t n,
         long lp, long chunk_len,
         struct proto_info *info, const struct desync_params *opt)
@@ -205,7 +290,8 @@ static struct packet get_tcp_fake(const char *buffer, ssize_t n,
         if (f_size > n || f_size <= 0) {
             f_size = n;
         }
-        if ((opt->fake_mod & FM_ORIG) && info->type == IS_HTTPS) {
+        if ((opt->fake_mod & FM_ORIG) && info->type == IS_HTTPS
+                && actual_tls_template_usable(buffer, (size_t)n)) {
             memcpy(p, buffer, n);
 
             if (!sni) {

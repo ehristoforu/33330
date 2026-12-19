@@ -42,7 +42,12 @@ object CarrierManager {
     fun currentCredentials(): CarrierBridgeCredentials? = credentials
 
     @Synchronized
-    fun start(context: Context, profile: Profile, dns: List<String> = listOf("1.1.1.1", "8.8.8.8")): Result<Int> = runCatching {
+    fun start(
+        context: Context,
+        profile: Profile,
+        dns: List<String> = listOf("1.1.1.1", "8.8.8.8"),
+        readyTimeoutMs: Long = 90_000L,
+    ): Result<Int> = runCatching {
         stop()
         val kind = NativeCarrierRegistry.kindForProfile(profile)
             ?: error("Native carrier для протокола «${profile.protocol}» не поддерживается")
@@ -95,9 +100,9 @@ object CarrierManager {
             auth = dev.framecraft.app.tunnel.PipelineStepState.RUNNING,
         )
         appLog("[$label] ${kind.protocol}: ожидание SOCKS5")
-        val ready = SocksProbe.waitReady(tcpPort, creds.username, creds.password, 90_000L) { cp.isAlive() }
+        val ready = SocksProbe.waitReady(tcpPort, creds.username, creds.password, readyTimeoutMs) { cp.isAlive() }
         if (!ready || !cp.isAlive()) {
-            val reason = cp.lastError.ifBlank { "SOCKS5 не поднялся за 90 с" }
+            val reason = cp.lastError.ifBlank { "SOCKS5 не поднялся за ${readyTimeoutMs / 1000} с" }
             cp.stop()
             process = null
             _state.value = CarrierState(protocol = kind.protocol, error = reason, message = "Ошибка ${kind.protocol}")

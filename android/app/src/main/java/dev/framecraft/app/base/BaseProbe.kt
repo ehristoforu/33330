@@ -14,6 +14,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.security.SecureRandom
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
@@ -42,6 +43,13 @@ object BaseProbe {
     const val DEFAULT_MIN_BYTES = 24 * 1024
     const val PQ_TLS_TARGET_SIZE = 1820
     private const val MAX_TLS_RECORD = 16384
+    private const val BODY_SAMPLE_LIMIT = 64 * 1024
+    private const val MIN_SIGNATURE_BYTES = 512
+    private val htmlMarker = Regex("<!doctype\\s+html|<html\\b")
+    private val captchaForm = Regex("<(?:form|div)[^>]*(?:id|class)\\s*=\\s*['\" ][^>]*\\b(?:g-recaptcha|captcha-form)\\b|<form[^>]*action\\s*=\\s*['\"][^'\"]*(?:/sorry/|consent\\.google\\.)", RegexOption.DOT_MATCHES_ALL)
+    private val webChallenge = Regex("<title[^>]*>[^<]*(?:just a moment|attention required|access denied|security check|login checkpoint)|(?:id|class)\\s*=\\s*['\"][^'\"]*(?:cf-challenge|challenge-form|hcaptcha)")
+    private val youtubeTitle = Regex("<title[^>]*>[^<]*youtube")
+    private val discordTitle = Regex("<title[^>]*>[^<]*discord")
     private const val EXT_SERVER_NAME = 0x0000
     private const val EXT_ALPN = 0x0010
     private const val EXT_PADDING = 0x0015
@@ -106,12 +114,19 @@ object BaseProbe {
                 if (stream == null) {
                     BaseDownloadResult(false, 0, response.code, "empty_body")
                 } else {
-                    val bytes = readAtMost(stream, minBytes.coerceIn(1, 4 * 1024 * 1024))
-                    if (response.code in 200..299 && bytes >= minBytes) {
-                        BaseDownloadResult(true, bytes, response.code)
+                    val limit = minBytes.coerceIn(1, 4 * 1024 * 1024)
+                    val body = readBody(stream, limit)
+                    val signatureError = responseSignatureError(cleanHost, body.sample)
+                    if (response.code in 200..299 && body.bytes >= limit && signatureError == null) {
+                        BaseDownloadResult(true, body.bytes, response.code)
                     } else {
-                        val kind = if (response.code !in 200..299) "http_${response.code}" else "short_body"
-                        BaseDownloadResult(false, bytes, response.code, kind)
+                        val kind = when {
+                            response.code !in 200..299 -> "http_${response.code}"
+                            body.bytes < limit -> "short_body"
+                            signatureError != null -> signatureError
+                            else -> "invalid_body"
+                        }
+                        BaseDownloadResult(false, body.bytes, response.code, kind)
                     }
                 }
             }
@@ -177,6 +192,50 @@ object BaseProbe {
         } catch (t: Throwable) {
             BasePqTlsResult(false, errorKind = errorKind(t))
         }
+    }
+
+    fun responseSignatureError(host: String, sample: ByteArray): String? {
+        if (sample.size < MIN_SIGNATURE_BYTES) return null
+        val cleanHost = host.trim().lowercase(Locale.ROOT).removeSuffix(".")
+        val text = String(sample, Charsets.UTF_8).lowercase(Locale.ROOT)
+        return when (cleanHost) {
+            "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com" -> youtubeSignatureError(text)
+            "discord.com", "www.discord.com" -> discordSignatureError(text)
+            else -> null
+        }
+    }
+
+    private fun youtubeSignatureError(text: String): String {
+        if (captchaForm.containsMatchIn(text) || webChallenge.containsMatchIn(text)) return "captcha_or_consent"
+        val html = htmlMarker.containsMatchIn(text)
+        val bootstrap = text.contains("ytcfg.set") || text.contains("ytinitialdata") || text.contains("<ytd-app")
+        val identity = text.contains("innertube_") || youtubeTitle.containsMatchIn(text)
+        return if (html && bootstrap && identity) null else "not_youtube_html"
+    }
+
+    private fun discordSignatureError(text: String): String {
+        if (captchaForm.containsMatchIn(text) || webChallenge.containsMatchIn(text)) return "captcha_or_consent"
+        val html = htmlMarker.containsMatchIn(text)
+        val identity = discordTitle.containsMatchIn(text)
+        val service = text.contains("discord.com/app") || text.contains("discord.com/assets/") ||
+            text.contains("/channels/@me") || text.contains("discord.com/login")
+        return if (html && identity && service) null else "not_discord_html"
+    }
+
+    private data class BodySample(val bytes: Long, val sample: ByteArray)
+
+    private fun readBody(input: InputStream, limit: Int): BodySample {
+        val sample = ByteArrayOutputStream(minOf(limit, BODY_SAMPLE_LIMIT))
+        val buffer = ByteArray(minOf(8192, maxOf(limit, 1)))
+        var total = 0L
+        while (total < limit) {
+            val n = input.read(buffer, 0, minOf(buffer.size.toLong(), limit - total).toInt())
+            if (n < 0) break
+            val room = BODY_SAMPLE_LIMIT - sample.size()
+            if (room > 0) sample.write(buffer, 0, minOf(n, room))
+            total += n
+        }
+        return BodySample(total, sample.toByteArray())
     }
 
     fun udpDnsProbe(timeoutMs: Int = 700, dnsServer: String = "1.1.1.1"): Boolean {

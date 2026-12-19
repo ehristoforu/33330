@@ -145,4 +145,22 @@ class BaseSmartPickerTest {
         val large = BaseProbeResult("large", 0, true, 200, downloadedBytes = 96_000)
         assertTrue(BaseSmartPicker.score(large) > BaseSmartPicker.score(small))
     }
+
+    @Test
+    fun classifiesTwoAttemptVerdicts() {
+        assertEquals("cancelled", BaseSmartPicker.classify(0, 1))
+        assertEquals("fail", BaseSmartPicker.classify(0, 2))
+        assertEquals("unstable", BaseSmartPicker.classify(1, 2))
+        assertEquals("pass", BaseSmartPicker.classify(2, 2))
+    }
+
+    @Test
+    fun unstableProbeRanksBelowStableProbe() {
+        val stable = BaseProbeResult("stable", 0, true, 500, downloadedBytes = 30_000, pqOk = true, attempts = 2, successes = 2)
+        val unstable = BaseProbeResult("unstable", 0, true, 100, downloadedBytes = 30_000, pqOk = true, attempts = 2, successes = 1)
+        assertEquals("pass", stable.verdict)
+        assertEquals("unstable", unstable.verdict)
+        assertTrue(BaseSmartPicker.score(stable) > BaseSmartPicker.score(unstable))
+        assertEquals("stable", BaseSmartPicker.rank(listOf(unstable, stable)))
+    }
 }

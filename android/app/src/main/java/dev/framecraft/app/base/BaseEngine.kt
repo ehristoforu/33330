@@ -211,6 +211,16 @@ object BaseEngine {
                 if (download == null) download = result
             }
         }
+        var attempts = if (download != null) 1 else 0
+        var successes = if (download?.ok == true) 1 else 0
+        if (download?.ok == true && !isCancelled()) {
+            val confirmed = BaseProbe.download(host = targetHost, timeoutMs = timeoutMs)
+            attempts = 2
+            successes = if (confirmed.ok) 2 else 1
+            if (!confirmed.ok) {
+                CoreController.log("[base] нестабильная проба ${strategy.label}: ${BaseDiagnostics.errorLabel(confirmed.errorKind)}")
+            }
+        }
         val pq = if (download?.ok == true && !isCancelled()) {
             BaseProbe.pqTls(targetHost, timeoutMs = timeoutMs)
         } else {
@@ -233,6 +243,8 @@ object BaseEngine {
             downloadedBytes = download?.bytes ?: 0L,
             pqOk = pq?.ok == true,
             errorKind = errorKind,
+            attempts = attempts,
+            successes = successes,
         )
     }
 
@@ -242,6 +254,7 @@ object BaseEngine {
             append(" · $label")
             append(" · $bytes Б")
             if (result.pqOk) append(" · PQ OK")
+            if (result.unstable) append(" · нестабильно")
             if (!result.ok) append(" · ${BaseDiagnostics.errorLabel(result.errorKind)}")
             append(" · ${result.ms} мс")
         }
@@ -255,6 +268,13 @@ object BaseEngine {
         val t0 = System.currentTimeMillis()
         val started = start(context, strategy, strategy.sni.ifBlank { host }) == 0 && waitSocks(1500)
         val download = if (started) BaseProbe.download(host = host, timeoutMs = timeoutMs) else null
+        var attempts = if (download != null) 1 else 0
+        var successes = if (download?.ok == true) 1 else 0
+        if (download?.ok == true) {
+            val confirmed = BaseProbe.download(host = host, timeoutMs = timeoutMs)
+            attempts = 2
+            successes = if (confirmed.ok) 2 else 1
+        }
         val pq = if (download?.ok == true) BaseProbe.pqTls(host = host, timeoutMs = timeoutMs) else null
         stop()
         val ms = System.currentTimeMillis() - t0
@@ -274,6 +294,8 @@ object BaseEngine {
             downloadedBytes = download?.bytes ?: 0L,
             pqOk = pq?.ok == true,
             errorKind = errorKind,
+            attempts = attempts,
+            successes = successes,
         )
         BaseMlAnalyzer.recordResult(context, strategy, result)
         return result
@@ -301,6 +323,7 @@ object BaseEngine {
                     append(if (result.ok) "OK" else "FAIL")
                     append(" · ${result.downloadedBytes} Б")
                     append(" · PQ ").append(if (result.pqOk) "OK" else result.errorKind)
+                    if (result.unstable) append(" · нестабильно")
                     append(" · ${result.ms} мс")
                 },
             )

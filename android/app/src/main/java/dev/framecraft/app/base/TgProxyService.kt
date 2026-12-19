@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import dev.framecraft.app.data.FrameCraftStore
+import dev.framecraft.app.tunnel.CoreController
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -148,6 +149,7 @@ class TgProxyService : Service() {
         }
         if (!TgProxy.available) {
             val why = TgProxy.unavailableReason.ifBlank { "библиотека не загружена" }
+            CoreController.log("[tg] локальный: ошибка: движок недоступен — $why")
             TgProxyNotify.update(this, "Движок Telegram-сервиса недоступен: $why")
             return
         }
@@ -176,10 +178,12 @@ class TgProxyService : Service() {
         }
         if (rc == 0) {
             failCount = 0
+            CoreController.log("[tg] локальный: сервис запущен · 127.0.0.1:${TgProxy.activePort}")
             TgProxyNotify.update(this, "Telegram-сервис работает · 127.0.0.1:${TgProxy.activePort}")
         } else {
             failCount++
             val err = TgProxy.status.value.error.ifBlank { "код $rc" }
+            CoreController.log("[tg] локальный: ошибка запуска: $err")
             TgProxyNotify.update(this, "Ошибка Telegram-сервиса: $err")
         }
     }
@@ -194,7 +198,10 @@ class TgProxyService : Service() {
                         requestStop()
                         break
                     }
-                    if (!TgProxy.isHealthy(1200)) requestEnsure(false, "watchdog")
+                    if (!TgProxy.isHealthy(1200)) {
+                        CoreController.log("[tg] локальный: нет ответа, восстановление")
+                        requestEnsure(false, "watchdog")
+                    }
                 }
             }
         }
@@ -280,8 +287,10 @@ class TgProxyService : Service() {
         }
         if (TgProxy.running) runCatching { TgProxy.onNetworkChanged() }
         if (forceRestart && TgProxy.running) {
+            CoreController.log("[tg] локальный: смена сети, перезапуск")
             requestEnsure(forceRestart = true, reason = "смена сети")
         } else if (!TgProxy.isHealthy(1500)) {
+            CoreController.log("[tg] локальный: сеть изменилась, восстановление")
             requestEnsure(false, "смена сети")
         }
     }
@@ -344,6 +353,7 @@ class TgProxyService : Service() {
         }.onFailure {
             runCatching { TgProxy.stop() }
         }
+        CoreController.log("[tg] локальный: остановлен")
         stopForeground(Service.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

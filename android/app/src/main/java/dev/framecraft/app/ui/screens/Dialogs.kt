@@ -250,7 +250,7 @@ fun SettingsDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            "Включение и ссылка — на главном экране Base.",
+                            "Включение, локальный прокси, удалённый MTProto-список и их настройки — в режиме TG в шапке, справа от режимов. Режим TG работает параллельно с VPN-подключением.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
