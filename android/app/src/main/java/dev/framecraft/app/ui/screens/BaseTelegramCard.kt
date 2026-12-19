@@ -1,21 +1,15 @@
 package dev.framecraft.app.ui.screens
 
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,12 +27,13 @@ import dev.framecraft.app.base.MirrlyEngine
 import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.base.TgProxyBackground
 import dev.framecraft.app.base.TgProxyService
+import dev.framecraft.app.base.TgProxyStats
+import dev.framecraft.app.base.TgStatsPoint
+import dev.framecraft.app.base.TgStatsRaw
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
-import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,15 +50,11 @@ fun BaseTelegramCard(vm: AppViewModel) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var statusLine by remember { mutableStateOf("") }
-    var stats by remember { mutableStateOf("") }
     var applyJob by remember { mutableStateOf<Job?>(null) }
-    var networkExpanded by remember { mutableStateOf(false) }
-    var tlsExpanded by remember { mutableStateOf(false) }
-    var mediaExpanded by remember { mutableStateOf(false) }
-    var portText by remember(s.tgProxyPort) { mutableStateOf(s.tgProxyPort.toString()) }
-    var bufferText by remember(s.tgProxyBufferKb) { mutableStateOf(s.tgProxyBufferKb.toString()) }
-    var workersText by remember(s.tgProxyWorkers) { mutableStateOf(s.tgProxyWorkers) }
-    var domainText by remember(s.tgProxyCfDomain) { mutableStateOf(s.tgProxyCfDomain) }
+    var settingsExpanded by remember { mutableStateOf(false) }
+    var statsOpen by remember { mutableStateOf(false) }
+    var statsSamples by remember { mutableStateOf(emptyList<TgStatsPoint>()) }
+    var statsRaw by remember { mutableStateOf<TgStatsRaw?>(null) }
 
     val available = TgProxy.available
     val running = s.tgProxyEnabled && (status.running || TgProxy.running)
@@ -74,6 +65,29 @@ fun BaseTelegramCard(vm: AppViewModel) {
         if (status.error.isNotBlank()) "Ошибка: ${status.error}" else status.message
     }
     val statusIsError = statusMessage.contains("Ошибка", true) || statusMessage.contains("недоступ", true)
+
+    LaunchedEffect(statsOpen) {
+        if (!statsOpen) return@LaunchedEffect
+        statsSamples = emptyList()
+        statsRaw = null
+        var previous: TgStatsRaw? = null
+        var previousAt = 0L
+        while (true) {
+            val text = withContext(Dispatchers.IO) { runCatching { TgProxy.stats() }.getOrDefault("") }
+            val raw = TgProxyStats.parse(text)
+            val now = System.currentTimeMillis()
+            if (raw != null) {
+                val point = TgProxyStats.sample(raw, previous, previousAt, now)
+                previous = raw
+                previousAt = now
+                statsRaw = raw
+                statsSamples = (statsSamples + point).takeLast(24)
+            } else {
+                statsRaw = null
+            }
+            delay(1400L)
+        }
+    }
 
     fun startProxy(restart: Boolean) {
         val current = vm.cfg.value.settings
@@ -104,7 +118,6 @@ fun BaseTelegramCard(vm: AppViewModel) {
         scope.launch {
             val rc = withContext(Dispatchers.IO) { TgProxy.stop() }
             runCatching { TgProxyService.stop(ctx) }
-            stats = ""
             statusLine = if (rc == 0 || rc == -1) "Остановлен" else "Остановлен (код $rc)"
         }
     }
@@ -171,7 +184,7 @@ fun BaseTelegramCard(vm: AppViewModel) {
                 Text(
                     link,
                     style = MaterialTheme.typography.labelSmall,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -196,24 +209,17 @@ fun BaseTelegramCard(vm: AppViewModel) {
                         modifier = Modifier.weight(1f),
                     )
                     AppSecondaryButton(
-                        text = "Статистика",
+                        text = if (statsOpen) "Скрыть" else "Статистика",
                         onClick = {
-                            scope.launch {
-                                val text = withContext(Dispatchers.IO) { runCatching { TgProxy.stats() }.getOrDefault("") }
-                                stats = text.ifBlank { "Нет данных: сервис не запущен" }
-                            }
+                            haptics.tick()
+                            statsOpen = !statsOpen
                         },
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
-            if (stats.isNotBlank()) {
-                Text(
-                    stats,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 6,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (statsOpen) {
+                TgStatsPanel(samples = statsSamples, raw = statsRaw, running = running)
             }
             if (statusMessage.isNotBlank()) {
                 Text(
@@ -231,142 +237,14 @@ fun BaseTelegramCard(vm: AppViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-
-        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TgAccordionHeader(
-                title = "Сетевые параметры",
-                summary = "127.0.0.1:$displayPort · ${if (s.tgProxyCf) "CF" else "напрямую"} · ${if (s.tgProxyPort80) "HTTP 80" else "TLS"}",
-                expanded = networkExpanded,
-                onToggle = { networkExpanded = !networkExpanded },
+            TgSettingsAccordion(
+                s = s,
+                displayPort = displayPort,
+                expanded = settingsExpanded,
+                onToggle = { settingsExpanded = !settingsExpanded },
+                onApply = { transform -> scheduleApply(transform) },
+                onTick = { haptics.tick() },
             )
-            if (networkExpanded) {
-                TgSwitchRow("Cloudflare / Flowseal Anycast", "Вкл — облачный маршрут или Anycast; выкл — прямое соединение", s.tgProxyCf) { v ->
-                    scheduleApply { it.copy(tgProxyCf = v) }
-                }
-                TgSwitchRow("Порт 80 (HTTP)", "Резервный HTTP-канал при ограничении TLS", s.tgProxyPort80) { v ->
-                    scheduleApply { it.copy(tgProxyPort80 = v) }
-                }
-                OutlinedTextField(
-                    value = workersText,
-                    onValueChange = { v ->
-                        workersText = v
-                        scheduleApply { it.copy(tgProxyWorkers = v) }
-                    },
-                    label = { Text("Свои Worker-домены (через запятую)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = domainText,
-                    onValueChange = { v ->
-                        domainText = v
-                        scheduleApply { it.copy(tgProxyCfDomain = v) }
-                    },
-                    label = { Text("Свой домен Cloudflare") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = portText,
-                    onValueChange = { value ->
-                        val digits = value.filter { it.isDigit() }.take(5)
-                        portText = digits
-                        val port = digits.toIntOrNull() ?: return@OutlinedTextField
-                        if (port in 1024..65535) scheduleApply { it.copy(tgProxyPort = port) }
-                    },
-                    label = { Text("Порт (1024–65535)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-            }
-        }
-
-        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TgAccordionHeader(
-                title = "TLS-параметры",
-                summary = "${if (s.tgProxyTls) "TLS вкл" else "TLS выкл"} · ${s.tgProxyFingerprint} · ${if (s.tgProxySplit) "split" else "без split"}",
-                expanded = tlsExpanded,
-                onToggle = { tlsExpanded = !tlsExpanded },
-            )
-            if (tlsExpanded) {
-                TgSwitchRow("TLS-обёртка", "Защищённое соединение вместо открытого", s.tgProxyTls) { v ->
-                    scheduleApply { it.copy(tgProxyTls = v) }
-                }
-                TgSwitchRow("Split ClientHello", "Разделение стартового пакета TLS", s.tgProxySplit) { v ->
-                    scheduleApply { it.copy(tgProxySplit = v) }
-                }
-                TgSwitchRow("Мусор в записях", "Случайное заполнение записей TLS", s.tgProxyPadding) { v ->
-                    scheduleApply { it.copy(tgProxyPadding = v) }
-                }
-                TgSwitchRow("Split всех доменов", "Разделение для любых доменов, не только Telegram", s.tgProxySplitAll) { v ->
-                    scheduleApply { it.copy(tgProxySplitAll = v) }
-                }
-                TgSwitchRow("Flowseal per-DC", "Резервные Anycast-домены по DC", s.tgProxyFlowseal) { v ->
-                    scheduleApply { it.copy(tgProxyFlowseal = v) }
-                }
-                TgSwitchRow("TCP NoDelay", "Отключить алгоритм Нагла", s.tgProxyTcpNoDelay) { v ->
-                    scheduleApply { it.copy(tgProxyTcpNoDelay = v) }
-                }
-                Text("Профиль TLS-отпечатка", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("auto", "chrome155", "chrome").forEach { fp ->
-                        ProtocolChip(fp, s.tgProxyFingerprint == fp, modifier = Modifier.weight(1f)) {
-                            haptics.tick()
-                            scheduleApply { it.copy(tgProxyFingerprint = fp) }
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("firefox", "safari").forEach { fp ->
-                        ProtocolChip(fp, s.tgProxyFingerprint == fp, modifier = Modifier.weight(1f)) {
-                            haptics.tick()
-                            scheduleApply { it.copy(tgProxyFingerprint = fp) }
-                        }
-                    }
-                }
-            }
-        }
-
-        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TgAccordionHeader(
-                title = "Медиа и звонки",
-                summary = "Шлюз ${s.tgProxyMediaGateway} · буфер ${s.tgProxyBufferKb} КБ · ${if (s.tgProxySafeMedia) "медиа вкл" else "медиа выкл"}",
-                expanded = mediaExpanded,
-                onToggle = { mediaExpanded = !mediaExpanded },
-            )
-            if (mediaExpanded) {
-                TgSwitchRow("Безопасное медиа", "Аккуратный handshake для звонков и медиа", s.tgProxySafeMedia) { v ->
-                    scheduleApply { it.copy(tgProxySafeMedia = v) }
-                }
-                TgSwitchRow("CDN-полоса", "Разносить медиа по CDN-маршрутам", s.tgProxyCdnStripe) { v ->
-                    scheduleApply { it.copy(tgProxyCdnStripe = v) }
-                }
-                TgSwitchRow("Энергосбережение", "Троттлинг дозвонов при слабой сети", s.tgProxyPowerSave) { v ->
-                    scheduleApply { it.copy(tgProxyPowerSave = v) }
-                }
-                Text("Медиа-шлюз", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf(0 to "Авто", 1 to "Flowseal 220", 2 to "Passthrough").forEach { (id, label) ->
-                        ProtocolChip(label, s.tgProxyMediaGateway == id, modifier = Modifier.weight(1f)) {
-                            haptics.tick()
-                            scheduleApply { it.copy(tgProxyMediaGateway = id) }
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = bufferText,
-                    onValueChange = { value ->
-                        val digits = value.filter { it.isDigit() }.take(4)
-                        bufferText = digits
-                        val kb = digits.toIntOrNull() ?: return@OutlinedTextField
-                        if (kb in 64..2048) scheduleApply { it.copy(tgProxyBufferKb = kb) }
-                    },
-                    label = { Text("Буфер сокета, КБ (64–2048)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-            }
         }
 
         if (TgProxyBackground.isRestricted(ctx)) {
@@ -382,47 +260,5 @@ fun BaseTelegramCard(vm: AppViewModel) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun TgAccordionHeader(
-    title: String,
-    summary: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle),
-    ) {
-        Icon(
-            if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-            contentDescription = if (expanded) "Свернуть" else "Развернуть",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            HintText(summary, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun TgSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            HintText(subtitle, maxLines = 2)
-        }
-        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

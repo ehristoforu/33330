@@ -145,9 +145,11 @@ object MirrlyEngine {
     }
 
     fun stats(): String {
-        val raw = readString { it.GetStats() }.orEmpty()
-        if (raw.isNotBlank() && raw != "{}") return raw
-        return readString { it.GetStatsJson() }.orEmpty()
+        val raw = readString { it.GetStats() }.orEmpty().trim()
+        if (raw.startsWith("{") && raw != "{}") return raw
+        val json = readString { it.GetStatsJson() }.orEmpty().trim()
+        if (json.startsWith("{") && json != "{}") return json
+        return raw.ifBlank { json }
     }
 
     fun onNetworkChanged() {
