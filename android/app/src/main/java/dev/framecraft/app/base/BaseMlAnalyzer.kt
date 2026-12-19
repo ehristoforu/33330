@@ -57,13 +57,9 @@ object BaseMlAnalyzer {
             if (mobile) networkTypeName(tm?.dataNetworkType ?: 0) else if (wifi) "wifi" else if (ethernet) "ethernet" else "other"
         }.getOrDefault("unknown")
         val signal = runCatching {
-            if (mobile) {
-                tm?.signalStrength?.level
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                caps?.signalStrength
-            } else {
-                null
-            }
+            if (mobile) tm?.signalStrength?.level
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps?.signalStrength
+            else null
         }.getOrNull() ?: -1
         val validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
         val captive = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true
