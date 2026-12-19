@@ -68,6 +68,8 @@ class FrameCraftVpnService : VpnService() {
     @Volatile private var totsSession: TotsSession? = null
     @Volatile private var baseActiveId = ""
     @Volatile private var baseRotating = false
+    @Volatile private var baseSession = 0
+    @Volatile private var baseWatchSession = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -175,12 +177,18 @@ class FrameCraftVpnService : VpnService() {
     }
 
     private fun startBase(cfg: dev.framecraft.app.data.AppConfig) {
+        val session = synchronized(this) {
+            baseSession += 1
+            baseWatchSession = baseSession
+            baseSession
+        }
         thread(name = "framecraft-base", isDaemon = true) {
             try {
                 CoreController.markConnecting("Base", "base", "desync")
                 CoreController.beginPipeline(cfg.settings.connectionPipelineEnabled, provider = PipelineStepState.RUNNING)
                 Telemetry.reset()
-                if (stopping) return@thread
+                if (baseStale(session)) return@thread
+                BaseEngine.stop()
                 if (!DesyncProxy.available) {
                     fatal("движок Base не загружен")
                     return@thread
@@ -191,58 +199,73 @@ class FrameCraftVpnService : VpnService() {
                 val host = s.baseProbeHost.ifBlank { "www.google.com" }
                 val auto = s.baseAuto
                 val storedId = BaseSmartPicker.storedId(s, wifi)
+                val preferred = resolveBaseStrategy(storedId)?.let { st ->
+                    if (st.id == BaseMlAnalyzer.DYNAMIC_ID) {
+                        runCatching { BaseMlAnalyzer.refresh(this, probeReachability = false) }.getOrNull()
+                            ?: resolveBaseStrategy(storedId)
+                    } else {
+                        st
+                    }
+                }
                 val strategy: BaseStrategy
                 if (auto) {
-                    val preferred = resolveBaseStrategy(storedId)?.takeIf { it.id != BaseMlAnalyzer.DYNAMIC_ID }
                     var chosen: BaseStrategy? = null
-                    if (preferred != null && BaseEngine.start(this, preferred, preferred.sni.ifBlank { host }) == 0 && BaseEngine.waitSocks()) {
-                        val dl = BaseProbe.download(host, timeoutMs = 4000)
-                        if (dl.ok) {
-                            chosen = preferred
+                    if (preferred != null && !baseStale(session)) {
+                        CoreController.log("[base] авто: проверка ${preferred.label} · $netLabel")
+                        if (BaseEngine.start(this, preferred, preferred.sni.ifBlank { host }) == 0 && BaseEngine.waitSocks(2500)) {
+                            val dl = BaseProbe.download(host, timeoutMs = 4000)
+                            if (dl.ok) {
+                                chosen = preferred
+                            } else {
+                                CoreController.log("[base] авто: ${preferred.label} не прошла · ${BaseDiagnostics.errorLabel(dl.errorKind)}")
+                            }
                         } else {
-                            CoreController.log("[base] авто: ${preferred.label} не прошла · ${BaseDiagnostics.errorLabel(dl.errorKind)}")
-                            BaseEngine.stop()
+                            CoreController.log("[base] авто: ${preferred.label} · движок не ответил")
                         }
-                    } else {
                         BaseEngine.stop()
                     }
-                    if (chosen == null) {
-                        if (stopping) return@thread
-                        val picked = BaseEngine.autoPick(this, host, excludeId = preferred?.id.orEmpty())
+                    if (chosen == null && !baseStale(session)) {
+                        val picked = BaseEngine.autoPick(
+                            context = this,
+                            probeHost = host,
+                            excludeId = preferred?.id.orEmpty(),
+                            progress = { line -> CoreController.log("[base] подбор: $line") },
+                            isCancelled = { baseStale(session) },
+                        )
                         chosen = picked?.let { resolveBaseStrategy(it) }
+                            ?: picked?.takeIf { it == BaseMlAnalyzer.DYNAMIC_ID }?.let {
+                                runCatching { BaseStrategies.dynamic(this) }.getOrNull()
+                            }
                     }
                     val resolved = chosen
                     if (resolved == null) {
-                        fatal("ни одна стратегия не прошла автоподбор")
+                        if (!baseStale(session)) fatal("ни одна стратегия не прошла автоподбор")
                         return@thread
-                    }
-                    if (!BaseEngine.isRunning()) {
-                        if (BaseEngine.start(this, resolved, resolved.sni.ifBlank { host }) != 0 || !BaseEngine.waitSocks()) {
-                            BaseEngine.stop()
-                            fatal("движок не запустился: ${resolved.label}")
-                            return@thread
-                        }
                     }
                     strategy = resolved
                     CoreController.log("[base] авто-режим: ${strategy.label} · $netLabel")
                     FrameCraftStore(this).updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, strategy.id) }
                 } else {
-                    val selected = resolveBaseStrategy(storedId)
+                    val selected = preferred
                         ?: BaseStrategies.candidates(this).firstOrNull { it.enabled && it.args.isNotEmpty() }
                     if (selected == null) {
                         fatal("нет доступных стратегий")
                         return@thread
                     }
-                    if (stopping) return@thread
+                    if (baseStale(session)) return@thread
                     CoreController.log("[base] запуск: ${selected.label} · $netLabel · вручную")
-                    if (BaseEngine.start(this, selected, selected.sni.ifBlank { host }) != 0 || !BaseEngine.waitSocks()) {
-                        BaseEngine.stop()
-                        fatal("движок не запустился: ${selected.label}")
-                        return@thread
-                    }
                     strategy = selected
                 }
-                if (stopping) {
+                if (baseStale(session)) {
+                    BaseEngine.stop()
+                    return@thread
+                }
+                if (BaseEngine.start(this, strategy, strategy.sni.ifBlank { host }) != 0 || !BaseEngine.waitSocks(2500)) {
+                    BaseEngine.stop()
+                    if (!baseStale(session)) fatal("движок не запустился: ${strategy.label}")
+                    return@thread
+                }
+                if (baseStale(session)) {
                     BaseEngine.stop()
                     return@thread
                 }
@@ -267,13 +290,15 @@ class FrameCraftVpnService : VpnService() {
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 CoreController.log("[base] ошибка запуска: $message")
-                if (!stopping && !userStopped) {
+                if (!baseStale(session) && !userStopped) {
                     BaseEngine.stop()
                     fatal("Base: $message")
                 }
             }
         }
     }
+
+    private fun baseStale(session: Int): Boolean = session != baseSession || stopping
 
     private fun resolveBaseStrategy(id: String): BaseStrategy? {
         if (id.startsWith("cmd:")) {
@@ -345,9 +370,10 @@ class FrameCraftVpnService : VpnService() {
         watchdog = thread(name = "framecraft-base-watch", isDaemon = true) {
             var lastProbe = System.currentTimeMillis()
             var socksFails = 0
-            while (!stopping && hevOn) {
+            val session = baseWatchSession
+            while (!stopping && hevOn && !baseStale(session)) {
                 if (!sleepQuietly(4000)) return@thread
-                if (stopping || !hevOn) break
+                if (stopping || !hevOn || baseStale(session)) break
                 val s = FrameCraftStore(this).load().settings
                 val host = s.baseProbeHost.ifBlank { "www.google.com" }
                 val socksOk = BaseEngine.isRunning() && BaseEngine.waitSocks(900)
@@ -389,6 +415,8 @@ class FrameCraftVpnService : VpnService() {
 
     private fun rotateBaseStrategy(reason: String): Boolean {
         if (stopping || baseRotating) return false
+        val session = baseWatchSession
+        if (baseStale(session)) return false
         baseRotating = true
         try {
             val s = FrameCraftStore(this).load().settings
@@ -397,14 +425,16 @@ class FrameCraftVpnService : VpnService() {
             val host = s.baseProbeHost.ifBlank { "www.google.com" }
             val stored = BaseSmartPicker.storedId(s, wifi)
             val currentId = baseActiveId.ifBlank { resolveBaseStrategy(stored)?.id.orEmpty() }
-            val alternatives = BaseStrategies.candidates(this)
-                .filter { it.id != currentId && it.id != BaseMlAnalyzer.DYNAMIC_ID && it.enabled && it.args.isNotEmpty() }
+            val dynamic = runCatching { BaseMlAnalyzer.refresh(this, probeReachability = false) }.getOrNull()
+            val alternatives = (listOfNotNull(dynamic) + BaseStrategies.candidates(this))
+                .filter { it.id != currentId && it.enabled && it.args.isNotEmpty() }
                 .distinctBy { it.id }
+                .sortedByDescending { it.weight }
                 .take(8)
             CoreController.log("[base] авто: переключение ($reason)")
             BaseEngine.stop()
             for (alt in alternatives) {
-                if (stopping) return false
+                if (baseStale(session)) return false
                 if (BaseEngine.start(this, alt, alt.sni.ifBlank { host }) != 0) continue
                 if (!BaseEngine.waitSocks(2500)) {
                     BaseEngine.stop()
@@ -626,21 +656,16 @@ class FrameCraftVpnService : VpnService() {
 
     private fun openNativeTun(p: Profile, cfg: dev.framecraft.app.data.AppConfig, socksPort: Int) {
         if (tun != null || stopping) return
-        val mtu = p.mtu.takeIf { it in 1280..1500 } ?: 1280
+        val mtu = p.mtu.takeIf { it in 1281..1500 } ?: 1500
         val builder = Builder()
             .setSession("FrameCraft ${p.protocol}")
             .setMtu(mtu)
             .addAddress("198.18.0.1", 32)
             .addDnsServer("198.18.0.2")
-        runCatching {
-            builder.addAddress("fc00::1", 128)
-            builder.addRoute("::", 0)
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
                 builder.allowFamily(android.system.OsConstants.AF_INET)
-                builder.allowFamily(android.system.OsConstants.AF_INET6)
             }
         }
         val routing = appSettings?.routing ?: dev.framecraft.app.data.SplitTunnel()
@@ -658,7 +683,7 @@ class FrameCraftVpnService : VpnService() {
         tun = fd
         onTunUp()
         hevOn = false
-        if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return
+        if (!sleepQuietly(NATIVE_FD_LISTEN_MS)) return
         if (stopping) return
         val creds = CarrierManager.currentCredentials()
         val rc = runCatching {
@@ -1021,6 +1046,7 @@ class FrameCraftVpnService : VpnService() {
 
     private fun stopTunnel(preserveError: Boolean) {
         stopping = true
+        synchronized(this) { baseSession += 1 }
         closeBlocker()
         releaseLocks()
         watchdog?.interrupt()
@@ -1324,6 +1350,7 @@ class FrameCraftVpnService : VpnService() {
         private const val TOR_MTU = 8500
         private const val BASE_MTU = 1500
         private const val DELAY_FD_LISTEN_MS = 5000L
+        private const val NATIVE_FD_LISTEN_MS = 250L
         private const val CHANNEL = "framecraft_vpn"
         private const val NOTIF_ID = 42
     }

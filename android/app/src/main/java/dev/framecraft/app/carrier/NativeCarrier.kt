@@ -228,7 +228,7 @@ object NativeCarrierRegistry {
         require(port in 1..65535) { "qWDTT: неверный порт сервера" }
         require(password.isNotBlank()) { "qWDTT: не задан пароль" }
         require(!password.contains('|') && !password.contains('\n') && !password.contains('\r')) { "qWDTT: недопустимый символ в пароле" }
-        val rawMode = cfg.optString("mode", profile.mode).ifBlank { profile.mode } != "wg"
+        val rawMode = cfg.optString("mode", "wg").ifBlank { "wg" }.lowercase() in setOf("raw", "rawtun")
         val rawPort = cfg.optInt("raw_port", profile.server.rawPort).takeIf { it in 1..65535 } ?: profile.server.rawPort
         val directPort = cfg.optInt("direct_port", 56002).takeIf { it in 1..65535 } ?: 56002
         val hashes = NativeSchema.hashesFrom(cfg).take(6)
@@ -1016,4 +1016,11 @@ object NativeCarrierRegistry {
     fun redact(line: String): String = line
         .replace(Regex("(access_token|vk_token|vk_access_token|max_token|password|pass|credential|secret|token|hashes|teams_key|socks_pass)=([^&\\s]+)", RegexOption.IGNORE_CASE), "$1=<…>")
         .replace(Regex("(Bearer\\s+)[A-Za-z0-9._-]+"), "$1<…>")
+
+    fun isNoisyLog(line: String): Boolean {
+        val l = line.lowercase()
+        if (l.contains("error") || l.contains("fatal") || l.contains("fail") || l.contains("panic") || l.contains("ошиб")) return false
+        return l.contains("[дебаг]") || l.contains("[debug]") || l.contains("[raw-diag") ||
+            l.contains("[статистика]") || l.contains("throttling:") || l.contains("waiting...")
+    }
 }

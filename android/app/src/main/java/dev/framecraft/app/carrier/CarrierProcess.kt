@@ -116,6 +116,7 @@ class CarrierProcess private constructor(
                     runCatching {
                         process.inputStream.bufferedReader().forEachLine { line ->
                             val clean = NativeCarrierRegistry.redact(line)
+                            if (kind == CarrierKind.QWDTT && NativeCarrierRegistry.isNoisyLog(clean)) return@forEachLine
                             cp.lastError = clean.takeLast(300)
                             onLog(clean)
                         }

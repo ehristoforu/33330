@@ -96,4 +96,19 @@ class BaseMlAnalyzerTest {
             assertFalse(args.any { it.contains("{sni}") })
         }
     }
+
+    @Test
+    fun everyTemplateArgumentsValidate() {
+        val samples = listOf(
+            BaseNetworkFeatures(wifi = true, signalLevel = 4, validated = true, googleMs = 80, youtubeMs = 70, udpAvailable = true),
+            BaseNetworkFeatures(mobile = true, carrier = "MTS", signalLevel = 2, validated = true, googleMs = 300, youtubeMs = 250, udpAvailable = false),
+            BaseNetworkFeatures(mobile = true, carrier = "MegaFon", signalLevel = 0, validated = true, googleMs = 900, youtubeMs = 850, udpAvailable = true),
+            BaseNetworkFeatures(wifi = true, validated = false, signalLevel = 0),
+        )
+        samples.forEach { features ->
+            val strategy = BaseMlAnalyzer.analyze(features)
+            val validation = dev.framecraft.app.base.BaseStrategyBuilder.validateTokens(strategy.args)
+            assertTrue("${BaseMlAnalyzer.templateOf(strategy)}: ${validation.errors}", validation.ok)
+        }
+    }
 }

@@ -61,7 +61,7 @@ object HevTunnel {
     fun config(socksPort: Int, mtu: Int, username: String = "", password: String = ""): String = buildString {
         appendLine("misc:")
         appendLine("  log-level: warn")
-        appendLine("  task-stack-size: 81920")
+        appendLine("  task-stack-size: 86016")
         appendLine("tunnel:")
         appendLine("  ipv4: 198.18.0.1")
         appendLine("  ipv6: 'fc00::1'")

@@ -81,7 +81,8 @@ class NativeCarrierTest {
         )
         val q = JSONObject(NativeCarrierRegistry.buildConfig(base, 1080, 1081, creds))
         assertEquals("qwdtt", q.getString("type"))
-        assertEquals("srv.example:56003", q.getString("peer"))
+        assertEquals("wg", q.getString("mode"))
+        assertEquals("srv.example:56000", q.getString("peer"))
         assertEquals(1, q.getJSONArray("hashes").length())
 
         val cs = JSONObject(NativeCarrierRegistry.buildConfig(base.copy(protocol = "csqtt", vkAccessToken = "tok"), 1080, 1081, creds))
@@ -92,6 +93,24 @@ class NativeCarrierTest {
         val mr = JSONObject(NativeCarrierRegistry.buildConfig(base.copy(protocol = "mrtt"), 1080, 1081, creds))
         assertEquals("mrtt", mr.getString("type"))
         assertEquals("srv.example:56000", mr.getString("peer"))
+    }
+
+    @Test
+    fun qwdttDefaultModeIsWgAndNoiseFiltered() {
+        val base = Profile(
+            id = "dev-wg",
+            protocol = "qwdtt",
+            server = Server("srv.example", 56000, 56003, "pw"),
+            invite = "https://vk.com/call/join/abcdefghijklmnop",
+        )
+        val wg = JSONObject(NativeCarrierRegistry.buildConfig(base, 1080, 1081, creds))
+        assertEquals("wg", wg.getString("mode"))
+        assertEquals("srv.example:56000", wg.getString("peer"))
+        assertTrue(NativeCarrierRegistry.isNoisyLog("[DEBUG] worker tick"))
+        assertTrue(NativeCarrierRegistry.isNoisyLog("[RAW-DIAG] stats"))
+        assertTrue(NativeCarrierRegistry.isNoisyLog("[ДЕБАГ] ping"))
+        assertFalse(NativeCarrierRegistry.isNoisyLog("ERROR: connection failed"))
+        assertFalse(NativeCarrierRegistry.isNoisyLog("Воркер #3: Сервер не отвечает 15 с"))
     }
 
     @Test

@@ -461,7 +461,7 @@ object LinkParser {
                     server = Server(peer, dtls, 56003, cfg.optString("password")),
                     provider = "vk-anon", authMode = "hashes",
                     invite = cfg.optString("hashes"),
-                    protocol = "qwdtt", method = "raw",
+                    protocol = "qwdtt", method = "raw", mode = "wg",
                     carrierConfig = cfg.toString(),
                 )
             }
@@ -484,7 +484,7 @@ object LinkParser {
                 server = Server(parts[0], dtls, 56003, password),
                 provider = "vk-anon", authMode = "hashes",
                 invite = hashes,
-                protocol = "qwdtt", method = "raw",
+                protocol = "qwdtt", method = "raw", mode = "wg",
                 carrierConfig = cfg.toString(),
             )
         }
@@ -515,6 +515,10 @@ object LinkParser {
             invite = hashes,
             protocol = "qwdtt",
             method = "raw",
+            mode = when (query["mode"].orEmpty().lowercase()) {
+                "raw", "rawtun" -> "raw"
+                else -> "wg"
+            },
             workers = query["workers"]?.toIntOrNull() ?: 9,
             obfs = if (query["obfs"] == "video") "rtp-srtp" else "rtp-chacha",
             vkAccessToken = query["vk_access_token"] ?: query["token"].orEmpty(),

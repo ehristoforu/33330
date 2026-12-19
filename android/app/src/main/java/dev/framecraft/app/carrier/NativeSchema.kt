@@ -910,7 +910,7 @@ object NativeSchema {
         }
         when (protocol) {
             "qwdtt", "wdtt", "wdttplus" -> {
-                fillText(cfg, "mode", profile.mode)
+                fillText(cfg, "mode", if (protocol == "qwdtt") "wg" else profile.mode)
                 fillText(cfg, "raw_port", profile.server.rawPort.toString())
                 if (!cfg.has("direct_port")) cfg.put("direct_port", 56002)
                 fillHashes(cfg, profile.invite)

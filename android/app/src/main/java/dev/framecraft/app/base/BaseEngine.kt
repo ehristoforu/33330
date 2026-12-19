@@ -8,7 +8,7 @@ import java.net.Socket
 object BaseEngine {
     const val HOST = "127.0.0.1"
     const val PORT = 1080
-    private const val SMART_BUDGET_MS = 18_000L
+    private const val SMART_BUDGET_MS = 30_000L
 
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
     private val lock = Any()
@@ -20,7 +20,7 @@ object BaseEngine {
         if (!DesyncProxy.available) return -2
         val args = BaseStrategies.argsFor(context, strategy, HOST, PORT, sni)
         synchronized(lock) {
-            if (running.get() || worker?.isAlive == true) return -1
+            if (running.get() || worker?.isAlive == true) stop()
             running.set(true)
             val t = Thread({
                 val code = runCatching { DesyncProxy.jniStartProxy(args) }.getOrElse { error ->
@@ -88,70 +88,42 @@ object BaseEngine {
         context: Context,
         probeHost: String,
         log: (String) -> Unit,
-    ): String? {
-        val strategies = BaseStrategies.candidates(context)
-            .filter { it.id != BaseMlAnalyzer.DYNAMIC_ID }
-            .distinctBy { it.id }
-        if (strategies.isEmpty()) {
-            log("стратегии не найдены")
-            return null
-        }
-        for ((i, s) in strategies.withIndex()) {
-            log("проверка ${i + 1}/${strategies.size}: ${s.label}")
-            if (start(context, s, s.sni.ifBlank { probeHost }) != 0) {
-                log("движок не поднялся")
-                BaseEngine.stop()
-                continue
-            }
-            val socks = waitSocks(2500)
-            val download = if (socks) BaseProbe.download(probeHost, timeoutMs = 4000) else null
-            val pq = if (download?.ok == true) BaseProbe.pqTls(probeHost, timeoutMs = 4000) else null
-            stop()
-            if (download?.ok == true) {
-                val pqNote = when {
-                    pq == null -> ""
-                    pq.ok -> " · PQ-TLS OK"
-                    else -> " · PQ-TLS ${BaseDiagnostics.errorLabel(pq.errorKind)}"
-                }
-                log("подходит ${s.label}: ${download.bytes} Б$pqNote")
-                return s.id
-            }
-            val why = when {
-                !socks -> "SOCKS не ответил"
-                download == null -> "проба не выполнена"
-                download.errorKind.isNotBlank() -> BaseDiagnostics.errorLabel(download.errorKind)
-                else -> "проба не прошла"
-            }
-            log("не подошла ${s.label}: $why")
-            Thread.sleep(150)
-        }
-        log("ни одна стратегия не прошла проверку")
-        return null
-    }
+    ): String? = pickWithProbes(
+        context = context,
+        probeHost = probeHost,
+        includeMl = true,
+        excludeId = "",
+        progress = log,
+        isCancelled = { false },
+    )
 
     fun autoPick(
         context: Context,
         probeHost: String,
         excludeId: String = "",
         progress: (String) -> Unit = {},
+        isCancelled: () -> Boolean = { false },
     ): String? = pickWithProbes(
         context = context,
         probeHost = probeHost,
-        includeMl = false,
+        includeMl = true,
         excludeId = excludeId,
         progress = progress,
+        isCancelled = isCancelled,
     )
 
     fun smartPick(
         context: Context,
         probeHost: String,
         progress: (String) -> Unit = {},
+        isCancelled: () -> Boolean = { false },
     ): String? = pickWithProbes(
         context = context,
         probeHost = probeHost,
         includeMl = true,
         excludeId = "",
         progress = progress,
+        isCancelled = isCancelled,
     )
 
     private fun pickWithProbes(
@@ -160,77 +132,90 @@ object BaseEngine {
         includeMl: Boolean,
         excludeId: String,
         progress: (String) -> Unit,
+        isCancelled: () -> Boolean,
     ): String? {
-        val dynamic = if (includeMl) runCatching { BaseMlAnalyzer.refresh(context) }.getOrNull() else null
-        val staticList = BaseStrategies.candidates(context)
-        val all = (listOfNotNull(dynamic) + staticList)
+        val dynamic = if (includeMl) {
+            runCatching { BaseMlAnalyzer.refresh(context, probeReachability = false) }.getOrNull()
+        } else {
+            runCatching { BaseStrategies.dynamic(context) }.getOrNull()
+        }
+        val all = (listOfNotNull(dynamic) + BaseStrategies.candidates(context))
             .filter { it.id != excludeId && it.enabled && it.args.isNotEmpty() }
             .filter { includeMl || it.id != BaseMlAnalyzer.DYNAMIC_ID }
             .distinctBy { it.id }
+            .sortedWith(
+                compareByDescending<BaseStrategy> { it.id == BaseMlAnalyzer.DYNAMIC_ID }
+                    .thenByDescending { it.weight },
+            )
         if (all.isEmpty()) {
             progress("стратегии не найдены")
             return null
         }
+        val primary = probeHost.trim().ifBlank { "www.google.com" }
+        val fallback = if (primary == "www.google.com") "www.youtube.com" else "www.google.com"
+        val targets = listOf(primary, fallback).distinct()
         val results = ArrayList<BaseProbeResult>()
         val deadline = System.currentTimeMillis() + SMART_BUDGET_MS
-        for ((pi, phase) in BaseSmartPicker.phases.withIndex()) {
-            val candidates = BaseSmartPicker.candidatesFor(all, phase, limit = 5).distinctBy { it.id }
-            for (s in candidates) {
-                if (System.currentTimeMillis() > deadline) break
-                progress("подбор ${pi + 1}/3 · ${phase.name} · ${s.label}")
-                val t0 = System.currentTimeMillis()
-                val started = start(context, s, s.sni.ifBlank { probeHost }) == 0 && waitSocks(1500)
-                val download = if (started) {
-                    BaseProbe.download(
-                        host = phase.host,
-                        path = phase.path,
-                        minBytes = phase.minBytes,
-                        timeoutMs = 3000,
-                    )
-                } else {
-                    null
-                }
-                val pq = if (download?.ok == true && phase.requiresPq) {
-                    BaseProbe.pqTls(phase.host, timeoutMs = 3000)
-                } else {
-                    null
-                }
-                val ms = System.currentTimeMillis() - t0
-                stop()
-                val ok = download?.ok == true && (!phase.requiresPq || pq?.ok == true)
-                val errorKind = when {
-                    !started -> "start"
-                    download == null -> "probe_error"
-                    !download.ok -> download.errorKind
-                    phase.requiresPq && pq?.ok != true -> pq?.errorKind ?: "pq_failed"
-                    else -> ""
-                }
-                val result = BaseProbeResult(
-                    id = s.id,
-                    phase = pi,
-                    ok = ok,
-                    ms = ms,
-                    downloadedBytes = download?.bytes ?: 0L,
-                    pqOk = pq?.ok == true,
-                    errorKind = errorKind,
-                )
-                results += result
-                BaseMlAnalyzer.recordResult(context, s, result)
-                progress(
-                    buildString {
-                        append(if (ok) "OK" else "FAIL")
-                        append(" · ${result.downloadedBytes} Б")
-                        if (phase.requiresPq) {
-                            append(" · PQ ").append(
-                                if (result.pqOk) "OK" else BaseDiagnostics.errorLabel(result.errorKind),
-                            )
-                        }
-                        append(" · ${ms} мс")
-                    },
-                )
-                if (results.count { it.ok } >= 2) break
+        for ((index, s) in all.withIndex()) {
+            if (isCancelled()) break
+            if (System.currentTimeMillis() > deadline) {
+                progress("время подбора вышло · проверено ${index}/${all.size}")
+                break
             }
-            if (results.count { it.ok } >= 2) break
+            progress("проверка ${index + 1}/${all.size}: ${s.label}")
+            val t0 = System.currentTimeMillis()
+            val socks = start(context, s, s.sni.ifBlank { primary }) == 0 && waitSocks(1800)
+            var download: BaseDownloadResult? = null
+            var targetHost = primary
+            if (socks) {
+                for (host in targets) {
+                    if (isCancelled()) break
+                    val result = BaseProbe.download(host = host, timeoutMs = 2500)
+                    if (result.ok) {
+                        download = result
+                        targetHost = host
+                        break
+                    }
+                    if (download == null) download = result
+                }
+            }
+            val pq = if (download?.ok == true && !isCancelled()) {
+                BaseProbe.pqTls(targetHost, timeoutMs = 2500)
+            } else {
+                null
+            }
+            stop()
+            val ms = System.currentTimeMillis() - t0
+            val ok = download?.ok == true
+            val errorKind = when {
+                !socks -> "start"
+                download == null -> "probe_error"
+                !download.ok -> download.errorKind
+                else -> ""
+            }
+            val result = BaseProbeResult(
+                id = s.id,
+                phase = 0,
+                ok = ok,
+                ms = ms,
+                downloadedBytes = download?.bytes ?: 0L,
+                pqOk = pq?.ok == true,
+                errorKind = errorKind,
+            )
+            results += result
+            BaseMlAnalyzer.recordResult(context, s, result)
+            progress(
+                buildString {
+                    append(if (ok) "OK" else "FAIL")
+                    append(" · ${s.label}")
+                    if (ok) append(" · $targetHost")
+                    append(" · ${result.downloadedBytes} Б")
+                    if (result.pqOk) append(" · PQ OK")
+                    if (!ok) append(" · ${BaseDiagnostics.errorLabel(errorKind)}")
+                    append(" · $ms мс")
+                },
+            )
+            if (ok && results.count { it.ok } >= 2) break
         }
         val best = BaseSmartPicker.rank(results)
         if (best != null) {
