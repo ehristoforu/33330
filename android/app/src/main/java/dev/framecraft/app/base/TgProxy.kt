@@ -21,6 +21,7 @@ data class TgProxyStatus(
 object TgProxy {
     val available: Boolean get() = MirrlyEngine.available
 
+    private val lock = Any()
     private val _status = MutableStateFlow(TgProxyStatus())
     val status: StateFlow<TgProxyStatus> = _status.asStateFlow()
 
@@ -51,25 +52,42 @@ object TgProxy {
         return secret
     }
 
-    fun start(context: Context, s: AppSettings, secret: String): Int {
+    fun start(context: Context, s: AppSettings, secret: String): Int = synchronized(lock) {
         if (!MirrlyEngine.available) return -3
+        if (running && activePort > 0 && probePort(activePort, 500)) return 0
+        if (running || activePort > 0) stopLocked()
         val port = freePort(s.tgProxyPort)
         activePort = port
-        val rc = runCatching { MirrlyEngine.start(context, port, secret, s) }.getOrDefault(-4)
-        running = rc == 0
-        val err = if (rc == 0) "" else (MirrlyEngine.lastStartError().ifBlank { "код $rc" })
-        _status.value = TgProxyStatus(
-            running = running,
-            port = if (running) port else 0,
-            message = if (running) "запущен на 127.0.0.1:$port" else err,
-            restarts = _status.value.restarts,
-            updatedAtMs = System.currentTimeMillis(),
-        )
-        return rc
+        val rc = runCatching { MirrlyEngine.start(context.applicationContext ?: context, port, secret, s) }
+            .getOrDefault(-4)
+        if (rc == 0) {
+            running = true
+            _status.value = TgProxyStatus(
+                running = true,
+                port = port,
+                message = "запущен на 127.0.0.1:$port",
+                restarts = _status.value.restarts,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        } else {
+            running = false
+            activePort = 0
+            val err = MirrlyEngine.lastStartError().ifBlank { "код $rc" }
+            _status.value = _status.value.copy(
+                running = false,
+                port = 0,
+                message = err,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        }
+        rc
     }
 
-    fun stop(): Int {
-        val rc = runCatching { MirrlyEngine.stop() }.getOrDefault(-1)
+    fun stop(): Int = synchronized(lock) { stopLocked() }
+
+    private fun stopLocked(): Int {
+        val wasActive = running || activePort > 0
+        val rc = if (wasActive) runCatching { MirrlyEngine.stop() }.getOrDefault(-1) else 0
         running = false
         activePort = 0
         _status.value = _status.value.copy(
@@ -90,12 +108,18 @@ object TgProxy {
 
     fun probePort(port: Int = activePort, timeoutMs: Int = 1500): Boolean {
         if (port <= 0) return false
+        val timeout = timeoutMs.coerceIn(100, 3000)
         return runCatching {
             Socket().use {
-                it.connect(InetSocketAddress("127.0.0.1", port), timeoutMs)
+                it.connect(InetSocketAddress("127.0.0.1", port), timeout)
                 true
             }
         }.getOrDefault(false)
+    }
+
+    fun isHealthy(timeoutMs: Int = 1000): Boolean {
+        val port = activePort
+        return running && port > 0 && probePort(port, timeoutMs)
     }
 
     fun stats(): String = MirrlyEngine.stats()
