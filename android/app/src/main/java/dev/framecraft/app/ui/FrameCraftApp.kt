@@ -91,8 +91,14 @@ fun FrameCraftApp(
     val isAdmin = cfg.settings.interfaceRole != "user"
     val isBase = cfg.settings.netMode == "base"
     val isDns = cfg.settings.netMode == "dns"
-    val activeNavItems = remember(isAdmin, isBase) {
-        allNavItems.filter { (isAdmin || it.id != 1) && (!isBase || it.id != 2) }
+    val netMode = cfg.settings.netMode
+    val activeNavItems = remember(isAdmin, netMode) {
+        val modeHidden = when (netMode) {
+            "base" -> setOf(1, 2)
+            "tor", "dns" -> setOf(1)
+            else -> emptySet()
+        }
+        allNavItems.filter { (isAdmin || it.id != 1) && it.id !in modeHidden }
     }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -116,7 +122,7 @@ fun FrameCraftApp(
     }
 
     LaunchedEffect(Unit) {
-        vm.ensureBuiltinDnsProfiles()
+        vm.removeBuiltinDnsProfiles()
         CrashGuard.takePending(context)?.let {
             snack.showSnackbar("Приложение восстановлено после сбоя: $it")
         }
