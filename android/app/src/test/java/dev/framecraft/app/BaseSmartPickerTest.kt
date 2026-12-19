@@ -24,7 +24,8 @@ class BaseSmartPickerTest {
     @Test
     fun phasesCoverThreeStages() {
         assertEquals(3, BaseSmartPicker.phases.size)
-        assertEquals("TLS/YouTube", BaseSmartPicker.phases[0].name)
+        assertEquals("PQ-TLS/YouTube", BaseSmartPicker.phases[0].name)
+        assertTrue(BaseSmartPicker.phases[0].requiresPq)
         assertEquals("TCP/Google", BaseSmartPicker.phases[1].name)
         assertEquals("QUIC/Discord", BaseSmartPicker.phases[2].name)
     }
@@ -128,5 +129,20 @@ class BaseSmartPickerTest {
     fun networkLabelIsStable() {
         assertEquals("Wi-Fi", BaseSmartPicker.networkLabel(true))
         assertEquals("Мобильная", BaseSmartPicker.networkLabel(false))
+    }
+
+    @Test
+    fun pqProbeOutranksPlainProbe() {
+        val plain = BaseProbeResult("plain", 0, true, 500, downloadedBytes = 30_000, pqOk = false)
+        val pq = BaseProbeResult("pq", 0, true, 600, downloadedBytes = 30_000, pqOk = true)
+        assertTrue(BaseSmartPicker.score(pq) > BaseSmartPicker.score(plain))
+        assertEquals("pq", BaseSmartPicker.rank(listOf(plain, pq)))
+    }
+
+    @Test
+    fun largerDownloadOutranksSmaller() {
+        val small = BaseProbeResult("small", 0, true, 200, downloadedBytes = 24_576)
+        val large = BaseProbeResult("large", 0, true, 200, downloadedBytes = 96_000)
+        assertTrue(BaseSmartPicker.score(large) > BaseSmartPicker.score(small))
     }
 }

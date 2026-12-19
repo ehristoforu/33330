@@ -107,6 +107,7 @@ struct desync_params {
     int auto_ttl_max;
     int rcvbuf;
     int rcvbuf_restore;
+    int mss;
     bool md5sig;
     struct packet fake_data;
     struct packet fake_data2;

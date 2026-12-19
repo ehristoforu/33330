@@ -10,13 +10,23 @@ data class BaseProbeResult(
     val phase: Int,
     val ok: Boolean,
     val ms: Long,
+    val downloadedBytes: Long = 0L,
+    val pqOk: Boolean = false,
+    val errorKind: String = "",
 )
 
 object BaseSmartPicker {
-    data class Phase(val name: String, val host: String, val tags: Set<String>)
+    data class Phase(
+        val name: String,
+        val host: String,
+        val tags: Set<String>,
+        val requiresPq: Boolean = false,
+        val path: String = "/",
+        val minBytes: Int = BaseProbe.DEFAULT_MIN_BYTES,
+    )
 
     val phases = listOf(
-        Phase("TLS/YouTube", "www.youtube.com", setOf("tls", "youtube", "universal")),
+        Phase("PQ-TLS/YouTube", "www.youtube.com", setOf("tls", "youtube", "universal"), requiresPq = true),
         Phase("TCP/Google", "www.google.com", setOf("tls", "universal", "mobile")),
         Phase("QUIC/Discord", "discord.com", setOf("quic", "discord", "udp")),
     )
@@ -27,8 +37,12 @@ object BaseSmartPicker {
             .sortedByDescending { it.weight }
             .take(limit)
 
-    fun score(r: BaseProbeResult): Long =
-        if (!r.ok) Long.MIN_VALUE else 10_000L - r.ms.coerceAtMost(9_000L) - r.phase * 10L
+    fun score(r: BaseProbeResult): Long {
+        if (!r.ok) return Long.MIN_VALUE
+        val pqScore = if (r.pqOk) 4000L else -1200L
+        val byteBonus = (r.downloadedBytes.coerceIn(0L, 262144L) / 1024L) * 8L
+        return 10_000L + pqScore + byteBonus - r.ms.coerceAtMost(9_000L) - r.phase * 10L
+    }
 
     fun rank(results: List<BaseProbeResult>): String? =
         results.maxByOrNull { score(it) }?.takeIf { it.ok }?.id

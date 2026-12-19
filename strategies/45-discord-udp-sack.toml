@@ -1,0 +1,29 @@
+[[strategy]]
+id = "discord-udp-sack"
+name = "Discord UDP · drop SACK"
+description = "UDP-фейк Discord, отброс QUIC и SACK, пониженный TTL."
+tags = ["discord", "udp", "quic"]
+protocol = "any"
+sni = "discord.com"
+domains = ["discord.com", "discordapp.com", "discord.gg"]
+weight = 90
+args = [
+  "-Kq",
+  "--drop-quic",
+  "-Ac",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "--drop-sack",
+  "-An",
+  "-Kt",
+  "-s1+s",
+  "-d3+s",
+  "-Y",
+  "--autottl",
+  "4:4-15",
+  "-At,s",
+]

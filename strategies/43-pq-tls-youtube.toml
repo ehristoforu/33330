@@ -1,0 +1,27 @@
+[[strategy]]
+id = "pq-tls-youtube"
+name = "PQ-TLS 1.8 КБ · YouTube"
+description = "Длинный TLS ClientHello с padding, multi-record split, окном 16 КБ и MSS 1200."
+tags = ["tls", "youtube"]
+protocol = "tls"
+sni = "www.youtube.com"
+domains = ["youtube.com", "googlevideo.com", "ytimg.com"]
+ports = [443]
+weight = 95
+args = [
+  "-Kt",
+  "-V443",
+  "--tls-pad",
+  "1400",
+  "-r1+s",
+  "-r300+s",
+  "--rcvbuf",
+  "16384:262144",
+  "--mss",
+  "1200",
+  "-s1+s",
+  "-d3+s",
+  "--autottl",
+  "3:3-12",
+  "-At,s",
+]

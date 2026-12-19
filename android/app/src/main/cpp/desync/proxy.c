@@ -550,6 +550,15 @@ int create_conn(struct poolhd *pool,
             LOG(LOG_S, "set SO_RCVBUF=%d (fd=%d)\n", rcvbuf, sfd);
         }
     }
+    if (val->dp && val->dp->mss > 0) {
+        int mss = val->dp->mss;
+        if (setsockopt(sfd, IPPROTO_TCP,
+                TCP_MAXSEG, (char *)&mss, sizeof(mss)) < 0) {
+            uniperror("setsockopt TCP_MAXSEG");
+        } else {
+            LOG(LOG_S, "set TCP_MAXSEG=%d (fd=%d)\n", mss, sfd);
+        }
+    }
     LOG(LOG_S, "new conn: fd=%d, pair=%d, addr=%s:%d\n", 
         sfd, val->fd, straddr(*dst).s, ntohs(dst->in.sin_port));
     
@@ -635,6 +644,13 @@ int create_racer_conn(struct poolhd *pool,
         if (setsockopt(sfd, SOL_SOCKET,
                 SO_RCVBUF, (char *)&rcvbuf, sizeof(rcvbuf)) < 0) {
             uniperror("setsockopt SO_RCVBUF");
+        }
+    }
+    if (dp->mss > 0) {
+        int mss = dp->mss;
+        if (setsockopt(sfd, IPPROTO_TCP,
+                TCP_MAXSEG, (char *)&mss, sizeof(mss)) < 0) {
+            uniperror("setsockopt TCP_MAXSEG");
         }
     }
     int status = connect(sfd, &addr.sa, SA_SIZE(&addr));

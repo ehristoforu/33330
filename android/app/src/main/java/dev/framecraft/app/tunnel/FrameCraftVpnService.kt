@@ -21,7 +21,12 @@ import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import dev.framecraft.app.MainActivity
+import dev.framecraft.app.base.BaseDiagnostics
 import dev.framecraft.app.base.BaseEngine
+import dev.framecraft.app.base.BaseProbe
+import dev.framecraft.app.base.BaseSmartPicker
+import dev.framecraft.app.base.BaseStrategies
+import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.base.DesyncProxy
 import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.carrier.CarrierManager
@@ -59,6 +64,8 @@ class FrameCraftVpnService : VpnService() {
     private var blockerTun: ParcelFileDescriptor? = null
     @Volatile private var blocking = false
     @Volatile private var totsSession: TotsSession? = null
+    @Volatile private var baseActiveId = ""
+    @Volatile private var baseRotating = false
 
     override fun onCreate() {
         super.onCreate()
@@ -171,56 +178,69 @@ class FrameCraftVpnService : VpnService() {
             Telemetry.reset()
             if (stopping) return@thread
             if (!DesyncProxy.available) {
-                fatal("libdesync.so не собрана")
+                fatal("libdesync.so не загружена")
                 return@thread
             }
             val s = cfg.settings
-            val wifi = dev.framecraft.app.base.BaseSmartPicker.isWifi(this)
-            var strategy = resolveBaseStrategy(dev.framecraft.app.base.BaseSmartPicker.storedId(s, wifi))
+            val wifi = BaseSmartPicker.isWifi(this)
+            val netLabel = BaseSmartPicker.networkLabel(wifi)
+            val host = s.baseProbeHost.ifBlank { "www.google.com" }
+            var strategy = resolveBaseStrategy(BaseSmartPicker.storedId(s, wifi))
                 ?: run {
                     fatal("нет доступных стратегий")
                     return@thread
                 }
-            if (s.baseAuto && !probeStrategy(strategy, s.baseProbeHost)) {
-                CoreController.log("[base] умный подбор (${dev.framecraft.app.base.BaseSmartPicker.networkLabel(wifi)})")
-                val picked = BaseEngine.smartPick(this, s.baseProbeHost) { CoreController.log(it) }
-                    ?: BaseEngine.pickStrategy(this, s.baseProbeHost) { CoreController.log(it) }
+            CoreController.log("[base] сеть: $netLabel · стратегия: ${strategy.label}")
+            if (s.baseAuto && !probeStrategy(strategy, host)) {
+                CoreController.log("[base] умный подбор ($netLabel)")
+                val picked = BaseEngine.smartPick(this, host) { CoreController.log(it) }
+                    ?: BaseEngine.pickStrategy(this, host) { CoreController.log(it) }
                     ?: run {
-                        fatal("ни одна стратегия не прошла проверку")
+                        fatal("ни одна стратегия не прошла проверку 24 КБ")
                         return@thread
                     }
                 strategy = resolveBaseStrategy(picked) ?: strategy
                 FrameCraftStore(this).updateSettings { st ->
-                    dev.framecraft.app.base.BaseSmartPicker.withStrategy(st, wifi, strategy.id)
+                    BaseSmartPicker.withStrategy(st, wifi, strategy.id)
                 }
             }
-            CoreController.log("[base] стратегия: " + strategy.label)
-            var started = BaseEngine.start(this, strategy, strategy.sni.ifBlank { s.baseProbeHost }) == 0 &&
+            if (stopping) return@thread
+            CoreController.log("[base] запуск: ${strategy.label}")
+            var started = BaseEngine.start(this, strategy, strategy.sni.ifBlank { host }) == 0 &&
                 BaseEngine.waitSocks()
             if (!started) {
                 BaseEngine.stop()
                 if (TgProxy.running) TgProxy.stop()
-                val alternatives = dev.framecraft.app.base.BaseStrategies.candidates(this)
+                val alternatives = BaseStrategies.candidates(this)
                     .filter { it.id != strategy.id }
                     .take(3)
                 for (alt in alternatives) {
                     if (stopping) return@thread
                     CoreController.log("[base] пробую запасную: ${alt.label}")
-                    if (BaseEngine.start(this, alt, alt.sni.ifBlank { s.baseProbeHost }) == 0 && BaseEngine.waitSocks()) {
-                        strategy = alt
-                        started = true
-                        FrameCraftStore(this).updateSettings { st ->
-                            dev.framecraft.app.base.BaseSmartPicker.withStrategy(st, wifi, alt.id)
+                    if (BaseEngine.start(this, alt, alt.sni.ifBlank { host }) == 0 && BaseEngine.waitSocks(2500)) {
+                        val dl = if (s.baseAuto) BaseProbe.download(host, timeoutMs = 4000) else null
+                        if (dl == null || dl.ok) {
+                            strategy = alt
+                            started = true
+                            val detail = if (dl != null) " · ${dl.bytes} Б" else " · SOCKS OK"
+                            CoreController.log("[base] запасная подошла: ${alt.label}$detail")
+                            break
                         }
-                        break
+                        val why = if (dl != null) BaseDiagnostics.errorLabel(dl.errorKind) else "проба не выполнена"
+                        CoreController.log("[base] запасная не подошла: ${alt.label} · $why")
                     }
                     BaseEngine.stop()
-                if (TgProxy.running) TgProxy.stop()
                 }
             }
             if (!started) {
-                fatal("движок не запустился")
+                fatal("движок не запустился: ${strategy.label}")
                 return@thread
+            }
+            baseActiveId = strategy.id
+            if (strategy.id != "cmd") {
+                FrameCraftStore(this).updateSettings { st ->
+                    BaseSmartPicker.withStrategy(st, wifi, strategy.id)
+                }
             }
             CoreController.updatePipeline(
                 provider = PipelineStepState.OK,
@@ -242,20 +262,37 @@ class FrameCraftVpnService : VpnService() {
         }
     }
 
-    private fun resolveBaseStrategy(id: String): dev.framecraft.app.base.BaseStrategy? {
+    private fun resolveBaseStrategy(id: String): BaseStrategy? {
         if (id.startsWith("cmd:")) {
             val cmd = id.removePrefix("cmd:").trim()
-            return cmd.takeIf { it.isNotBlank() }?.let { dev.framecraft.app.base.BaseStrategies.custom(it) }
+            return cmd.takeIf { it.isNotBlank() }?.let { BaseStrategies.custom(it) }
         }
-        return dev.framecraft.app.base.BaseStrategies.byId(this, id)
-            ?: dev.framecraft.app.base.BaseStrategies.candidates(this).firstOrNull()
+        return BaseStrategies.byId(this, id)
+            ?: BaseStrategies.candidates(this).firstOrNull()
     }
 
-    private fun probeStrategy(strategy: dev.framecraft.app.base.BaseStrategy, probeHost: String): Boolean {
-        if (BaseEngine.start(this, strategy, strategy.sni.ifBlank { probeHost }) != 0) return false
-        val ok = BaseEngine.waitSocks(2500) && BaseEngine.probe(probeHost, 4000)
+    private fun probeStrategy(strategy: BaseStrategy, probeHost: String): Boolean {
+        val host = probeHost.ifBlank { "www.google.com" }
+        val t0 = System.currentTimeMillis()
+        if (BaseEngine.start(this, strategy, strategy.sni.ifBlank { host }) != 0) {
+            CoreController.log("[base] проба FAIL · ${strategy.label} · старт движка не удался")
+            return false
+        }
+        val socks = BaseEngine.waitSocks(3000)
+        val download = if (socks) BaseProbe.download(host, timeoutMs = 4500) else null
+        val pq = if (download?.ok == true) BaseProbe.pqTls(host, timeoutMs = 4500) else null
         BaseEngine.stop()
-                if (TgProxy.running) TgProxy.stop()
+        if (TgProxy.running) TgProxy.stop()
+        val ms = System.currentTimeMillis() - t0
+        val ok = download?.ok == true
+        val detail = when {
+            !socks -> "SOCKS не ответил"
+            download == null -> "проба не выполнена"
+            download.ok -> "${download.bytes} Б · PQ " +
+                if (pq?.ok == true) "OK" else BaseDiagnostics.errorLabel(pq?.errorKind.orEmpty())
+            else -> "${BaseDiagnostics.errorLabel(download.errorKind)} · ${download.bytes} Б"
+        }
+        CoreController.log("[base] проба ${if (ok) "OK" else "FAIL"} · ${strategy.label} · $detail · $ms мс")
         return ok
     }
 
@@ -318,22 +355,106 @@ class FrameCraftVpnService : VpnService() {
     private fun startBaseWatchdog() {
         watchdog?.interrupt()
         watchdog = thread(name = "framecraft-base-watch", isDaemon = true) {
-            var lastOk = System.currentTimeMillis()
+            var lastSocksOk = System.currentTimeMillis()
+            var lastProbe = System.currentTimeMillis()
+            var failStreak = 0
             while (!stopping && hevOn) {
                 if (!sleepQuietly(8000)) return@thread
                 if (stopping || !hevOn) break
-                val ok = BaseEngine.isRunning() && BaseEngine.waitSocks(800)
-                if (ok) {
-                    lastOk = System.currentTimeMillis()
+                val now = System.currentTimeMillis()
+                val socksOk = BaseEngine.isRunning() && BaseEngine.waitSocks(800)
+                if (!socksOk) {
+                    if (now - lastSocksOk > 25_000) {
+                        CoreController.log("[base] SOCKS не отвечает — переподключение")
+                        reconnectBase("Base SOCKS не отвечает")
+                        break
+                    }
                     continue
                 }
-                if (System.currentTimeMillis() - lastOk > 25_000) {
-                    CoreController.log("[base] SOCKS не отвечает — переподключение")
-                    scheduleReconnect("Base SOCKS не отвечает")
+                lastSocksOk = now
+                if (now - lastProbe < 30_000) continue
+                lastProbe = now
+                val s = appSettings ?: FrameCraftStore(this).load().settings
+                val host = s.baseProbeHost.ifBlank { "www.google.com" }
+                val download = BaseProbe.download(host, timeoutMs = 4500)
+                if (download.ok) {
+                    failStreak = 0
+                    continue
+                }
+                failStreak++
+                val why = BaseDiagnostics.errorLabel(download.errorKind)
+                CoreController.log("[base] health FAIL · $why · ${download.bytes} Б · $failStreak/2")
+                if (failStreak < 2) continue
+                failStreak = 0
+                if (s.baseAuto) {
+                    if (!rotateBaseStrategy("$host: $why")) {
+                        reconnectBase("Base: ротация не удалась ($why)")
+                        break
+                    }
+                    lastProbe = System.currentTimeMillis()
+                    lastSocksOk = System.currentTimeMillis()
+                } else {
+                    reconnectBase("Base: $why")
                     break
                 }
             }
         }
+    }
+
+    private fun rotateBaseStrategy(reason: String): Boolean {
+        if (stopping || baseRotating) return false
+        baseRotating = true
+        try {
+            val s = appSettings ?: FrameCraftStore(this).load().settings
+            val wifi = BaseSmartPicker.isWifi(this)
+            val host = s.baseProbeHost.ifBlank { "www.google.com" }
+            val stored = BaseSmartPicker.storedId(s, wifi)
+            val currentId = baseActiveId.ifBlank { resolveBaseStrategy(stored)?.id.orEmpty() }
+            val alternatives = BaseStrategies.candidates(this)
+                .filter { it.id != currentId }
+                .take(5)
+            CoreController.log("[base] ротация: $reason · кандидатов ${alternatives.size}")
+            BaseEngine.stop()
+            var chosen: BaseStrategy? = null
+            for (alt in alternatives) {
+                if (stopping) return false
+                if (BaseEngine.start(this, alt, alt.sni.ifBlank { host }) != 0) continue
+                if (!BaseEngine.waitSocks(2500)) {
+                    BaseEngine.stop()
+                    continue
+                }
+                val download = BaseProbe.download(host, timeoutMs = 4000)
+                if (download.ok) {
+                    val pq = BaseProbe.pqTls(host, timeoutMs = 4000)
+                    val pqLabel = if (pq.ok) "OK" else BaseDiagnostics.errorLabel(pq.errorKind)
+                    CoreController.log("[base] ротация выбрала ${alt.label} · ${download.bytes} Б · PQ $pqLabel")
+                    chosen = alt
+                    break
+                }
+                CoreController.log("[base] ротация пропуск ${alt.label} · ${BaseDiagnostics.errorLabel(download.errorKind)}")
+                BaseEngine.stop()
+            }
+            if (chosen == null) {
+                BaseEngine.stop()
+                return false
+            }
+            baseActiveId = chosen.id
+            FrameCraftStore(this).updateSettings { st ->
+                BaseSmartPicker.withStrategy(st, wifi, chosen.id)
+            }
+            return true
+        } finally {
+            baseRotating = false
+        }
+    }
+
+    private fun reconnectBase(reason: String) {
+        if (stopping || userStopped || reconnecting) return
+        reconnecting = true
+        CoreController.log("[base] переподключение: $reason")
+        stopTunnel(preserveError = false)
+        scheduleReconnect(reason, fast = true)
+        reconnecting = false
     }
 
     private fun startTor(p: Profile, cfg: dev.framecraft.app.data.AppConfig) {        torProfile = p
@@ -756,7 +877,10 @@ class FrameCraftVpnService : VpnService() {
             }
             return
         }
-        if (s.netMode == "base") return
+        if (s.netMode == "base") {
+            if (hevOn || BaseEngine.isRunning()) reconnectBase("сеть: $reason")
+            return
+        }
         if (CoreController.isRunning()) scheduleReconnect("сеть: $reason", fast = true)
     }
 
@@ -900,7 +1024,8 @@ class FrameCraftVpnService : VpnService() {
             runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
         }
         BaseEngine.stop()
-                if (TgProxy.running) TgProxy.stop()
+        baseActiveId = ""
+        if (TgProxy.running) TgProxy.stop()
         bridge?.stop()
         bridge = null
         CoreController.onWgConf = null

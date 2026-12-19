@@ -37,6 +37,7 @@
 enum {
     OPT_DISORDER_TTL = 256,
     OPT_RCVBUF,
+    OPT_MSS,
     OPT_DROP_QUIC,
     OPT_QUIC_UPGRADE,
     OPT_UDP_PAD,
@@ -144,6 +145,7 @@ static const char help_text[] = {
     "    -a, --udp-fake <count>    UDP fakes count, default 0\n"
     "        --disorder-ttl <num>  TTL for disorder/disoob first packet, default 1\n"
     "        --rcvbuf <b[:rest]>   Set initial SO_RCVBUF (userspace wssize) and restore size\n"
+    "        --mss <num>           Set TCP_MAXSEG on outbound sockets\n"
     "        --drop-quic           Drop QUIC Initial packets to force TCP fallback\n"
     "        --quic-upgrade        Send QUIC v2 Long Header upgrade decoy on QUIC v1 Initial\n"
     "        --udp-pad <i[:mn:mx]> Pad outgoing UDP packets (udplen)\n"
@@ -232,6 +234,7 @@ const struct option options[] = {
     {"cache-merge",   1, 0, '/'},
     {"disorder-ttl",  1, 0, OPT_DISORDER_TTL},
     {"rcvbuf",        1, 0, OPT_RCVBUF},
+    {"mss",           1, 0, OPT_MSS},
     {"drop-quic",     0, 0, OPT_DROP_QUIC},
     {"quic-upgrade",  0, 0, OPT_QUIC_UPGRADE},
     {"udp-pad",       1, 0, OPT_UDP_PAD},
@@ -1436,6 +1439,15 @@ int parse_args(int argc, char **argv)
                 } else if (*end) {
                     invalid = 1;
                 }
+            }
+            break;
+
+        case OPT_MSS:
+            val = strtol(optarg, &end, 0);
+            if (end == optarg || val < 88 || val > 65535 || *end) {
+                invalid = 1;
+            } else {
+                dp->mss = (int)val;
             }
             break;
 

@@ -1,16 +1,13 @@
 package dev.framecraft.app.base
 
 import android.content.Context
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.net.InetSocketAddress
-import java.net.Proxy
 import java.net.Socket
-import java.util.concurrent.TimeUnit
 
 object BaseEngine {
     const val HOST = "127.0.0.1"
     const val PORT = 1080
+    private const val SMART_BUDGET_MS = 30_000L
 
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
     private val lock = Any()
@@ -55,6 +52,12 @@ object BaseEngine {
         return false
     }
 
+    fun probe(host: String, timeoutMs: Int = 4000, minBytes: Int = BaseProbe.DEFAULT_MIN_BYTES): Boolean =
+        BaseProbe.download(host = host, minBytes = minBytes, timeoutMs = timeoutMs).ok
+
+    fun probePq(host: String, timeoutMs: Int = 4000): Boolean =
+        BaseProbe.pqTls(host = host, timeoutMs = timeoutMs).ok
+
     fun pickStrategy(
         context: Context,
         probeHost: String,
@@ -69,14 +72,29 @@ object BaseEngine {
             log("BASE|проверка ${i + 1}/${strategies.size}: ${s.label}")
             if (start(context, s, s.sni.ifBlank { probeHost }) != 0) {
                 log("BASE|движок не поднялся")
+                BaseEngine.stop()
                 continue
             }
-            val ok = waitSocks(2500) && probe(probeHost, 4000)
+            val socks = waitSocks(2500)
+            val download = if (socks) BaseProbe.download(probeHost, timeoutMs = 4000) else null
+            val pq = if (download?.ok == true) BaseProbe.pqTls(probeHost, timeoutMs = 4000) else null
             stop()
-            if (ok) {
-                log("BASE|подходит ${s.label}")
+            if (download?.ok == true) {
+                val pqNote = when {
+                    pq == null -> ""
+                    pq.ok -> " · PQ-TLS OK"
+                    else -> " · PQ-TLS ${BaseDiagnostics.errorLabel(pq.errorKind)}"
+                }
+                log("BASE|подходит ${s.label}: ${download.bytes} Б$pqNote")
                 return s.id
             }
+            val why = when {
+                !socks -> "SOCKS не ответил"
+                download == null -> "проба не выполнена"
+                download.errorKind.isNotBlank() -> BaseDiagnostics.errorLabel(download.errorKind)
+                else -> "проба не прошла"
+            }
+            log("BASE|не подошла ${s.label}: $why")
             Thread.sleep(150)
         }
         log("BASE|ни одна стратегия не прошла проверку")
@@ -94,37 +112,139 @@ object BaseEngine {
             return null
         }
         val results = ArrayList<BaseProbeResult>()
-        val deadline = System.currentTimeMillis() + 30_000L
+        val deadline = System.currentTimeMillis() + SMART_BUDGET_MS
         for ((pi, phase) in BaseSmartPicker.phases.withIndex()) {
             for (s in BaseSmartPicker.candidatesFor(all, phase)) {
                 if (System.currentTimeMillis() > deadline) break
-                progress("Умный подбор ${pi + 1}/3 · ${s.label}")
-                val started = start(context, s, s.sni.ifBlank { probeHost }) == 0 && waitSocks(1500)
+                progress("Умный подбор ${pi + 1}/3 · ${phase.name} · ${s.label}")
                 val t0 = System.currentTimeMillis()
-                val ok = started && probe(phase.host.ifBlank { probeHost }, 3000)
+                val started = start(context, s, s.sni.ifBlank { probeHost }) == 0 && waitSocks(1500)
+                val download = if (started) {
+                    BaseProbe.download(
+                        host = phase.host,
+                        path = phase.path,
+                        minBytes = phase.minBytes,
+                        timeoutMs = 4500,
+                    )
+                } else {
+                    null
+                }
+                val pq = if (download?.ok == true && phase.requiresPq) {
+                    progress("PQ-TLS 1.8 КБ · ${phase.host}")
+                    BaseProbe.pqTls(phase.host, timeoutMs = 4500)
+                } else {
+                    null
+                }
                 val ms = System.currentTimeMillis() - t0
                 stop()
-                results += BaseProbeResult(s.id, pi, ok, ms)
+                val ok = download?.ok == true && (!phase.requiresPq || pq?.ok == true)
+                val errorKind = when {
+                    !started -> "start"
+                    download == null -> "probe_error"
+                    !download.ok -> download.errorKind
+                    phase.requiresPq && pq?.ok != true -> pq?.errorKind ?: "pq_failed"
+                    else -> ""
+                }
+                val result = BaseProbeResult(
+                    id = s.id,
+                    phase = pi,
+                    ok = ok,
+                    ms = ms,
+                    downloadedBytes = download?.bytes ?: 0L,
+                    pqOk = pq?.ok == true,
+                    errorKind = errorKind,
+                )
+                results += result
+                progress(
+                    buildString {
+                        append(if (ok) "OK" else "FAIL")
+                        append(" · ${result.downloadedBytes} Б")
+                        if (phase.requiresPq) {
+                            append(" · PQ ").append(
+                                if (result.pqOk) "OK" else BaseDiagnostics.errorLabel(result.errorKind),
+                            )
+                        }
+                        append(" · ${ms} мс")
+                    },
+                )
                 if (results.count { it.ok } >= 3) break
             }
             if (results.count { it.ok } >= 3) break
         }
         val best = BaseSmartPicker.rank(results)
-        progress(if (best == null) "Умный подбор: ничего не подошло" else "Умный подбор: найдено")
+        if (best != null) {
+            val chosen = results.filter { it.id == best && it.ok }
+                .maxByOrNull { BaseSmartPicker.score(it) }
+            if (chosen != null) {
+                val network = BaseSmartPicker.networkLabel(BaseSmartPicker.isWifi(context))
+                BaseCheckCache.record(context, network, chosen)
+            }
+        }
+        progress(if (best == null) "Умный подбор: ничего не подошло" else "Умный подбор: найдено $best")
         return best
     }
 
-    fun probe(host: String, timeoutMs: Int): Boolean {
-        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress(HOST, PORT))
-        val client = OkHttpClient.Builder()
-            .proxy(proxy)
-            .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
-            .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
-            .retryOnConnectionFailure(false)
-            .build()
-        return runCatching {
-            val request = Request.Builder().url("https://$host/").head().build()
-            client.newCall(request).execute().use { it.code in 200..499 }
-        }.getOrDefault(false)
+    fun evaluateStrategy(
+        context: Context,
+        strategy: BaseStrategy,
+        host: String = "www.youtube.com",
+        timeoutMs: Int = 4500,
+    ): BaseProbeResult {
+        val t0 = System.currentTimeMillis()
+        val started = start(context, strategy, strategy.sni.ifBlank { host }) == 0 && waitSocks(1500)
+        val download = if (started) BaseProbe.download(host = host, timeoutMs = timeoutMs) else null
+        val pq = if (download?.ok == true) BaseProbe.pqTls(host = host, timeoutMs = timeoutMs) else null
+        stop()
+        val ms = System.currentTimeMillis() - t0
+        val ok = download?.ok == true
+        val errorKind = when {
+            !started -> "start"
+            download == null -> "probe_error"
+            !download.ok -> download.errorKind
+            pq?.ok != true -> pq?.errorKind ?: "pq_failed"
+            else -> ""
+        }
+        return BaseProbeResult(
+            id = strategy.id,
+            phase = 0,
+            ok = ok,
+            ms = ms,
+            downloadedBytes = download?.bytes ?: 0L,
+            pqOk = pq?.ok == true,
+            errorKind = errorKind,
+        )
     }
+
+    fun batchPick(
+        context: Context,
+        strategies: List<BaseStrategy>,
+        quickLimit: Int = 0,
+        host: String = "www.youtube.com",
+        timeoutMs: Int = 4500,
+        onProgress: (String) -> Unit = {},
+        isCancelled: () -> Boolean = { false },
+    ): List<BaseProbeResult> {
+        val list = if (quickLimit > 0) strategies.take(quickLimit) else strategies
+        val results = ArrayList<BaseProbeResult>()
+        for ((index, strategy) in list.withIndex()) {
+            if (isCancelled()) break
+            onProgress("Проверка ${index + 1}/${list.size} · ${strategy.label}")
+            if (isCancelled()) break
+            val result = evaluateStrategy(context, strategy, host, timeoutMs)
+            results += result
+            onProgress(
+                buildString {
+                    append(if (result.ok) "OK" else "FAIL")
+                    append(" · ${result.downloadedBytes} Б")
+                    append(" · PQ ").append(if (result.pqOk) "OK" else result.errorKind)
+                    append(" · ${result.ms} мс")
+                },
+            )
+        }
+        return results.sortedWith(
+            compareByDescending<BaseProbeResult> { BaseSmartPicker.score(it) }.thenBy { it.ms },
+        )
+    }
+
+    fun statsJson(): String = runCatching { DesyncProxy.jniGetStats() }.getOrNull().orEmpty()
 }

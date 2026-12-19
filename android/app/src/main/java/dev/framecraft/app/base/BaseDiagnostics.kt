@@ -1,0 +1,148 @@
+package dev.framecraft.app.base
+
+import android.content.Context
+import org.json.JSONObject
+
+data class DesyncGroupStat(
+    val id: Int,
+    val calls: Int,
+    val fails: Int,
+    val pri: Int,
+    val comment: String,
+)
+
+data class DesyncStats(
+    val running: Boolean,
+    val version: String,
+    val totalTcp: Long,
+    val totalUdp: Long,
+    val hostCacheCount: Long,
+    val hostCacheHits: Long,
+    val autoTtlHits: Long,
+    val groups: List<DesyncGroupStat>,
+)
+
+data class BaseDiagnosticReport(
+    val ok: Boolean,
+    val lines: List<String>,
+    val download: BaseDownloadResult? = null,
+    val pq: BasePqTlsResult? = null,
+    val stats: DesyncStats? = null,
+) {
+    fun text(): String = lines.joinToString("\n")
+}
+
+object BaseDiagnostics {
+    fun parseStats(json: String): DesyncStats? {
+        if (json.isBlank()) return null
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val groupsArray = root.optJSONArray("groups")
+        val groups = ArrayList<DesyncGroupStat>()
+        if (groupsArray != null) {
+            for (i in 0 until groupsArray.length()) {
+                val o = groupsArray.optJSONObject(i) ?: continue
+                groups += DesyncGroupStat(
+                    id = o.optInt("id"),
+                    calls = o.optInt("calls"),
+                    fails = o.optInt("fails"),
+                    pri = o.optInt("pri"),
+                    comment = o.optString("comment"),
+                )
+            }
+        }
+        return DesyncStats(
+            running = root.optBoolean("running", false),
+            version = root.optString("version"),
+            totalTcp = root.optLong("totalTcp"),
+            totalUdp = root.optLong("totalUdp"),
+            hostCacheCount = root.optLong("hostCacheCount"),
+            hostCacheHits = root.optLong("hostCacheHits"),
+            autoTtlHits = root.optLong("autoTtlHits"),
+            groups = groups,
+        )
+    }
+
+    fun formatStats(stats: DesyncStats?): String {
+        if (stats == null) return "статистика недоступна"
+        val top = stats.groups.maxByOrNull { it.calls }
+        val topText = top?.let { " · группа #${it.id}: ${it.calls} выз., ${it.fails} ош." } ?: ""
+        return "TCP=${stats.totalTcp} UDP=${stats.totalUdp} · host-cache ${stats.hostCacheHits}/${stats.hostCacheCount} · autoTTL ${stats.autoTtlHits}$topText"
+    }
+
+    fun errorLabel(kind: String): String = when {
+        kind == "timeout" -> "таймаут"
+        kind == "reset" -> "RST/сброс"
+        kind == "tls" -> "TLS-ошибка"
+        kind == "eof" -> "пустой ответ"
+        kind == "dns" -> "DNS"
+        kind == "connect" -> "нет соединения"
+        kind == "empty_host" -> "пустой хост"
+        kind == "socks_auth" || kind == "socks_proto" || kind.startsWith("socks") -> "SOCKS: $kind"
+        kind == "start" -> "движок не запустился"
+        kind.startsWith("http_") -> "HTTP ${kind.removePrefix("http_")}"
+        kind == "short_body" -> "малый ответ (<24 КБ)"
+        kind == "not_tls" -> "не TLS-ответ"
+        kind == "empty_tls" -> "пустой TLS-ответ"
+        kind.isBlank() -> "OK"
+        else -> kind
+    }
+
+    fun run(
+        context: Context,
+        strategy: BaseStrategy?,
+        host: String = "www.youtube.com",
+        timeoutMs: Int = 4500,
+    ): BaseDiagnosticReport {
+        val wasRunning = BaseEngine.isRunning()
+        var launched = wasRunning
+        var startError = ""
+        if (!wasRunning) {
+            if (strategy == null) {
+                startError = "нет стратегии"
+            } else if (!DesyncProxy.available) {
+                startError = "libdesync.so не загружена"
+            } else if (BaseEngine.start(context, strategy, strategy.sni.ifBlank { host }) != 0) {
+                startError = "BaseEngine.start вернул ошибку"
+            } else if (!BaseEngine.waitSocks(2500)) {
+                startError = "SOCKS 127.0.0.1:${BaseEngine.PORT} не ответил"
+                BaseEngine.stop()
+            } else {
+                launched = true
+            }
+        }
+        val download = if (launched) {
+            BaseProbe.download(host = host, timeoutMs = timeoutMs)
+        } else {
+            null
+        }
+        val pq = if (launched) {
+            BaseProbe.pqTls(host = host, timeoutMs = timeoutMs)
+        } else {
+            null
+        }
+        val stats = if (launched) parseStats(BaseEngine.statsJson()) else null
+        if (launched && !wasRunning) BaseEngine.stop()
+        val lines = ArrayList<String>()
+        lines += "libdesync: ${if (DesyncProxy.available) "загружена" else "недоступна"}"
+        lines += "стратегия: ${strategy?.label ?: "не выбрана"}"
+        lines += "SOCKS 127.0.0.1:${BaseEngine.PORT}: ${if (wasRunning) "уже запущен" else if (launched) "поднялся" else "не поднялся"}"
+        if (startError.isNotBlank()) lines += "старт: $startError"
+        if (download != null) {
+            lines += if (download.ok) {
+                "загрузка 24 КБ: OK · ${download.bytes} Б · HTTP ${download.code}"
+            } else {
+                "загрузка 24 КБ: FAIL · ${errorLabel(download.errorKind)} · ${download.bytes} Б"
+            }
+        }
+        if (pq != null) {
+            lines += if (pq.ok) {
+                "PQ-TLS 1.8 КБ: OK · ${pq.responseBytes} Б"
+            } else {
+                "PQ-TLS 1.8 КБ: FAIL · ${errorLabel(pq.errorKind)}"
+            }
+        }
+        if (stats != null) lines += "движок: ${formatStats(stats)}"
+        val ok = launched && download?.ok == true && pq?.ok == true
+        return BaseDiagnosticReport(ok, lines, download, pq, stats)
+    }
+}

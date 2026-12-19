@@ -1,6 +1,8 @@
 package dev.framecraft.app.base
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 data class BaseStrategy(
@@ -26,6 +28,7 @@ object BaseStrategies {
     private const val ASSET_BLOBS = "base/blobs"
     private const val BLOBS_DIR = "base_blobs"
     private const val USER_FILE = "strategies.toml"
+    const val MAX_USER_STRATEGIES = 32
 
     private val aliases = mapOf(
         "active_discord" to "ACTIVE_DISCORD_UDP.bin",
@@ -84,9 +87,81 @@ object BaseStrategies {
         val existing = if (file.isFile) runCatching { parse(file.readText()) }.getOrDefault(emptyList()) else emptyList()
         val ids = parsed.map { it.id }.toSet()
         val merged = existing.filterNot { it.id in ids } + parsed
-        file.writeText(merged.joinToString("\n\n") { formatToml(it) } + "\n")
+        val limited = if (merged.size > MAX_USER_STRATEGIES) merged.takeLast(MAX_USER_STRATEGIES) else merged
+        file.writeText(limited.joinToString("\n\n") { formatToml(it) } + "\n")
         reload()
-        return parsed.size
+        val savedIds = limited.map { it.id }.toSet()
+        return parsed.count { it.id in savedIds }
+    }
+
+    fun userStrategies(context: Context): List<BaseStrategy> =
+        runCatching { File(context.filesDir, USER_FILE).takeIf { it.isFile }?.readText() }
+            .getOrNull()?.let { parse(it) }.orEmpty()
+
+    fun exportJson(strategies: List<BaseStrategy>): String {
+        val array = JSONArray()
+        strategies.forEach { s ->
+            array.put(
+                JSONObject().apply {
+                    put("id", s.id)
+                    put("name", s.name)
+                    put("description", s.description)
+                    put("tags", JSONArray(s.tags))
+                    put("protocol", s.protocol)
+                    put("sni", s.sni)
+                    put("domains", JSONArray(s.domains))
+                    put("ports", JSONArray(s.ports))
+                    put("weight", s.weight)
+                    put("args", JSONArray(s.args))
+                    put("enabled", s.enabled)
+                },
+            )
+        }
+        return array.toString()
+    }
+
+    fun importJson(text: String): List<BaseStrategy> {
+        val array = runCatching { JSONArray(text) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<BaseStrategy>()
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val id = o.optString("id").trim()
+            if (id.isEmpty()) continue
+            val argsArray = o.optJSONArray("args")
+            val args = if (argsArray != null) {
+                (0 until argsArray.length()).mapNotNull { argsArray.optString(it).takeIf { v -> v.isNotBlank() } }
+            } else {
+                splitArgs(o.optString("args"))
+            }
+            val tagsArray = o.optJSONArray("tags")
+            val tags = if (tagsArray != null) (0 until tagsArray.length()).mapNotNull { tagsArray.optString(it).takeIf { v -> v.isNotBlank() } } else emptyList()
+            val domainsArray = o.optJSONArray("domains")
+            val domains = if (domainsArray != null) (0 until domainsArray.length()).mapNotNull { domainsArray.optString(it).takeIf { v -> v.isNotBlank() } } else emptyList()
+            val portsArray = o.optJSONArray("ports")
+            val ports = if (portsArray != null) (0 until portsArray.length()).mapNotNull { portsArray.optInt(it).takeIf { v -> v > 0 } } else emptyList()
+            out += BaseStrategy(
+                id = id,
+                name = o.optString("name").ifBlank { id },
+                description = o.optString("description"),
+                tags = tags,
+                protocol = o.optString("protocol").ifBlank { "any" },
+                sni = o.optString("sni"),
+                domains = domains,
+                ports = ports,
+                weight = o.optInt("weight", 0),
+                args = args,
+                enabled = o.optBoolean("enabled", true),
+            )
+        }
+        return out
+    }
+
+    fun exportUserJson(context: Context): String = exportJson(userStrategies(context))
+
+    fun importUserJson(context: Context, text: String): Int {
+        val strategies = importJson(text)
+        if (strategies.isEmpty()) return 0
+        return saveUser(context, strategies.joinToString("\n\n") { formatToml(it) })
     }
 
     fun formatToml(s: BaseStrategy): String = buildString {
@@ -126,6 +201,8 @@ object BaseStrategies {
     fun candidates(context: Context): List<BaseStrategy> =
         load(context).filter { it.enabled && it.args.isNotEmpty() }
             .sortedByDescending { it.weight }
+
+    fun parseToml(text: String): List<BaseStrategy> = parse(text)
 
     private fun parse(text: String): List<BaseStrategy> {
         val root = BaseToml.parse(text)
@@ -218,8 +295,10 @@ object BaseStrategies {
             if (!hasHost) addAll(listOf("--ip", host))
             if (!hasPort) addAll(listOf("--port", port.toString()))
         }
-        val clean = tokens.filter { it.isNotBlank() }
-            .dropWhile { it == "desync" || it == "ciadpi" }
+        val clean = BaseStrategyBuilder.supportedTokens(
+            tokens.filter { it.isNotBlank() }
+                .dropWhile { it == "desync" || it == "ciadpi" },
+        )
         val args = head + clean
         return (args + matchFilters(strategy, args)).toTypedArray()
     }
@@ -231,8 +310,14 @@ object BaseStrategies {
             out += ":" + strategy.domains.joinToString(",")
         }
         if (strategy.ports.isNotEmpty() && args.none { it == "-V" || it == "--pf" }) {
-            out += "-V"
-            out += strategy.ports.joinToString(",")
+            val ports = strategy.ports.filter { it in 1..65535 }.distinct().sorted()
+            if (ports.size == 1) {
+                out += "-V"
+                out += ports[0].toString()
+            } else if (ports.size > 1) {
+                out += "-V"
+                out += "${ports.first()}-${ports.last()}"
+            }
         }
         return out
     }

@@ -3,6 +3,8 @@ package dev.framecraft.app.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +42,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun BaseTelegramCard(vm: AppViewModel) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
+    val core by vm.core.collectAsStateWithLifecycle()
     val s = cfg.settings
     val haptics = rememberHaptics(s.hapticsEnabled)
     val ctx = LocalContext.current
@@ -47,6 +51,27 @@ fun BaseTelegramCard(vm: AppViewModel) {
     var status by remember { mutableStateOf("") }
     var stats by remember { mutableStateOf("") }
     var showAdvanced by remember { mutableStateOf(false) }
+
+    DisposableEffect(running, core.running, core.connected) {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                runCatching { TgProxy.onNetworkChanged() }
+            }
+
+            override fun onLost(network: Network) {
+                runCatching { TgProxy.onNetworkChanged() }
+            }
+        }
+        val registered = running && !core.running && !core.connected && cm != null &&
+            runCatching {
+                cm?.registerDefaultNetworkCallback(callback)
+                true
+            }.getOrDefault(false)
+        onDispose {
+            if (registered) runCatching { cm?.unregisterNetworkCallback(callback) }
+        }
+    }
 
     fun toggle(on: Boolean) {
         haptics.tick()

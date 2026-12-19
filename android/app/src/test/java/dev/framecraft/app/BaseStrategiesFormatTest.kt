@@ -40,4 +40,42 @@ class BaseStrategiesFormatTest {
         assertEquals(listOf(443L), (e["ports"] as List<*>).map { it.toString().toLong() })
         assertTrue(toml.contains("[[strategy]]"))
     }
+
+    @Test
+    fun jsonExportImportRoundTrips() {
+        val list = listOf(
+            BaseStrategy(
+                id = "json-1",
+                name = "JSON",
+                description = "desc",
+                tags = listOf("tls", "youtube"),
+                protocol = "tls",
+                sni = "www.youtube.com",
+                domains = listOf("youtube.com"),
+                ports = listOf(443),
+                weight = 5,
+                args = listOf("-s1+s", "--mss", "1200"),
+                enabled = false,
+            ),
+            BaseStrategy(id = "json-2", name = "Second", args = listOf("-d3+s")),
+        )
+        val json = BaseStrategies.exportJson(list)
+        val back = BaseStrategies.importJson(json)
+        assertEquals(list, back)
+        assertTrue(BaseStrategies.importJson("broken").isEmpty())
+    }
+
+    @Test
+    fun jsonImportAcceptsStringArgsAndSkipsInvalid() {
+        val json = """[{"id":"a","name":"A","args":"-s1+h -d3+s"},{"name":"no-id"},{"id":"b","args":["-d1+s"]}]"""
+        val back = BaseStrategies.importJson(json)
+        assertEquals(listOf("a", "b"), back.map { it.id })
+        assertEquals(listOf("-s1+h", "-d3+s"), back[0].args)
+        assertEquals("a", back[0].name)
+    }
+
+    @Test
+    fun splitArgsHandlesQuotes() {
+        assertEquals(listOf("-s1+h", "--comment", "hello world", "-d3+s"), BaseStrategies.splitArgs("-s1+h --comment \"hello world\" -d3+s"))
+    }
 }
