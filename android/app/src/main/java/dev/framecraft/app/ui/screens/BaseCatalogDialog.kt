@@ -84,32 +84,41 @@ fun BaseCatalogDialog(
         progress = "Проверка ${list.size} стратегий · ${profile.label}"
         scope.launch {
             var lastProgress = System.currentTimeMillis()
-            val out = withContext(Dispatchers.IO) {
-                BaseStrategyTester.testSequential(
-                    context = ctx,
-                    strategies = list,
-                    profile = profile,
-                    timeoutMs = 3500,
-                    onProgress = { line ->
-                        if (System.currentTimeMillis() - lastProgress > 250) {
-                            lastProgress = System.currentTimeMillis()
-                            main.post { progress = line }
-                        }
-                    },
-                    isCancelled = { cancel.get() },
-                )
+            try {
+                val out = withContext(Dispatchers.IO) {
+                    BaseStrategyTester.testSequential(
+                        context = ctx,
+                        strategies = list,
+                        profile = profile,
+                        timeoutMs = 3500,
+                        onProgress = { line ->
+                            if (System.currentTimeMillis() - lastProgress > 250) {
+                                lastProgress = System.currentTimeMillis()
+                                main.post { progress = line }
+                            }
+                        },
+                        isCancelled = { cancel.get() },
+                    )
+                }
+                out.forEach { results[it.strategyId] = it }
+                BaseTestCache.replaceAll(ctx, results.values.toList())
+                progress = if (cancel.get()) "Отменено" else "Готово · ${out.size} проверено"
+            } catch (t: Throwable) {
+                progress = "Ошибка проверки: ${t.message ?: t.javaClass.simpleName}"
+            } finally {
+                running = false
             }
-            out.forEach { results[it.strategyId] = it }
-            BaseTestCache.replaceAll(ctx, results.values.toList())
-            running = false
-            progress = if (cancel.get()) "Отменено" else "Готово · ${out.size} проверено"
         }
     }
 
     fun saveAndUse(strategy: BaseStrategy) {
-        val saved = BaseStrategies.saveUser(ctx, BaseStrategies.formatToml(strategy))
+        val saved = runCatching {
+            BaseStrategies.saveUser(ctx, BaseStrategies.formatToml(strategy))
+        }.getOrDefault(0)
         if (saved > 0) {
-            val updated = BaseStrategies.load(ctx).firstOrNull { it.id == strategy.id } ?: strategy
+            val updated = runCatching {
+                BaseStrategies.load(ctx).firstOrNull { it.id == strategy.id } ?: strategy
+            }.getOrDefault(strategy)
             onSaved(updated)
             Toast.makeText(ctx, "Сохранено: ${strategy.label}", Toast.LENGTH_SHORT).show()
         } else {
@@ -138,15 +147,20 @@ fun BaseCatalogDialog(
                             fetching = true
                             progress = "Загрузка каталога…"
                             scope.launch {
-                                val res = withContext(Dispatchers.IO) { BaseCatalog.fetch(ctx) }
-                                fetching = false
-                                res.onSuccess { list ->
-                                    catalog = list
-                                    results.clear()
-                                    storedResults()
-                                    progress = "Загружено: ${list.size}"
-                                }.onFailure { e ->
-                                    progress = "Ошибка сети: ${e.message ?: "недоступно"}"
+                                try {
+                                    val res = withContext(Dispatchers.IO) { BaseCatalog.fetch(ctx) }
+                                    res.onSuccess { list ->
+                                        catalog = list
+                                        results.clear()
+                                        storedResults()
+                                        progress = "Загружено: ${list.size}"
+                                    }.onFailure { e ->
+                                        progress = "Ошибка сети: ${e.message ?: "недоступно"}"
+                                    }
+                                } catch (t: Throwable) {
+                                    progress = "Ошибка сети: ${t.message ?: t.javaClass.simpleName}"
+                                } finally {
+                                    fetching = false
                                 }
                             }
                         },

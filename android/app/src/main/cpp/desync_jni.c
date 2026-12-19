@@ -44,6 +44,7 @@ Java_dev_framecraft_app_base_DesyncProxy_jniStartProxy(JNIEnv *env, __attribute_
     if (!argv) {
         pthread_mutex_lock(&proxy_mutex);
         proxy_started = 0;
+        framecraft_proxy_quit = 0;
         pthread_mutex_unlock(&proxy_mutex);
         return result;
     }
@@ -83,18 +84,29 @@ cleanup:
     free(argv);
     pthread_mutex_lock(&proxy_mutex);
     proxy_started = 0;
+    framecraft_proxy_quit = 0;
     pthread_mutex_unlock(&proxy_mutex);
     return result;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_dev_framecraft_app_base_DesyncProxy_jniIsProxyStarted(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jobject thiz) {
+    pthread_mutex_lock(&proxy_mutex);
+    int started = proxy_started || proxy_running;
+    pthread_mutex_unlock(&proxy_mutex);
+    return started ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jint JNICALL
 Java_dev_framecraft_app_base_DesyncProxy_jniStopProxy(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jobject thiz) {
     LOG(LOG_S, "send shutdown to proxy");
     pthread_mutex_lock(&proxy_mutex);
-    framecraft_proxy_quit = 1;
     int result = 0;
-    if (proxy_running && server_fd >= 0) {
-        result = shutdown(server_fd, SHUT_RDWR);
+    if (proxy_started || proxy_running) {
+        framecraft_proxy_quit = 1;
+        if (proxy_running && server_fd >= 0) {
+            result = shutdown(server_fd, SHUT_RDWR);
+        }
     }
     pthread_mutex_unlock(&proxy_mutex);
     return result;

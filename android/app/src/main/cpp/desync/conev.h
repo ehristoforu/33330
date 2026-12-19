@@ -133,6 +133,7 @@ struct poolhd {
 #endif
     unsigned long long iters;
     bool brk;
+    volatile int *quit_flag;
     volatile sig_atomic_t *hup_flag;
     void (*on_hup_cb)(void);
     

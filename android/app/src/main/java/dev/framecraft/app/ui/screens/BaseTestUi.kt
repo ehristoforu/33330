@@ -199,14 +199,19 @@ fun BaseStrategyTestControl(
                 running = true
                 progress = "Проверка ${profile.hosts.size} доменов параллельно…"
                 scope.launch {
-                    val res = withContext(Dispatchers.IO) {
-                        BaseStrategyTester.test(ctx, strategy, profile, timeoutMs = 3500)
-                            .also { BaseTestCache.save(ctx, it) }
+                    try {
+                        val res = withContext(Dispatchers.IO) {
+                            BaseStrategyTester.test(ctx, strategy, profile, timeoutMs = 3500)
+                                .also { BaseTestCache.save(ctx, it) }
+                        }
+                        result = res
+                        onResult?.invoke(res)
+                        progress = ""
+                    } catch (t: Throwable) {
+                        progress = "Ошибка проверки: ${t.message ?: t.javaClass.simpleName}"
+                    } finally {
+                        running = false
                     }
-                    result = res
-                    running = false
-                    progress = ""
-                    onResult?.invoke(res)
                 }
             },
             enabled = !running && !engineBusy,

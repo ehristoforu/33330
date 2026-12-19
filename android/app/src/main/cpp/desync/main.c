@@ -821,6 +821,8 @@ void clear_params(char *line, char **argv)
 
 int parse_args(int argc, char **argv) 
 {
+    optind = 0;
+    optarg = 0;
     int nopts = (int)(sizeof(options)/sizeof(*options));
     int optc = 0;
     for (int i = 0; i < nopts && options[i].name; i++) {
@@ -1716,8 +1718,57 @@ int init(void)
 }
 
 
+static void reset_runtime_params(void)
+{
+    params_lock();
+    params.dp_n = 0;
+    params.dp = 0;
+    params.dp_full_mask = 0;
+    params.await_int = 2;
+    params.wait_send = 0;
+    params.def_ttl = 0;
+    params.custom_ttl = 0;
+    params.tfo = 0;
+    params.timeout = 0;
+    params.tls_timeout = 0;
+    params.tls_to_count_lim = 0;
+    params.tls_to_bytes_lim = 0;
+    params.tcp_to_bytes_lim = 0;
+    params.cache_pre = 0;
+    params.mode = 0;
+    params.ipv6 = 1;
+    params.resolve = 1;
+    params.udp = 1;
+    params.delay_conn = 0;
+    params.auto_reconnect = 0;
+    params.max_open = 512;
+    params.debug = 0;
+    params.bfsize = 16384;
+    memset(&params.baddr, 0, sizeof(params.baddr));
+    params.baddr.in6.sin6_family = AF_INET6;
+    memset(&params.laddr, 0, sizeof(params.laddr));
+    params.laddr.in.sin_family = AF_INET;
+    params.mempool = 0;
+    params.host_cache = 0;
+    params.host_cache_file = 0;
+    params.udp_redir_enable = 0;
+    memset(&params.udp_redir_from, 0, sizeof(params.udp_redir_from));
+    memset(&params.udp_redir_to, 0, sizeof(params.udp_redir_to));
+    memset(&params.stats, 0, sizeof(params.stats));
+    params.ready = 0;
+    params.need_free = 0;
+    params.need_free_n = 0;
+    params.protect_path = 0;
+    params.daemonize = 0;
+    params.pid_file = 0;
+    params.pid_fd = 0;
+    params_unlock();
+}
+
+
 int main(int argc, char **argv) 
 {
+    reset_runtime_params();
     #ifdef _WIN32
     WSADATA wsa;
     

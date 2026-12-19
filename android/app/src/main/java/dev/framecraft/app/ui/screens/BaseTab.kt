@@ -204,17 +204,22 @@ fun BaseTab(
                 smartRunning = true
                 smartLog = "ML-анализ сети и подбор…"
                 scope.launch {
-                    val id = withContext(Dispatchers.IO) {
-                        BaseEngine.smartPick(ctx, host) { line -> main.post { smartLog = line } }
-                    }
-                    smartRunning = false
-                    if (id == null) {
-                        smartLog = "Ничего не подошло"
-                    } else {
-                        vm.updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, id) }
-                        refreshStrategiesAndPick(id)
-                        smartLog = "Сохранено для «$netLabel»: " +
-                            (BaseStrategies.load(ctx).firstOrNull { it.id == id }?.label ?: id)
+                    try {
+                        val id = withContext(Dispatchers.IO) {
+                            BaseEngine.smartPick(ctx, host) { line -> main.post { smartLog = line } }
+                        }
+                        if (id == null) {
+                            smartLog = "Ничего не подошло"
+                        } else {
+                            vm.updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, id) }
+                            refreshStrategiesAndPick(id)
+                            smartLog = "Сохранено для «$netLabel»: " +
+                                (BaseStrategies.load(ctx).firstOrNull { it.id == id }?.label ?: id)
+                        }
+                    } catch (t: Throwable) {
+                        smartLog = "Ошибка подбора: ${t.message ?: t.javaClass.simpleName}"
+                    } finally {
+                        smartRunning = false
                     }
                 }
             },
@@ -227,11 +232,15 @@ fun BaseTab(
                 diagBusy = true
                 diagReport = "Проверка…"
                 scope.launch {
-                    val res = withContext(Dispatchers.IO) {
-                        BaseDiagnostics.run(ctx, target, host, 3500)
+                    diagReport = try {
+                        withContext(Dispatchers.IO) {
+                            BaseDiagnostics.run(ctx, target, host, 3500)
+                        }.text()
+                    } catch (t: Throwable) {
+                        "Ошибка диагностики: ${t.message ?: t.javaClass.simpleName}"
+                    } finally {
+                        diagBusy = false
                     }
-                    diagReport = res.text()
-                    diagBusy = false
                 }
             },
             diagEnabled = diagEnabled && !diagBusy,

@@ -1270,6 +1270,7 @@ int start_event_loop(int srvfd)
     }
     pool->hup_flag = &hup_pending;
     pool->on_hup_cb = &dump_all_cache;
+    pool->quit_flag = &framecraft_proxy_quit;
     pool->brk = framecraft_proxy_quit != 0;
     loop_event(pool);
     

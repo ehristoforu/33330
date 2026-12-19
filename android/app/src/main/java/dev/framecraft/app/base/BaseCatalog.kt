@@ -16,7 +16,9 @@ object BaseCatalog {
         "https://cdn.jsdelivr.net/gh/romanvht/ByeByeDPI@master/app/src/main/assets/proxytest_strategies.list"
     val mirrors = listOf(RAW_URL, MIRROR_URL)
 
-    fun parseList(text: String): List<BaseStrategy> {
+    fun parseList(text: String): List<BaseStrategy> = runCatching { parseListUnsafe(text) }.getOrDefault(emptyList())
+
+    private fun parseListUnsafe(text: String): List<BaseStrategy> {
         if (text.contains("[[strategy]]")) {
             return BaseStrategies.parseToml(text).take(MAX_ENTRIES)
         }

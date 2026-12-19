@@ -25,7 +25,19 @@ object BaseToml {
             if (line.isEmpty()) continue
             if (line.startsWith("[[") && line.endsWith("]]")) {
                 val name = line.substring(2, line.length - 2).trim()
-                val list = root.getOrPut(name) { mutableListOf<MutableMap<String, Any>>() } as MutableList<MutableMap<String, Any>>
+                val existing = root[name]
+                if (existing != null && existing !is MutableList<*>) {
+                    table = root
+                    continue
+                }
+                val list: MutableList<MutableMap<String, Any>>
+                if (existing == null) {
+                    list = ArrayList()
+                    root[name] = list
+                } else {
+                    @Suppress("UNCHECKED_CAST")
+                    list = existing as MutableList<MutableMap<String, Any>>
+                }
                 val entry = LinkedHashMap<String, Any>()
                 list += entry
                 table = entry
@@ -33,8 +45,19 @@ object BaseToml {
             }
             if (line.startsWith("[") && line.endsWith("]")) {
                 val name = line.substring(1, line.length - 1).trim()
-                @Suppress("UNCHECKED_CAST")
-                val sub = root.getOrPut(name) { LinkedHashMap<String, Any>() } as MutableMap<String, Any>
+                val existing = root[name]
+                if (existing != null && existing !is MutableMap<*, *>) {
+                    table = root
+                    continue
+                }
+                val sub: MutableMap<String, Any>
+                if (existing == null) {
+                    sub = LinkedHashMap()
+                    root[name] = sub
+                } else {
+                    @Suppress("UNCHECKED_CAST")
+                    sub = existing as MutableMap<String, Any>
+                }
                 table = sub
                 continue
             }

@@ -45,12 +45,14 @@ fun rememberStrategyImportAction(ctx: Context, onResult: (String, Int) -> Unit):
                 return@launch
             }
             val n = withContext(Dispatchers.IO) {
-                val trimmed = text.trimStart()
-                if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-                    BaseStrategies.importUserJson(ctx, text)
-                } else {
-                    BaseStrategies.saveUser(ctx, text)
-                }
+                runCatching {
+                    val trimmed = text.trimStart()
+                    if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+                        BaseStrategies.importUserJson(ctx, text)
+                    } else {
+                        BaseStrategies.saveUser(ctx, text)
+                    }
+                }.getOrDefault(0)
             }
             onResult(if (n > 0) "Импортировано: $n" else "Неверный формат TOML/JSON", n)
         }

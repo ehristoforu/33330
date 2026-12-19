@@ -10,5 +10,6 @@ object DesyncProxy {
 
     external fun jniStartProxy(args: Array<String>): Int
     external fun jniStopProxy(): Int
+    external fun jniIsProxyStarted(): Boolean
     external fun jniGetStats(): String?
 }

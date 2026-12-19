@@ -175,92 +175,101 @@ class FrameCraftVpnService : VpnService() {
 
     private fun startBase(cfg: dev.framecraft.app.data.AppConfig) {
         thread(name = "framecraft-base", isDaemon = true) {
-            CoreController.markConnecting("Base", "base", "desync")
-            CoreController.beginPipeline(cfg.settings.connectionPipelineEnabled, provider = PipelineStepState.RUNNING)
-            Telemetry.reset()
-            if (stopping) return@thread
-            if (!DesyncProxy.available) {
-                fatal("движок Base не загружен")
-                return@thread
-            }
-            val s = cfg.settings
-            val wifi = BaseSmartPicker.isWifi(this)
-            val netLabel = BaseSmartPicker.networkLabel(wifi)
-            val host = s.baseProbeHost.ifBlank { "www.google.com" }
-            val mlStrategy = runCatching { BaseMlAnalyzer.refresh(this) }.getOrNull()
-            mlStrategy?.let { CoreController.log("[base] ML-анализ: ${it.description}") }
-            val storedId = BaseSmartPicker.storedId(s, wifi).ifBlank { BaseMlAnalyzer.DYNAMIC_ID }
-            var strategy = resolveBaseStrategy(storedId)
-                ?: mlStrategy
-                ?: run {
-                    fatal("нет доступных стратегий")
+            try {
+                CoreController.markConnecting("Base", "base", "desync")
+                CoreController.beginPipeline(cfg.settings.connectionPipelineEnabled, provider = PipelineStepState.RUNNING)
+                Telemetry.reset()
+                if (stopping) return@thread
+                if (!DesyncProxy.available) {
+                    fatal("движок Base не загружен")
                     return@thread
                 }
-            CoreController.log("[base] сеть: $netLabel · стратегия: ${strategy.label}")
-            if (s.baseAuto && !probeStrategy(strategy, host)) {
-                CoreController.log("[base] умный подбор ($netLabel)")
-                val picked = BaseEngine.smartPick(this, host) { CoreController.log(it) }
-                    ?: BaseEngine.pickStrategy(this, host) { CoreController.log(it) }
+                val s = cfg.settings
+                val wifi = BaseSmartPicker.isWifi(this)
+                val netLabel = BaseSmartPicker.networkLabel(wifi)
+                val host = s.baseProbeHost.ifBlank { "www.google.com" }
+                val mlStrategy = runCatching { BaseMlAnalyzer.refresh(this) }.getOrNull()
+                mlStrategy?.let { CoreController.log("[base] ${it.description}") }
+                val storedId = BaseSmartPicker.storedId(s, wifi).ifBlank { BaseMlAnalyzer.DYNAMIC_ID }
+                var strategy = resolveBaseStrategy(storedId)
+                    ?: mlStrategy
                     ?: run {
-                        fatal("ни одна стратегия не прошла проверку 24 КБ")
+                        fatal("нет доступных стратегий")
                         return@thread
                     }
-                strategy = resolveBaseStrategy(picked) ?: strategy
-                FrameCraftStore(this).updateSettings { st ->
-                    BaseSmartPicker.withStrategy(st, wifi, strategy.id)
-                }
-            }
-            if (stopping) return@thread
-            CoreController.log("[base] запуск: ${strategy.label}")
-            var started = BaseEngine.start(this, strategy, strategy.sni.ifBlank { host }) == 0 &&
-                BaseEngine.waitSocks()
-            if (!started) {
-                BaseEngine.stop()
-                val alternatives = BaseStrategies.candidates(this)
-                    .filter { it.id != strategy.id }
-                    .take(3)
-                for (alt in alternatives) {
-                    if (stopping) return@thread
-                    CoreController.log("[base] пробую запасную: ${alt.label}")
-                    if (BaseEngine.start(this, alt, alt.sni.ifBlank { host }) == 0 && BaseEngine.waitSocks(2500)) {
-                        val dl = if (s.baseAuto) BaseProbe.download(host, timeoutMs = 4000) else null
-                        if (dl == null || dl.ok) {
-                            strategy = alt
-                            started = true
-                            val detail = if (dl != null) " · ${dl.bytes} Б" else " · SOCKS OK"
-                            CoreController.log("[base] запасная подошла: ${alt.label}$detail")
-                            break
+                CoreController.log("[base] сеть: $netLabel · стратегия: ${strategy.label}")
+                if (s.baseAuto && !probeStrategy(strategy, host)) {
+                    CoreController.log("[base] умный подбор ($netLabel)")
+                    val picked = BaseEngine.smartPick(this, host) { CoreController.log(it) }
+                        ?: BaseEngine.pickStrategy(this, host) { CoreController.log(it) }
+                        ?: run {
+                            fatal("ни одна стратегия не прошла проверку 24 КБ")
+                            return@thread
                         }
-                        val why = if (dl != null) BaseDiagnostics.errorLabel(dl.errorKind) else "проба не выполнена"
-                        CoreController.log("[base] запасная не подошла: ${alt.label} · $why")
+                    strategy = resolveBaseStrategy(picked) ?: strategy
+                    FrameCraftStore(this).updateSettings { st ->
+                        BaseSmartPicker.withStrategy(st, wifi, strategy.id)
                     }
+                }
+                if (stopping) return@thread
+                CoreController.log("[base] запуск: ${strategy.label}")
+                var started = BaseEngine.start(this, strategy, strategy.sni.ifBlank { host }) == 0 &&
+                    BaseEngine.waitSocks()
+                if (!started) {
                     BaseEngine.stop()
+                    val alternatives = BaseStrategies.candidates(this)
+                        .filter { it.id != strategy.id }
+                        .take(3)
+                    for (alt in alternatives) {
+                        if (stopping) return@thread
+                        CoreController.log("[base] пробую запасную: ${alt.label}")
+                        if (BaseEngine.start(this, alt, alt.sni.ifBlank { host }) == 0 && BaseEngine.waitSocks(2500)) {
+                            val dl = if (s.baseAuto) BaseProbe.download(host, timeoutMs = 4000) else null
+                            if (dl == null || dl.ok) {
+                                strategy = alt
+                                started = true
+                                val detail = if (dl != null) " · ${dl.bytes} Б" else " · SOCKS OK"
+                                CoreController.log("[base] запасная подошла: ${alt.label}$detail")
+                                break
+                            }
+                            val why = if (dl != null) BaseDiagnostics.errorLabel(dl.errorKind) else "проба не выполнена"
+                            CoreController.log("[base] запасная не подошла: ${alt.label} · $why")
+                        }
+                        BaseEngine.stop()
+                    }
+                }
+                if (!started) {
+                    fatal("движок не запустился: ${strategy.label}")
+                    return@thread
+                }
+                baseActiveId = strategy.id
+                if (strategy.id != "cmd") {
+                    FrameCraftStore(this).updateSettings { st ->
+                        BaseSmartPicker.withStrategy(st, wifi, strategy.id)
+                    }
+                }
+                CoreController.updatePipeline(
+                    provider = PipelineStepState.OK,
+                    carrier = PipelineStepState.RUNNING,
+                    auth = PipelineStepState.RUNNING,
+                )
+                if (s.tgProxyEnabled) {
+                    TgProxyService.start(this)
+                    CoreController.log("[base] Telegram-сервис: сервис запущен")
+                }
+                CoreController.updatePipeline(
+                    carrier = PipelineStepState.OK,
+                    auth = PipelineStepState.OK,
+                )
+                openBaseTun(cfg)
+            } catch (t: Throwable) {
+                val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                CoreController.log("[base] ошибка запуска: $message")
+                if (!stopping && !userStopped) {
+                    BaseEngine.stop()
+                    fatal("Base: $message")
                 }
             }
-            if (!started) {
-                fatal("движок не запустился: ${strategy.label}")
-                return@thread
-            }
-            baseActiveId = strategy.id
-            if (strategy.id != "cmd") {
-                FrameCraftStore(this).updateSettings { st ->
-                    BaseSmartPicker.withStrategy(st, wifi, strategy.id)
-                }
-            }
-            CoreController.updatePipeline(
-                provider = PipelineStepState.OK,
-                carrier = PipelineStepState.RUNNING,
-                auth = PipelineStepState.RUNNING,
-            )
-            if (s.tgProxyEnabled) {
-                TgProxyService.start(this)
-                CoreController.log("[base] Telegram-сервис: сервис запущен")
-            }
-            CoreController.updatePipeline(
-                carrier = PipelineStepState.OK,
-                auth = PipelineStepState.OK,
-            )
-            openBaseTun(cfg)
         }
     }
 
@@ -1070,7 +1079,7 @@ class FrameCraftVpnService : VpnService() {
         bridge = null
         CoreController.onWgConf = null
         runCatching { dev.framecraft.app.tor.TorRouter.stop() }
-        runCatching { dev.framecraft.app.tor.TorEngine.stop(this) }
+        runCatching { dev.framecraft.app.tor.TorEngine.hardStop(this) }
         runCatching { CarrierManager.stop() }
         totsSession = null
         runCatching { TotsRunner.stop() }

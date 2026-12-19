@@ -324,18 +324,26 @@ void remove_timer(struct poolhd *pool, struct eval *val)
 
 struct eval *next_event_tv(struct poolhd *pool, int *offs, int *type)
 {
-    if (!pool->tv_start) {
-        return next_event(pool, offs, type, -1);
+    long now = time_ms();
+    long delta = pool->tv_start ? pool->tv_start->tv_ms - now : -1;
+    int ms;
+    if (delta < 0) {
+        if (pool->tv_start) {
+            ms = 0;
+        } else {
+            ms = pool->quit_flag ? 250 : -1;
+        }
+    } else if (delta > INT_MAX) {
+        ms = INT_MAX;
+    } else {
+        ms = (int)delta;
     }
-    struct eval *val = 0;
-    
-    int ms = pool->tv_start->tv_ms - time_ms();
-    if (ms > 0) {
-        val = next_event(pool, offs, type, ms);
+    if (pool->quit_flag && ms > 250) {
+        ms = 250;
     }
-    else *type = POLLTIMEOUT;
-    
-    if (!val && pool->tv_start && *type == POLLTIMEOUT) {
+    struct eval *val = next_event(pool, offs, type, ms);
+    if (!val && *type == POLLTIMEOUT && pool->tv_start
+            && pool->tv_start->tv_ms <= time_ms()) {
         val = pool->tv_start;
         remove_timer(pool, val);
     }
@@ -348,16 +356,21 @@ void loop_event(struct poolhd *pool)
     int i = -1, etype = -1;
     
     while (!pool->brk) {
+        if (pool->quit_flag && *pool->quit_flag) {
+            break;
+        }
         if (pool->hup_flag && *pool->hup_flag) {
             *pool->hup_flag = 0;
             if (pool->on_hup_cb) {
                 pool->on_hup_cb();
             }
         }
+        etype = -1;
         struct eval *val = next_event_tv(pool, &i, &etype);
         if (!val) {
-            if (get_e() == EINTR) 
+            if (etype == POLLTIMEOUT || get_e() == EINTR) {
                 continue;
+            }
             uniperror("(e)poll");
             break;
         }

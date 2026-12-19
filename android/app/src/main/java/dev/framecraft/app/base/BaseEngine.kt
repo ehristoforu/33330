@@ -1,6 +1,7 @@
 package dev.framecraft.app.base
 
 import android.content.Context
+import dev.framecraft.app.tunnel.CoreController
 import java.net.InetSocketAddress
 import java.net.Socket
 
@@ -22,7 +23,11 @@ object BaseEngine {
             if (running.get() || worker?.isAlive == true) return -1
             running.set(true)
             val t = Thread({
-                runCatching { DesyncProxy.jniStartProxy(args) }
+                val code = runCatching { DesyncProxy.jniStartProxy(args) }.getOrElse { error ->
+                    CoreController.log("[base] движок: ${error.message ?: error.javaClass.simpleName}")
+                    -1
+                }
+                if (code != 0) CoreController.log("[base] движок завершился с кодом $code")
                 running.set(false)
             }, "desync-proxy")
             t.isDaemon = true
@@ -37,13 +42,25 @@ object BaseEngine {
         synchronized(lock) {
             running.set(false)
             w = worker
-            runCatching { DesyncProxy.jniStopProxy() }
-            val deadline = System.currentTimeMillis() + 4000
-            while (w != null && w.isAlive && System.currentTimeMillis() < deadline) {
-                w.join(80)
-                if (w.isAlive) runCatching { DesyncProxy.jniStopProxy() }
+            if (w != null && w.isAlive) {
+                val readyBy = System.currentTimeMillis() + 2500
+                while (w.isAlive && System.currentTimeMillis() < readyBy) {
+                    val started = runCatching { DesyncProxy.jniIsProxyStarted() }.getOrDefault(true)
+                    if (started) break
+                    w.join(20)
+                }
+                if (w.isAlive && runCatching { DesyncProxy.jniIsProxyStarted() }.getOrDefault(true)) {
+                    runCatching { DesyncProxy.jniStopProxy() }
+                }
+                val deadline = System.currentTimeMillis() + 4000
+                while (w.isAlive && System.currentTimeMillis() < deadline) {
+                    w.join(80)
+                    if (w.isAlive) runCatching { DesyncProxy.jniStopProxy() }
+                }
+                if (w.isAlive) w.interrupt()
+            } else {
+                w?.join(80)
             }
-            if (w != null && w.isAlive) w.interrupt()
             worker = null
         }
     }
@@ -55,6 +72,7 @@ object BaseEngine {
                 Socket().use { it.connect(InetSocketAddress(HOST, PORT), 300) }
                 return true
             }
+            if (!running.get()) return false
             Thread.sleep(120)
         }
         return false

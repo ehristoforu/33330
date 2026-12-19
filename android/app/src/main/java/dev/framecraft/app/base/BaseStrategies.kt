@@ -225,7 +225,9 @@ object BaseStrategies {
 
     fun parseToml(text: String): List<BaseStrategy> = parse(text)
 
-    private fun parse(text: String): List<BaseStrategy> {
+    private fun parse(text: String): List<BaseStrategy> = runCatching { parseUnsafe(text) }.getOrDefault(emptyList())
+
+    private fun parseUnsafe(text: String): List<BaseStrategy> {
         val root = BaseToml.parse(text)
         @Suppress("UNCHECKED_CAST")
         val entries = root["strategy"] as? List<Map<String, Any>> ?: return emptyList()
@@ -328,7 +330,7 @@ object BaseStrategies {
         val out = ArrayList<String>()
         if (strategy.domains.isNotEmpty() && args.none { it == "-H" || it == "--hosts" }) {
             out += "-H"
-            out += ":" + strategy.domains.joinToString(",")
+            out += ":" + strategy.domains.joinToString(" ")
         }
         if (strategy.ports.isNotEmpty() && args.none { it == "-V" || it == "--pf" }) {
             val ports = strategy.ports.filter { it in 1..65535 }.distinct().sorted()
@@ -346,23 +348,13 @@ object BaseStrategies {
     fun custom(args: String) = BaseStrategy(id = "cmd", name = "Своя команда", args = splitArgs(args))
 
     private fun expand(context: Context, command: String, sni: String): String {
-        val withSni = command.replace("{sni}", sni.ifBlank { "www.google.com" })
         ensureAssets(context)
-        val blobs = Regex("""(?:(?:^|\s)(?:-l|--fake-data2?)\s+)?\{blob:([^}]+)}""")
-        val withBlobs = blobs.replace(withSni) { m ->
-            val full = m.value
-            val name = m.groupValues[1].trim()
-            val path = blobPath(context, name)
-            if (path != null) full.substringBefore("{blob:") + path else ""
-        }
-        val lists = Regex("""(?:(?:^|\s)(?:-H|--hosts)\s+)?\{listfile:([^}]+)}""")
-        val withLists = lists.replace(withBlobs) { m ->
-            val full = m.value
-            val name = m.groupValues[1].trim()
-            val path = listPath(context, name)
-            if (path != null) full.substringBefore("{listfile:") + path else ""
-        }
-        return Regex("""\{(?:blob|listfile):[^}]+}""").replace(withLists, "")
+        return BasePlaceholders.expand(
+            command = command,
+            sni = sni,
+            blobPath = { blobPath(context, it) },
+            listPath = { listPath(context, it) },
+        )
     }
 
     private fun ensureAssets(context: Context) {
