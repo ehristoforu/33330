@@ -57,8 +57,14 @@ object BaseMlAnalyzer {
             if (mobile) networkTypeName(tm?.dataNetworkType ?: 0) else if (wifi) "wifi" else if (ethernet) "ethernet" else "other"
         }.getOrDefault("unknown")
         val signal = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) caps?.signalStrength?.level else null
-        }.getOrNull() ?: runCatching { if (mobile) tm?.signalStrength?.level else null }.getOrNull() ?: -1
+            if (mobile) {
+                tm?.signalStrength?.level
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                caps?.signalStrength
+            } else {
+                null
+            }
+        }.getOrNull() ?: -1
         val validated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
         val captive = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true
         val metered = caps != null && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
@@ -260,7 +266,7 @@ object BaseMlAnalyzer {
 
     private fun carrierFrom(tm: TelephonyManager?): String {
         val raw = runCatching {
-            listOfNotNull(tm?.networkOperatorName, tm?.simOperatorName, tm?.carrierName?.toString())
+            listOfNotNull(tm?.networkOperatorName, tm?.simOperatorName)
                 .firstOrNull { it.isNotBlank() }
         }.getOrNull().orEmpty()
         return raw.trim()
