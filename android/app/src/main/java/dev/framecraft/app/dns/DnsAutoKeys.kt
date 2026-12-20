@@ -163,10 +163,10 @@ object DnsAutoKeys {
 
 
     private fun priority(profile: Profile): Int {
-        if (!profile.protocol.equals("slipnet", ignoreCase = true)) return 0
-        val cfg = runCatching { org.json.JSONObject(profile.carrierConfig) }.getOrNull() ?: return 2
+        if (!profile.protocol.equals("slipnet", ignoreCase = true)) return 2
+        val cfg = runCatching { org.json.JSONObject(profile.carrierConfig) }.getOrNull() ?: return 1
         val backend = cfg.optJSONObject("backend")?.optString("type").orEmpty().lowercase()
-        return if (backend == "ssh") 2 else 1
+        return if (backend == "ssh") 1 else 0
     }
 
     fun profiles(keys: List<String>): List<Profile> =

@@ -127,6 +127,16 @@ object CarrierManager {
         _state.value = _state.value.copy(running = false, error = e.message ?: "Ошибка", message = "")
     }
 
+    private fun probeTimeout(profile: Profile, defaultMs: Long): Long {
+        if (defaultMs > 60_000L) return defaultMs
+        val kind = NativeCarrierRegistry.kindForProfile(profile) ?: return defaultMs
+        return when (kind) {
+            CarrierKind.MASTERDNS, CarrierKind.COTTENDNS -> minOf(defaultMs, 45_000L)
+            CarrierKind.DNSTT, CarrierKind.VAYDNS, CarrierKind.SLIPSTREAM -> minOf(defaultMs, 30_000L)
+            else -> defaultMs
+        }
+    }
+
     internal fun race(
         context: Context,
         profiles: List<Profile>,
@@ -163,13 +173,13 @@ object CarrierManager {
                     runCatching { launch.close() }
                     return@submit ProbeResult(null, candidate, true, "")
                 }
-                val ready = CarrierLauncher.awaitReady(launch, timeoutMs) { cancelled() }
+                val ready = CarrierLauncher.awaitReady(launch, probeTimeout(candidate, timeoutMs)) { cancelled() }
                 if (cancelled()) {
                     runCatching { launch.close() }
                     return@submit ProbeResult(null, candidate, true, "")
                 }
                 if (ready) return@submit ProbeResult(launch, candidate, false, "")
-                val reason = CarrierLauncher.failureReason(launch, timeoutMs)
+                val reason = CarrierLauncher.failureReason(launch, probeTimeout(candidate, timeoutMs))
                 runCatching { launch.close() }
                 ProbeResult(null, candidate, false, reason)
             }

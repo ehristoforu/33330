@@ -33,7 +33,7 @@ object DnsRouter {
     class Cancelled : Exception("отменено")
 
     private const val AUTO_CONCURRENCY = 4
-    private const val AUTO_READY_TIMEOUT_MS = 36_000L
+    private const val AUTO_READY_TIMEOUT_MS = 60_000L
     private const val MANUAL_READY_TIMEOUT_MS = 90_000L
 
     private val _state = MutableStateFlow(State())

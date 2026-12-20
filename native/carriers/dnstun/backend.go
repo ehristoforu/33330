@@ -42,7 +42,15 @@ func newBackend(c backendConfig, source streamSource) (backend, error) {
 			config.Auth = append(config.Auth, ssh.PublicKeys(signer))
 		}
 		if c.Password != "" {
-			config.Auth = append(config.Auth, ssh.Password(c.Password))
+			password := c.Password
+			config.Auth = append(config.Auth, ssh.Password(password))
+			config.Auth = append(config.Auth, ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
+				answers := make([]string, len(questions))
+				for i := range answers {
+					answers[i] = password
+				}
+				return answers, nil
+			}))
 		}
 		if len(config.Auth) == 0 {
 			return nil, errors.New("SSH backend needs a password or a private key")
@@ -164,10 +172,17 @@ func (b *sshBackend) connect(ctx context.Context) (*ssh.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	deadline, hasDeadline := ctx.Deadline()
+	if hasDeadline {
+		_ = stream.SetDeadline(deadline)
+	}
 	conn, channels, requests, err := ssh.NewClientConn(stream, "backend", b.config)
 	if err != nil {
 		stream.Close()
 		return nil, fmt.Errorf("SSH: %w", err)
+	}
+	if hasDeadline {
+		_ = stream.SetDeadline(time.Time{})
 	}
 	client := ssh.NewClient(conn, channels, requests)
 	b.client = client

@@ -112,6 +112,7 @@ object NativeCarrierRegistry {
         systemDns: List<String> = dns,
         stateDir: String = "",
         privateDir: String = "",
+        resolverPool: List<String> = emptyList(),
     ): String {
         require(socksPort in 1..65535 && udpPort in 1..65535) { "Некорректный локальный порт" }
         val kind = kindForProfile(profile) ?: error("Протокол ${profile.protocol} не поддерживается native carrier")
@@ -125,7 +126,7 @@ object NativeCarrierRegistry {
             CarrierKind.FREETURN, CarrierKind.FREETURN_TCP -> freeturnConfig(profile, udpPort, credentials, stateDir)
             CarrierKind.WDTTPLUS -> wdttPlusConfig(profile, socksPort, udpPort, deviceId, credentials, privateDir)
             CarrierKind.DNSTT, CarrierKind.VAYDNS, CarrierKind.SLIPSTREAM,
-            CarrierKind.MASTERDNS, CarrierKind.COTTENDNS, CarrierKind.SOAR -> dnsTunnelConfig(profile, kind.protocol, dns, systemDns)
+            CarrierKind.MASTERDNS, CarrierKind.COTTENDNS, CarrierKind.SOAR -> dnsTunnelConfig(profile, kind.protocol, dns, systemDns, resolverPool)
             CarrierKind.S3BYPASS -> s3BypassConfig(profile)
             CarrierKind.AIVPN -> aivpnConfig(profile)
             CarrierKind.SSTP -> sstpConfig(profile)
@@ -632,7 +633,13 @@ object NativeCarrierRegistry {
         return o
     }
 
-    private fun dnsTunnelConfig(profile: Profile, type: String, dns: List<String>, systemDns: List<String>): JSONObject {
+    private fun dnsTunnelConfig(
+        profile: Profile,
+        type: String,
+        dns: List<String>,
+        systemDns: List<String>,
+        resolverPool: List<String>,
+    ): JSONObject {
         val o = NativeSchema.initialConfig(profile)
         o.put("type", type)
         require(o.optString("domain").isNotBlank()) { "DNS-туннель: не задан домен" }
@@ -641,25 +648,38 @@ object NativeCarrierRegistry {
             val raw = decodeBase64Loose(pub) ?: error("Soar: некорректный публичный ключ")
             o.put("server_public_key", java.util.Base64.getEncoder().encodeToString(raw))
         }
-        val resolvers = JSONArray()
-        for (r in systemDns.ifEmpty { dns }) if (r.isNotBlank()) resolvers.put(r)
-        if (type == "masterdns" || type == "cottendns") {
-            for (r in listOf("8.8.8.8", "1.1.1.1", "9.9.9.9", "77.88.8.8")) resolvers.put(r)
+        val profileResolvers = buildList {
+            val array = o.optJSONArray("resolvers")
+            if (array != null) {
+                for (i in 0 until array.length()) {
+                    val value = array.optString(i).trim()
+                    if (value.isNotEmpty()) add(value)
+                }
+            }
         }
-        o.put("system_resolvers", resolvers)
+        val merged = DnsResolverPool.merge(profileResolvers, systemDns.ifEmpty { dns }, type, resolverPool)
+        o.put("resolvers", JSONArray(merged))
+        val system = DnsResolverPool.merge(emptyList(), systemDns.ifEmpty { dns }, type, emptyList())
+        o.put("system_resolvers", JSONArray(system.ifEmpty { merged.take(8) }))
+        if (type == "dnstt" || type == "vaydns") {
+            if (o.optString("record_type").isBlank()) o.put("record_type", "txt")
+            if (!o.has("clientid_size")) o.put("clientid_size", 2)
+        }
+        if (type == "slipstream" && !o.has("authoritative")) o.put("authoritative", false)
         if (type == "masterdns" || type == "cottendns") {
             val enc = o.optString("encryption", "1").toIntOrNull()?.coerceIn(0, 5) ?: 1
             o.put("encryption", enc)
-            if (type == "cottendns") {
-                val cotten = o.optJSONObject("cotten") ?: JSONObject()
-                val generated = cottenNativeOptions(cotten, o.optString("domain"))
-                val userOptions = o.optJSONObject("options")
-                if (userOptions != null) {
-                    for (key in userOptions.keys()) generated.put(key, userOptions.get(key))
-                }
-                o.remove("cotten")
-                o.put("options", generated)
+            val userOptions = o.optJSONObject("options")
+            val generated = if (type == "cottendns") {
+                cottenNativeOptions(o.optJSONObject("cotten") ?: JSONObject(), o.optString("domain"))
+            } else {
+                masterNativeOptions()
             }
+            if (userOptions != null) {
+                for (key in userOptions.keys()) generated.put(key, userOptions.get(key))
+            }
+            o.remove("cotten")
+            o.put("options", generated)
         }
         for (key in listOf("backend.type", "backend.user", "backend.password", "backend.pk", "backend.method")) {
             val value = NativeSchema.getPath(o, key)?.toString().orEmpty()
@@ -822,15 +842,36 @@ object NativeCarrierRegistry {
         return if (value in allowed) value else fallback
     }
 
+    private fun masterNativeOptions(): JSONObject {
+        val o = JSONObject()
+        o.put("MIN_UPLOAD_MTU", 40)
+        o.put("MIN_DOWNLOAD_MTU", 300)
+        o.put("MAX_UPLOAD_MTU", 140)
+        o.put("MAX_DOWNLOAD_MTU", 3000)
+        o.put("MTU_TEST_RETRIES", 3)
+        o.put("MTU_TEST_TIMEOUT", 2.5)
+        o.put("MTU_TEST_PARALLELISM", 100)
+        return o
+    }
+
     private fun cottenNativeOptions(cotten: JSONObject, domain: String): JSONObject {
         val o = JSONObject()
+        o.put("TERMINAL_UI", "plain")
         o.put("STARTUP_MODE", "resolvers")
         o.put("MIN_UPLOAD_MTU", 40)
         o.put("MIN_DOWNLOAD_MTU", 300)
         o.put("MAX_UPLOAD_MTU", 140)
         o.put("MAX_DOWNLOAD_MTU", 3000)
+        o.put("MTU_TEST_RETRIES_RESOLVERS", 3)
         o.put("MTU_TEST_TIMEOUT_RESOLVERS", 2.5)
+        o.put("MTU_TEST_PARALLELISM_RESOLVERS", 100)
+        o.put("MTU_TEST_RETRIES_LOGS", 5)
         o.put("MTU_TEST_TIMEOUT_LOGS", 2.5)
+        o.put("MTU_TEST_PARALLELISM_LOGS", 32)
+        o.put("RESOLVER_RATE_LIMIT_ENABLED", true)
+        o.put("DNS_RANDOMIZE_QUERY_ID", true)
+        o.put("DNS_QNAME_CASE_RANDOMIZATION", false)
+        o.put("RESOLVER_IGNORE_INJECTED_NXDOMAIN", true)
         o.put("RESOLVER_UDP_CONNECTION_POOL_SIZE", 64)
         o.put("STREAM_QUEUE_INITIAL_CAPACITY", 128)
         o.put("ORPHAN_QUEUE_INITIAL_CAPACITY", 32)

@@ -155,8 +155,9 @@ func run() int {
 	}
 
 	// Ready means a stream reached the server; the listener opens only then.
-	for attempt := 1; ; attempt++ {
-		probeCtx, probeCancel := context.WithTimeout(ctx, 30*time.Second)
+	const maxProbeAttempts = 2
+	for attempt := 1; attempt <= maxProbeAttempts; attempt++ {
+		probeCtx, probeCancel := context.WithTimeout(ctx, 20*time.Second)
 		err = dialer.Check(probeCtx)
 		probeCancel()
 		if err == nil {
@@ -165,11 +166,14 @@ func run() int {
 		if ctx.Err() != nil {
 			return 0
 		}
-		log.Printf("[DNS] tunnel not ready (attempt %d): %v", attempt, err)
+		log.Printf("[DNS] tunnel not ready (attempt %d/%d): %v", attempt, maxProbeAttempts, err)
+		if attempt == maxProbeAttempts {
+			return 1
+		}
 		select {
 		case <-ctx.Done():
 			return 0
-		case <-time.After(time.Duration(min(attempt, 5)) * time.Second):
+		case <-time.After(time.Second):
 		}
 	}
 	listener, err := net.Listen("tcp4", c.SOCKS)

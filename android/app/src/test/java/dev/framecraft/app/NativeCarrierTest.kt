@@ -126,7 +126,9 @@ class NativeCarrierTest {
         val out = JSONObject(NativeCarrierRegistry.buildConfig(dns, 1080, 1081, creds))
         assertEquals("dnstt", out.getString("type"))
         assertEquals("127.0.0.1:1080", out.getString("socks"))
-        assertEquals(2, out.getJSONArray("system_resolvers").length())
+        assertEquals(4, out.getJSONArray("system_resolvers").length())
+        assertEquals("txt", out.getString("record_type"))
+        assertEquals(2, out.getInt("clientid_size"))
 
         val sstpCfg = JSONObject().put("type", "sstp").put("server", "vpn.example.com")
             .put("server_port", 443).put("username", "u").put("password", "p")

@@ -50,6 +50,7 @@ internal object CarrierLauncher {
                 systemDns = dns,
                 stateDir = freeturnState.absolutePath,
                 privateDir = context.noBackupFilesDir.absolutePath,
+                resolverPool = DnsResolverPool.load(context),
             )
             val isDns = NativeCarrierRegistry.isDnsProtocol(profile.protocol)
             val onLog: (String) -> Unit = { line ->

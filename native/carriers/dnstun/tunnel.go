@@ -42,21 +42,25 @@ func withPort(host, port string) string {
 	return net.JoinHostPort(strings.Trim(host, "[]"), port)
 }
 
+const dnsResolverHandshakeTimeout = 7 * time.Second
+
 // dnsTunnel keeps one KCP/Noise/smux session through a resolver and rebuilds
-// it, moving to the next resolver after repeated failures, when it breaks.
+// it, racing the configured resolvers when a session is needed.
 type dnsTunnel struct {
 	cfg       config
 	resolvers []string
 	mu        sync.Mutex
 	tunnel    *client.Tunnel
 	current   int
-	failures  int
 	closed    bool
 }
 
 func newDNSTunnel(c config) (*dnsTunnel, error) {
 	t := &dnsTunnel{cfg: c, resolvers: c.resolverList()}
-	if _, err := t.build(); err != nil {
+	if len(t.resolvers) == 0 {
+		return nil, errors.New("no resolvers configured")
+	}
+	if _, err := t.build(0); err != nil {
 		return nil, err
 	}
 	return t, nil
@@ -69,9 +73,9 @@ func duration(value string) time.Duration {
 	return 0
 }
 
-// build validates the profile and makes a tunnel for the current resolver.
-func (t *dnsTunnel) build() (*client.Tunnel, error) {
-	resolver, err := parseResolver(t.resolvers[t.current%len(t.resolvers)])
+// build validates the profile and makes a tunnel for the given resolver.
+func (t *dnsTunnel) build(index int) (*client.Tunnel, error) {
+	resolver, err := parseResolver(t.resolvers[index%len(t.resolvers)])
 	if err != nil {
 		return nil, fmt.Errorf("resolver: %w", err)
 	}
@@ -94,11 +98,12 @@ func (t *dnsTunnel) build() (*client.Tunnel, error) {
 	}
 	tunnel.IdleTimeout = duration(t.cfg.IdleTimeout)
 	tunnel.KeepAlive = duration(t.cfg.Keepalive)
+	tunnel.HandshakeTimeout = dnsResolverHandshakeTimeout
 	return tunnel, nil
 }
 
-func (t *dnsTunnel) connect() (*client.Tunnel, error) {
-	tunnel, err := t.build()
+func (t *dnsTunnel) connectAt(index int) (*client.Tunnel, error) {
+	tunnel, err := t.build(index)
 	if err != nil {
 		return nil, err
 	}
@@ -118,6 +123,57 @@ func (t *dnsTunnel) connect() (*client.Tunnel, error) {
 	return tunnel, nil
 }
 
+type resolverAttempt struct {
+	index  int
+	tunnel *client.Tunnel
+	err    error
+}
+
+func (t *dnsTunnel) connectRace(ctx context.Context) (*client.Tunnel, error) {
+	count := len(t.resolvers)
+	results := make(chan resolverAttempt, count)
+	start := t.current % count
+	for offset := 0; offset < count; offset++ {
+		index := (start + offset) % count
+		go func(index int) {
+			if err := ctx.Err(); err != nil {
+				results <- resolverAttempt{index: index, err: err}
+				return
+			}
+			tunnel, err := t.connectAt(index)
+			results <- resolverAttempt{index: index, tunnel: tunnel, err: err}
+		}(index)
+	}
+	drain := func(left int) {
+		for i := 0; i < left; i++ {
+			attempt := <-results
+			if attempt.tunnel != nil {
+				_ = attempt.tunnel.Close()
+			}
+		}
+	}
+	var lastErr error
+	remaining := count
+	for remaining > 0 {
+		select {
+		case <-ctx.Done():
+			go drain(remaining)
+			return nil, ctx.Err()
+		case attempt := <-results:
+			remaining--
+			if attempt.err == nil {
+				go drain(remaining)
+				t.current = attempt.index
+				log.Printf("[DNS] session established via resolver %d/%d", attempt.index+1, count)
+				return attempt.tunnel, nil
+			}
+			lastErr = attempt.err
+			log.Printf("[DNS] resolver %d/%d failed: %v", attempt.index+1, count, attempt.err)
+		}
+	}
+	return nil, fmt.Errorf("all resolvers failed: %w", lastErr)
+}
+
 func (t *dnsTunnel) Open(ctx context.Context) (net.Conn, error) {
 	for attempt := 0; attempt < 2; attempt++ {
 		t.mu.Lock()
@@ -125,29 +181,25 @@ func (t *dnsTunnel) Open(ctx context.Context) (net.Conn, error) {
 			t.mu.Unlock()
 			return nil, net.ErrClosed
 		}
-		if t.tunnel == nil {
-			tunnel, err := t.connect()
+		tunnel := t.tunnel
+		if tunnel == nil {
+			built, err := t.connectRace(ctx)
 			if err != nil {
-				t.failures++
-				if t.failures >= 3 && len(t.resolvers) > 1 {
-					t.current++
-					t.failures = 0
-					log.Printf("[DNS] switching to resolver %d of %d", t.current%len(t.resolvers)+1, len(t.resolvers))
-				}
 				t.mu.Unlock()
 				return nil, fmt.Errorf("session: %w", err)
 			}
-			t.tunnel = tunnel
-			log.Printf("[DNS] session established")
+			if t.closed {
+				_ = built.Close()
+				t.mu.Unlock()
+				return nil, net.ErrClosed
+			}
+			t.tunnel = built
+			tunnel = built
 		}
-		tunnel := t.tunnel
 		t.mu.Unlock()
 
 		stream, err := tunnel.OpenStream()
 		if err == nil {
-			t.mu.Lock()
-			t.failures = 0
-			t.mu.Unlock()
 			return stream, nil
 		}
 		if ctx.Err() != nil {

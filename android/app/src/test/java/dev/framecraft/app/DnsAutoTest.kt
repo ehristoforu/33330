@@ -128,12 +128,34 @@ class DnsAutoTest {
     }
 
     @Test
-    fun prioritizesSharedDnsKeysOverSlipnetSsh() {
+    fun prioritizesSlipnetKeysOverSharedDns() {
         val text = """
             ${slipnetLink("dnstt_ssh")}
             ${whiteLink("cottendns", "cottendns", "c.example.com")}
         """.trimIndent()
         val parsed = DnsAutoKeys.parseText(text, null)
-        assertEquals(listOf("cottendns", "slipnet"), parsed.profiles.map { it.protocol })
+        assertEquals(listOf("slipnet", "cottendns"), parsed.profiles.map { it.protocol })
+    }
+
+    @Test
+    fun resolverPoolDropsPrivateAndKeepsFallbacks() {
+        val merged = dev.framecraft.app.carrier.DnsResolverPool.merge(
+            listOf("10.0.0.1", "udp://8.8.4.4", "1.2.3.4:5353"),
+            listOf("192.168.1.1"),
+            "dnstt",
+            emptyList(),
+        )
+        assertEquals(listOf("8.8.4.4", "1.2.3.4:5353", "1.1.1.1", "8.8.8.8", "9.9.9.9", "77.88.8.8"), merged)
+        assertEquals("8.8.8.8:53", dev.framecraft.app.carrier.DnsResolverPool.normalize("udp://8.8.8.8:53"))
+        assertEquals(null, dev.framecraft.app.carrier.DnsResolverPool.normalize("10.44.137.4:53"))
+        assertEquals("tls://dns.example:853", dev.framecraft.app.carrier.DnsResolverPool.normalize("tls://dns.example:853"))
+        val white = dev.framecraft.app.carrier.DnsResolverPool.merge(
+            listOf("1.1.1.1"),
+            emptyList(),
+            "cottendns",
+            listOf("2.2.2.2", "10.0.0.1"),
+        )
+        assertTrue(white.contains("2.2.2.2"))
+        assertTrue(white.indexOf("1.1.1.1") < white.indexOf("2.2.2.2"))
     }
 }
