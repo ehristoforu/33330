@@ -60,11 +60,13 @@ fun DnsScanPanel(
             it.protocol in setOf("cottendns", "stormdns") && it.compatibleWithMode("dns")
         }
     }
-    var scanProfileId by remember(engineProfiles.map { it.id }) {
-        mutableStateOf(engineProfiles.firstOrNull()?.id.orEmpty())
+    var scanProfileId by remember { mutableStateOf("") }
+    val initialResolvers = remember(selectedResolver?.id, selectedProfile?.id, cfg.profiles.size) {
+        selectedResolver?.servers?.takeIf { it.isNotEmpty() }
+            ?: selectedProfile?.let { profileResolvers(it) }.orEmpty()
     }
-    var resolversText by remember(selectedResolver?.id) {
-        mutableStateOf(selectedResolver?.servers?.joinToString("\n").orEmpty())
+    var resolversText by remember(initialResolvers) {
+        mutableStateOf(initialResolvers.joinToString("\n"))
     }
     var saveOpen by remember { mutableStateOf(false) }
     val scanProfile = engineProfiles.firstOrNull { it.id == scanProfileId }
@@ -82,7 +84,7 @@ fun DnsScanPanel(
         )
         HintText("Проверяет, какие DNS-резолверы реально работают с выбранным движком. Для CottenDNS и StormDNS используется родной сканер путей, для остальных — UDP-запрос.")
         Text(
-            "Движок проверки",
+            "Движок проверки (по умолчанию быстрый UDP)",
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant,
         )
@@ -206,4 +208,12 @@ fun DnsScanPanel(
             dismissButton = { TextButton(onClick = { saveOpen = false }) { Text("Отмена") } },
         )
     }
+}
+
+private fun profileResolvers(profile: Profile): List<String> {
+    val fromConfig = runCatching {
+        val arr = org.json.JSONObject(profile.carrierConfig).optJSONArray("resolvers")
+        if (arr != null) (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() } else emptyList()
+    }.getOrDefault(emptyList())
+    return fromConfig.ifEmpty { profile.dns }.distinct()
 }

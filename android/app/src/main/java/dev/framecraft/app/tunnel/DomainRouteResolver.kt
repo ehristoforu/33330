@@ -15,14 +15,14 @@ import java.util.concurrent.TimeUnit
 object DomainRouteResolver {
     private const val FILE = "domain_routes.json"
     private const val TTL_MS = 6 * 60 * 60 * 1000L
-    private const val MAX_HOSTS = 80
+    private const val MAX_HOSTS = 512
     private const val MAX_ADDRESSES_PER_HOST = 8
 
     private data class Cached(val hosts: List<String>, val atMs: Long)
 
     @Volatile private var memory: Map<String, Cached>? = null
 
-    fun resolve(context: Context, domains: List<String>, timeoutMs: Long = 2200L): List<String> {
+    fun resolve(context: Context, domains: List<String>, timeoutMs: Long = 4500L): List<String> {
         val expanded = expandRules(domains).take(MAX_HOSTS)
         if (expanded.isEmpty()) return emptyList()
         val now = System.currentTimeMillis()
@@ -70,7 +70,7 @@ object DomainRouteResolver {
     }
 
     private fun resolveHosts(hosts: List<String>, timeoutMs: Long): Map<String, List<String>> {
-        val pool = Executors.newFixedThreadPool(minOf(6, hosts.size))
+        val pool = Executors.newFixedThreadPool(minOf(16, hosts.size))
         return try {
             val tasks = hosts.map { host ->
                 Callable {

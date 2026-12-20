@@ -53,6 +53,9 @@ object FrameCraftNetworkHelper {
     }
 
     fun pingProfile(profile: Profile): Result<Long> = runCatching {
+        if (dev.framecraft.app.carrier.NativeCarrierRegistry.isDnsProtocol(profile.protocol)) {
+            return@runCatching pingDns(profile)
+        }
         val host = profile.server.host.trim()
         require(host.isNotBlank()) { "Сервер не задан" }
         val start = System.currentTimeMillis()
@@ -85,6 +88,73 @@ object FrameCraftNetworkHelper {
             }
         }
         (System.currentTimeMillis() - start).coerceAtLeast(1L)
+    }
+
+    private fun pingDns(profile: Profile): Long {
+        val resolvers = runCatching {
+            val arr = JSONObject(profile.carrierConfig).optJSONArray("resolvers")
+            if (arr != null) (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() } else emptyList()
+        }.getOrDefault(emptyList()).ifEmpty { profile.dns }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val query = ByteArray(29).apply {
+            this[0] = 0x12; this[1] = 0x34; this[2] = 0x01; this[3] = 0x00
+            this[4] = 0x00; this[5] = 0x01
+            val name = "example.com"
+            this[12] = 7
+            var offset = 13
+            for (ch in name) this[offset++] = ch.code.toByte()
+            this[offset] = 0; this[offset + 1] = 0; this[offset + 2] = 1; this[offset + 3] = 0; this[offset + 4] = 1
+        }
+        var lastError = "нет ответа DNS"
+        for (raw in resolvers.take(4)) {
+            val cleaned = raw.removePrefix("udp://").trim()
+            if (cleaned.contains("://")) continue
+            val host: String
+            val port: Int
+            if (cleaned.startsWith("[")) {
+                val end = cleaned.indexOf(']')
+                if (end <= 1) continue
+                host = cleaned.substring(1, end)
+                port = cleaned.substring(end + 1).removePrefix(":").toIntOrNull() ?: 53
+            } else {
+                val colon = cleaned.lastIndexOf(':')
+                if (colon > 0 && cleaned.indexOf(':') == colon) {
+                    host = cleaned.substring(0, colon)
+                    port = cleaned.substring(colon + 1).toIntOrNull() ?: continue
+                } else {
+                    host = cleaned
+                    port = 53
+                }
+            }
+            if (host.isBlank() || port !in 1..65535) continue
+            val start = System.currentTimeMillis()
+            val ok = runCatching {
+                val addr = java.net.InetAddress.getByName(host)
+                java.net.DatagramSocket().use { socket ->
+                    socket.soTimeout = 900
+                    socket.connect(addr, port)
+                    socket.send(java.net.DatagramPacket(query, query.size))
+                    val buffer = ByteArray(512)
+                    val response = java.net.DatagramPacket(buffer, buffer.size)
+                    socket.receive(response)
+                    response.length >= 12 && response.data[0] == query[0] && response.data[1] == query[1] &&
+                        (response.data[3].toInt() and 0x0f) in setOf(0, 3)
+                }
+            }.getOrDefault(false)
+            if (ok) return (System.currentTimeMillis() - start).coerceAtLeast(1L)
+            lastError = "резолвер $host не ответил"
+        }
+        val host = profile.server.host.trim()
+        if (host.isNotBlank()) {
+            val start = System.currentTimeMillis()
+            val reachable = runCatching {
+                Socket().use { s -> s.connect(InetSocketAddress(host, 443), 2000) }
+            }.fold(onSuccess = { true }, onFailure = { err ->
+                err.message?.contains("refused", ignoreCase = true) == true ||
+                    err.message?.contains("ECONNREFUSED", ignoreCase = true) == true
+            })
+            if (reachable) return (System.currentTimeMillis() - start).coerceAtLeast(1L)
+        }
+        error(lastError)
     }
 
 data class VkTurnCreds(val user: String, val pass: String, val urls: List<String>) {

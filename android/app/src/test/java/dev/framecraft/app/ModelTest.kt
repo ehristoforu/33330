@@ -6,6 +6,7 @@ import dev.framecraft.app.data.SplitTunnel
 import dev.framecraft.app.data.Server
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -105,7 +106,7 @@ class ModelTest {
                     .put("profileId", "p1")
                     .put("bridges", org.json.JSONArray().put("meek 1.1.1.1:443 url=https://x"))))
         val cfg = AppConfig.fromJson(o)
-        assertEquals(7, cfg.version)
+        assertEquals(8, cfg.version)
         val bridges = cfg.profiles.filter { it.carrier == "tor" }
         assertEquals(2, bridges.size)
         assertTrue(bridges.all { it.torBridgeGroup == "Мои мосты" })
@@ -252,7 +253,45 @@ class ModelTest {
         assertEquals(456L, back.autoDns.fetchedAtMs)
         assertEquals("CottenDNS+SlipNet", back.autoDns.source)
         assertEquals(3, back.autoDns.skippedLocked)
-        assertTrue(AppConfig.fromJson(JSONObject().put("version", 3)).settings.dnsAuto)
+        assertFalse(AppConfig.fromJson(JSONObject().put("version", 3)).settings.dnsAuto)
+    }
+
+    @Test
+    fun legacyAutoModesMigrateToManual() {
+        val old = JSONObject()
+            .put("version", 7)
+            .put("settings", JSONObject().put("dnsAuto", true).put("tgRemoteAutoRefresh", true))
+        val cfg = AppConfig.fromJson(old)
+        assertFalse(cfg.settings.dnsAuto)
+        assertFalse(cfg.settings.tgRemoteAutoRefresh)
+        val fresh = AppConfig.fromJson(JSONObject().put("version", 8).put("settings", JSONObject().put("dnsAuto", true)))
+        assertTrue(fresh.settings.dnsAuto)
+    }
+
+    @Test
+    fun freshConfigUsesManualDnsAndNoTgAutoRefresh() {
+        val cfg = AppConfig.fromJson(JSONObject())
+        assertFalse(cfg.settings.dnsAuto)
+        assertEquals("balanced", cfg.settings.dnsSpeedMode)
+        assertFalse(cfg.settings.tgRemoteAutoRefresh)
+        assertEquals("", cfg.settings.tgRemoteExtraSources)
+        assertEquals(8, cfg.version)
+    }
+
+    @Test
+    fun newDnsSpeedAndTgSourcesRoundTrip() {
+        val cfg = AppConfig(
+            settings = dev.framecraft.app.data.AppSettings(
+                dnsSpeedMode = "turbo",
+                tgRemoteExtraSources = "https://raw.example/a.txt\nhttps://raw.example/b.txt",
+            ),
+        )
+        val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
+        assertEquals("turbo", back.settings.dnsSpeedMode)
+        assertEquals(cfg.settings.tgRemoteExtraSources, back.settings.tgRemoteExtraSources)
+        val unknown = JSONObject(cfg.toJson().toString())
+        unknown.getJSONObject("settings").put("dnsSpeedMode", "warp")
+        assertEquals("balanced", AppConfig.fromJson(unknown).settings.dnsSpeedMode)
     }
 
     @Test
@@ -261,7 +300,7 @@ class ModelTest {
             .put("version", 5)
             .put("settings", JSONObject().put("tgRemoteHideDead", false))
         val migrated = AppConfig.fromJson(old)
-        assertEquals(7, migrated.version)
+        assertEquals(8, migrated.version)
         assertTrue(migrated.settings.tgRemoteHideDead)
 
         val fresh = AppConfig.fromJson(JSONObject().put("version", 6).put("settings", JSONObject().put("tgRemoteHideDead", false)))
@@ -290,7 +329,7 @@ class ModelTest {
             ),
         )
         val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
-        assertEquals(7, back.version)
+        assertEquals(8, back.version)
         assertTrue(back.settings.dnsHttpProxyEnabled)
         assertEquals(9999, back.settings.dnsHttpProxyPort)
         assertEquals(1, back.subscriptions.size)

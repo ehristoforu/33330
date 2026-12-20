@@ -40,6 +40,7 @@ internal object CarrierLauncher {
             } else {
                 stateDir
             }
+            val speedMode = dev.framecraft.app.data.FrameCraftStore(context).load().settings.dnsSpeedMode
             val config = NativeCarrierRegistry.buildConfig(
                 profile = profile,
                 socksPort = tcpPort,
@@ -51,8 +52,10 @@ internal object CarrierLauncher {
                 stateDir = freeturnState.absolutePath,
                 privateDir = context.noBackupFilesDir.absolutePath,
                 resolverPool = DnsResolverPool.load(context),
+                speedMode = speedMode,
             )
             val isDns = NativeCarrierRegistry.isDnsProtocol(profile.protocol)
+            if (isDns) CoreController.log("[speed] ${kind.protocol}: режим $speedMode")
             val onLog: (String) -> Unit = { line ->
                 if (line.isNotBlank()) {
                     if (isDns) dev.framecraft.app.dns.DnsTelemetry.onLine(line)

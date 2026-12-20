@@ -115,6 +115,7 @@ object NativeCarrierRegistry {
         privateDir: String = "",
         resolverPool: List<String> = emptyList(),
         scanOnly: Boolean = false,
+        speedMode: String = "balanced",
     ): String {
         require(socksPort in 1..65535 && udpPort in 1..65535) { "Некорректный локальный порт" }
         val kind = kindForProfile(profile) ?: error("Протокол ${profile.protocol} не поддерживается native carrier")
@@ -129,7 +130,7 @@ object NativeCarrierRegistry {
             CarrierKind.WDTTPLUS -> wdttPlusConfig(profile, socksPort, udpPort, deviceId, credentials, privateDir)
             CarrierKind.DNSTT, CarrierKind.VAYDNS, CarrierKind.SLIPSTREAM,
             CarrierKind.MASTERDNS, CarrierKind.COTTENDNS, CarrierKind.STORMNDS, CarrierKind.SOAR ->
-                dnsTunnelConfig(profile, kind.protocol, dns, systemDns, resolverPool, scanOnly)
+                dnsTunnelConfig(profile, kind.protocol, dns, systemDns, resolverPool, scanOnly, speedMode)
             CarrierKind.S3BYPASS -> s3BypassConfig(profile)
             CarrierKind.AIVPN -> aivpnConfig(profile)
             CarrierKind.SSTP -> sstpConfig(profile)
@@ -654,6 +655,7 @@ object NativeCarrierRegistry {
         systemDns: List<String>,
         resolverPool: List<String>,
         scanOnly: Boolean = false,
+        speedMode: String = "balanced",
     ): JSONObject {
         val o = NativeSchema.initialConfig(profile)
         o.put("type", type)
@@ -665,7 +667,7 @@ object NativeCarrierRegistry {
             val raw = SoarConfig.publicKey(pub) ?: error("Soar: некорректный публичный ключ")
             o.put("domain", zone)
             o.put("server_public_key", java.util.Base64.getEncoder().encodeToString(raw))
-            o.put("soar", SoarConfig.normalize(o.optJSONObject("soar")))
+            o.put("soar", applySoarSpeed(SoarConfig.normalize(o.optJSONObject("soar")), speedMode))
         }
         val profileResolvers = buildList {
             val array = o.optJSONArray("resolvers")
@@ -680,7 +682,7 @@ object NativeCarrierRegistry {
         val merged = if (scanOnly) {
             val exact = LinkedHashSet<String>()
             inputResolvers.forEach { raw ->
-                val normalized = if (type == "soar") SoarConfig.normalizeResolver(raw) else DnsResolverPool.normalize(raw)
+                val normalized = if (type == "soar") SoarConfig.normalizeResolver(raw) else DnsResolverPool.normalizeForScan(raw)
                 if (normalized != null && (type != "slipstream" || !normalized.contains("://"))) exact.add(normalized)
             }
             exact.toList()
@@ -700,8 +702,8 @@ object NativeCarrierRegistry {
             o.put("encryption", enc)
             val userOptions = o.optJSONObject("options")
             val generated = when (type) {
-                "cottendns" -> cottenNativeOptions(o.optJSONObject("cotten") ?: JSONObject(), o.optString("domain"))
-                "stormdns" -> stormNativeOptions()
+                "cottendns" -> cottenNativeOptions(o.optJSONObject("cotten") ?: JSONObject(), o.optString("domain"), speedMode)
+                "stormdns" -> stormNativeOptions(speedMode)
                 else -> masterNativeOptions()
             }
             if (userOptions != null) {
@@ -878,7 +880,53 @@ object NativeCarrierRegistry {
         return o
     }
 
-    private fun stormNativeOptions(): JSONObject = JSONObject()
+    private fun normalizeSpeedMode(raw: String): String = when (raw.trim().lowercase()) {
+        "fast", "turbo" -> raw.trim().lowercase()
+        else -> "balanced"
+    }
+
+    private fun applySoarSpeed(soar: JSONObject, speedMode: String): JSONObject {
+        val speed = normalizeSpeedMode(speedMode)
+        if (speed == "balanced") return soar
+        val turbo = speed == "turbo"
+        soar.put("maxInflight", maxOf(soar.optInt("maxInflight", 128), if (turbo) 1024 else 256).coerceIn(8, 1024))
+        soar.put("maxPathWindow", maxOf(soar.optInt("maxPathWindow", 32), if (turbo) 128 else 64).coerceIn(2, 128))
+        soar.put("maxStreams", maxOf(soar.optInt("maxStreams", 128), if (turbo) 256 else 192).coerceIn(8, 256))
+        soar.put("streamWindowKiB", maxOf(soar.optInt("streamWindowKiB", 256), if (turbo) 1024 else 512).coerceIn(64, 1024))
+        soar.put("sendBufferKiB", maxOf(soar.optInt("sendBufferKiB", 64), if (turbo) 1024 else 256).coerceIn(32, 1024))
+        soar.put("holdMs", minOf(soar.optInt("holdMs", 500), if (turbo) 100 else 150).coerceIn(100, 1500))
+        soar.put("sessionIdleSeconds", maxOf(soar.optInt("sessionIdleSeconds", 90), 110).coerceIn(15, 110))
+        soar.put("maxAnswer", 1232)
+        return soar
+    }
+
+    private fun applyStormSpeed(o: JSONObject, speedMode: String) {
+        val speed = normalizeSpeedMode(speedMode)
+        if (speed == "balanced") return
+        val turbo = speed == "turbo"
+        o.put("UPLOAD_PACKET_DUPLICATION_COUNT", if (turbo) 4 else 2)
+        o.put("DOWNLOAD_PACKET_DUPLICATION_COUNT", if (turbo) 4 else 3)
+        o.put("UPLOAD_SETUP_PACKET_DUPLICATION_COUNT", if (turbo) 4 else 3)
+        o.put("DOWNLOAD_SETUP_PACKET_DUPLICATION_COUNT", if (turbo) 4 else 3)
+        o.put("RX_TX_WORKERS", if (turbo) 16 else 8)
+        o.put("TUNNEL_PROCESS_WORKERS", if (turbo) 8 else 4)
+        o.put("TUNNEL_READER_WORKERS", if (turbo) 4 else 2)
+        o.put("TUNNEL_WRITER_WORKERS", if (turbo) 4 else 2)
+        o.put("TX_CHANNEL_SIZE", if (turbo) 65536 else 16384)
+        o.put("RX_CHANNEL_SIZE", if (turbo) 65536 else 16384)
+        o.put("RESOLVER_UDP_CONNECTION_POOL_SIZE", if (turbo) 1024 else 512)
+        o.put("STREAM_QUEUE_INITIAL_CAPACITY", if (turbo) 2048 else 1024)
+        o.put("ORPHAN_QUEUE_INITIAL_CAPACITY", if (turbo) 512 else 256)
+        o.put("DNS_RESPONSE_FRAGMENT_STORE_CAPACITY", if (turbo) 4096 else 2048)
+        o.put("MAX_ACTIVE_STREAMS", if (turbo) 8192 else 4096)
+        o.put("MAX_PACKETS_PER_BATCH", if (turbo) 24 else 16)
+        o.put("ARQ_WINDOW_SIZE", if (turbo) 4096 else 2048)
+        o.put("MAX_UPLOAD_MTU", if (turbo) 200 else 180)
+        o.put("MAX_DOWNLOAD_MTU", 4000)
+        o.put("COMPRESSION_MIN_SIZE", 128)
+    }
+
+    private fun stormNativeOptions(speedMode: String = "balanced"): JSONObject = JSONObject()
         .put("STARTUP_MODE", "resolvers")
         .put("MIN_UPLOAD_MTU", 40)
         .put("MIN_DOWNLOAD_MTU", 300)
@@ -899,8 +947,9 @@ object NativeCarrierRegistry {
         .put("ORPHAN_QUEUE_INITIAL_CAPACITY", 32)
         .put("DNS_RESPONSE_FRAGMENT_STORE_CAPACITY", 256)
         .put("SOCKS_UDP_ASSOCIATE_READ_TIMEOUT_SECONDS", 30.0)
+        .also { applyStormSpeed(it, speedMode) }
 
-    private fun cottenNativeOptions(cotten: JSONObject, domain: String): JSONObject {
+    private fun cottenNativeOptions(cotten: JSONObject, domain: String, speedMode: String = "balanced"): JSONObject {
         val o = JSONObject()
         o.put("TERMINAL_UI", "plain")
         o.put("STARTUP_MODE", "resolvers")
@@ -1062,7 +1111,63 @@ object NativeCarrierRegistry {
                 }
             }
         }
+        applyCottenSpeed(o, m, max, legacy, speedMode)
         return o
+    }
+
+    private fun applyCottenSpeed(o: JSONObject, m: JSONObject, max: Boolean, legacy: Boolean, speedMode: String) {
+        val speed = normalizeSpeedMode(speedMode)
+        if (speed == "balanced") return
+        val turbo = speed == "turbo"
+        if (!legacy) {
+            o.put("CONFIG_PRESET", "speed")
+            o.put("TUNNEL_MODE", "cottenmax")
+            o.put("RESOLVER_TRANSPORT", "auto")
+            o.put("QUERY_TYPES", JSONArray(listOf("TXT", "HTTPS")))
+            o.put("QNAME_LABEL_LENGTH", 63)
+            o.put("ADAPTIVE_DUPLICATION", true)
+            o.put("ADAPTIVE_DUPLICATION_TARGET_DELIVERY", 0.95)
+            o.put("DNS_EDNS_COOKIE", true)
+            o.put("EDNS_UDP_SIZE", 4096)
+            o.put("MTU_PROBE_SAMPLES", maxOf(o.optInt("MTU_PROBE_SAMPLES", 1), 4))
+            o.put("MTU_MAX_LOSS", maxOf(o.optDouble("MTU_MAX_LOSS", 0.0), 0.25))
+            o.put("MAX_UPLOAD_MTU", maxOf(o.optInt("MAX_UPLOAD_MTU", 140), if (turbo) 200 else 180))
+            o.put("MAX_DOWNLOAD_MTU", maxOf(o.optInt("MAX_DOWNLOAD_MTU", 3000), 4000))
+            o.put("DNS_RESPONSE_FRAGMENT_STORE_CAPACITY", if (turbo) 4096 else 2048)
+            o.put("RESOLVER_UDP_CONNECTION_POOL_SIZE", if (turbo) 1024 else 512)
+            o.put("STREAM_QUEUE_INITIAL_CAPACITY", if (turbo) 2048 else 1024)
+            o.put("ORPHAN_QUEUE_INITIAL_CAPACITY", if (turbo) 512 else 256)
+            o.put("MAX_PACKETS_PER_BATCH", if (turbo) 24 else 16)
+            o.put("ARQ_WINDOW_SIZE", if (turbo) 4096 else 2048)
+            o.put("ARQ_INITIAL_RTO_SECONDS", 0.45)
+            o.put("ARQ_MAX_RTO_SECONDS", 2.5)
+            o.put("RX_TX_WORKERS", if (turbo) 16 else 8)
+            o.put("TUNNEL_PROCESS_WORKERS", if (turbo) 16 else 8)
+            o.put("TX_CHANNEL_SIZE", if (turbo) 65536 else 32768)
+            o.put("RX_CHANNEL_SIZE", if (turbo) 65536 else 32768)
+            o.put("COTTENMAX_TRAFFIC_PROFILE", "full")
+            o.put("COTTENMAX_MAX_ANSWER", 1232)
+            o.put("COTTENMAX_MAX_PATH_WINDOW", maxOf(o.optInt("COTTENMAX_MAX_PATH_WINDOW", 256), if (turbo) 512 else 256))
+            o.put("COTTENMAX_MAX_INFLIGHT", maxOf(o.optInt("COTTENMAX_MAX_INFLIGHT", 256), if (turbo) 1024 else 512))
+            o.put("COTTENMAX_HOLD_MILLISECONDS", minOf(o.optInt("COTTENMAX_HOLD_MILLISECONDS", 500), if (turbo) 100 else 150))
+            o.put("COTTENMAX_SESSION_IDLE_MILLISECONDS", 90000)
+            o.put("COTTENMAX_MAX_QNAME", maxOf(o.optInt("COTTENMAX_MAX_QNAME", 253), 253))
+            o.put("QNAME_LABEL_COUNT_JITTER", true)
+            o.put("COTTENMAX_QNAME_LOSS_GUARD", true)
+            if (turbo) {
+                o.put("COTTENMAX_FEC_DOWNLOAD_ENABLED", true)
+                o.put("COTTENMAX_FEC_DATA_SHARDS", maxOf(o.optInt("COTTENMAX_FEC_DATA_SHARDS", 4), 10).coerceIn(2, 16))
+                o.put("COTTENMAX_FEC_PARITY_SHARDS", maxOf(o.optInt("COTTENMAX_FEC_PARITY_SHARDS", 1), 2).coerceIn(1, 4))
+            }
+        } else {
+            o.put("MAX_PACKETS_PER_BATCH", if (turbo) 24 else 16)
+            o.put("STREAM_QUEUE_INITIAL_CAPACITY", if (turbo) 2048 else 1024)
+            o.put("RX_TX_WORKERS", if (turbo) 16 else 8)
+        }
+        if (max) {
+            val userMax = m.optString("trafficProfile", "").lowercase()
+            if (userMax.isBlank()) o.put("COTTENMAX_TRAFFIC_PROFILE", "full")
+        }
     }
 
     private fun normalizeWorkers(requested: Int, max: Int): Int {

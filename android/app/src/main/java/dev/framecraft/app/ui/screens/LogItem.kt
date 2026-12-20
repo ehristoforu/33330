@@ -107,6 +107,9 @@ internal fun logCategoryColor(category: LogCategory, primary: Color): Color = wh
     LogCategory.TOR -> Color(0xFF8B5CF6)
     LogCategory.BASE -> Color(0xFFEAB308)
     LogCategory.TGPROXY -> Color(0xFF2DD4BF)
+    LogCategory.SCAN -> Color(0xFF22C55E)
+    LogCategory.SPEED -> Color(0xFFF59E0B)
+    LogCategory.ROUTING -> Color(0xFF6366F1)
     LogCategory.PROBE -> FrameCraftColors.connected
     LogCategory.CORE -> Color(0xFF94A3B8)
     LogCategory.SYSTEM -> Color(0xFF94A3B8)

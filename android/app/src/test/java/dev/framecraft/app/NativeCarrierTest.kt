@@ -542,4 +542,58 @@ class NativeCarrierTest {
         assertTrue(out.getJSONArray("resolvers").toString().contains("8.8.8.8"))
     }
 
+    @Test
+    fun speedModesPatchEngineOptions() {
+        val cottenCfg = JSONObject()
+            .put("type", "cottendns")
+            .put("domain", "t.example.com")
+            .put("mkey", "0123456789abcdef0123456789abcdef")
+            .put("resolvers", JSONArray().put("8.8.8.8"))
+        val cotten = Profile(id = "c1", protocol = "cottendns", carrierConfig = cottenCfg.toString())
+        val fast = JSONObject(NativeCarrierRegistry.buildConfig(cotten, 1080, 1081, creds, speedMode = "fast"))
+        val fastOpts = fast.getJSONObject("options")
+        assertEquals("speed", fastOpts.getString("CONFIG_PRESET"))
+        assertEquals("cottenmax", fastOpts.getString("TUNNEL_MODE"))
+        assertEquals(180, fastOpts.getInt("MAX_UPLOAD_MTU"))
+        assertEquals(4000, fastOpts.getInt("MAX_DOWNLOAD_MTU"))
+
+        val turbo = JSONObject(NativeCarrierRegistry.buildConfig(cotten, 1080, 1081, creds, speedMode = "turbo"))
+        val turboOpts = turbo.getJSONObject("options")
+        assertTrue(turboOpts.getBoolean("COTTENMAX_FEC_DOWNLOAD_ENABLED"))
+        assertTrue(turboOpts.getInt("COTTENMAX_MAX_INFLIGHT") >= 1024)
+
+        val stormCfg = JSONObject()
+            .put("type", "stormdns")
+            .put("domain", "s.example.com")
+            .put("mkey", "0123456789abcdef0123456789abcdef")
+            .put("resolvers", JSONArray().put("9.9.9.9"))
+        val storm = Profile(id = "s1", protocol = "stormdns", carrierConfig = stormCfg.toString())
+        val stormFast = JSONObject(NativeCarrierRegistry.buildConfig(storm, 1080, 1081, creds, speedMode = "fast"))
+        val sOpts = stormFast.getJSONObject("options")
+        assertEquals(8, sOpts.getInt("RX_TX_WORKERS"))
+        assertEquals(16384, sOpts.getInt("TX_CHANNEL_SIZE"))
+        assertEquals(512, sOpts.getInt("RESOLVER_UDP_CONNECTION_POOL_SIZE"))
+    }
+
+    @Test
+    fun scanConfigKeepsPrivateAndStandardResolvers() {
+        val privateAddr = dev.framecraft.app.carrier.DnsResolverPool.normalizeForScan("10.0.0.2")
+        assertEquals("10.0.0.2", privateAddr)
+        assertEquals("192.168.1.1:5353", dev.framecraft.app.carrier.DnsResolverPool.normalizeForScan("192.168.1.1:5353"))
+        assertNull(dev.framecraft.app.carrier.DnsResolverPool.normalizeForScan("bad host"))
+        val profile = Profile(
+            id = "s2",
+            protocol = "stormdns",
+            carrierConfig = JSONObject()
+                .put("type", "stormdns")
+                .put("domain", "s.example.com")
+                .put("mkey", "0123456789abcdef0123456789abcdef")
+                .put("resolvers", JSONArray().put("10.0.0.2"))
+                .toString(),
+        )
+        val cfg = JSONObject(NativeCarrierRegistry.buildScanConfig(profile, listOf("10.0.0.2", "8.8.8.8")))
+        assertEquals(2, cfg.getJSONArray("resolvers").length())
+        assertEquals("10.0.0.2", cfg.getJSONArray("resolvers").getString(0))
+    }
+
 }

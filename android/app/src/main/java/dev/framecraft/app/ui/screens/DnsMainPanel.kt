@@ -44,6 +44,8 @@ fun DnsMainPanel(
     onSelectProfile: (Profile) -> Unit,
     onOpenProfiles: () -> Unit,
     onOpenResolvers: () -> Unit,
+    speedMode: String,
+    onSpeedMode: (String) -> Unit,
 ) {
     val auto = cfg.settings.dnsAuto
     DnsAutoModeCard(auto = auto) { enabled -> vm.setDnsAuto(enabled) }
@@ -117,15 +119,45 @@ fun DnsMainPanel(
                 )
             }
             AppSecondaryButton(
-                text = "Выбрать резолверы",
+                text = "Пресеты резолверов",
                 onClick = onOpenResolvers,
                 modifier = Modifier.fillMaxWidth(),
                 height = 44.dp,
             )
         }
     }
+    DnsSpeedCard(speedMode = speedMode, onSelect = onSpeedMode)
     DnsProxyCard(vm = vm, cfg = cfg)
     ProbeCard(vm = vm)
+}
+
+@Composable
+private fun DnsSpeedCard(speedMode: String, onSelect: (String) -> Unit) {
+    AppSectionCard(
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "Скорость DNS",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ProtocolChip("Обычный", speedMode == "balanced", modifier = Modifier.weight(1f)) { onSelect("balanced") }
+            ProtocolChip("Быстрый", speedMode == "fast", modifier = Modifier.weight(1f)) { onSelect("fast") }
+            ProtocolChip("Турбо", speedMode == "turbo", modifier = Modifier.weight(1f)) { onSelect("turbo") }
+        }
+        HintText(
+            when (speedMode) {
+                "fast" -> "Быстрый: больше окон, параллельных запросов и повторов пакетов. Применяется при следующем подключении."
+                "turbo" -> "Турбо: максимальные окна, буферы и FEC-восстановление для максимальной пропускной способности. Применяется при следующем подключении."
+                else -> "Обычный: сбалансированные параметры движка."
+            },
+        )
+    }
 }
 
 @Composable

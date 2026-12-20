@@ -309,7 +309,8 @@ data class AppSettings(
     val autoProbeAfterConnect: Boolean = true,
     val autoPickBestProfile: Boolean = false,
     val baseAuto: Boolean = true,
-    val dnsAuto: Boolean = true,
+    val dnsAuto: Boolean = false,
+    val dnsSpeedMode: String = "balanced",
     val baseStrategy: String = "",
     val baseStrategyWifi: String = "",
     val baseStrategyMobile: String = "",
@@ -337,7 +338,8 @@ data class AppSettings(
     val tgProxyBufferKb: Int = 256,
     val tgProxyMode: String = "local",
     val tgRemoteSourceUrl: String = TG_REMOTE_SOURCE_URL,
-    val tgRemoteAutoRefresh: Boolean = true,
+    val tgRemoteAutoRefresh: Boolean = false,
+    val tgRemoteExtraSources: String = "",
     val tgRemoteIntervalMin: Int = 30,
     val tgRemoteTimeoutSec: Int = 5,
     val tgRemoteConcurrency: Int = 8,
@@ -388,7 +390,7 @@ data class ManagedHost(
 }
 
 data class AppConfig(
-    val version: Int = 7,
+    val version: Int = 8,
     val activeId: String = "",
     val settings: AppSettings = AppSettings(),
     val profiles: List<Profile> = emptyList(),
@@ -436,6 +438,7 @@ data class AppConfig(
             put("autoPickBestProfile", settings.autoPickBestProfile)
             put("baseAuto", settings.baseAuto)
             put("dnsAuto", settings.dnsAuto)
+            put("dnsSpeedMode", settings.dnsSpeedMode)
             put("baseStrategy", settings.baseStrategy)
             put("baseStrategyWifi", settings.baseStrategyWifi)
             put("baseStrategyMobile", settings.baseStrategyMobile)
@@ -464,6 +467,7 @@ data class AppConfig(
             put("tgProxyMode", settings.tgProxyMode)
             put("tgRemoteSourceUrl", settings.tgRemoteSourceUrl)
             put("tgRemoteAutoRefresh", settings.tgRemoteAutoRefresh)
+            put("tgRemoteExtraSources", settings.tgRemoteExtraSources)
             put("tgRemoteIntervalMin", settings.tgRemoteIntervalMin)
             put("tgRemoteTimeoutSec", settings.tgRemoteTimeoutSec)
             put("tgRemoteConcurrency", settings.tgRemoteConcurrency)
@@ -535,7 +539,7 @@ data class AppConfig(
                 ?: SplitTunnel()
 
             return AppConfig(
-                version = 7,
+                version = 8,
                 activeId = o.optString("activeId"),
                 settings = AppSettings(
                     theme = s.optString("theme", "system"),
@@ -571,7 +575,8 @@ data class AppConfig(
                     autoProbeAfterConnect = s.optBoolean("autoProbeAfterConnect", true),
                     autoPickBestProfile = s.optBoolean("autoPickBestProfile", false),
                     baseAuto = s.optBoolean("baseAuto", true),
-                    dnsAuto = s.optBoolean("dnsAuto", true),
+                    dnsAuto = if (oldVersion < 8) false else s.optBoolean("dnsAuto", false),
+                    dnsSpeedMode = s.optString("dnsSpeedMode", "balanced").let { if (it == "fast" || it == "turbo") it else "balanced" },
                     baseStrategy = s.optString("baseStrategy"),
                     baseStrategyWifi = s.optString("baseStrategyWifi"),
                     baseStrategyMobile = s.optString("baseStrategyMobile"),
@@ -603,7 +608,8 @@ data class AppConfig(
                     tgRemoteSourceUrl = s.optString("tgRemoteSourceUrl").trim().takeIf {
                         it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/")
                     } ?: TG_REMOTE_SOURCE_URL,
-                    tgRemoteAutoRefresh = s.optBoolean("tgRemoteAutoRefresh", true),
+                    tgRemoteAutoRefresh = if (oldVersion < 8) false else s.optBoolean("tgRemoteAutoRefresh", false),
+                    tgRemoteExtraSources = s.optString("tgRemoteExtraSources").trim(),
                     tgRemoteIntervalMin = s.optInt("tgRemoteIntervalMin", 30).coerceIn(5, 240),
                     tgRemoteTimeoutSec = s.optInt("tgRemoteTimeoutSec", 5).coerceIn(3, 12),
                     tgRemoteConcurrency = s.optInt("tgRemoteConcurrency", 8).coerceIn(1, 12),

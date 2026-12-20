@@ -2,11 +2,9 @@ package dev.framecraft.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -15,17 +13,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.dns.DnsRuntimeState
-import dev.framecraft.app.ui.components.AppPrimaryButton
-import dev.framecraft.app.ui.components.AppSecondaryButton
-import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.Pill
+import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.theme.FrameCraftColors
 
 @Composable
@@ -56,51 +49,36 @@ fun DnsHeroCard(
         coreError -> colors.error
         else -> colors.onSurfaceVariant
     }
-    AppSectionCard(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    val message = when {
+        routerError && routerMessage.isNotBlank() -> routerMessage
+        coreRunning && runtime.hasProgress -> runtime.phaseLabel + if (runtime.valid > 0) " · рабочих ${runtime.valid}" else ""
+        else -> ""
+    }
+    ConnectionHeroCard(
+        title = coreTitle,
+        subtitle = subtitle,
+        statusLabel = statusLabel,
+        statusTone = tone,
+        secondaryLabel = "Профили",
+        onSecondary = onOpenProfiles,
+        secondaryIcon = Icons.Filled.FolderOpen,
+        primaryLabel = when {
+            coreRunning -> "Отмена"
+            cooldown > 0 -> "Подождите $cooldown с"
+            else -> "Подключить"
+        },
+        onPrimary = { if (coreRunning) onDisconnect() else onConnect() },
+        primaryEnabled = coreRunning || cooldown == 0,
+        primaryIcon = if (coreRunning) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
+        primaryContainerColor = if (coreRunning) colors.error else colors.primary,
+        primaryContentColor = if (coreRunning) colors.onError else colors.onPrimary,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            DnsOrb(
-                active = coreConnected,
-                busy = coreRunning,
-                error = coreError && !coreRunning,
-                progress = if (runtime.percent > 0) runtime.percent / 100f else null,
-                modifier = Modifier.size(74.dp),
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        coreTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Pill(statusLabel, tone = tone)
-                }
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
         if (coreRunning && runtime.hasProgress) {
-            val label = runtime.phaseLabel
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label, style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                Text(runtime.phaseLabel, style = MaterialTheme.typography.labelSmall, color = colors.primary)
                 if (runtime.percent > 0) {
                     Text("${runtime.percent}%", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 }
@@ -118,10 +96,7 @@ fun DnsHeroCard(
             }
         }
         if (runtime.hasTraffic) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DnsMetric("Скорость", runtime.speedText(), Modifier.weight(1.3f))
                 DnsMetric("Трафик", runtime.trafficText(), Modifier.weight(1f))
                 DnsMetric("Потери", "%.1f%%".format(runtime.lossPercent), Modifier.weight(0.8f))
@@ -141,11 +116,6 @@ fun DnsHeroCard(
                 )
             }
         }
-        val message = when {
-            routerError && routerMessage.isNotBlank() -> routerMessage
-            coreRunning && runtime.hasProgress -> runtime.phaseLabel + if (runtime.valid > 0) " · рабочих ${runtime.valid}" else ""
-            else -> ""
-        }
         if (message.isNotBlank()) {
             Text(
                 message,
@@ -153,30 +123,6 @@ fun DnsHeroCard(
                 color = if (routerError) colors.error else colors.primary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AppSecondaryButton(
-                text = "Профили",
-                onClick = onOpenProfiles,
-                modifier = Modifier.weight(1f),
-                icon = Icons.Filled.FolderOpen,
-            )
-            AppPrimaryButton(
-                text = when {
-                    coreRunning -> "Отмена"
-                    cooldown > 0 -> "Подождите $cooldown с"
-                    else -> "Подключить"
-                },
-                onClick = { if (coreRunning) onDisconnect() else onConnect() },
-                modifier = Modifier.weight(1f),
-                enabled = coreRunning || cooldown == 0,
-                icon = if (coreRunning) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
-                containerColor = if (coreRunning) colors.error else colors.primary,
-                contentColor = if (coreRunning) colors.onError else colors.onPrimary,
             )
         }
     }

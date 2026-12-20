@@ -82,6 +82,54 @@ object DnsCatalog {
             .putString("key", keyId).putString("resolver", resolverId).apply()
     }
 
+    fun upsertAndSelect(
+        context: Context,
+        keyId: String,
+        name: String,
+        servers: List<String>,
+        autoSelect: Boolean = true,
+    ): DnsResolverPreset? {
+        val clean = servers.map { it.trim() }
+            .filter { it.isNotEmpty() && it.length <= 253 && it.none(Char::isISOControl) }
+            .distinct()
+        if (clean.isEmpty()) return null
+        val data = load(context)
+        val presetName = name.trim().take(64).ifBlank { clean.first() }
+        val existing = data.resolvers.firstOrNull { it.name.equals(presetName, ignoreCase = true) && it.servers == clean }
+            ?: data.resolvers.firstOrNull { it.servers == clean }
+        val uniqueName = when {
+            existing != null -> existing.name
+            data.resolvers.any { it.name.equals(presetName, ignoreCase = true) } -> {
+                var candidate = presetName.take(40) + " · " + clean.first().take(20)
+                var index = 2
+                while (data.resolvers.any { it.name.equals(candidate, ignoreCase = true) }) {
+                    candidate = presetName.take(40) + " #" + index
+                    index++
+                }
+                candidate
+            }
+            else -> presetName
+        }
+        val preset = existing?.copy(servers = clean)
+            ?: DnsResolverPreset(id = "preset-" + UUID.randomUUID().toString(), name = uniqueName, servers = clean)
+        val next = if (existing != null) {
+            data.resolvers.map { if (it.id == existing.id) preset else it }
+        } else {
+            data.resolvers + preset
+        }
+        save(context, data.copy(resolvers = next))
+        if (autoSelect) {
+            val currentId = selectedResolverId(context)
+            val currentKey = selectedKeyId(context)
+            val valid = currentId.isNotBlank() && next.any { it.id == currentId }
+            if (!valid || currentKey != keyId) select(context, keyId, preset.id)
+        }
+        return preset
+    }
+
+    fun findPreset(context: Context, id: String): DnsResolverPreset? =
+        load(context).resolvers.firstOrNull { it.id == id }
+
     fun parseServers(raw: String): List<String> = raw.lines()
         .flatMap { it.split(',', ' ', ';') }
         .map { it.trim() }

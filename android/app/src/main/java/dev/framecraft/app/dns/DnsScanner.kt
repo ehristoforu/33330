@@ -27,6 +27,9 @@ object DnsScanner {
 
     fun start(context: Context, profile: Profile?, resolvers: List<String>) {
         val cleaned = resolvers.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        dev.framecraft.app.tunnel.CoreController.log(
+            "[scan] старт · ${profile?.protocol ?: "udp"} · резолверов ${cleaned.size}",
+        )
         if (cleaned.isEmpty()) {
             _state.value = DnsScanState(phase = "failed", error = "Добавьте хотя бы один резолвер", message = "Нет резолверов")
             return
@@ -40,8 +43,10 @@ object DnsScanner {
         } else null
         val binary = engineKind?.let { NativeCarrierRegistry.executable(app, it) }
         if (profile != null && engineKind != null && binary != null) {
+            dev.framecraft.app.tunnel.CoreController.log("[scan] движок ${profile.protocol}")
             startEngineScan(app, profile, binary, engineKind.executable, cleaned)
         } else {
+            dev.framecraft.app.tunnel.CoreController.log("[scan] движок UDP")
             startUdpScan(cleaned)
         }
     }
@@ -191,7 +196,7 @@ object DnsScanner {
     private data class Endpoint(val label: String, val host: String, val port: Int)
 
     private fun resolverEndpoint(raw: String): Endpoint? {
-        val normalized = dev.framecraft.app.carrier.DnsResolverPool.normalize(raw)
+        val normalized = dev.framecraft.app.carrier.DnsResolverPool.normalizeForScan(raw)
             ?: dev.framecraft.app.carrier.SoarConfig.normalizeResolver(raw)
             ?: return null
         if (normalized.contains("://")) return null
@@ -255,6 +260,13 @@ object DnsScanner {
     }
 
     private fun finish(phase: String, message: String, error: String = "") {
+        runCatching {
+            val cur = _state.value
+            dev.framecraft.app.tunnel.CoreController.log(
+                "[scan] $phase · рабочих ${cur.valid} · отклонено ${cur.rejected} · ${message.take(80)}" +
+                    if (error.isNotBlank()) " · ${error.take(80)}" else "",
+            )
+        }
         synchronized(lock) {
             val current = _state.value
             _state.value = current.copy(

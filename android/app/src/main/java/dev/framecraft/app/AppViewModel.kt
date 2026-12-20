@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.DnsAutoCache
+import dev.framecraft.app.data.DnsCatalog
 import dev.framecraft.app.data.DnsSubscription
 import dev.framecraft.app.data.DnsSubscriptions
 import dev.framecraft.app.base.TgProxyRemote
@@ -42,6 +43,9 @@ import dev.framecraft.app.tunnel.DiagResult
 import dev.framecraft.app.tunnel.LogEntry
 import dev.framecraft.app.tunnel.PipelineStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,7 +82,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             while (isActive) {
                 delay(30_000L)
                 autoRefreshTgRemote(getApplication())
-                refreshDueDnsSubscriptions()
             }
         }
     }
@@ -188,20 +191,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addFromLink(raw: String, passphrase: String = ""): Boolean {
         return runCatching {
             val list = LinkParser.parseMany(raw, passphrase)
-            list.forEach { store.upsertProfile(it) }
+            val app = getApplication<Application>()
+            val prepared = list.map { profile ->
+                val servers = resolversOf(profile)
+                if (servers.isNotEmpty() && NativeCarrierRegistry.isDnsProtocol(profile.protocol)) {
+                    val name = profile.name.ifBlank { profile.server.host.ifBlank { profile.protocol } }
+                    DnsCatalog.upsertAndSelect(app, profile.id, name, servers, autoSelect = true)
+                    if (profile.dns == servers) profile else profile.copy(dns = servers)
+                } else {
+                    profile
+                }
+            }
+            prepared.forEach { store.upsertProfile(it) }
             val loaded = store.load()
             val mode = loaded.settings.netMode
             val current = loaded.profiles.firstOrNull { it.id == loaded.activeId }
             val needsActive = loaded.activeId.isBlank() || current == null || !current.compatibleWithMode(mode)
             val pick = if (needsActive) {
-                list.firstOrNull { it.compatibleWithMode(mode) }
-                    ?: list.firstOrNull().takeIf { loaded.activeId.isBlank() }
+                prepared.firstOrNull { it.compatibleWithMode(mode) }
+                    ?: prepared.firstOrNull().takeIf { loaded.activeId.isBlank() }
             } else null
             _cfg.value = if (pick != null) store.setActive(pick.id) else loaded
-            _message.value = if (list.size == 1) {
-                "Профиль «${list.first().name.ifBlank { list.first().server.host }}» добавлен"
+            _message.value = if (prepared.size == 1) {
+                "Профиль «${prepared.first().name.ifBlank { prepared.first().server.host }}» добавлен"
             } else {
-                "Добавлено профилей: ${list.size}"
+                "Добавлено профилей: ${prepared.size}"
             }
             true
         }.getOrElse {
@@ -411,6 +425,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             dev.framecraft.app.tunnel.ProbeRunner.markRunning()
             dev.framecraft.app.tunnel.CoreController.feedLine("PROBE")
+        }
+    }
+
+    private fun resolversOf(profile: Profile): List<String> {
+        val fromConfig = runCatching {
+            val arr = org.json.JSONObject(profile.carrierConfig).optJSONArray("resolvers")
+            if (arr != null) (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() } else emptyList()
+        }.getOrDefault(emptyList())
+        if (fromConfig.isNotEmpty()) return fromConfig.distinct()
+        return profile.dns.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
+
+    fun pingAllProfiles() {
+        val c = _cfg.value
+        val mode = c.settings.netMode
+        if (mode == "tor") {
+            c.profiles.filter { it.compatibleWithMode("tor") && it.torBridges.isNotBlank() }.forEach { pingBridge(it) }
+            return
+        }
+        val list = c.profiles.filter { p ->
+            p.compatibleWithMode(mode) && (p.server.host.isNotBlank() || NativeCarrierRegistry.isDnsProtocol(p.protocol))
+        }
+        if (list.isEmpty()) {
+            notify("Нет профилей для проверки")
+            return
+        }
+        viewModelScope.launch {
+            _pinging.value = _pinging.value + list.map { it.id }.toSet()
+            val results = coroutineScope {
+                list.map { p -> async { p to pingOne(p) } }.awaitAll()
+            }
+            _pings.value = _pings.value + results.associate { (p, r) ->
+                p.id to r.fold(
+                    onSuccess = { "$it мс" },
+                    onFailure = { "Ошибка: ${it.message?.take(32) ?: "нет ответа"}" },
+                )
+            }
+            _pinging.value = _pinging.value - list.map { it.id }.toSet()
+            val ok = results.count { it.second.isSuccess }
+            notify("Проверено ${list.size}: доступно $ok")
         }
     }
 

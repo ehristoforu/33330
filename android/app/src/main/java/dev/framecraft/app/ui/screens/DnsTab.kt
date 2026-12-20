@@ -34,6 +34,7 @@ fun DnsTab(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onOpenProfiles: () -> Unit,
+    onOpenResolvers: () -> Unit = onOpenProfiles,
 ) {
     val ctx = LocalContext.current
     val cfg by vm.cfg.collectAsStateWithLifecycle()
@@ -42,26 +43,19 @@ fun DnsTab(
     val runtime by vm.dnsRuntime.collectAsStateWithLifecycle()
     val auto = cfg.settings.dnsAuto
     var tab by remember { mutableStateOf("connect") }
-    var catalog by remember { mutableStateOf(DnsCatalog.load(ctx)) }
-    var selectedProfileId by remember { mutableStateOf(DnsCatalog.selectedKeyId(ctx)) }
-    var selectedResolverId by remember { mutableStateOf(DnsCatalog.selectedResolverId(ctx)) }
-    var editResolver by remember { mutableStateOf<DnsResolverPreset?>(null) }
-    var newResolver by remember { mutableStateOf(false) }
-
     val dnsProfiles = cfg.profiles.filter { it.compatibleWithMode("dns") }
+    var catalog by remember(cfg.profiles, cfg.activeId) { mutableStateOf(DnsCatalog.load(ctx)) }
+    var selectedProfileId by remember(cfg.profiles, cfg.activeId) { mutableStateOf(DnsCatalog.selectedKeyId(ctx)) }
     val selectedProfile = dnsProfiles.firstOrNull { it.id == selectedProfileId }
         ?: dnsProfiles.firstOrNull { it.id == cfg.activeId }
         ?: dnsProfiles.firstOrNull()
-    val selectedResolver = catalog.resolvers.firstOrNull { it.id == selectedResolverId } ?: catalog.resolvers.firstOrNull()
+    val selectedResolverId = DnsCatalog.selectedResolverId(ctx)
+    val selectedResolver = catalog.resolvers.firstOrNull { it.id == selectedResolverId }
+        ?: catalog.resolvers.firstOrNull()
 
     fun persist(next: DnsCatalogData) {
         catalog = next
         DnsCatalog.save(ctx, next)
-    }
-
-    fun chooseResolver(preset: DnsResolverPreset) {
-        selectedResolverId = preset.id
-        DnsCatalog.select(ctx, selectedProfile?.id.orEmpty(), preset.id)
     }
 
     fun connectDns() {
@@ -83,10 +77,16 @@ fun DnsTab(
             return
         }
         if (resolver == null || resolver.servers.isEmpty()) {
-            vm.notify("Выберите список DNS-резолверов")
+            vm.notify("Выберите пресет резолверов в профилях")
             return
         }
-        val prepared = profile.copy(dns = resolver.servers)
+        val updatedCfg = runCatching {
+            org.json.JSONObject(profile.carrierConfig).put(
+                "resolvers",
+                org.json.JSONArray(resolver.servers),
+            ).toString()
+        }.getOrDefault(profile.carrierConfig)
+        val prepared = profile.copy(dns = resolver.servers, carrierConfig = updatedCfg)
         DnsCatalog.select(ctx, profile.id, resolver.id)
         CoreController.log("[dns] профиль «${profile.name}» (${profile.protocol}), резолверов: ${resolver.servers.size}")
         vm.saveProfile(prepared)
@@ -119,18 +119,11 @@ fun DnsTab(
     ) {
         AppScreenHeader(
             title = "DNS",
-            subtitle = when (tab) {
-                "resolvers" -> "Списки DNS-резолверов"
-                "subs" -> "Подписки DNS-профилей"
-                "scan" -> "Проверка резолверов"
-                else -> autoSubtitle
-            },
+            subtitle = if (tab == "scan") "Проверка резолверов" else autoSubtitle,
         )
         SegmentedModeSwitch(
             options = listOf(
                 SwitchOption("connect", "Туннель"),
-                SwitchOption("resolvers", "Резолверы"),
-                SwitchOption("subs", "Подписки"),
                 SwitchOption("scan", "Сканер"),
             ),
             selected = tab,
@@ -138,24 +131,6 @@ fun DnsTab(
         )
 
         when (tab) {
-            "resolvers" -> DnsResolverPanel(
-                catalog = catalog,
-                selectedResolverId = selectedResolver?.id.orEmpty(),
-                selectedProfile = selectedProfile,
-                onSelect = { preset -> chooseResolver(preset) },
-                onAdd = { newResolver = true },
-                onEdit = { editResolver = it },
-                onDelete = { item ->
-                    val next = catalog.copy(resolvers = catalog.resolvers.filterNot { it.id == item.id })
-                    if (selectedResolver?.id == item.id) {
-                        val fallback = next.resolvers.firstOrNull()
-                        selectedResolverId = fallback?.id.orEmpty()
-                        DnsCatalog.select(ctx, selectedProfile?.id.orEmpty(), fallback?.id.orEmpty())
-                    }
-                    persist(next)
-                },
-            )
-            "subs" -> DnsSubscriptionsPanel(vm = vm)
             "scan" -> DnsScanPanel(
                 vm = vm,
                 cfg = cfg,
@@ -164,7 +139,7 @@ fun DnsTab(
                 selectedResolver = selectedResolver,
                 onAddPreset = { preset ->
                     persist(catalog.copy(resolvers = catalog.resolvers + preset))
-                    chooseResolver(preset)
+                    DnsCatalog.upsertAndSelect(ctx, selectedProfile?.id.orEmpty(), preset.name, preset.servers)
                 },
             )
             else -> {
@@ -194,25 +169,14 @@ fun DnsTab(
                         DnsCatalog.select(ctx, profile.id, selectedResolver?.id.orEmpty())
                     },
                     onOpenProfiles = onOpenProfiles,
-                    onOpenResolvers = { tab = "resolvers" },
+                    onOpenResolvers = onOpenResolvers,
+                    speedMode = cfg.settings.dnsSpeedMode,
+                    onSpeedMode = { mode ->
+                        vm.updateSettings { it.copy(dnsSpeedMode = mode) }
+                        CoreController.log("[speed] DNS-туннель: $mode")
+                    },
                 )
             }
         }
-    }
-
-    val resolverDialog = editResolver
-    if (newResolver || resolverDialog != null) {
-        DnsResolverDialog(
-            initial = resolverDialog,
-            onDismiss = { newResolver = false; editResolver = null },
-            onSave = { item ->
-                val next = if (resolverDialog == null) catalog.resolvers + item
-                else catalog.resolvers.map { if (it.id == item.id) item else it }
-                persist(catalog.copy(resolvers = next))
-                chooseResolver(item)
-                newResolver = false
-                editResolver = null
-            },
-        )
     }
 }

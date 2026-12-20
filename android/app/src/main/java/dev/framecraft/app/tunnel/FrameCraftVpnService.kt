@@ -63,6 +63,8 @@ class FrameCraftVpnService : VpnService() {
     private val networkLock = Any()
     @Volatile private var defaultNetwork: Network? = null
     @Volatile private var lastNetKey = ""
+    @Volatile private var lastLinkKey = ""
+    @Volatile private var screenOffAt = 0L
     @Volatile private var netGen = 0
     private val reconnectGen = java.util.concurrent.atomic.AtomicLong(0L)
     private var wakeLock: PowerManager.WakeLock? = null
@@ -387,6 +389,7 @@ class FrameCraftVpnService : VpnService() {
         val routing = appSettings?.routing ?: dev.framecraft.app.data.SplitTunnel()
         applyRouting(builder, routing)
         applyRoutingPackages(builder, routing)
+        applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
@@ -574,6 +577,7 @@ class FrameCraftVpnService : VpnService() {
         val routing = appSettings?.routing ?: dev.framecraft.app.data.SplitTunnel()
         applyRouting(builder, routing)
         applyRoutingPackages(builder, routing)
+        applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
@@ -638,7 +642,8 @@ class FrameCraftVpnService : VpnService() {
             val dns = p.dns.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
             dns.forEach { runCatching { builder.addDnsServer(it) } }
             applyRoutingPackages(builder, cfg.settings.routing)
-            val fd = runCatching { builder.establish() }.getOrElse { error ->
+            applyUnderlying(builder)
+        val fd = runCatching { builder.establish() }.getOrElse { error ->
                 fatal("TUN: establish(): ${error.message ?: error.javaClass.simpleName}")
                 return@thread
             } ?: run {
@@ -812,7 +817,7 @@ class FrameCraftVpnService : VpnService() {
     private fun startDnsHealthWatch(session: Int, profile: Profile, auto: Boolean) {
         thread(name = "framecraft-dns-watch", isDaemon = true) {
             var fails = 0
-            var nextProbe = if (auto) System.currentTimeMillis() + 8_000L else Long.MAX_VALUE
+            var nextProbe = System.currentTimeMillis() + 8_000L
             while (!dnsStale(session) && hevOn) {
                 if (!sleepQuietly(3_000L)) return@thread
                 if (dnsStale(session) || !hevOn) return@thread
@@ -833,10 +838,10 @@ class FrameCraftVpnService : VpnService() {
                     if (auto) rotateDns(err) else fatal(err)
                     return@thread
                 }
-                if (!auto || networkDown) continue
+                if (networkDown) continue
                 val now = System.currentTimeMillis()
                 if (now < nextProbe) continue
-                nextProbe = now + 20_000L
+                nextProbe = now + if (auto) 20_000L else 15_000L
                 val creds = CarrierManager.currentCredentials()
                 if (probeDnsSocks(CarrierManager.currentSocksPort(), creds?.username.orEmpty(), creds?.password.orEmpty())) {
                     fails = 0
@@ -846,7 +851,7 @@ class FrameCraftVpnService : VpnService() {
                 val label = profile.name.ifBlank { profile.protocol }
                 CoreController.log("[dns] проверка не прошла ($fails/2) · $label")
                 if (fails >= 2) {
-                    rotateDns("ключ не отвечает")
+                    if (auto) rotateDns("ключ не отвечает") else fatal("DNS не отвечает")
                     return@thread
                 }
             }
@@ -927,6 +932,12 @@ class FrameCraftVpnService : VpnService() {
         }
     }
 
+    private fun applyUnderlying(builder: Builder) {
+        val n = defaultNetwork ?: physicalNetwork() ?: return
+        defaultNetwork = n
+        runCatching { builder.setUnderlyingNetworks(arrayOf(n)) }
+    }
+
     private fun openNativeTunResult(p: Profile, cfg: AppConfig, socksPort: Int): Result<Unit> = synchronized(nativeLock) {
         if (tun != null || stopping) {
             return@synchronized Result.failure(
@@ -948,6 +959,7 @@ class FrameCraftVpnService : VpnService() {
         val routing = cfg.settings.routing
         applyRouting(builder, routing)
         applyRoutingPackages(builder, routing)
+        applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             return@synchronized Result.failure(IllegalStateException("TUN: establish(): ${e.message ?: e.javaClass.simpleName}"))
         } ?: return@synchronized Result.failure(IllegalStateException("TUN: establish() вернул null"))
@@ -1102,6 +1114,16 @@ class FrameCraftVpnService : VpnService() {
                 if (stopping || userStopped || isVpnNetwork(network)) return
                 runCatching { refreshNetwork() }
             }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) {
+                if (stopping || userStopped || isVpnNetwork(network)) return
+                runCatching { refreshNetwork() }
+            }
+
+            override fun onUnavailable() {
+                if (stopping || userStopped) return
+                runCatching { refreshNetwork() }
+            }
         }
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -1132,6 +1154,7 @@ class FrameCraftVpnService : VpnService() {
                 lastNetKey = ""
                 runCatching { setUnderlyingNetworks(null) }
             }
+            lastLinkKey = ""
             if (!networkDown) {
                 networkDown = true
                 CoreController.log("[net] сеть пропала — жду восстановления")
@@ -1142,15 +1165,24 @@ class FrameCraftVpnService : VpnService() {
         val key = transportKey(best)
         val wasDown = networkDown
         val prev = lastNetKey
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val lp = runCatching { cm?.getLinkProperties(best) }.getOrNull()
+        val linkKey = lp?.let { prop ->
+            val dns = prop.dnsServers.joinToString(",") { it.hostAddress.orEmpty() }
+            "${prop.interfaceName.orEmpty()}:$dns"
+        }.orEmpty()
+        val linkChanged = prev.isNotEmpty() && lastLinkKey.isNotBlank() && lastLinkKey != linkKey
         defaultNetwork = best
         lastNetKey = key
+        lastLinkKey = linkKey
         runCatching { setUnderlyingNetworks(arrayOf(best)) }
         networkDown = false
-        if (prev.isNotEmpty() && prev == key && !wasDown) return
+        if (prev.isNotEmpty() && prev == key && !wasDown && !linkChanged) return
         if (prev.isEmpty() && !wasDown) return
         val reason = when {
             prev.isEmpty() || wasDown -> "сеть вернулась"
             prev.substringAfter(':') != key.substringAfter(':') -> "смена сети Wi-Fi/мобильная"
+            linkChanged -> "сеть: параметры подключения"
             else -> "сеть изменилась"
         }
         CoreController.log("[net] $reason")
@@ -1162,7 +1194,7 @@ class FrameCraftVpnService : VpnService() {
     private fun scheduleNetworkSettle(reason: String) {
         val gen = ++netGen
         thread(name = "framecraft-net-settle", isDaemon = true) {
-            if (!sleepQuietly(1500)) return@thread
+            if (!sleepQuietly(2200)) return@thread
             if (stopping || userStopped || gen != netGen) return@thread
             runCatching { handleNetworkSettle(reason) }
         }
@@ -1190,7 +1222,7 @@ class FrameCraftVpnService : VpnService() {
             if (hevOn || BaseEngine.isRunning()) reconnectBase("сеть: $reason")
             return
         }
-        if (CoreController.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning()) {
+        if (CoreController.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning() || hevOn || tun != null) {
             scheduleReconnect("сеть: $reason", fast = true)
         }
     }
@@ -1282,6 +1314,7 @@ class FrameCraftVpnService : VpnService() {
 
         applyRoutingPackages(builder, split)
 
+        applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
@@ -1328,11 +1361,13 @@ class FrameCraftVpnService : VpnService() {
                 builder.addRoute("::", 0)
             }
         }
-        builder.addRoute("0.0.0.0", 0)
+        val routing = FrameCraftStore(this).load().settings.routing
+        applyRouting(builder, routing)
         val dnsList = wg.dns.ifEmpty { p.dns.ifEmpty { listOf("1.1.1.1", "1.0.0.1") } }
         dnsList.forEach { runCatching { builder.addDnsServer(it) } }
-        runCatching { builder.addDisallowedApplication(packageName) }
+        applyRoutingPackages(builder, routing)
 
+        applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
@@ -1419,6 +1454,7 @@ class FrameCraftVpnService : VpnService() {
             builder.addRoute("::", 0)
         }
         runCatching { builder.addDisallowedApplication(packageName) }
+        applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrNull() ?: return false
         blockerTun = fd
         blocking = true
@@ -1523,7 +1559,7 @@ class FrameCraftVpnService : VpnService() {
         var delay: Long
         if (fast) {
             reconnectAttempt = 0
-            delay = 500L
+            delay = 800L
         } else {
             val shift = reconnectAttempt.coerceAtMost(6)
             delay = (1000L shl shift).coerceAtMost(maxMs)
@@ -1625,13 +1661,33 @@ class FrameCraftVpnService : VpnService() {
         wifiLock = null
     }
 
+    private fun recoverAfterSleep() {
+        screenOffAt = 0L
+        if (stopping || userStopped) return
+        val s = currentSettings()
+        val alive = CoreController.isRunning() || hevOn || BaseEngine.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning() || tun != null
+        if (!alive) return
+        acquireLocks(s)
+        CoreController.log("[lifecycle] пробуждение после сна: обновление сети и соединения")
+        runCatching { refreshNetwork() }
+        if (!networkDown) runCatching { TgProxy.onNetworkChanged() }
+        if (s.keepConnected) scheduleReconnect("пробуждение после сна", fast = true)
+    }
+
     private fun registerIdleReceiver() {
         if (idleReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 val action = intent.action
-                if (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_SCREEN_OFF) {
-                    runCatching { TgProxy.onScreenState(action == Intent.ACTION_SCREEN_ON) }
+                if (action == Intent.ACTION_SCREEN_OFF) {
+                    screenOffAt = System.currentTimeMillis()
+                    runCatching { TgProxy.onScreenState(false) }
+                    return
+                }
+                if (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT) {
+                    runCatching { TgProxy.onScreenState(true) }
+                    val offAt = screenOffAt
+                    if (offAt > 0L && System.currentTimeMillis() - offAt >= 15_000L) recoverAfterSleep()
                     return
                 }
                 if (stopping || userStopped) return
@@ -1639,6 +1695,11 @@ class FrameCraftVpnService : VpnService() {
                 val alive = legacyCore || hevOn || BaseEngine.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning()
                 if (!alive) return
                 val pm = getSystemService(PowerManager::class.java)
+                if (action == PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED && pm?.isDeviceIdleMode == false) {
+                    runCatching { refreshNetwork() }
+                    if (legacyCore) CoreController.feedLine("PROBE")
+                    return
+                }
                 if (pm?.isDeviceIdleMode == false && legacyCore) CoreController.feedLine("PROBE")
             }
         }
@@ -1647,6 +1708,7 @@ class FrameCraftVpnService : VpnService() {
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
         runCatching {
             ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)

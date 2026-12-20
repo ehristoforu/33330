@@ -63,6 +63,47 @@ object DnsResolverPool {
     fun normalizeSoar(raw: String): String? =
         SoarConfig.normalizeResolver(raw)
 
+    fun normalizeForScan(raw: String): String? {
+        val trimmed = raw.trim().removePrefix("udp://").trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
+        if (trimmed.startsWith("https://") || trimmed.startsWith("http://") || trimmed.startsWith("tls://")) {
+            val host = runCatching { java.net.URI(trimmed).host }.getOrNull().orEmpty()
+            return if (host.isNotBlank()) trimmed else null
+        }
+        if (trimmed.contains("://") || trimmed.contains('/')) return null
+        val host = hostOf(trimmed)
+        val port = portOf(trimmed)
+        if (port != null && port !in 1..65535) return null
+        if (port != null && !trimmed.startsWith("[") && trimmed.indexOf(':') != trimmed.lastIndexOf(':')) return null
+        return if (isValidHost(host)) trimmed else null
+    }
+
+    private fun portOf(address: String): Int? {
+        if (address.startsWith("[")) {
+            val end = address.indexOf(']')
+            if (end < 0) return null
+            val rest = address.substring(end + 1)
+            if (rest.isEmpty()) return null
+            return if (rest.startsWith(":")) rest.substring(1).toIntOrNull() else null
+        }
+        val colon = address.indexOf(':')
+        if (colon <= 0 || address.indexOf(':', colon + 1) >= 0) return null
+        return address.substring(colon + 1).toIntOrNull()
+    }
+
+    private fun isValidHost(host: String): Boolean {
+        if (host.isBlank()) return false
+        if (ipv4.matches(host)) return true
+        if (host.contains(':')) {
+            return host.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' || it == ':' || it == '.' } &&
+                host.count { it == ':' } >= 2
+        }
+        if (host.length > 253 || host.startsWith('-') || host.endsWith('-')) return false
+        return host.split('.').all { label ->
+            label.isNotEmpty() && label.length <= 63 && label.none { it.isWhitespace() }
+        }
+    }
+
     private fun hostOf(address: String): String {
         if (address.startsWith("[")) {
             val end = address.indexOf(']')

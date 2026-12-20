@@ -14,8 +14,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 object QwdttPing {
     private val RESULT = Regex("^PING_RESULT\\|([0-9]{1,9})$")
-    private const val AUTH_BUDGET_MS = 90_000L
-    private const val HANDSHAKE_MS = 10_000L
+    private const val AUTH_BUDGET_MS = 20_000L
+    private const val HANDSHAKE_MS = 5_000L
 
     fun parseResult(line: String): Long? =
         RESULT.find(line.trim())?.groupValues?.get(1)?.toLongOrNull()
