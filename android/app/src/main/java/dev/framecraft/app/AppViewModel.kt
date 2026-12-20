@@ -428,14 +428,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun resolversOf(profile: Profile): List<String> {
-        val fromConfig = runCatching {
-            val arr = org.json.JSONObject(profile.carrierConfig).optJSONArray("resolvers")
-            if (arr != null) (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() } else emptyList()
-        }.getOrDefault(emptyList())
-        if (fromConfig.isNotEmpty()) return fromConfig.distinct()
-        return profile.dns.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-    }
+    private fun resolversOf(profile: Profile): List<String> = runCatching {
+        val arr = org.json.JSONObject(profile.carrierConfig).optJSONArray("resolvers")
+        if (arr == null) emptyList() else (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }.distinct()
+    }.getOrDefault(emptyList())
 
     fun pingAllProfiles() {
         val c = _cfg.value
