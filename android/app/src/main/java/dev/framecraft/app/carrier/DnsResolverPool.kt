@@ -51,7 +51,7 @@ object DnsResolverPool {
         val trimmed = raw.trim().removePrefix("udp://").trim()
         if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
         if (trimmed.startsWith("https://") || trimmed.startsWith("tls://")) {
-            val host = runCatching { java.net.URL(trimmed).host }.getOrNull().orEmpty()
+            val host = runCatching { java.net.URI(trimmed).host }.getOrNull().orEmpty()
             return if (host.isNotBlank()) trimmed else null
         }
         if (trimmed.contains("://")) return null
