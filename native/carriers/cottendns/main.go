@@ -120,18 +120,34 @@ func clean(list []string) []string {
 	return out
 }
 
+func parseArgs(args []string) (string, bool, error) {
+	if len(args) < 2 || args[0] != "--framecraft-config" {
+		return "", false, errors.New("expected private configuration file")
+	}
+	scanOnly := false
+	for _, arg := range args[2:] {
+		if arg == "--scan-only" {
+			scanOnly = true
+		} else {
+			return "", false, fmt.Errorf("unknown option %q", arg)
+		}
+	}
+	return args[1], scanOnly, nil
+}
+
 func run() int {
-	if len(os.Args) != 3 || os.Args[1] != "--framecraft-config" {
-		fmt.Fprintln(os.Stderr, "CottenDNS: expected private configuration file")
+	configFile, scanOnly, parseErr := parseArgs(os.Args[1:])
+	if parseErr != nil {
+		fmt.Fprintf(os.Stderr, "CottenDNS: %v\n", parseErr)
 		return 2
 	}
-	data, err := os.ReadFile(os.Args[2])
+	data, err := os.ReadFile(configFile)
 	var p profile
 	if err != nil || len(data) > 1<<20 || json.Unmarshal(data, &p) != nil {
 		fmt.Fprintln(os.Stderr, "CottenDNS: invalid configuration")
 		return 2
 	}
-	folder, _ := filepath.Abs(filepath.Dir(os.Args[2]))
+	folder, _ := filepath.Abs(filepath.Dir(configFile))
 	configPath, resolversPath, err := writeConfig(p, folder)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "CottenDNS: %v\n", err)
@@ -153,6 +169,13 @@ func run() int {
 		}
 		stop()
 	}()
+	if scanOnly {
+		if _, err := app.RunResolverScan(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "CottenDNS: %v\n", err)
+			return 1
+		}
+		return 0
+	}
 	if err := app.Run(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "CottenDNS: %v\n", err)
 		return 1

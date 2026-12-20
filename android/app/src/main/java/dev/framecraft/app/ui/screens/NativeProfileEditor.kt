@@ -184,6 +184,30 @@ fun nativeProfileSummary(profile: Profile): List<Pair<String, String>> {
             val resolvers = cfg.optJSONArray("resolvers")
             if (resolvers != null && resolvers.length() > 0) add("Резолверов", resolvers.length().toString())
             add("DNS", profile.dns.joinToString(", "))
+            if (protocol == "cottendns") {
+                val cotten = cfg.optJSONObject("cotten")
+                if (cotten != null) {
+                    add("Пресет", cotten.optString("configPreset", "default"))
+                    val tunnel = cotten.optString("tunnelMode", "legacy")
+                    add("Туннель", if (tunnel == "cottenmax") "CottenMax" else "Классический")
+                    add("Транспорт", cotten.optString("transportMode", "preset"))
+                    val max = cotten.optJSONObject("cottenMaxOptions")
+                    if (tunnel == "cottenmax" && max != null) {
+                        add("Профиль трафика", max.optString("trafficProfile", "full"))
+                        if (max.optBoolean("fecDownloadEnabled")) {
+                            add("FEC", "${max.optInt("fecDataShards", 4)}/${max.optInt("fecParityShards", 1)}")
+                        }
+                        if (max.optBoolean("discoveryEnabled")) add("Автопоиск", "включён")
+                    }
+                }
+            }
+            if (protocol == "stormdns") {
+                val opts = cfg.optJSONObject("options")
+                if (opts != null) {
+                    val strategy = opts.optString("RESOLVER_BALANCING_STRATEGY")
+                    if (strategy.isNotBlank()) add("Выбор резолверов", strategy)
+                }
+            }
         }
         "sstp" -> {
             add("Сервер", cfg.optString("server").ifBlank { profile.server.host })

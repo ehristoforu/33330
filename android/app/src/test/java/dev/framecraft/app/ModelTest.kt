@@ -105,7 +105,7 @@ class ModelTest {
                     .put("profileId", "p1")
                     .put("bridges", org.json.JSONArray().put("meek 1.1.1.1:443 url=https://x"))))
         val cfg = AppConfig.fromJson(o)
-        assertEquals(6, cfg.version)
+        assertEquals(7, cfg.version)
         val bridges = cfg.profiles.filter { it.carrier == "tor" }
         assertEquals(2, bridges.size)
         assertTrue(bridges.all { it.torBridgeGroup == "Мои мосты" })
@@ -261,10 +261,47 @@ class ModelTest {
             .put("version", 5)
             .put("settings", JSONObject().put("tgRemoteHideDead", false))
         val migrated = AppConfig.fromJson(old)
-        assertEquals(6, migrated.version)
+        assertEquals(7, migrated.version)
         assertTrue(migrated.settings.tgRemoteHideDead)
 
         val fresh = AppConfig.fromJson(JSONObject().put("version", 6).put("settings", JSONObject().put("tgRemoteHideDead", false)))
         assertEquals(false, fresh.settings.tgRemoteHideDead)
+    }
+
+    @Test
+    fun subscriptionsAndHttpProxyRoundTrip() {
+        val cfg = AppConfig(
+            settings = dev.framecraft.app.data.AppSettings(dnsHttpProxyEnabled = true, dnsHttpProxyPort = 9999),
+            subscriptions = listOf(
+                dev.framecraft.app.data.DnsSubscription(
+                    id = "sub-abc",
+                    url = "https://example.com/sub.txt",
+                    name = "Моя подписка",
+                    allowHttp = false,
+                    autoUpdate = true,
+                    intervalHours = 24,
+                    updatedAtMs = 111L,
+                    uploadBytes = 10L,
+                    downloadBytes = 20L,
+                    totalBytes = 100L,
+                    expiresAtMs = 222L,
+                    profileIds = listOf("subdns-1", "subdns-2"),
+                ),
+            ),
+        )
+        val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
+        assertEquals(7, back.version)
+        assertTrue(back.settings.dnsHttpProxyEnabled)
+        assertEquals(9999, back.settings.dnsHttpProxyPort)
+        assertEquals(1, back.subscriptions.size)
+        val sub = back.subscriptions[0]
+        assertEquals("sub-abc", sub.id)
+        assertEquals("https://example.com/sub.txt", sub.url)
+        assertEquals("Моя подписка", sub.name)
+        assertEquals(24, sub.intervalHours)
+        assertEquals(30L, sub.usedBytes)
+        assertEquals(100L, sub.totalBytes)
+        assertEquals(222L, sub.expiresAtMs)
+        assertEquals(listOf("subdns-1", "subdns-2"), sub.profileIds)
     }
 }

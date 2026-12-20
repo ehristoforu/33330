@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -443,6 +444,7 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     var mode by remember { mutableStateOf("text") }
     var raw by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
+    var allowHttp by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val appCfg by vm.cfg.collectAsStateWithLifecycle()
     val netMode = appCfg.settings.netMode
@@ -480,6 +482,22 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (mode == "sub" && netMode == "dns") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = allowHttp, onCheckedChange = { allowHttp = it })
+                        Text(
+                            "Разрешить HTTP без шифрования",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Text(
+                        if (allowHttp) "HTTP-подписка передаётся открыто: используйте только доверенный источник."
+                        else "DNS-подписки подключаются по HTTPS; HTTP требует отдельного подтверждения.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (allowHttp) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -489,7 +507,7 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                 onClick = {
                     if (mode == "sub") {
                         busy = true
-                        vm.importSubscriptionUrl(raw, pass) { ok ->
+                        vm.importSubscriptionUrl(raw, pass, allowHttp) { ok ->
                             busy = false
                             if (ok) onDismiss()
                         }

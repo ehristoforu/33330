@@ -97,6 +97,41 @@ class FrameCraftStore(context: Context) {
 
     fun clearTgRemoteCache(): AppConfig = saveTgRemoteCache(TgRemoteCache())
 
+    fun saveSubscription(subscription: DnsSubscription, replaceProfiles: List<Profile>? = null): AppConfig = core.update { cfg ->
+        val oldIds = cfg.subscriptions.firstOrNull { it.id == subscription.id }?.profileIds.orEmpty().toSet()
+        val profiles = if (replaceProfiles != null) {
+            val existing = cfg.profiles.associateBy { it.id }
+            val merged = replaceProfiles.map { fresh ->
+                val old = existing[fresh.id]
+                if (old != null) fresh.copy(dns = if (old.dns.isNotEmpty()) old.dns else fresh.dns) else fresh
+            }
+            cfg.profiles.filterNot { it.id in oldIds } + merged
+        } else {
+            cfg.profiles
+        }
+        val activeId = if (replaceProfiles != null && cfg.activeId in oldIds && profiles.none { it.id == cfg.activeId }) {
+            profiles.firstOrNull { it.compatibleWithMode(cfg.settings.netMode) }?.id.orEmpty()
+        } else {
+            cfg.activeId
+        }
+        cfg.copy(
+            profiles = profiles,
+            activeId = activeId,
+            subscriptions = cfg.subscriptions.filterNot { it.id == subscription.id } + subscription,
+        )
+    }
+
+    fun removeSubscription(id: String): AppConfig = core.update { cfg ->
+        val ids = cfg.subscriptions.firstOrNull { it.id == id }?.profileIds.orEmpty().toSet()
+        val profiles = cfg.profiles.filterNot { it.id in ids }
+        val activeId = if (cfg.activeId in ids) profiles.firstOrNull { it.compatibleWithMode(cfg.settings.netMode) }?.id.orEmpty() else cfg.activeId
+        cfg.copy(
+            profiles = profiles,
+            activeId = activeId,
+            subscriptions = cfg.subscriptions.filterNot { it.id == id },
+        )
+    }
+
     fun updateSettings(transform: (AppSettings) -> AppSettings): AppConfig = core.update { cfg ->
         cfg.copy(settings = transform(cfg.settings))
     }
@@ -200,6 +235,7 @@ class FrameCraftStore(context: Context) {
                     password = SecureStore.encrypt(h.password),
                 )
             },
+            subscriptions = cfg.subscriptions.map { it.copy(url = SecureStore.encrypt(it.url)) },
         )
 
         private fun decrypt(cfg: AppConfig): AppConfig = cfg.copy(
@@ -228,6 +264,7 @@ class FrameCraftStore(context: Context) {
                     password = SecureStore.decrypt(h.password),
                 )
             },
+            subscriptions = cfg.subscriptions.map { it.copy(url = SecureStore.decrypt(it.url)) },
         )
     }
 

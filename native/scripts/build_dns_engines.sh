@@ -25,13 +25,20 @@ fetch_source() {
   test "$(git -C "$folder" rev-parse HEAD)" = "$revision"
 }
 FLAGS='-s -w -linkmode=external -extldflags=-Wl,-z,max-page-size=16384'
-COTTENDNS=ac8e86ed83a5006ab320468daaebe759d9574da6
-fetch_source "$SOURCE/cottendns" https://github.com/TaJirax/cottenDNS.git "$COTTENDNS"
+COTTENDNS=750670318c21ee90ae9fc50e67f44c620053f7ba
+fetch_source "$SOURCE/cottendns" https://github.com/WhiteDNS/CottenDns.git "$COTTENDNS"
 mkdir -p "$SOURCE/cottendns/cmd/framecraft-cottendns"
 cp "$ROOT/carriers/cottendns/"*.go "$SOURCE/cottendns/cmd/framecraft-cottendns/"
 (cd "$SOURCE/cottendns"; env -u GOARM -u CC GOOS= GOARCH= CGO_ENABLED=0 go test ./cmd/framecraft-cottendns)
 (cd "$SOURCE/cottendns"; go build -trimpath -buildvcs=false -buildmode=pie -ldflags="$FLAGS" -o "$OUT/libcottendns.so" ./cmd/framecraft-cottendns)
 cp "$SOURCE/cottendns/LICENSE" "$OUT/CottenDNS-LICENSE"
+STORMNDS=74385bc9854d4f4aab9cb7d78dc8c90de75860bd
+fetch_source "$SOURCE/stormdns" https://github.com/iampedii/StormDNS.git "$STORMNDS"
+mkdir -p "$SOURCE/stormdns/cmd/framecraft-stormdns"
+cp "$ROOT/carriers/stormdns/"*.go "$SOURCE/stormdns/cmd/framecraft-stormdns/"
+(cd "$SOURCE/stormdns"; env -u GOARM -u CC GOOS= GOARCH= CGO_ENABLED=0 go test ./cmd/framecraft-stormdns)
+(cd "$SOURCE/stormdns"; go build -trimpath -buildvcs=false -buildmode=pie -ldflags="$FLAGS" -o "$OUT/libstormdns.so" ./cmd/framecraft-stormdns)
+cp "$SOURCE/stormdns/LICENSE" "$OUT/StormDNS-LICENSE"
 WHITEDNS_SOAR=406d661578b07d0ff771a2f65600965187cf66c0
 fetch_source "$SOURCE/whitedns" https://github.com/WhiteDNS/WhiteDNS-Android.git "$WHITEDNS_SOAR"
 mkdir -p "$SOURCE/whitedns/soar-engine/cmd/framecraft-soar"
@@ -57,18 +64,18 @@ for binary in "$OUT/"*.so; do
   elf_header=$("$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary")
   grep -q 'Type:.*DYN' <<<"$elf_header"
 done
-python3 - "$ABI" "$OUT" "$COTTENDNS" "$WHITEDNS_SOAR" "$FLUX" "$FLUXKEY" <<'PY'
+python3 - "$ABI" "$OUT" "$COTTENDNS" "$STORMNDS" "$WHITEDNS_SOAR" "$FLUX" "$FLUXKEY" <<'PY'
 import hashlib,json,subprocess,sys
 from pathlib import Path
-abi,out,cotten,soar,flux,fluxkey=sys.argv[1],Path(sys.argv[2]),sys.argv[3],sys.argv[4],sys.argv[5],sys.argv[6]
+abi,out,cotten,storm,soar,flux,fluxkey=sys.argv[1],Path(sys.argv[2]),sys.argv[3],sys.argv[4],sys.argv[5],sys.argv[6],sys.argv[7]
 commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
-paths=sorted(p for folder in ('carriers/cottendns','carriers/soar','carriers/openflux','carriers/openfluxkey') for p in Path(folder).rglob('*.go'))
+paths=sorted(p for folder in ('carriers/cottendns','carriers/stormdns','carriers/soar','carriers/openflux','carriers/openfluxkey') for p in Path(folder).rglob('*.go'))
 paths.append(Path('scripts/build_dns_engines.sh'))
 inputs={p.as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 (out/'DNS.json').write_text(json.dumps({'build_commit':commit,'abi':abi,'inputs':inputs},indent=2)+'\n')
-(out/'SOURCES.txt').write_text(f'FrameCraftMobile DNS engines {commit}\nCottenDNS {cotten}\nSoar {soar} (WhiteDNS Soar v0.2.6 fork)\nOpenFlux {flux}\nOpenFlux Key {fluxkey}\nAndroid ABI {abi}\n')
-(out/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256((out/n).read_bytes()).hexdigest()}  {n}\n' for n in ('libcottendns.so','libsoar.so','libopenflux.so','libopenfluxkey.so')))
+(out/'SOURCES.txt').write_text(f'FrameCraftMobile DNS engines {commit}\nCottenDNS {cotten} (WhiteDNS CottenMax fork)\nStormDNS {storm} (WhiteDNS StormDNS fork)\nSoar {soar} (WhiteDNS Soar v0.2.6 fork)\nOpenFlux {flux}\nOpenFlux Key {fluxkey}\nAndroid ABI {abi}\n')
+(out/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256((out/n).read_bytes()).hexdigest()}  {n}\n' for n in ('libcottendns.so','libstormdns.so','libsoar.so','libopenflux.so','libopenfluxkey.so')))
 PY
 tar -C "$OUT" -czf "framecraft-dns-$(git rev-parse --short=8 HEAD)-$ABI.tar.gz" \
-  libcottendns.so libsoar.so libopenflux.so libopenfluxkey.so CottenDNS-LICENSE Soar-LICENSE OpenFlux-LICENSE OpenFluxKey-LICENSE \
+  libcottendns.so libstormdns.so libsoar.so libopenflux.so libopenfluxkey.so CottenDNS-LICENSE StormDNS-LICENSE Soar-LICENSE OpenFlux-LICENSE OpenFluxKey-LICENSE \
   DNS.json SOURCES.txt SHA256SUMS

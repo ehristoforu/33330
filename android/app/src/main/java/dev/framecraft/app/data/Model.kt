@@ -344,6 +344,8 @@ data class AppSettings(
     val tgRemoteAutoCheck: Boolean = true,
     val tgRemoteHideDead: Boolean = true,
     val routing: SplitTunnel = SplitTunnel(),
+    val dnsHttpProxyEnabled: Boolean = false,
+    val dnsHttpProxyPort: Int = 8080,
 )
 
 data class ManagedHost(
@@ -386,7 +388,7 @@ data class ManagedHost(
 }
 
 data class AppConfig(
-    val version: Int = 6,
+    val version: Int = 7,
     val activeId: String = "",
     val settings: AppSettings = AppSettings(),
     val profiles: List<Profile> = emptyList(),
@@ -395,6 +397,7 @@ data class AppConfig(
     val autoBridges: AutoBridgeCache = AutoBridgeCache(),
     val autoDns: DnsAutoCache = DnsAutoCache(),
     val tgRemote: TgRemoteCache = TgRemoteCache(),
+    val subscriptions: List<DnsSubscription> = emptyList(),
 ) {
     fun toJson() = JSONObject().apply {
         put("version", version); put("activeId", activeId)
@@ -467,6 +470,8 @@ data class AppConfig(
             put("tgRemoteAutoCheck", settings.tgRemoteAutoCheck)
             put("tgRemoteHideDead", settings.tgRemoteHideDead)
             put("routing", settings.routing.toJson())
+            put("dnsHttpProxyEnabled", settings.dnsHttpProxyEnabled)
+            put("dnsHttpProxyPort", settings.dnsHttpProxyPort)
         })
         put("profiles", JSONArray().apply { profiles.forEach { put(it.toJson()) } })
         put("managedHosts", JSONArray().apply { managedHosts.forEach { put(it.toJson()) } })
@@ -474,6 +479,7 @@ data class AppConfig(
         put("autoBridges", autoBridges.toJson())
         put("autoDns", autoDns.toJson())
         put("tgRemote", tgRemote.toJson())
+        put("subscriptions", JSONArray().apply { subscriptions.forEach { put(it.toJson()) } })
     }
 
     companion object {
@@ -516,6 +522,9 @@ data class AppConfig(
             val auto = o.optJSONObject("autoBridges")?.let { AutoBridgeCache.fromJson(it) } ?: AutoBridgeCache()
             val autoDns = o.optJSONObject("autoDns")?.let { DnsAutoCache.fromJson(it) } ?: DnsAutoCache()
             val tgRemote = o.optJSONObject("tgRemote")?.let { TgRemoteCache.fromJson(it) } ?: TgRemoteCache()
+            val subscriptions = o.optJSONArray("subscriptions")?.let { a ->
+                (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { DnsSubscription.fromJson(it) } }
+            }.orEmpty()
 
             val migratedProfiles = if (oldVersion < 4) migrateBridgeProfiles(profiles, sets) else profiles
 
@@ -526,7 +535,7 @@ data class AppConfig(
                 ?: SplitTunnel()
 
             return AppConfig(
-                version = 6,
+                version = 7,
                 activeId = o.optString("activeId"),
                 settings = AppSettings(
                     theme = s.optString("theme", "system"),
@@ -601,6 +610,8 @@ data class AppConfig(
                     tgRemoteAutoCheck = s.optBoolean("tgRemoteAutoCheck", true),
                     tgRemoteHideDead = if (oldVersion < 6) true else s.optBoolean("tgRemoteHideDead", true),
                     routing = routing,
+                    dnsHttpProxyEnabled = s.optBoolean("dnsHttpProxyEnabled", false),
+                    dnsHttpProxyPort = s.optInt("dnsHttpProxyPort", 8080).coerceIn(1024, 65535),
                 ),
                 profiles = migratedProfiles,
                 managedHosts = o.optJSONArray("managedHosts")?.let { a ->
@@ -610,6 +621,7 @@ data class AppConfig(
                 autoBridges = auto,
                 autoDns = autoDns,
                 tgRemote = tgRemote,
+                subscriptions = subscriptions,
             )
         }
 

@@ -137,7 +137,7 @@ object CarrierManager {
         }
         if (defaultMs > 60_000L) return defaultMs
         return when (kind) {
-            CarrierKind.MASTERDNS, CarrierKind.COTTENDNS -> minOf(defaultMs, 45_000L)
+            CarrierKind.MASTERDNS, CarrierKind.COTTENDNS, CarrierKind.STORMNDS -> minOf(defaultMs, 45_000L)
             CarrierKind.DNSTT, CarrierKind.VAYDNS, CarrierKind.SLIPSTREAM -> minOf(defaultMs, 30_000L)
             else -> defaultMs
         }

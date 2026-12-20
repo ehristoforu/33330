@@ -11,7 +11,7 @@
     "vaydns": "https://github.com/net2share/vaydns.git@a0ff70110d5e96686ab8f4c8e1c44cd09be07a75",
     "masterdns": "https://github.com/masterking32/MasterDnsVPN.git@7198b45b86c7def2e226e41bcca3eca8ca2ea502",
     "fedARISHA": "https://github.com/Fedarisha/Xray-core-fedarisha.git@a04f4c09972b2aa7d6255197732c1c20e3fdc8a1",
-    "cottendns": "https://github.com/TaJirax/cottenDNS.git@ac8e86ed83a5006ab320468daaebe759d9574da6",
+    "cottendns": "https://github.com/WhiteDNS/CottenDns.git@750670318c21ee90ae9fc50e67f44c620053f7ba",
     "soar": "https://github.com/getlantern/soar.git@2a113bf20907a305c6bfb4b0f49141a88a10b5ce",
     "openfluxkey": "https://github.com/wlruscfd/openflux-server.git@fc5647767c9daba6571ec3157f9be9b6ffe6e551",
     "sstp": "bundled/native/carriers/sstp",
@@ -19,6 +19,7 @@
     "csqttr": "https://github.com/Afteroid/csqttr.git@84a2ce84dd4ac0716ceabd1b9a9ae455e6e86806",
     "csqtt_compat": "https://github.com/ttrroyy/csqttr.git@446293aa2e873ac5323ef6fd2316d9b81d966c11",
     "jorey": "https://github.com/Endlad2/Jorey.git@669a2a06e6ab46ba4edd5e01ca63ca5fb659be75",
-    "tots": "https://github.com/Endlad2/ToTS.git@5c7dd3e7f0036011dbdac5f6dcad7b86fa10fd0b"
+    "tots": "https://github.com/Endlad2/ToTS.git@5c7dd3e7f0036011dbdac5f6dcad7b86fa10fd0b",
+    "stormdns": "https://github.com/iampedii/StormDNS.git@74385bc9854d4f4aab9cb7d78dc8c90de75860bd"
   }
 }

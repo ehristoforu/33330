@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.DnsAutoCache
+import dev.framecraft.app.data.DnsSubscription
+import dev.framecraft.app.data.DnsSubscriptions
 import dev.framecraft.app.base.TgProxyRemote
 import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.carrier.CarrierKind
@@ -19,6 +21,10 @@ import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.SlipnetCrypto
 import dev.framecraft.app.dns.DnsAutoKeys
 import dev.framecraft.app.dns.DnsRouter
+import dev.framecraft.app.dns.DnsScanner
+import dev.framecraft.app.dns.DnsScanState
+import dev.framecraft.app.dns.DnsTelemetry
+import dev.framecraft.app.dns.DnsRuntimeState
 import dev.framecraft.app.data.ProfileCompat
 import dev.framecraft.app.data.Server
 import dev.framecraft.app.data.FrameCraftStore
@@ -72,6 +78,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             while (isActive) {
                 delay(30_000L)
                 autoRefreshTgRemote(getApplication())
+                refreshDueDnsSubscriptions()
             }
         }
     }
@@ -83,6 +90,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val torProgress: StateFlow<Int> = CoreController.torProgress
     val torRouter: StateFlow<dev.framecraft.app.tor.TorRouter.State> = dev.framecraft.app.tor.TorRouter.state
     val dnsRouter: StateFlow<DnsRouter.State> = DnsRouter.state
+    val dnsRuntime: StateFlow<DnsRuntimeState> = DnsTelemetry.state
+    val dnsScan: StateFlow<DnsScanState> = DnsScanner.state
     val tgRemoteState: StateFlow<TgProxyRemote.State> = TgProxyRemote.state
     val telemetry: StateFlow<dev.framecraft.app.tunnel.TelemetryState> = dev.framecraft.app.tunnel.Telemetry.state
     val probes: StateFlow<dev.framecraft.app.tunnel.ProbeState> = dev.framecraft.app.tunnel.ProbeRunner.state
@@ -112,6 +121,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _adminBusy = MutableStateFlow(false)
     val adminBusy: StateFlow<Boolean> = _adminBusy
+
+    private val _subscriptionBusy = MutableStateFlow<Set<String>>(emptySet())
+    val subscriptionBusy: StateFlow<Set<String>> = _subscriptionBusy
+    private val subscriptionFailedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private val _adminError = MutableStateFlow<String?>(null)
     val adminError: StateFlow<String?> = _adminError
@@ -197,7 +210,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun importSubscriptionUrl(url: String, passphrase: String = "", onDone: (Boolean) -> Unit = {}) {
+    fun importSubscriptionUrl(url: String, passphrase: String = "", allowHttp: Boolean = false, onDone: (Boolean) -> Unit = {}) {
+        if (_cfg.value.settings.netMode == "dns") {
+            importDnsSubscription(url, allowHttp, onDone)
+            return
+        }
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
@@ -216,6 +233,92 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    fun importDnsSubscription(url: String, allowHttp: Boolean, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { DnsSubscriptions.fetch(url, allowHttp) }
+            }
+            res.onSuccess { fetched ->
+                val sub = fetched.source.copy(autoUpdate = true, lastError = "")
+                _cfg.value = store.saveSubscription(sub, fetched.profiles)
+                notify("Подписка добавлена: ${fetched.profiles.size} профилей")
+                onDone(true)
+            }.onFailure { error ->
+                notify(error.message ?: "Не удалось загрузить подписку")
+                onDone(false)
+            }
+        }
+    }
+
+    fun refreshDnsSubscription(id: String, onDone: (Boolean) -> Unit = {}) {
+        val sub = _cfg.value.subscriptions.firstOrNull { it.id == id }
+        if (sub == null) {
+            onDone(false)
+            return
+        }
+        if (id in _subscriptionBusy.value) {
+            onDone(false)
+            return
+        }
+        _subscriptionBusy.value = _subscriptionBusy.value + id
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { DnsSubscriptions.fetch(sub.url, sub.allowHttp) }
+            }
+            val current = _cfg.value.subscriptions.firstOrNull { it.id == id }
+            if (current != null) {
+                res.onSuccess { fetched ->
+                    val updated = fetched.source.copy(
+                        id = current.id,
+                        name = current.name.ifBlank { fetched.source.name },
+                        autoUpdate = current.autoUpdate,
+                        lastError = "",
+                    )
+                    _cfg.value = store.saveSubscription(updated, fetched.profiles)
+                    subscriptionFailedAt.remove(id)
+                    notify("Подписка обновлена: ${fetched.profiles.size} профилей")
+                    onDone(true)
+                }.onFailure { error ->
+                    val text = error.message ?: "ошибка загрузки"
+                    _cfg.value = store.saveSubscription(current.copy(lastError = text))
+                    subscriptionFailedAt[id] = System.currentTimeMillis()
+                    notify("Подписка: $text")
+                    onDone(false)
+                }
+            } else {
+                onDone(false)
+            }
+            _subscriptionBusy.value = _subscriptionBusy.value - id
+        }
+    }
+
+    fun removeDnsSubscription(id: String) {
+        _cfg.value = store.removeSubscription(id)
+        subscriptionFailedAt.remove(id)
+    }
+
+    fun setDnsSubscriptionAuto(id: String, enabled: Boolean) {
+        val sub = _cfg.value.subscriptions.firstOrNull { it.id == id } ?: return
+        _cfg.value = store.saveSubscription(sub.copy(autoUpdate = enabled))
+    }
+
+    fun refreshDueDnsSubscriptions() {
+        val now = System.currentTimeMillis()
+        for (sub in _cfg.value.subscriptions) {
+            if (!DnsSubscriptions.dueForUpdate(sub, now)) continue
+            if (sub.id in _subscriptionBusy.value) continue
+            val failed = subscriptionFailedAt[sub.id] ?: 0L
+            if (now - failed < 600_000L) continue
+            refreshDnsSubscription(sub.id)
+        }
+    }
+
+    fun startDnsScan(context: Context, profile: Profile?, resolvers: List<String>) {
+        DnsScanner.start(context.applicationContext, profile, resolvers)
+    }
+
+    fun cancelDnsScan() = DnsScanner.stop()
 
     fun encodeProfile(p: Profile, passphrase: String = ""): String =
         LinkParser.encode(p, passphrase)
@@ -537,6 +640,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (previous.tgProxyEnabled) TgProxyService.stop(app)
         TgProxyRemote.cancel()
+        DnsScanner.stop()
         _message.value = "Настройки сброшены до значений по умолчанию"
     }
 

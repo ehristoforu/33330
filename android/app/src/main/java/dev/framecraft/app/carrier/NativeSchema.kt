@@ -646,17 +646,6 @@ private val masterDnsFields = listOf(
     text("domain", "Домен туннеля", "Протокол"),
     secret("mkey", "Ключ шифрования", "Протокол"),
     choice("encryption", "Шифрование", "Протокол", encryptionOptions, "1"),
-    choice(
-        "cotten.configPreset", "Пресет CottenDNS", "Протокол",
-        options = choices(
-            "default" to "Обычный",
-            "speed" to "Скорость",
-            "survival" to "Выживание",
-            "tcp-survival" to "TCP-выживание",
-            "master-storm" to "Master/Storm",
-        ),
-        default = "default", visible = { it.optString("type") == "cottendns" },
-    ),
     multiline("resolvers", "DNS-резолверы", "DNS", array = true),
     choice(
         "options.RESOLVER_BALANCING_STRATEGY", "Выбор резолверов", "DNS",
@@ -690,6 +679,159 @@ private val masterDnsFields = listOf(
     number("options.MIN_DOWNLOAD_MTU", "MTU приёма: минимум", "DNS", min = 0),
     number("options.MAX_DOWNLOAD_MTU", "MTU приёма: максимум", "DNS", min = 0),
     jsonField("options", "Другие параметры MasterDNS (JSON)", "Дополнительно"),
+)
+
+private fun cottenOf(cfg: JSONObject): JSONObject = cfg.optJSONObject("cotten") ?: JSONObject()
+
+private fun cottenMaxOf(cfg: JSONObject): JSONObject =
+    cottenOf(cfg).optJSONObject("cottenMaxOptions") ?: JSONObject()
+
+private fun cottenMaxVisible(cfg: JSONObject): Boolean {
+    val c = cottenOf(cfg)
+    return c.optString("tunnelMode", "legacy").trim().equals("cottenmax", ignoreCase = true) &&
+        !c.optString("configPreset", "default").trim().equals("master-storm", ignoreCase = true)
+}
+
+private fun encryptedResolverVisible(cfg: JSONObject): Boolean =
+    cottenOf(cfg).optString("transportMode", "preset").trim().lowercase() in setOf("dot", "doh", "doh3", "doq")
+
+private val compressionChoices = choices(
+    "" to "По умолчанию", "0" to "Нет", "1" to "ZSTD", "2" to "LZ4", "3" to "ZLIB",
+)
+
+private fun engineTuningFields(includeMtuWeighted: Boolean): List<NativeField> {
+    val strategies = mutableListOf("" to "По умолчанию", "1" to "Случайно", "2" to "По кругу", "3" to "Меньше потерь", "4" to "Меньше задержка")
+    if (includeMtuWeighted) strategies += "5" to "MTU-взвешенный"
+    return listOf(
+        choice("options.RESOLVER_BALANCING_STRATEGY", "Выбор резолверов", "Тюнинг", strategies.toList(), ""),
+        number("options.UPLOAD_PACKET_DUPLICATION_COUNT", "Дублирование отправки (1–30)", "Тюнинг", min = 1, max = 30),
+        number("options.DOWNLOAD_PACKET_DUPLICATION_COUNT", "Дублирование приёма (1–30)", "Тюнинг", min = 1, max = 30),
+        number("options.UPLOAD_SETUP_PACKET_DUPLICATION_COUNT", "Дублирование установки отправки", "Тюнинг", min = 1, max = 30),
+        number("options.DOWNLOAD_SETUP_PACKET_DUPLICATION_COUNT", "Дублирование установки приёма", "Тюнинг", min = 1, max = 30),
+        choice("options.UPLOAD_COMPRESSION_TYPE", "Сжатие отправки", "Тюнинг", compressionChoices, ""),
+        choice("options.DOWNLOAD_COMPRESSION_TYPE", "Сжатие приёма", "Тюнинг", compressionChoices, ""),
+        choice("options.BASE_ENCODE_DATA", "Base-кодирование данных", "Тюнинг", choices("" to "По умолчанию", "true" to "Включено", "false" to "Выключено"), ""),
+        number("options.MIN_UPLOAD_MTU", "MTU отправки: минимум", "Тюнинг", min = 0, max = 65535),
+        number("options.MAX_UPLOAD_MTU", "MTU отправки: максимум", "Тюнинг", min = 0, max = 65535),
+        number("options.MIN_DOWNLOAD_MTU", "MTU приёма: минимум", "Тюнинг", min = 0, max = 65535),
+        number("options.MAX_DOWNLOAD_MTU", "MTU приёма: максимум", "Тюнинг", min = 0, max = 65535),
+        jsonField("options", "Другие параметры движка (JSON)", "Дополнительно"),
+    )
+}
+
+private val cottendnsBaseFields = listOf(
+    text("name", "Название профиля"),
+    text("domain", "Домен туннеля", "Протокол"),
+    secret("mkey", "Ключ шифрования", "Протокол"),
+    choice("encryption", "Шифрование", "Протокол", encryptionOptions, "1"),
+    choice(
+        "cotten.configPreset", "Пресет CottenDNS", "CottenDNS",
+        options = choices(
+            "default" to "Обычный",
+            "speed" to "Скорость",
+            "survival" to "Выживание",
+            "tcp-survival" to "TCP-выживание",
+            "master-storm" to "Master/Storm (совместимость)",
+        ),
+        default = "default",
+    ),
+    choice(
+        "cotten.tunnelMode", "Режим туннеля", "CottenDNS",
+        options = choices("legacy" to "Классический", "cottenmax" to "CottenMax"),
+        default = "legacy",
+    ),
+    choice(
+        "cotten.transportMode", "Транспорт резолверов", "CottenDNS",
+        options = choices(
+            "preset" to "Из пресета", "auto" to "Авто: UDP, затем TCP", "udp" to "UDP/53",
+            "tcp" to "TCP/53", "dot" to "DoT", "doh" to "DoH", "doh3" to "DoH3", "doq" to "DoQ",
+        ),
+        default = "preset",
+    ),
+    choice(
+        "cotten.deliveryMode", "Типы DNS-записей", "CottenDNS",
+        options = choices(
+            "preset" to "Из пресета", "txt" to "TXT", "txt-cname" to "TXT + CNAME",
+            "txt-https" to "TXT + HTTPS", "txt-aaaa" to "TXT + AAAA", "all" to "Все",
+        ),
+        default = "preset",
+    ),
+    choice(
+        "cotten.qnameMode", "Форма имени запроса", "CottenDNS",
+        options = choices("preset" to "Из пресета", "off" to "Классическая (63)", "moderate" to "Средняя (42)", "aggressive" to "Короткая (32)"),
+        default = "preset",
+    ),
+    choice(
+        "cotten.ipMode", "Семейство адресов резолверов", "CottenDNS",
+        options = choices("preset" to "Авто", "auto" to "IPv4 с резервом IPv6", "dual" to "IPv4 + IPv6", "ipv4" to "Только IPv4", "ipv6" to "Только IPv6"),
+        default = "preset",
+    ),
+    choice(
+        "cotten.queryRateLimit", "Лимит DNS-запросов, запросов/с", "CottenDNS",
+        options = choices("off" to "Выключен", "2" to "2", "3" to "3", "5" to "5", "8" to "8", "10" to "10"),
+        default = "off",
+    ),
+    choice(
+        "cotten.queryRateScope", "Область лимита запросов", "CottenDNS",
+        options = choices("total" to "Все запросы", "resolver" to "На резолвер", "domain" to "На домен"),
+        default = "total",
+    ),
+    choice(
+        "cotten.timingMask", "Маскировка таймингов", "CottenDNS",
+        options = choices("off" to "Выключена", "light" to "Лёгкая", "strong" to "Сильная"),
+        default = "off",
+    ),
+    number("cotten.backgroundScanParallelism", "Фоновый скан резолверов", "CottenDNS", min = 1, max = 100, default = "1"),
+    text("cotten.resolverTlsServerName", "TLS-имя резолвера (SNI)", "CottenDNS", visible = ::encryptedResolverVisible),
+    text("cotten.resolverTlsPin", "TLS pin (base64 SHA-256)", "CottenDNS", visible = ::encryptedResolverVisible),
+    text("cotten.resolverDoTPort", "Порт DoT/DoQ", "CottenDNS", default = "853", visible = ::encryptedResolverVisible),
+    text("cotten.resolverDoHPort", "Порт DoH", "CottenDNS", default = "443", visible = ::encryptedResolverVisible),
+    text("cotten.resolverDoHPath", "Путь DoH", "CottenDNS", default = "/dns-query", visible = ::encryptedResolverVisible),
+)
+
+private val cottenMaxFields = listOf(
+    choice(
+        "cotten.cottenMaxOptions.trafficProfile", "Профиль трафика", "CottenMax",
+        options = choices("full" to "Full (полный)", "low" to "Low (экономный)"),
+        default = "full", visible = ::cottenMaxVisible,
+    ),
+    number("cotten.cottenMaxOptions.lowReductionPercent", "Снижение трафика Low, %", "CottenMax", min = 10, max = 90, default = "35", visible = ::cottenMaxVisible),
+    text("cotten.cottenMaxOptions.standbyDomains", "Резервные домены через запятую", "CottenMax", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.failoverAfterMs", "Переключение домена, мс", "CottenMax", min = 100, max = 60000, default = "3000", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.safeQName", "Безопасная длина QNAME", "CottenMax", min = 64, max = 253, default = "101", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.maxQName", "Максимальная длина QNAME", "CottenMax", min = 64, max = 253, default = "253", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.maxAnswer", "Максимальный ответ DNS, байт", "CottenMax", min = 512, max = 1232, default = "1232", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.maxPathWindow", "Окно на путь резолвера", "CottenMax", min = 1, max = 1024, default = "256", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.maxInflight", "Запросов в полёте", "CottenMax", min = 1, max = 4096, default = "256", visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.fecDownloadEnabled", "FEC на приём", "CottenMax", default = false, visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.fecDataShards", "FEC: data shards", "CottenMax", min = 2, max = 16, default = "4", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.fecParityShards", "FEC: parity shards", "CottenMax", min = 1, max = 4, default = "1", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.sessionIdleMs", "Тайм-аут простоя сессии, мс", "CottenMax", min = 1000, max = 90000, default = "90000", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.holdMs", "Удержание опроса, мс", "CottenMax", min = 0, max = 1500, default = "500", visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.discoveryEnabled", "Автопоиск резолверов", "CottenMax", default = false, visible = ::cottenMaxVisible),
+    text("cotten.cottenMaxOptions.discoveryCountry", "Страна автопоиска (IR или пусто)", "CottenMax", placeholder = "IR", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.discoverySampleRanges", "Примеров диапазонов", "CottenMax", min = 0, max = 4096, default = "0", visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.discoveryCacheEnabled", "Кэш автопоиска", "CottenMax", default = false, visible = ::cottenMaxVisible),
+    text("cotten.cottenMaxOptions.discoveryNetworkId", "ID сети для кэша", "CottenMax", visible = ::cottenMaxVisible),
+    text("cotten.cottenMaxOptions.discoveryCandidates", "Кандидаты автопоиска через запятую", "CottenMax", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.discoveryWant", "Цель автопоиска: резолверов", "CottenMax", min = 1, max = 4096, default = "16", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.discoveryConcurrency", "Параллельность автопоиска", "CottenMax", min = 1, max = 64, default = "16", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.discoveryPaceMs", "Пауза автопоиска, мс", "CottenMax", min = 1, max = 60000, default = "20", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.dnsPaddingBlockSize", "Размер DNS-паддинга", "CottenMax", min = 0, max = 4096, default = "0", visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.labelCountJitter", "Случайное число меток", "CottenMax", default = false, visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.qnameLossGuard", "Защита QNAME от потерь", "CottenMax", default = false, visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.doh3FallbackToDoh", "DoH3 с откатом на DoH", "CottenMax", default = false, visible = ::cottenMaxVisible),
+)
+
+private val cottendnsFields = cottendnsBaseFields + cottenMaxFields + engineTuningFields(includeMtuWeighted = true)
+
+private val stormDnsFields = listOf(
+    text("name", "Название профиля"),
+    text("domain", "Домен туннеля", "Протокол"),
+    secret("mkey", "Ключ шифрования", "Протокол"),
+    choice("encryption", "Шифрование", "Протокол", encryptionOptions, "1"),
+) + engineTuningFields(includeMtuWeighted = false) + listOf(
+    multiline("resolvers", "DNS-резолверы", "DNS", hint = "По одному в строке; пусто — системные", array = true),
 )
 
 private fun dnsFieldsFor(protocol: String): List<NativeField> {
@@ -851,7 +993,6 @@ object NativeSchema {
         }
         return when (raw) {
             "wdttplus", "wdtt-plus", "wdtt" -> "wdttplus"
-            "stormdns", "slipnet" -> "masterdns"
             else -> raw
         }
     }
@@ -867,12 +1008,9 @@ object NativeSchema {
         "openflux" -> openFluxFields
         "openfluxkey" -> openFluxKeyFields
         "olcrtc" -> olcrtcFields
-        "masterdns", "stormdns" -> masterDnsFields
-        "cottendns" -> masterDnsFields.map { field ->
-            if (field.key == "name") field else field.copy(
-                visible = { field.visible(it) && (field.key != "options" || it.optString("type") == "cottendns") },
-            )
-        }
+        "masterdns" -> masterDnsFields
+        "stormdns" -> stormDnsFields
+        "cottendns" -> cottendnsFields
         "dnstt", "vaydns", "slipstream", "soar" -> dnsFieldsFor(protocol.lowercase())
         "s3bypass" -> s3Fields
         "aivpn" -> aivpnFields
@@ -1030,7 +1168,7 @@ object NativeSchema {
                 if (!cfg.has("pubkey") && profile.server.password.isNotBlank() && protocol in setOf("dnstt", "vaydns", "soar")) {
                     cfg.put("pubkey", profile.server.password)
                 }
-                if (!cfg.has("mkey") && profile.server.password.isNotBlank() && protocol in setOf("masterdns", "cottendns")) {
+                if (!cfg.has("mkey") && profile.server.password.isNotBlank() && protocol in setOf("masterdns", "cottendns", "stormdns")) {
                     cfg.put("mkey", profile.server.password)
                 }
                 if (!cfg.has("backend") && protocol in setOf("dnstt", "vaydns", "slipstream")) {
@@ -1054,13 +1192,11 @@ object NativeSchema {
                         defaults(cfg, "congestion_control", "bbr")
                         defaults(cfg, "keep_alive_interval", 400)
                     }
-                    "masterdns", "cottendns" -> {
+                    "masterdns", "cottendns", "stormdns" -> {
                         defaults(cfg, "encryption", 1)
-                        if (protocol == "masterdns" && !cfg.has("options")) cfg.put("options", JSONObject())
-                        if (protocol == "cottendns") {
-                            val cotten = cfg.optJSONObject("cotten") ?: JSONObject().also { cfg.put("cotten", it) }
-                            val preset = cotten.optString("configPreset", "default").trim().lowercase()
-                            cotten.put("configPreset", if (preset in setOf("default", "speed", "survival", "tcp-survival", "master-storm")) preset else "default")
+                        if (protocol == "cottendns") normalizeCottenConfig(cfg)
+                        if (protocol == "masterdns" || protocol == "stormdns") {
+                            if (!cfg.has("options")) cfg.put("options", JSONObject())
                         }
                     }
                     "soar" -> {
@@ -1129,6 +1265,82 @@ object NativeSchema {
             }
         }
         return cfg
+    }
+
+    private fun normalizeCottenConfig(cfg: JSONObject) {
+        val cotten = cfg.optJSONObject("cotten") ?: JSONObject().also { cfg.put("cotten", it) }
+        val preset = cotten.optString("configPreset", "default").trim().lowercase()
+        cotten.put("configPreset", if (preset in setOf("default", "speed", "survival", "tcp-survival", "master-storm")) preset else "default")
+        fun pick(obj: JSONObject, key: String, allowed: Set<String>, fallback: String) {
+            val value = obj.optString(key).trim().lowercase()
+            obj.put(key, if (value in allowed) value else fallback)
+        }
+        pick(cotten, "tunnelMode", setOf("legacy", "cottenmax"), "legacy")
+        if (cotten.optString("configPreset") == "master-storm") cotten.put("tunnelMode", "legacy")
+        pick(cotten, "transportMode", setOf("preset", "auto", "udp", "tcp", "dot", "doh", "doh3", "doq"), "preset")
+        pick(cotten, "deliveryMode", setOf("preset", "txt", "txt-cname", "txt-https", "txt-aaaa", "all"), "preset")
+        pick(cotten, "qnameMode", setOf("preset", "off", "moderate", "aggressive"), "preset")
+        pick(cotten, "ipMode", setOf("preset", "auto", "dual", "ipv4", "ipv6"), "preset")
+        pick(cotten, "queryRateLimit", setOf("off", "2", "3", "5", "8", "10"), "off")
+        pick(cotten, "queryRateScope", setOf("total", "resolver", "domain"), "total")
+        pick(cotten, "timingMask", setOf("off", "light", "strong"), "off")
+        fun clamp(obj: JSONObject, key: String, min: Int, max: Int, fallback: Int) {
+            obj.put(key, obj.optInt(key, fallback).coerceIn(min, max))
+        }
+        clamp(cotten, "backgroundScanParallelism", 1, 100, 1)
+        defaults(cotten, "resolverTlsServerName", "")
+        defaults(cotten, "resolverTlsPin", "")
+        defaults(cotten, "resolverDoTPort", "853")
+        defaults(cotten, "resolverDoHPort", "443")
+        defaults(cotten, "resolverDoHPath", "/dns-query")
+        val max = cotten.optJSONObject("cottenMaxOptions") ?: JSONObject().also { cotten.put("cottenMaxOptions", it) }
+        pick(max, "trafficProfile", setOf("full", "low"), "full")
+        defaults(max, "lowReductionPercent", 35)
+        defaults(max, "standbyDomains", "")
+        defaults(max, "failoverAfterMs", 3000)
+        defaults(max, "safeQName", 101)
+        defaults(max, "maxQName", 253)
+        defaults(max, "maxAnswer", 1232)
+        defaults(max, "maxPathWindow", 256)
+        defaults(max, "maxInflight", 256)
+        defaults(max, "fecDownloadEnabled", false)
+        defaults(max, "fecDataShards", 4)
+        defaults(max, "fecParityShards", 1)
+        defaults(max, "sessionIdleMs", 90000)
+        defaults(max, "holdMs", 500)
+        defaults(max, "discoveryEnabled", false)
+        defaults(max, "discoveryCountry", "")
+        defaults(max, "discoverySampleRanges", 0)
+        defaults(max, "discoveryCacheEnabled", false)
+        defaults(max, "discoveryNetworkId", "")
+        defaults(max, "discoveryCandidates", "")
+        defaults(max, "discoveryWant", 16)
+        defaults(max, "discoveryConcurrency", 16)
+        defaults(max, "discoveryPaceMs", 20)
+        defaults(max, "dnsPaddingBlockSize", 0)
+        defaults(max, "labelCountJitter", false)
+        defaults(max, "qnameLossGuard", false)
+        defaults(max, "doh3FallbackToDoh", false)
+        clamp(max, "lowReductionPercent", 10, 90, 35)
+        clamp(max, "failoverAfterMs", 100, 60000, 3000)
+        clamp(max, "safeQName", 64, 253, 101)
+        clamp(max, "maxQName", 64, 253, 253)
+        clamp(max, "maxAnswer", 512, 1232, 1232)
+        clamp(max, "maxPathWindow", 1, 1024, 256)
+        clamp(max, "maxInflight", 1, 4096, 256)
+        clamp(max, "fecDataShards", 2, 16, 4)
+        clamp(max, "fecParityShards", 1, 4, 1)
+        clamp(max, "sessionIdleMs", 1000, 90000, 90000)
+        clamp(max, "holdMs", 0, 1500, 500)
+        clamp(max, "discoverySampleRanges", 0, 4096, 0)
+        clamp(max, "discoveryWant", 1, 4096, 16)
+        clamp(max, "discoveryConcurrency", 1, 64, 16)
+        clamp(max, "discoveryPaceMs", 1, 60000, 20)
+        clamp(max, "dnsPaddingBlockSize", 0, 4096, 0)
+        val country = max.optString("discoveryCountry").trim().lowercase()
+        max.put("discoveryCountry", if (country.matches(Regex("[a-z]{2}"))) country else "")
+        val traffic = max.optString("trafficProfile").trim().lowercase()
+        max.put("trafficProfile", if (traffic == "low") "low" else "full")
     }
 
     fun syncProfile(base: Profile, cfg: JSONObject, name: String, mtu: Int): Profile {

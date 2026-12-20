@@ -21,6 +21,7 @@ enum class CarrierKind(val protocol: String, val executable: String, val configF
     SLIPSTREAM("slipstream", "libdnstun.so", "--framecraft-config", 24, tcpOnly = true),
     MASTERDNS("masterdns", "libmasterdns.so", "--framecraft-config", 24, tcpOnly = true),
     COTTENDNS("cottendns", "libcottendns.so", "--framecraft-config", 24, tcpOnly = true),
+    STORMNDS("stormdns", "libstormdns.so", "--framecraft-config", 24, tcpOnly = true),
     SOAR("soar", "libsoar.so", "--framecraft-config", 24, tcpOnly = true),
     S3BYPASS("s3bypass", "libs3bypass.so", "--framecraft-config", 24),
     AIVPN("aivpn", "libaivpn.so", "--framecraft-config", 24),
@@ -39,7 +40,7 @@ object NativeCarrierRegistry {
     private val csqttGeneration = java.util.concurrent.atomic.AtomicLong()
     val nativeProtocols: Set<String> = setOf(
         "openflux", "openfluxkey", "olcrtc", "csqtt", "mrtt", "qwdtt", "wdttplus", "freeturn",
-        "dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "soar", "s3bypass", "aivpn", "sstp",
+        "dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "stormdns", "soar", "s3bypass", "aivpn", "sstp",
         "jorey", "tots",
     )
 
@@ -59,7 +60,7 @@ object NativeCarrierRegistry {
             "slipstream" -> CarrierKind.SLIPSTREAM
             "masterdns" -> CarrierKind.MASTERDNS
             "cottendns" -> CarrierKind.COTTENDNS
-            "stormdns" -> CarrierKind.MASTERDNS
+            "stormdns" -> CarrierKind.STORMNDS
             "soar" -> CarrierKind.SOAR
             "slipnet" -> CarrierKind.DNSTT
             "s3bypass", "s3-bypass" -> CarrierKind.S3BYPASS
@@ -113,6 +114,7 @@ object NativeCarrierRegistry {
         stateDir: String = "",
         privateDir: String = "",
         resolverPool: List<String> = emptyList(),
+        scanOnly: Boolean = false,
     ): String {
         require(socksPort in 1..65535 && udpPort in 1..65535) { "Некорректный локальный порт" }
         val kind = kindForProfile(profile) ?: error("Протокол ${profile.protocol} не поддерживается native carrier")
@@ -126,7 +128,8 @@ object NativeCarrierRegistry {
             CarrierKind.FREETURN, CarrierKind.FREETURN_TCP -> freeturnConfig(profile, udpPort, credentials, stateDir)
             CarrierKind.WDTTPLUS -> wdttPlusConfig(profile, socksPort, udpPort, deviceId, credentials, privateDir)
             CarrierKind.DNSTT, CarrierKind.VAYDNS, CarrierKind.SLIPSTREAM,
-            CarrierKind.MASTERDNS, CarrierKind.COTTENDNS, CarrierKind.SOAR -> dnsTunnelConfig(profile, kind.protocol, dns, systemDns, resolverPool)
+            CarrierKind.MASTERDNS, CarrierKind.COTTENDNS, CarrierKind.STORMNDS, CarrierKind.SOAR ->
+                dnsTunnelConfig(profile, kind.protocol, dns, systemDns, resolverPool, scanOnly)
             CarrierKind.S3BYPASS -> s3BypassConfig(profile)
             CarrierKind.AIVPN -> aivpnConfig(profile)
             CarrierKind.SSTP -> sstpConfig(profile)
@@ -633,12 +636,24 @@ object NativeCarrierRegistry {
         return o
     }
 
+    fun buildScanConfig(profile: Profile, resolvers: List<String>): String = buildConfig(
+        profile = profile,
+        socksPort = 1,
+        udpPort = 1,
+        credentials = CarrierBridgeCredentials("scan", "scan"),
+        dns = resolvers,
+        systemDns = emptyList(),
+        resolverPool = emptyList(),
+        scanOnly = true,
+    )
+
     private fun dnsTunnelConfig(
         profile: Profile,
         type: String,
         dns: List<String>,
         systemDns: List<String>,
         resolverPool: List<String>,
+        scanOnly: Boolean = false,
     ): JSONObject {
         val o = NativeSchema.initialConfig(profile)
         o.put("type", type)
@@ -661,26 +676,40 @@ object NativeCarrierRegistry {
                 }
             }
         }
-        val merged = DnsResolverPool.merge(profileResolvers, systemDns.ifEmpty { dns }, type, resolverPool)
+        val inputResolvers = if (scanOnly) dns else profileResolvers + systemDns.ifEmpty { dns } + resolverPool
+        val merged = if (scanOnly) {
+            val exact = LinkedHashSet<String>()
+            inputResolvers.forEach { raw ->
+                val normalized = if (type == "soar") SoarConfig.normalizeResolver(raw) else DnsResolverPool.normalize(raw)
+                if (normalized != null && (type != "slipstream" || !normalized.contains("://"))) exact.add(normalized)
+            }
+            exact.toList()
+        } else {
+            DnsResolverPool.merge(profileResolvers, systemDns.ifEmpty { dns }, type, resolverPool)
+        }
         o.put("resolvers", JSONArray(merged))
-        val system = DnsResolverPool.merge(emptyList(), systemDns.ifEmpty { dns }, type, emptyList())
+        val system = if (scanOnly) emptyList() else DnsResolverPool.merge(emptyList(), systemDns.ifEmpty { dns }, type, emptyList())
         o.put("system_resolvers", JSONArray(system.ifEmpty { merged.take(8) }))
         if (type == "dnstt" || type == "vaydns") {
             if (o.optString("record_type").isBlank()) o.put("record_type", "txt")
             if (!o.has("clientid_size")) o.put("clientid_size", 2)
         }
         if (type == "slipstream" && !o.has("authoritative")) o.put("authoritative", false)
-        if (type == "masterdns" || type == "cottendns") {
+        if (type == "masterdns" || type == "cottendns" || type == "stormdns") {
             val enc = o.optString("encryption", "1").toIntOrNull()?.coerceIn(0, 5) ?: 1
             o.put("encryption", enc)
             val userOptions = o.optJSONObject("options")
-            val generated = if (type == "cottendns") {
-                cottenNativeOptions(o.optJSONObject("cotten") ?: JSONObject(), o.optString("domain"))
-            } else {
-                masterNativeOptions()
+            val generated = when (type) {
+                "cottendns" -> cottenNativeOptions(o.optJSONObject("cotten") ?: JSONObject(), o.optString("domain"))
+                "stormdns" -> stormNativeOptions()
+                else -> masterNativeOptions()
             }
             if (userOptions != null) {
                 for (key in userOptions.keys()) generated.put(key, userOptions.get(key))
+            }
+            if (scanOnly) {
+                generated.put("STARTUP_MODE", "resolvers")
+                generated.put("LOG_LEVEL", "INFO")
             }
             o.remove("cotten")
             o.put("options", generated)
@@ -849,6 +878,28 @@ object NativeCarrierRegistry {
         return o
     }
 
+    private fun stormNativeOptions(): JSONObject = JSONObject()
+        .put("STARTUP_MODE", "resolvers")
+        .put("MIN_UPLOAD_MTU", 40)
+        .put("MIN_DOWNLOAD_MTU", 300)
+        .put("MAX_UPLOAD_MTU", 140)
+        .put("MAX_DOWNLOAD_MTU", 3000)
+        .put("MTU_TEST_RETRIES_RESOLVERS", 3)
+        .put("MTU_TEST_TIMEOUT_RESOLVERS", 2.5)
+        .put("MTU_TEST_PARALLELISM_RESOLVERS", 100)
+        .put("MTU_TEST_RETRIES_LOGS", 5)
+        .put("MTU_TEST_TIMEOUT_LOGS", 2.5)
+        .put("MTU_TEST_PARALLELISM_LOGS", 32)
+        .put("RESOLVER_RATE_LIMIT_ENABLED", true)
+        .put("DNS_RANDOMIZE_QUERY_ID", true)
+        .put("DNS_QNAME_CASE_RANDOMIZATION", false)
+        .put("RESOLVER_IGNORE_INJECTED_NXDOMAIN", true)
+        .put("RESOLVER_UDP_CONNECTION_POOL_SIZE", 64)
+        .put("STREAM_QUEUE_INITIAL_CAPACITY", 128)
+        .put("ORPHAN_QUEUE_INITIAL_CAPACITY", 32)
+        .put("DNS_RESPONSE_FRAGMENT_STORE_CAPACITY", 256)
+        .put("SOCKS_UDP_ASSOCIATE_READ_TIMEOUT_SECONDS", 30.0)
+
     private fun cottenNativeOptions(cotten: JSONObject, domain: String): JSONObject {
         val o = JSONObject()
         o.put("TERMINAL_UI", "plain")
@@ -947,7 +998,7 @@ object NativeCarrierRegistry {
         }
         o.put("QNAME_LABEL_LENGTH", labels)
         o.put("FAST_CONNECT", true)
-        o.put("MTU_BACKGROUND_PARALLELISM", variantInt(cotten, "backgroundScanParallelism", 0).coerceIn(1, 8))
+        o.put("MTU_BACKGROUND_PARALLELISM", variantInt(cotten, "backgroundScanParallelism", 1).coerceIn(1, 100))
         o.put("ADAPTIVE_DUPLICATION", !legacy)
         o.put("DUPLICATION_PREFER_DISTINCT_DOMAINS", !legacy)
         o.put("DNS_EDNS_COOKIE", !legacy)
@@ -961,7 +1012,7 @@ object NativeCarrierRegistry {
         }
         val m = cotten.optJSONObject("cottenMaxOptions") ?: JSONObject()
         if (!legacy && transport in listOf("dot", "doh", "doh3", "doq") && variantInt(m, "dnsPaddingBlockSize", 0) > 0) {
-            o.put("DNS_PADDING_BLOCK_SIZE", variantInt(m, "dnsPaddingBlockSize", 0))
+            o.put("DNS_PADDING_BLOCK_SIZE", variantInt(m, "dnsPaddingBlockSize", 0).coerceIn(16, 4096))
         }
         if (!legacy && transport == "doh3" && looseBool(m, "doh3FallbackToDoh")) {
             o.put("RESOLVER_HTTP3_FALLBACK", true)
@@ -973,33 +1024,42 @@ object NativeCarrierRegistry {
                 .map { it.trim().trimEnd('.').lowercase() }
                 .filter { it.isNotEmpty() && it !in primary }.distinct().take((8 - primary.size).coerceAtLeast(0))
             if (standby.isNotEmpty()) o.put("STANDBY_DOMAINS", JSONArray(standby))
-            o.put("COTTENMAX_FAILOVER_AFTER_MILLISECONDS", maxNum("failoverAfterMs", 3000))
+            o.put(
+                "COTTENMAX_TRAFFIC_PROFILE",
+                if (m.optString("trafficProfile").trim().equals("low", ignoreCase = true)) "low" else "full",
+            )
+            o.put("COTTENMAX_LOW_REDUCTION_PERCENT", maxNum("lowReductionPercent", 35).coerceIn(10, 90))
+            o.put("COTTENMAX_FAILOVER_AFTER_MILLISECONDS", maxNum("failoverAfterMs", 3000).coerceIn(100, 60000))
             val hello = (primary + standby).maxOfOrNull {
                 "cottenmax-v1.$it".length + 1 + 55 + 54 / labels + (if (looseBool(m, "labelCountJitter")) 3 else 0)
             } ?: 101
-            val safe = maxOf(maxNum("safeQName", 101), hello)
+            val safe = maxOf(maxNum("safeQName", 101).coerceIn(64, 253), hello).coerceAtMost(253)
             o.put("COTTENMAX_SAFE_QNAME", safe)
-            o.put("COTTENMAX_MAX_QNAME", maxOf(maxNum("maxQName", 253), safe))
-            o.put("COTTENMAX_MAX_ANSWER", maxNum("maxAnswer", 1232))
-            o.put("COTTENMAX_MAX_PATH_WINDOW", maxNum("maxPathWindow", 256))
-            o.put("COTTENMAX_MAX_INFLIGHT", maxNum("maxInflight", 256))
+            o.put("COTTENMAX_MAX_QNAME", maxOf(maxNum("maxQName", 253).coerceIn(64, 253), safe))
+            o.put("COTTENMAX_MAX_ANSWER", maxNum("maxAnswer", 1232).coerceIn(512, 1232))
+            o.put("COTTENMAX_MAX_PATH_WINDOW", maxNum("maxPathWindow", 256).coerceIn(1, 1024))
+            o.put("COTTENMAX_MAX_INFLIGHT", maxNum("maxInflight", 256).coerceIn(1, 4096))
             o.put("COTTENMAX_FEC_DOWNLOAD_ENABLED", looseBool(m, "fecDownloadEnabled"))
-            o.put("COTTENMAX_FEC_DATA_SHARDS", maxNum("fecDataShards", 4))
-            o.put("COTTENMAX_FEC_PARITY_SHARDS", maxNum("fecParityShards", 1))
-            o.put("COTTENMAX_SESSION_IDLE_MILLISECONDS", maxNum("sessionIdleMs", 90000))
-            o.put("COTTENMAX_HOLD_MILLISECONDS", maxNum("holdMs", 500))
+            o.put("COTTENMAX_FEC_DATA_SHARDS", maxNum("fecDataShards", 4).coerceIn(2, 16))
+            o.put("COTTENMAX_FEC_PARITY_SHARDS", maxNum("fecParityShards", 1).coerceIn(1, 4))
+            o.put("COTTENMAX_SESSION_IDLE_MILLISECONDS", maxNum("sessionIdleMs", 90000).coerceIn(1000, 90000))
+            o.put("COTTENMAX_HOLD_MILLISECONDS", maxNum("holdMs", 500).coerceIn(0, 1500))
             o.put("QNAME_LABEL_COUNT_JITTER", looseBool(m, "labelCountJitter"))
             if (looseBool(m, "qnameLossGuard")) o.put("COTTENMAX_QNAME_LOSS_GUARD", true)
             o.put("RESOLVER_DISCOVERY_ENABLED", looseBool(m, "discoveryEnabled"))
             if (looseBool(m, "discoveryEnabled")) {
-                o.put("RESOLVER_DISCOVERY_COUNTRY", m.optString("discoveryCountry").trim().lowercase())
-                o.put("RESOLVER_DISCOVERY_SAMPLE_RANGES", maxNum("discoverySampleRanges", 0))
-                o.put("RESOLVER_DISCOVERY_WANT", maxNum("discoveryWant", 16))
-                o.put("RESOLVER_DISCOVERY_CONCURRENCY", maxNum("discoveryConcurrency", 16))
-                o.put("RESOLVER_DISCOVERY_PACE_MILLISECONDS", maxNum("discoveryPaceMs", 20))
+                o.put("RESOLVER_DISCOVERY_COUNTRY", m.optString("discoveryCountry").trim().lowercase().takeIf { it.matches(Regex("[a-z]{2}")) }.orEmpty())
+                o.put("RESOLVER_DISCOVERY_SAMPLE_RANGES", maxNum("discoverySampleRanges", 0).coerceIn(0, 4096))
+                o.put("RESOLVER_DISCOVERY_WANT", maxNum("discoveryWant", 16).coerceIn(1, 4096))
+                o.put("RESOLVER_DISCOVERY_CONCURRENCY", maxNum("discoveryConcurrency", 16).coerceIn(1, 64))
+                o.put("RESOLVER_DISCOVERY_PACE_MILLISECONDS", maxNum("discoveryPaceMs", 20).coerceIn(1, 60000))
                 val candidates = m.optString("discoveryCandidates").split(',', '\n', ' ')
                     .map { it.trim() }.filter { it.isNotEmpty() }
                 if (candidates.isNotEmpty()) o.put("RESOLVER_DISCOVERY_CANDIDATES", JSONArray(candidates))
+                if (looseBool(m, "discoveryCacheEnabled")) {
+                    o.put("RESOLVER_DISCOVERY_CACHE_FILE", "cottendns-discovery-cache.json")
+                    o.put("RESOLVER_DISCOVERY_NETWORK_ID", m.optString("discoveryNetworkId").take(256).ifBlank { "framecraft" })
+                }
             }
         }
         return o

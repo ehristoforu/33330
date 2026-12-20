@@ -44,6 +44,7 @@ import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.dns.DnsRouter
+import dev.framecraft.app.proxy.LocalHttpProxy
 import java.net.InetAddress
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -902,6 +903,7 @@ class FrameCraftVpnService : VpnService() {
     private fun cleanupNativeTun(fd: ParcelFileDescriptor? = null) {
         synchronized(nativeLock) {
             hevOn = false
+            stopDnsHttpProxy()
             runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             if (fd != null) {
                 if (tun === fd) tun = null
@@ -916,6 +918,7 @@ class FrameCraftVpnService : VpnService() {
     private fun stopNativeSession() {
         synchronized(nativeLock) {
             hevOn = false
+            stopDnsHttpProxy()
             runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             runCatching { CarrierManager.stop() }
             runCatching { tun?.close() }
@@ -974,7 +977,11 @@ class FrameCraftVpnService : VpnService() {
             return@synchronized Result.failure(IllegalStateException("hev вернул код $rc"))
         }
         hevOn = true
-        val tag = if (NativeCarrierRegistry.isDnsProtocol(p.protocol)) "dns" else "carrier"
+        val isDns = NativeCarrierRegistry.isDnsProtocol(p.protocol)
+        if (isDns && cfg.settings.dnsHttpProxyEnabled) {
+            startDnsHttpProxy(cfg.settings.dnsHttpProxyPort, socksPort, creds?.username.orEmpty(), creds?.password.orEmpty())
+        }
+        val tag = if (isDns) "dns" else "carrier"
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
         CoreController.log("[$tag] ${p.protocol}: hev-socks5-tunnel запущен на SOCKS 127.0.0.1:$socksPort")
         updateNotification("${p.protocol} подключён")
@@ -984,6 +991,21 @@ class FrameCraftVpnService : VpnService() {
             ProbeRunner.runTor(socksPort, creds?.username.orEmpty(), creds?.password.orEmpty())
         }
         Result.success(Unit)
+    }
+
+    private fun startDnsHttpProxy(listenPort: Int, socksPort: Int, userName: String, password: String) {
+        val started = LocalHttpProxy.start(listenPort, socksPort, userName, password) { message ->
+            CoreController.log("[proxy] $message")
+        }
+        if (started) {
+            CoreController.log("[proxy] HTTP-прокси 127.0.0.1:$listenPort → SOCKS5 127.0.0.1:$socksPort")
+        }
+    }
+
+    private fun stopDnsHttpProxy() {
+        if (!LocalHttpProxy.isRunning()) return
+        runCatching { LocalHttpProxy.stop() }
+        CoreController.log("[proxy] HTTP-прокси остановлен")
     }
 
     private fun startTorStats() {
@@ -1353,6 +1375,7 @@ class FrameCraftVpnService : VpnService() {
         synchronized(nativeLock) {
             val hadHev = hevOn
             hevOn = false
+            stopDnsHttpProxy()
             if (hadHev) runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             runCatching { BaseEngine.stop() }
             baseActiveId = ""
@@ -1449,6 +1472,7 @@ class FrameCraftVpnService : VpnService() {
         blocking = false
         closeBlocker()
         runCatching { DnsRouter.stop() }
+        runCatching { LocalHttpProxy.stop() }
         val preserve = CoreController.state.value.error.isNotBlank()
         if (!control.isShutdown) {
             runCatching {

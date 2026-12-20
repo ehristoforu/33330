@@ -29,7 +29,9 @@ class NativeCarrierTest {
         assertTrue(NativeCarrierRegistry.isNativeProtocol("openflux"))
         assertFalse(NativeCarrierRegistry.isNativeProtocol("fctt"))
         assertEquals(CarrierKind.DNSTT, NativeCarrierRegistry.kindFor("dnstt"))
-        assertEquals(CarrierKind.MASTERDNS, NativeCarrierRegistry.kindFor("stormdns"))
+        assertEquals(CarrierKind.STORMNDS, NativeCarrierRegistry.kindFor("stormdns"))
+        assertEquals(CarrierKind.COTTENDNS, NativeCarrierRegistry.kindFor("cottendns"))
+        assertEquals(CarrierKind.MASTERDNS, NativeCarrierRegistry.kindFor("masterdns"))
         assertEquals(CarrierKind.SOAR, NativeCarrierRegistry.kindFor("soar"))
         assertEquals(CarrierKind.AIVPN, NativeCarrierRegistry.kindFor("aivpn"))
         assertEquals(CarrierKind.SSTP, NativeCarrierRegistry.kindFor("sstp"))
@@ -390,6 +392,90 @@ class NativeCarrierTest {
             dev.framecraft.app.carrier.TurnAccountHelper.parse("TURN_ACCOUNT|http://127.0.0.1:43210/turn|abcdefghijklmnop"),
         )
         assertNull(dev.framecraft.app.carrier.TurnAccountHelper.parse("TURN_ACCOUNT|bad|key"))
+    }
+
+    @Test
+    fun buildsCottenMaxAndStormDnsConfigs() {
+        val cottenCfg = JSONObject()
+            .put("type", "cottendns")
+            .put("domain", "t.example.com")
+            .put("mkey", "0123456789abcdef0123456789abcdef")
+            .put(
+                "cotten",
+                JSONObject()
+                    .put("configPreset", "survival")
+                    .put("tunnelMode", "cottenmax")
+                    .put("transportMode", "doh")
+                    .put("qnameMode", "aggressive")
+                    .put("queryRateLimit", "5")
+                    .put(
+                        "cottenMaxOptions",
+                        JSONObject()
+                            .put("trafficProfile", "low")
+                            .put("lowReductionPercent", 55)
+                            .put("fecDownloadEnabled", true)
+                            .put("fecDataShards", 6)
+                            .put("fecParityShards", 2)
+                            .put("discoveryEnabled", true)
+                            .put("discoveryCountry", "IR"),
+                    ),
+            )
+        val cotten = Profile(id = "c1", protocol = "cottendns", carrierConfig = cottenCfg.toString(), dns = listOf("8.8.8.8"))
+        val c = JSONObject(NativeCarrierRegistry.buildConfig(cotten, 1080, 1081, creds))
+        assertEquals("cottendns", c.getString("type"))
+        assertFalse(c.has("cotten"))
+        val opts = c.getJSONObject("options")
+        assertEquals("cottenmax", opts.getString("TUNNEL_MODE"))
+        assertEquals("survival", opts.getString("CONFIG_PRESET"))
+        assertEquals("low", opts.getString("COTTENMAX_TRAFFIC_PROFILE"))
+        assertEquals(55, opts.getInt("COTTENMAX_LOW_REDUCTION_PERCENT"))
+        assertTrue(opts.getBoolean("COTTENMAX_FEC_DOWNLOAD_ENABLED"))
+        assertEquals(6, opts.getInt("COTTENMAX_FEC_DATA_SHARDS"))
+        assertEquals(2, opts.getInt("COTTENMAX_FEC_PARITY_SHARDS"))
+        assertTrue(opts.getBoolean("RESOLVER_DISCOVERY_ENABLED"))
+        assertEquals("IR", opts.getString("RESOLVER_DISCOVERY_COUNTRY"))
+        assertEquals(32, opts.getInt("QNAME_LABEL_LENGTH"))
+        assertEquals("doh", opts.getString("RESOLVER_TRANSPORT"))
+        assertEquals(5, opts.getInt("QUERY_RATE_LIMIT_PER_SECOND"))
+        assertTrue(c.getJSONArray("resolvers").toString().contains("8.8.8.8"))
+
+        val stormCfg = JSONObject()
+            .put("type", "stormdns")
+            .put("domain", "s.example.com")
+            .put("mkey", "0123456789abcdef0123456789abcdef")
+            .put("resolvers", JSONArray().put("9.9.9.9"))
+        val storm = Profile(id = "s1", protocol = "stormdns", carrierConfig = stormCfg.toString())
+        val s = JSONObject(NativeCarrierRegistry.buildConfig(storm, 1080, 1081, creds))
+        assertEquals("stormdns", s.getString("type"))
+        assertEquals("s.example.com", s.getString("domain"))
+        val sopts = s.getJSONObject("options")
+        assertEquals("resolvers", sopts.getString("STARTUP_MODE"))
+        assertTrue(sopts.getBoolean("RESOLVER_RATE_LIMIT_ENABLED"))
+        assertTrue(s.getJSONArray("resolvers").toString().contains("9.9.9.9"))
+    }
+
+    @Test
+    fun scanConfigUsesExactResolversAndScanMode() {
+        val profile = Profile(
+            id = "s1",
+            protocol = "stormdns",
+            carrierConfig = JSONObject()
+                .put("type", "stormdns")
+                .put("domain", "s.example.com")
+                .put("mkey", "0123456789abcdef0123456789abcdef")
+                .put("resolvers", JSONArray().put("1.1.1.1"))
+                .toString(),
+            dns = listOf("1.1.1.1"),
+        )
+        val raw = NativeCarrierRegistry.buildScanConfig(profile, listOf("8.8.8.8", "9.9.9.9"))
+        val cfg = JSONObject(raw)
+        assertEquals("resolvers", cfg.getJSONObject("options").getString("STARTUP_MODE"))
+        assertEquals("INFO", cfg.getJSONObject("options").getString("LOG_LEVEL"))
+        val resolvers = cfg.getJSONArray("resolvers")
+        assertEquals(2, resolvers.length())
+        assertEquals("8.8.8.8", resolvers.getString(0))
+        assertEquals("9.9.9.9", resolvers.getString(1))
+        assertEquals(0, cfg.getJSONArray("system_resolvers").length())
     }
 
     @Test

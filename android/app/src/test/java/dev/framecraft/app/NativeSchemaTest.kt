@@ -98,6 +98,61 @@ class NativeSchemaTest {
     }
 
     @Test
+    fun cottenDnsInitialConfigNormalizesCottenMaxFields() {
+        val raw = JSONObject()
+            .put("type", "cottendns")
+            .put("domain", "t.example.com")
+            .put("mkey", "0123456789abcdef0123456789abcdef")
+            .put(
+                "cotten",
+                JSONObject()
+                    .put("configPreset", "unknown")
+                    .put("tunnelMode", "bad")
+                    .put("transportMode", "bad")
+                    .put("qnameMode", "bad")
+                    .put("queryRateLimit", "bad")
+                    .put(
+                        "cottenMaxOptions",
+                        JSONObject()
+                            .put("trafficProfile", "bad")
+                            .put("fecDataShards", 99)
+                            .put("discoveryCountry", "usa"),
+                    ),
+            )
+        val profile = Profile(id = "c1", protocol = "cottendns", carrierConfig = raw.toString())
+        assertEquals("cottendns", NativeSchema.protocolKey(profile))
+        val cfg = NativeSchema.initialConfig(profile)
+        val cotten = cfg.getJSONObject("cotten")
+        assertEquals("default", cotten.getString("configPreset"))
+        assertEquals("legacy", cotten.getString("tunnelMode"))
+        assertEquals("preset", cotten.getString("transportMode"))
+        assertEquals("preset", cotten.getString("qnameMode"))
+        assertEquals("off", cotten.getString("queryRateLimit"))
+        val max = cotten.getJSONObject("cottenMaxOptions")
+        assertEquals("full", max.getString("trafficProfile"))
+        assertEquals(4, max.getInt("fecDataShards"))
+        assertEquals("", max.getString("discoveryCountry"))
+        val keys = NativeSchema.fieldsFor(profile).map { it.key }
+        assertTrue(keys.contains("cotten.cottenMaxOptions.trafficProfile"))
+        assertTrue(keys.contains("cotten.cottenMaxOptions.fecDownloadEnabled"))
+        assertTrue(keys.contains("options.RESOLVER_BALANCING_STRATEGY"))
+        assertEquals(keys.size, keys.distinct().size)
+    }
+
+    @Test
+    fun stormDnsKeepsOwnProtocolAndTuningFields() {
+        val profile = Profile(id = "s1", protocol = "stormdns", carrierConfig = JSONObject().put("domain", "s.example.com").toString())
+        assertEquals("stormdns", NativeSchema.protocolKey(profile))
+        val cfg = NativeSchema.initialConfig(profile)
+        assertEquals("stormdns", cfg.getString("type"))
+        assertTrue(cfg.has("options"))
+        val keys = NativeSchema.fieldsFor(profile).map { it.key }
+        assertTrue(keys.contains("options.UPLOAD_COMPRESSION_TYPE"))
+        assertFalse(keys.contains("cotten.tunnelMode"))
+        assertEquals(keys.size, keys.distinct().size)
+    }
+
+    @Test
     fun soarInitialConfigNormalizesSettings() {
         val raw = JSONObject()
             .put("type", "soar")

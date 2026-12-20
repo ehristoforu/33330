@@ -49,6 +49,7 @@ object DnsRouter {
         runId = runSeq.incrementAndGet()
         cancelled = true
         connectedAt = 0L
+        DnsTelemetry.reset()
         _state.value = State()
     }
 
@@ -68,8 +69,16 @@ object DnsRouter {
     private fun buildCandidates(cfg: AppConfig, manual: Profile?): List<Profile> {
         val out = mutableListOf<Profile>()
         if (cfg.settings.dnsAuto) out += DnsAutoKeys.profiles(cfg.autoDns.keys)
-        if (manual != null && (!cfg.settings.dnsAuto || out.isEmpty())) out += manual
+        if (manual != null && (!cfg.settings.dnsAuto || out.isEmpty())) out += withResolvers(manual)
         return out.distinctBy { it.id }
+    }
+
+    private fun withResolvers(profile: Profile): Profile {
+        val resolvers = profile.dns.map { it.trim() }.filter { it.isNotEmpty() }
+        if (resolvers.isEmpty()) return profile
+        val obj = runCatching { org.json.JSONObject(profile.carrierConfig) }.getOrElse { org.json.JSONObject() }
+        obj.put("resolvers", org.json.JSONArray(resolvers))
+        return profile.copy(carrierConfig = obj.toString())
     }
 
     private fun checkCancelled(run: Long) {
@@ -87,6 +96,7 @@ object DnsRouter {
         runId = run
         cancelled = false
         connectedAt = 0L
+        DnsTelemetry.reset()
 
         var effective = cfg
         var fetchError = ""

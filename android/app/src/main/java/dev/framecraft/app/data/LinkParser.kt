@@ -899,7 +899,7 @@ object LinkParser {
         if (domains.isEmpty()) server.optString("domain").trim().takeIf { it.isNotEmpty() }?.let { domains.add(it) }
         if (domains.isEmpty()) profile.optString("domain").trim().takeIf { it.isNotEmpty() }?.let { domains.add(it) }
         require(domains.isNotEmpty()) { "whitedns: нет домена" }
-        val name = profile.optString("name").ifBlank { profile.optString("tag") }
+        val name = profile.optString("name").ifBlank { profile.optString("tag") }.trim()
         if (scheme == "soar" || importType == "soar") {
             val zone = dev.framecraft.app.carrier.SoarConfig.normalizeZone(domains.first())
             require(dev.framecraft.app.carrier.SoarConfig.isValidZone(zone)) { "soar: неверный домен туннеля" }
@@ -937,8 +937,8 @@ object LinkParser {
         }
         val isCotten = scheme == "cottendns" || importType == "cottendns"
         val isStorm = scheme == "stormdns" || importType == "stormdns"
-        val type = if (isCotten) "cottendns" else "masterdns"
-        val protocol = if (isCotten) "cottendns" else if (isStorm) "stormdns" else "masterdns"
+        val type = if (isCotten) "cottendns" else if (isStorm) "stormdns" else "masterdns"
+        val protocol = type
         val cfg = JSONObject().put("type", type).put("domain", domains.joinToString(",")).put("mkey", key).put("encryption", method)
         (profile.optJSONArray("resolvers") ?: server.optJSONArray("resolvers"))?.let { cfg.put("resolvers", it) }
         if (isCotten) profile.optJSONObject("cottenSettings")?.let { cfg.put("cotten", it) }

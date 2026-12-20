@@ -54,7 +54,10 @@ internal object CarrierLauncher {
             )
             val isDns = NativeCarrierRegistry.isDnsProtocol(profile.protocol)
             val onLog: (String) -> Unit = { line ->
-                if (line.isNotBlank() && !isDns) CoreController.log("[${kind.protocol}] $line")
+                if (line.isNotBlank()) {
+                    if (isDns) dev.framecraft.app.dns.DnsTelemetry.onLine(line)
+                    else CoreController.log("[${kind.protocol}] $line")
+                }
             }
             val cp = CarrierProcess.start(binary, kind, config, dir, onLog = onLog).getOrElse { e ->
                 runCatching { dir.deleteRecursively() }
