@@ -433,7 +433,7 @@ class NativeCarrierTest {
         assertEquals(6, opts.getInt("COTTENMAX_FEC_DATA_SHARDS"))
         assertEquals(2, opts.getInt("COTTENMAX_FEC_PARITY_SHARDS"))
         assertTrue(opts.getBoolean("RESOLVER_DISCOVERY_ENABLED"))
-        assertEquals("IR", opts.getString("RESOLVER_DISCOVERY_COUNTRY"))
+        assertEquals("ir", opts.getString("RESOLVER_DISCOVERY_COUNTRY"))
         assertEquals(32, opts.getInt("QNAME_LABEL_LENGTH"))
         assertEquals("doh", opts.getString("RESOLVER_TRANSPORT"))
         assertEquals(5, opts.getInt("QUERY_RATE_LIMIT_PER_SECOND"))

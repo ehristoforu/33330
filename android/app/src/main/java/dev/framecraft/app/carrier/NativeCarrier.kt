@@ -689,7 +689,7 @@ object NativeCarrierRegistry {
         }
         o.put("resolvers", JSONArray(merged))
         val system = if (scanOnly) emptyList() else DnsResolverPool.merge(emptyList(), systemDns.ifEmpty { dns }, type, emptyList())
-        o.put("system_resolvers", JSONArray(system.ifEmpty { merged.take(8) }))
+        o.put("system_resolvers", JSONArray(if (scanOnly) emptyList() else system.ifEmpty { merged.take(8) }))
         if (type == "dnstt" || type == "vaydns") {
             if (o.optString("record_type").isBlank()) o.put("record_type", "txt")
             if (!o.has("clientid_size")) o.put("clientid_size", 2)

@@ -130,7 +130,7 @@ class NativeSchemaTest {
         assertEquals("off", cotten.getString("queryRateLimit"))
         val max = cotten.getJSONObject("cottenMaxOptions")
         assertEquals("full", max.getString("trafficProfile"))
-        assertEquals(4, max.getInt("fecDataShards"))
+        assertEquals(16, max.getInt("fecDataShards"))
         assertEquals("", max.getString("discoveryCountry"))
         val keys = NativeSchema.fieldsFor(profile).map { it.key }
         assertTrue(keys.contains("cotten.cottenMaxOptions.trafficProfile"))
