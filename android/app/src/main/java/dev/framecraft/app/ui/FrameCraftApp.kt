@@ -107,6 +107,7 @@ fun FrameCraftApp(
     }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var profilesSection by rememberSaveable { mutableStateOf("keys") }
     var tgOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = tgOpen) { tgOpen = false }
     LaunchedEffect(activeNavItems) {
@@ -280,7 +281,8 @@ fun FrameCraftApp(
                                 vm = vm,
                                 onConnect = ::handleConnect,
                                 onDisconnect = onDisconnect,
-                                onOpenProfiles = { selectedTab = 2 },
+                                onOpenProfiles = { profilesSection = "keys"; selectedTab = 2 },
+                                onOpenResolvers = { profilesSection = "resolvers"; selectedTab = 2 },
                             )
                         } else if (cfg.settings.netMode == "tor") {
                             TorTab(
@@ -309,6 +311,8 @@ fun FrameCraftApp(
                             onEdit = { editProfile = it },
                             onExport = { exportProfile = it },
                             onApplied = { selectedTab = 0 },
+                            section = profilesSection,
+                            onSectionChange = { profilesSection = it },
                         )
                         3 -> ExceptionsTab(vm = vm)
                         else -> LogsTab(vm = vm, onOpenDiagnostics = { showDiagnostics = true })

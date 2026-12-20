@@ -193,8 +193,8 @@ fun SettingsDialog(
                             onCheckedChange = { v -> vm.updateSettings { it.copy(blockIPv6 = v) } },
                         )
                         SettingSwitchRow(
-                            title = "Kill switch",
-                            subtitle = "Приостанавливать интернет при отключении",
+                            title = "Защита при обрыве",
+                            subtitle = "Приостанавливать доступ при отключении",
                             checked = s.killSwitch,
                             onCheckedChange = { v ->
                                 vm.updateSettings { it.copy(killSwitch = v) }
@@ -236,6 +236,23 @@ fun SettingsDialog(
                                 vm.updateSettings { it.copy(probeEnabled = v, autoProbeAfterConnect = v) }
                             },
                         )
+                        Text("Скорость DNS-туннеля", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("balanced" to "Обычный", "fast" to "Быстрый", "turbo" to "Турбо").forEach { (k, label) ->
+                                ProtocolChip(label, s.dnsSpeedMode == k, modifier = Modifier.weight(1f)) {
+                                    vm.updateSettings { it.copy(dnsSpeedMode = k) }
+                                }
+                            }
+                        }
+                        Text(
+                            when (s.dnsSpeedMode) {
+                                "fast" -> "Больше окон, параллельных запросов и повторов пакетов."
+                                "turbo" -> "Максимальные окна, буферы и FEC-восстановление."
+                                else -> "Сбалансированные параметры движка."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Text("Уровень логов", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("info" to "Info", "debug" to "Debug").forEach { (k, label) ->
@@ -251,7 +268,7 @@ fun SettingsDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            "Включение, локальный прокси, удалённый MTProto-список и их настройки — в режиме TG в шапке, справа от режимов. Режим TG работает параллельно с VPN-подключением.",
+                            "Включение, локальный прокси, удалённый MTProto-список и их настройки — в режиме TG в шапке, справа от режимов. Режим TG работает параллельно с активным соединением.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -441,11 +458,8 @@ fun DiagnosticsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
 
 @Composable
 fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
-    var mode by remember { mutableStateOf("text") }
     var raw by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
-    var allowHttp by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
     val appCfg by vm.cfg.collectAsStateWithLifecycle()
     val netMode = appCfg.settings.netMode
 
@@ -454,23 +468,17 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
         title = { Text("Импорт профилей", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SegmentedModeSwitch(
-                    options = listOf(SwitchOption("text", "Ссылка / JSON"), SwitchOption("sub", "URL подписки")),
-                    selected = mode,
-                    onSelect = { mode = it },
-                )
                 OutlinedTextField(
                     value = raw,
                     onValueChange = { raw = it },
                     label = {
                         Text(
-                            if (mode == "sub") "https://... (ссылка на подписку)"
-                            else if (netMode == "dns") "DNS-ключ (dnst://, masterdns://, soar:// и др.) или JSON"
+                            if (netMode == "dns") "DNS-ключ (dnst://, masterdns://, soar:// и др.) или JSON"
                             else if (netMode == "tor") "Ссылка профиля, конфигурация или JSON"
                             else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, tots://, jorey:// или JSON"
                         )
                     },
-                    minLines = if (mode == "sub") 1 else 3,
+                    minLines = 3,
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -482,42 +490,17 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (mode == "sub" && netMode == "dns") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = allowHttp, onCheckedChange = { allowHttp = it })
-                        Text(
-                            "Разрешить HTTP без шифрования",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Text(
-                        if (allowHttp) "HTTP-подписка передаётся открыто: используйте только доверенный источник."
-                        else "DNS-подписки подключаются по HTTPS; HTTP требует отдельного подтверждения.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (allowHttp) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         },
         confirmButton = {
             Button(
                 modifier = Modifier.height(46.dp),
-                enabled = !busy && raw.isNotBlank(),
+                enabled = raw.isNotBlank(),
                 onClick = {
-                    if (mode == "sub") {
-                        busy = true
-                        vm.importSubscriptionUrl(raw, pass, allowHttp) { ok ->
-                            busy = false
-                            if (ok) onDismiss()
-                        }
-                    } else {
-                        if (vm.addFromLink(raw, pass)) onDismiss()
-                    }
+                    if (vm.addFromLink(raw, pass)) onDismiss()
                 },
             ) {
-                if (busy) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                else Text("Импортировать")
+                Text("Импортировать")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },

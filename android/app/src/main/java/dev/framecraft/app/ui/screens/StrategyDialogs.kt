@@ -188,7 +188,7 @@ fun StrategyCreateDialog(
                             "Split/Disorder: -s -d -o -q -r (якоря +h +sd +sl +nm +se)\n" +
                                 "Fake: -f -t -Q -O -l -n -S -Y --autottl --disorder-ttl\n" +
                                 "TLS/QUIC/UDP: --tls-pad --tlsrec --rcvbuf --mss --drop-quic --quic-upgrade -a --udp-ttl\n" +
-                                "Фильтры: -K -H -V -A -L -T -W",
+                                "Параметры: -K -H -V -A -L -T -W",
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

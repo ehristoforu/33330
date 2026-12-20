@@ -225,7 +225,7 @@ object BaseStrategyBuilder {
                 }
             }
         }
-        if (tokens.any { it == "-K" || it == "--proto" }) warnings += "Проверьте фильтр протокола"
+        if (tokens.any { it == "-K" || it == "--proto" }) warnings += "Проверьте параметры протокола"
         return StrategyValidation(errors.isEmpty(), errors, warnings)
     }
 

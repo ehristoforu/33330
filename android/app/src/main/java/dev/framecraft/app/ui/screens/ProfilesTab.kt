@@ -67,6 +67,8 @@ fun ProfilesTab(
     onEdit: (Profile) -> Unit,
     onExport: (Profile) -> Unit,
     onApplied: () -> Unit,
+    section: String = "keys",
+    onSectionChange: (String) -> Unit = {},
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val pings by vm.pings.collectAsStateWithLifecycle()
@@ -79,11 +81,12 @@ fun ProfilesTab(
     var renameGroup by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
 
+    val ctx = LocalContext.current
+    var catalog by remember(cfg.profiles, cfg.activeId) { mutableStateOf(dev.framecraft.app.data.DnsCatalog.load(ctx)) }
     val mode = cfg.settings.netMode
     val bridgesMode = mode == "tor"
     val dnsMode = mode == "dns"
     val tunnelMode = !bridgesMode && !dnsMode && mode != "base"
-    val ctx = LocalContext.current
     val visibleProfiles = when {
         dnsMode -> cfg.profiles.filter { it.compatibleWithMode("dns") }
         tunnelMode -> cfg.profiles.filter { it.compatibleWithMode("tunnel") }
@@ -92,6 +95,7 @@ fun ProfilesTab(
     val torProfiles = cfg.profiles.filter { it.compatibleWithMode("tor") }
     val torGroupCount = torProfiles.map { it.torBridgeGroup }.filter { it.isNotBlank() }.distinct().size
     val subtitle = when {
+        section == "resolvers" -> "Пресеты резолверов · ${catalog.resolvers.size}"
         bridgesMode -> "${torProfiles.size} мостов · $torGroupCount групп"
         dnsMode -> "${visibleProfiles.size} DNS-профилей"
         else -> "${visibleProfiles.size} профилей"
@@ -107,6 +111,9 @@ fun ProfilesTab(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppScreenHeader(title = "Профили", subtitle = subtitle) {
+                androidx.compose.material3.TextButton(onClick = { vm.pingAllProfiles() }) {
+                    Text("Тест", fontWeight = FontWeight.SemiBold)
+                }
                 IconButton(onClick = {
                     if (bridgesMode) vm.refreshAutoBridges(ctx) else vm.autoPickBestProfile()
                 }) {
@@ -125,8 +132,12 @@ fun ProfilesTab(
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text(if (dnsMode) "Импорт DNS-ключа / подписки" else "Импорт ссылки / подписки") },
+                            text = { Text(if (dnsMode) "Импорт DNS-ключа" else "Импорт ссылки") },
                             onClick = { showMenu = false; onAddLink() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Проверить все пингом") },
+                            onClick = { showMenu = false; vm.pingAllProfiles() },
                         )
                         if (tunnelMode) {
                             DropdownMenuItem(
@@ -144,7 +155,18 @@ fun ProfilesTab(
                 }
             }
 
-            if (bridgesMode) {
+            dev.framecraft.app.ui.components.SegmentedModeSwitch(
+                options = listOf(
+                    dev.framecraft.app.ui.components.SwitchOption("keys", if (dnsMode) "DNS-ключи" else "Ключи"),
+                    dev.framecraft.app.ui.components.SwitchOption("resolvers", "Пресеты резолверов"),
+                ),
+                selected = section,
+                onSelect = { onSectionChange(it) },
+            )
+
+            if (section == "resolvers") {
+                ProfileResolversSection(vm = vm, catalog = catalog, onCatalogChange = { catalog = it })
+            } else if (bridgesMode) {
                 BridgeGroupsList(
                     cfg = cfg,
                     expanded = expanded,
@@ -173,7 +195,7 @@ fun ProfilesTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     dev.framecraft.app.ui.components.HintText(
-                        if (dnsMode) "Импортируйте DNS-ключ или подписку"
+                        if (dnsMode) "Импортируйте DNS-ключ — пресет резолверов создастся автоматически"
                         else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, tots://, jorey://, TURN"
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -221,90 +243,11 @@ fun ProfilesTab(
         }
     }
 
-    pendingDelete?.let { p ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("Удалить профиль?") },
-            text = { Text(p.name.ifBlank { p.server.host.ifBlank { "Мост" } }) },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.deleteProfile(p.id)
-                    pendingDelete = null
-                }) { Text("Удалить") }
-            },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Отмена") } },
-        )
-    }
-
-    pendingGroupDelete?.let { group ->
-        AlertDialog(
-            onDismissRequest = { pendingGroupDelete = null },
-            title = { Text("Удалить группу «$group»?") },
-            text = { Text("Будут удалены все профили-мосты этой группы.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.removeBridgeGroup(group)
-                    pendingGroupDelete = null
-                }) { Text("Удалить") }
-            },
-            dismissButton = { TextButton(onClick = { pendingGroupDelete = null }) { Text("Отмена") } },
-        )
-    }
-
-    renameGroup?.let { group ->
-        var name by remember(group) { mutableStateOf(group) }
-        AlertDialog(
-            onDismissRequest = { renameGroup = null },
-            title = { Text("Переименовать группу") },
-            text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    label = { Text("Название") },
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.renameBridgeGroup(group, name)
-                    renameGroup = null
-                }) { Text("Сохранить") }
-            },
-            dismissButton = { TextButton(onClick = { renameGroup = null }) { Text("Отмена") } },
-        )
-    }
-
+    ProfileDeleteDialog(vm = vm, pending = pendingDelete, onDismiss = { pendingDelete = null })
+    BridgeGroupDeleteDialog(vm = vm, group = pendingGroupDelete, onDismiss = { pendingGroupDelete = null })
+    BridgeGroupRenameDialog(vm = vm, group = renameGroup, onDismiss = { renameGroup = null })
     if (showGroupDialog) {
-        var name by remember { mutableStateOf("") }
-        var bridges by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showGroupDialog = false },
-            title = { Text("Новая группа мостов") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        singleLine = true,
-                        label = { Text("Название группы") },
-                    )
-                    OutlinedTextField(
-                        value = bridges,
-                        onValueChange = { bridges = it },
-                        minLines = 5,
-                        label = { Text("Мосты, по одному в строке") },
-                        modifier = Modifier.height(170.dp),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.addBridgeGroup(name, bridges.lines())
-                    showGroupDialog = false
-                }) { Text("Добавить") }
-            },
-            dismissButton = { TextButton(onClick = { showGroupDialog = false }) { Text("Отмена") } },
-        )
+        BridgeGroupCreateDialog(vm = vm, onDismiss = { showGroupDialog = false })
     }
 }
 

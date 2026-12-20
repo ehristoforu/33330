@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.rounded.NetworkCheck
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -130,7 +129,7 @@ internal fun BridgeRow(
             modifier = Modifier.weight(1f),
         )
         if (isPinging) {
-            CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
+            Pill("проверка…", tone = colors.primary)
         } else if (pingText != null) {
             Pill(pingText, tone = if (pingText.startsWith("Ошибка")) colors.error else FrameCraftColors.connected)
         }
@@ -200,7 +199,7 @@ internal fun ProfileCard(
                 )
             }
             if (pingText != null || isPinging) {
-                if (isPinging) CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                if (isPinging) Pill("проверка…", tone = colors.primary)
                 else Pill(pingText.orEmpty(), tone = if (pingText?.startsWith("Ошибка") == true) colors.error else FrameCraftColors.connected)
             }
         }

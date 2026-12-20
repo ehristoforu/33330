@@ -162,7 +162,7 @@ object BaseEngine {
             val reserves = BaseCatalog.reserveCandidates(context)
                 .filter { it.id != excludeId && it.enabled && it.args.isNotEmpty() }
             if (reserves.isNotEmpty()) {
-                progress("резерв ByeByeDPI: ${reserves.size}")
+                progress("резерв стратегий: ${reserves.size}")
                 val reserveDeadline = System.currentTimeMillis() + RESERVE_BUDGET_MS
                 for ((index, s) in reserves.withIndex()) {
                     if (isCancelled() || System.currentTimeMillis() > reserveDeadline) break
