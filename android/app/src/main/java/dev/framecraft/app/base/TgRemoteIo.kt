@@ -37,8 +37,8 @@ internal class TgRemoteIo {
         val connection = URL(rawUrl).openConnection() as HttpURLConnection
         activeConnection = connection
         try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 15_000
+            connection.connectTimeout = 20_000
+            connection.readTimeout = 25_000
             connection.instanceFollowRedirects = true
             connection.requestMethod = "GET"
             connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) FrameCraft/1.0")

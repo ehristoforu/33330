@@ -65,6 +65,14 @@ class TgRemoteTest {
             "https://t.me/somechannel/42?embed=1&mode=tme",
             TgRemoteParser.embedUrl("https://t.me/s/somechannel/42"),
         )
+        assertEquals(
+            listOf(
+                "https://t.me/urlsources/53463?embed=1&mode=tme",
+                "https://t.me/s/urlsources/53463",
+                "https://t.me/urlsources/33189/53463",
+            ),
+            TgRemoteParser.fallbackUrls("https://t.me/urlsources/33189/53463"),
+        )
     }
 
     @Test

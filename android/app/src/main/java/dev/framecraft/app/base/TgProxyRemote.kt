@@ -114,7 +114,7 @@ object TgProxyRemote {
                     alive = cache.proxies.count { it.alive },
                 )
                 CoreController.log("[tg] удалённый: загрузка $url")
-                val candidates = listOf(TgRemoteParser.embedUrl(url), url).distinct()
+                val candidates = TgRemoteParser.fallbackUrls(url)
                 var parsed: TgParsedMessage? = null
                 var fetchError = ""
                 for (candidate in candidates) {

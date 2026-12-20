@@ -40,6 +40,20 @@ object TgRemoteParser {
         return "https://t.me/$channel/$message?embed=1&mode=tme"
     }
 
+    fun fallbackUrls(rawUrl: String): List<String> {
+        val embed = embedUrl(rawUrl)
+        val normalized = rawUrl.trim()
+        val url = runCatching { URL(normalized) }.getOrNull()
+        val parts = url?.path?.split('/')?.filter { it.isNotBlank() }.orEmpty()
+        val cleaned = if (parts.firstOrNull() == "s") parts.drop(1) else parts
+        val alt = if (cleaned.size >= 2 && cleaned.first() != "c") {
+            "https://t.me/s/${cleaned.first()}/${cleaned.last()}"
+        } else {
+            ""
+        }
+        return listOf(embed, alt, normalized).filter { it.isNotBlank() }.distinct()
+    }
+
     fun decodeEntities(text: String): String = entity.replace(text) { match ->
         val body = match.groupValues[1]
         when {
