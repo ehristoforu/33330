@@ -45,7 +45,7 @@ data class DnsSubscription(
             val url = o.optString("url").trim()
             if (url.isBlank()) return null
             return DnsSubscription(
-                id = o.optString("id").ifBlank { subscriptionId(url) },
+                id = o.optString("id").ifBlank { DnsSubscriptions.subscriptionId(url) },
                 url = url,
                 name = o.optString("name"),
                 allowHttp = o.optBoolean("allowHttp", false),
