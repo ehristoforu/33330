@@ -9,7 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,7 +32,6 @@ import dev.framecraft.app.base.TgRemoteParser
 import dev.framecraft.app.data.TgRemoteProxy
 import dev.framecraft.app.ui.Haptics
 import dev.framecraft.app.ui.components.AppPrimaryButton
-import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.Pill
 import dev.framecraft.app.ui.theme.FrameCraftColors
 
@@ -36,64 +41,56 @@ internal fun TgRemoteProxyRow(proxy: TgRemoteProxy, haptics: Haptics) {
     val ctx = LocalContext.current
     Surface(
         color = colors.surfaceVariant.copy(alpha = 0.35f),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "${proxy.server}:${proxy.port}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        "${proxy.server}:${proxy.port}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "secret ${TgRemoteParser.maskSecret(proxy.secret)}" +
+                            if (proxy.checked && proxy.alive) " · MTProto" else
+                                if (proxy.checked && !proxy.alive && proxy.error.isNotBlank()) " · ${proxy.error.take(40)}" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (proxy.checked && !proxy.alive) colors.error else colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 when {
                     proxy.alive -> Pill("${proxy.pingMs} мс", tone = pingTone(proxy.pingMs))
                     proxy.checked -> Pill("не отвечает", tone = colors.error)
                     else -> Pill("не проверен", tone = colors.onSurfaceVariant)
                 }
-            }
-            Text(
-                "secret ${TgRemoteParser.maskSecret(proxy.secret)}" +
-                    if (proxy.checked && proxy.alive) " · MTProto" else "",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (proxy.checked && !proxy.alive && proxy.error.isNotBlank()) {
-                Text(
-                    proxy.error,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.error,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                AppPrimaryButton(
-                    text = "В Telegram",
-                    onClick = { openInTelegram(ctx, proxy, haptics) },
-                    height = 40.dp,
-                    modifier = Modifier.weight(1f),
-                )
-                AppSecondaryButton(
-                    text = "Копировать",
+                IconButton(
                     onClick = {
                         copyToClipboard(ctx, "FrameCraft TG proxy", TgRemoteParser.buildLink(proxy))
                         haptics.confirm()
                         Toast.makeText(ctx, "Ссылка на прокси скопирована", Toast.LENGTH_SHORT).show()
                     },
-                    height = 40.dp,
-                    modifier = Modifier.weight(1f),
-                )
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = "Копировать", modifier = Modifier.size(16.dp))
+                }
             }
+            AppPrimaryButton(
+                text = "В Telegram",
+                onClick = { openInTelegram(ctx, proxy, haptics) },
+                height = 34.dp,
+                icon = Icons.Filled.Send,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

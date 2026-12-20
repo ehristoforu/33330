@@ -23,6 +23,23 @@ object TgRemoteParser {
     private val updated = Regex("""(?i)Обновлено\s*:\s*([^<\n\r]+)""")
     private val entity = Regex("""&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);""")
 
+    fun defaultExtraUrls(): List<String> = listOf(
+        dev.framecraft.app.data.TG_REMOTE_EXTRA_URL_1,
+        dev.framecraft.app.data.TG_REMOTE_EXTRA_URL_2,
+    )
+
+    fun customSourceUrls(raw: String): List<String> = raw.lines()
+        .flatMap { it.split(',', ';', ' ') }
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .mapNotNull { value ->
+            val url = value.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+                ?: return@mapNotNull null
+            val parsed = runCatching { URL(url) }.getOrNull() ?: return@mapNotNull null
+            parsed.host?.takeIf { it.isNotBlank() && !it.contains(' ') }?.let { value }
+        }
+        .distinct()
+
     fun parseHtml(html: String): TgParsedMessage {
         val decoded = decodeEntities(html)
         val updatedText = updated.find(decoded)?.groupValues?.get(1)?.trim().orEmpty()

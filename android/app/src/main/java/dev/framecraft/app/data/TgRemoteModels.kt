@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 const val TG_REMOTE_SOURCE_URL = "https://t.me/urlsources/33189/53463"
+const val TG_REMOTE_EXTRA_URL_1 = "https://raw.githubusercontent.com/Argh94/Proxy-List/main/MTProto.txt"
+const val TG_REMOTE_EXTRA_URL_2 = "https://raw.githubusercontent.com/Therealwh/MTPproxyLIST/refs/heads/main/verified/proxy_all_verified.txt"
 
 data class TgRemoteProxy(
     val server: String = "",

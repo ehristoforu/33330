@@ -198,8 +198,35 @@ class TgRemoteTest {
         val cfg = AppConfig.fromJson(JSONObject())
         assertEquals("local", cfg.settings.tgProxyMode)
         assertEquals(TG_REMOTE_SOURCE_URL, cfg.settings.tgRemoteSourceUrl)
-        assertTrue(cfg.settings.tgRemoteAutoRefresh)
+        assertFalse(cfg.settings.tgRemoteAutoRefresh)
         assertTrue(cfg.settings.tgRemoteHideDead)
         assertEquals(TgRemoteCache(), cfg.tgRemote)
     }
+    @Test
+    fun collectsDefaultAndCustomExtraSources() {
+        val defaults = TgRemoteParser.defaultExtraUrls()
+        assertEquals(2, defaults.size)
+        assertTrue(defaults.any { it.contains("Argh94/Proxy-List") })
+        assertTrue(defaults.any { it.contains("Therealwh/MTPproxyLIST") })
+        val custom = TgRemoteParser.customSourceUrls(
+            "https://raw.example/a.txt\nhttp://plain.example/b.txt, not-a-url\nhttps://raw.example/a.txt",
+        )
+        assertEquals(listOf("https://raw.example/a.txt", "http://plain.example/b.txt"), custom)
+        val raw = """
+            # comment
+            tg://proxy?server=a.example.com&port=443&secret=${secret(1)}
+            tg://proxy?server=b.example.com&port=8443&secret=${secret(2)}
+        """.trimIndent()
+        val parsed = TgRemoteParser.parseHtml(raw)
+        assertEquals(2, parsed.proxies.size)
+    }
+
+    @Test
+    fun modelRoundTripStoresExtraSources() {
+        val cfg = AppConfig(settings = AppSettings(tgRemoteExtraSources = "https://raw.example/a.txt"))
+        val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
+        assertEquals("https://raw.example/a.txt", back.settings.tgRemoteExtraSources)
+        assertEquals(8, back.version)
+    }
+
 }

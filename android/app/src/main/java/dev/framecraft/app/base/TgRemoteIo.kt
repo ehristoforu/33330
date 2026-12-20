@@ -15,7 +15,7 @@ internal class TgRemoteCancelled : Exception()
 internal class TgRemoteIo {
     @Volatile private var cancelled = false
     @Volatile private var activeProcess: Process? = null
-    @Volatile private var activeConnection: HttpURLConnection? = null
+    private val connections: MutableSet<HttpURLConnection> = java.util.concurrent.ConcurrentHashMap<HttpURLConnection, Boolean>().keySet(true)
 
     fun reset() {
         cancelled = false
@@ -23,7 +23,8 @@ internal class TgRemoteIo {
 
     fun cancel() {
         cancelled = true
-        runCatching { activeConnection?.disconnect() }
+        connections.forEach { runCatching { it.disconnect() } }
+        connections.clear()
         runCatching { activeProcess?.destroy() }
     }
 
@@ -33,12 +34,13 @@ internal class TgRemoteIo {
 
     fun isCancelled(): Boolean = cancelled
 
-    fun fetchHtml(rawUrl: String): String {
+    fun fetchHtml(rawUrl: String, connectMs: Int = 20_000, readMs: Int = 25_000): String {
+        checkCancelled()
         val connection = URL(rawUrl).openConnection() as HttpURLConnection
-        activeConnection = connection
+        connections.add(connection)
         try {
-            connection.connectTimeout = 20_000
-            connection.readTimeout = 25_000
+            connection.connectTimeout = connectMs
+            connection.readTimeout = readMs
             connection.instanceFollowRedirects = true
             connection.requestMethod = "GET"
             connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) FrameCraft/1.0")
@@ -62,7 +64,7 @@ internal class TgRemoteIo {
             }
             return out.toByteArray().toString(Charsets.UTF_8)
         } finally {
-            activeConnection = null
+            connections.remove(connection)
             runCatching { connection.disconnect() }
         }
     }

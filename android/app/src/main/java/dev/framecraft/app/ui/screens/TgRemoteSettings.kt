@@ -26,6 +26,7 @@ internal fun TgRemoteSettingsAccordion(
     onTick: () -> Unit,
 ) {
     var sourceText by remember(s.tgRemoteSourceUrl) { mutableStateOf(s.tgRemoteSourceUrl) }
+    var extrasText by remember(s.tgRemoteExtraSources) { mutableStateOf(s.tgRemoteExtraSources) }
     TgAccordionHeader(
         title = "Настройки удалённого режима",
         summary = "таймаут ${s.tgRemoteTimeoutSec} с · потоков ${s.tgRemoteConcurrency} · " +
@@ -48,6 +49,20 @@ internal fun TgRemoteSettingsAccordion(
         singleLine = true,
     )
     HintText("Нужна ссылка вида https://t.me/… с публичным MTProto-списком. Служебные webproxy-ссылки не используются.")
+
+    TgGroupLabel("Дополнительные источники")
+    OutlinedTextField(
+        value = extrasText,
+        onValueChange = { value ->
+            extrasText = value
+            onApply { it.copy(tgRemoteExtraSources = value) }
+        },
+        label = { Text("Свои URL (по одному в строке)") },
+        modifier = Modifier.fillMaxWidth(),
+        minLines = 2,
+        maxLines = 4,
+    )
+    HintText("Помимо сообщения всегда проверяются встроенные публичные списки MTProto. Недоступный источник быстро пропускается, список собирается из остальных.")
 
     TgGroupLabel("Автообновление")
     TgSwitchRow(

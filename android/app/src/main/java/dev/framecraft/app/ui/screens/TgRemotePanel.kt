@@ -53,7 +53,7 @@ fun TgRemotePanel(vm: AppViewModel) {
     val total = cache.proxies.size
     val errorLine = cache.lastError.ifBlank { state.error }
 
-    LaunchedEffect(s.tgProxyMode, s.tgRemoteSourceUrl, s.tgRemoteAutoRefresh) {
+    LaunchedEffect(s.tgProxyMode, s.tgRemoteSourceUrl, s.tgRemoteExtraSources, s.tgRemoteAutoRefresh) {
         if (s.tgProxyMode == "remote" && s.tgRemoteAutoRefresh) vm.autoRefreshTgRemote(ctx)
     }
 
@@ -159,7 +159,7 @@ fun TgRemotePanel(vm: AppViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            HintText("Сообщение перечитывается из Telegram, найденные MTProto-ссылки проверяются реальным хендшейком и сортируются по ping. Web-Proxy не используются.")
+            HintText("Сообщение и встроенные публичные списки перечитываются вместе; при сбое источник пропускается. Найденные MTProto-ссылки проверяются реальным хендшейком и сортируются по ping. Web-Proxy не используются.")
         }
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -177,7 +177,8 @@ fun TgRemotePanel(vm: AppViewModel) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "Обновлено в сообщении: ${cache.updatedText.ifBlank { "—" }} · загружено ${TgRemoteParser.ageLabel(cache.fetchedAtMs)}",
+                "Обновлено в сообщении: ${cache.updatedText.ifBlank { "—" }} · загружено ${TgRemoteParser.ageLabel(cache.fetchedAtMs)}" +
+                    " · своих источников: ${TgRemoteParser.customSourceUrls(s.tgRemoteExtraSources).size}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

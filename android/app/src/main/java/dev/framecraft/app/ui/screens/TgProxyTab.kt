@@ -73,7 +73,7 @@ fun TgProxyTab(vm: AppViewModel) {
         AppScreenHeader(
             title = "Telegram-прокси",
             subtitle = when (mode) {
-                "remote" -> "Удалённый MTProto-список из сообщения"
+                "remote" -> "Удалённый MTProto-список"
                 else -> "Локальный сервис · 127.0.0.1:$localPort"
             },
             trailing = { Pill(pillText, tone = pillTone) },
@@ -106,7 +106,7 @@ fun TgProxyTab(vm: AppViewModel) {
                 if (mode == "remote") {
                     "Загружает открытое сообщение Telegram, проверяет MTProto-ссылки и предлагает добавить живые в Telegram. Используйте сервис с соблюдением законодательства."
                 } else {
-                    "Локальный прокси работает на 127.0.0.1 в отдельном фоновом сервисе и не зависит от VPN-режима."
+                    "Локальный прокси работает на 127.0.0.1 в отдельном фоновом сервисе и не зависит от выбранного режима сети."
                 },
             )
         }
@@ -118,7 +118,7 @@ fun TgProxyTab(vm: AppViewModel) {
         }
 
         Text(
-            "Режим Telegram-прокси работает параллельно с VPN-подключением и не меняет выбранный режим сети.",
+            "Режим Telegram-прокси работает параллельно с активным соединением и не меняет выбранный режим сети.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Normal,

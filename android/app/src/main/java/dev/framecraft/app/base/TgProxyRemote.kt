@@ -22,6 +22,12 @@ object TgProxyRemote {
         val error: String = "",
     )
 
+    private data class SourceOutcome(
+        val proxies: List<dev.framecraft.app.data.TgRemoteProxy>,
+        val updatedText: String,
+        val error: String,
+    )
+
     private val lock = Any()
     private val io = TgRemoteIo()
     private var worker: Thread? = null
@@ -109,37 +115,84 @@ object TgProxyRemote {
                 _state.value = State(
                     busy = true,
                     stage = "fetch",
-                    message = "Загрузка сообщения…",
+                    message = "Загрузка источников…",
                     total = cache.proxies.size,
                     alive = cache.proxies.count { it.alive },
                 )
-                CoreController.log("[tg] удалённый: загрузка $url")
-                val candidates = TgRemoteParser.fallbackUrls(url)
-                var parsed: TgParsedMessage? = null
-                var fetchError = ""
-                for (candidate in candidates) {
-                    io.checkCancelled()
-                    val html = try {
-                        io.fetchHtml(candidate)
-                    } catch (cancel: TgRemoteCancelled) {
-                        throw cancel
-                    } catch (t: Throwable) {
-                        if (io.isCancelled()) throw TgRemoteCancelled()
-                        fetchError = t.message ?: t.javaClass.simpleName
-                        continue
+                val extras = (TgRemoteParser.defaultExtraUrls() + TgRemoteParser.customSourceUrls(settings.tgRemoteExtraSources))
+                    .distinct()
+                CoreController.log("[tg] удалённый: загрузка сообщения и источников: ${1 + extras.size}")
+                val sources = listOf<Pair<String, Boolean>>(url to true) + extras.map { it to false }
+                val results = arrayOfNulls<SourceOutcome>(sources.size)
+                val workers = sources.mapIndexed { index, (source, primary) ->
+                    thread(name = "tg-fetch-$index", isDaemon = true, start = false) {
+                        try {
+                            if (primary) {
+                                var firstError = ""
+                                for (candidate in TgRemoteParser.fallbackUrls(source)) {
+                                    io.checkCancelled()
+                                    try {
+                                        val html = io.fetchHtml(candidate, connectMs = 4_000, readMs = 7_000)
+                                        val parsed = TgRemoteParser.parseHtml(html)
+                                        if (parsed.proxies.isNotEmpty()) {
+                                            results[index] = SourceOutcome(parsed.proxies, parsed.updatedText, "")
+                                            return@thread
+                                        }
+                                        if (firstError.isBlank()) firstError = "В сообщении не найдены MTProto-прокси"
+                                    } catch (cancel: TgRemoteCancelled) {
+                                        throw cancel
+                                    } catch (t: Throwable) {
+                                        if (io.isCancelled()) throw TgRemoteCancelled()
+                                        if (firstError.isBlank()) firstError = t.message ?: t.javaClass.simpleName
+                                    }
+                                }
+                                results[index] = SourceOutcome(emptyList(), "", firstError.ifBlank { "Сообщение недоступно" })
+                            } else {
+                                val text = io.fetchHtml(source, connectMs = 3_500, readMs = 6_000)
+                                val parsed = TgRemoteParser.parseProxies(text)
+                                results[index] = SourceOutcome(parsed, "", if (parsed.isEmpty()) "прокси не найдены" else "")
+                            }
+                        } catch (_: TgRemoteCancelled) {
+                        } catch (t: Throwable) {
+                            results[index] = SourceOutcome(emptyList(), "", t.message ?: t.javaClass.simpleName)
+                        }
                     }
-                    val next = TgRemoteParser.parseHtml(html)
-                    if (next.proxies.isNotEmpty()) {
-                        parsed = next
-                        break
-                    }
-                    fetchError = "В сообщении не найдены MTProto-прокси"
                 }
-                val parsedResult = parsed ?: throw IOException(
-                    fetchError.ifBlank { "В сообщении не найдены MTProto-прокси" },
-                )
+                workers.forEach { it.start() }
+                workers.forEach { runCatching { it.join() } }
+                io.checkCancelled()
+                val parsedProxies = LinkedHashMap<String, dev.framecraft.app.data.TgRemoteProxy>()
+                var updatedText = ""
+                var firstError = ""
+                var okSources = 0
+                sources.forEachIndexed { index, (source, primary) ->
+                    val outcome = results[index] ?: SourceOutcome(emptyList(), "", "источник не ответил")
+                    if (primary) {
+                        if (outcome.proxies.isNotEmpty()) {
+                            if (outcome.updatedText.isNotBlank()) updatedText = outcome.updatedText
+                            outcome.proxies.forEach { parsedProxies.putIfAbsent(it.key, it) }
+                            okSources++
+                        } else {
+                            if (firstError.isBlank()) firstError = outcome.error
+                            CoreController.log("[tg] удалённый: сообщение недоступно, используются дополнительные источники")
+                        }
+                    } else {
+                        val host = runCatching { java.net.URI(source).host }.getOrNull().orEmpty().ifBlank { "источник" }
+                        if (outcome.proxies.isNotEmpty()) {
+                            outcome.proxies.forEach { parsedProxies.putIfAbsent(it.key, it) }
+                            okSources++
+                            CoreController.log("[tg] удалённый: $host — ${outcome.proxies.size} прокси")
+                        } else {
+                            val reason = outcome.error.take(80)
+                            CoreController.log("[tg] удалённый: $host пропущен ($reason)")
+                        }
+                    }
+                }
+                if (parsedProxies.isEmpty() || okSources == 0) {
+                    throw IOException(firstError.ifBlank { "Не удалось получить прокси ни из одного источника" })
+                }
                 val previous = cache.proxies.associateBy { it.key }
-                val merged = parsedResult.proxies.map { proxy ->
+                val merged = parsedProxies.values.map { proxy ->
                     previous[proxy.key]?.let { old ->
                         proxy.copy(alive = old.alive, pingMs = old.pingMs, error = old.error, checkedAtMs = old.checkedAtMs)
                     } ?: proxy
@@ -150,12 +203,12 @@ object TgProxyRemote {
                         sourceUrl = url,
                         proxies = merged,
                         fetchedAtMs = now,
-                        updatedText = parsedResult.updatedText,
+                        updatedText = updatedText,
                         lastError = "",
                     ),
                 )
-                val updated = parsedResult.updatedText.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                CoreController.log("[tg] удалённый: найдено MTProto ${merged.size}$updated")
+                val updated = updatedText.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                CoreController.log("[tg] удалённый: источников ${okSources}/${1 + extras.size}, найдено MTProto ${merged.size}$updated")
                 if (!check) {
                     _state.value = State(
                         busy = false,
