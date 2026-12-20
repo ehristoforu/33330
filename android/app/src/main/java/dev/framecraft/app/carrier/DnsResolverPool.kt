@@ -34,7 +34,7 @@ object DnsResolverPool {
     ): List<String> {
         val out = LinkedHashSet<String>()
         fun add(raw: String) {
-            val normalized = normalize(raw) ?: return
+            val normalized = (if (type == "soar") normalizeSoar(raw) else normalize(raw)) ?: return
             if (type == "slipstream" && normalized.contains("://")) return
             out.add(normalized)
         }
@@ -59,6 +59,9 @@ object DnsResolverPool {
         if (!isPublicHost(host)) return null
         return trimmed
     }
+
+    fun normalizeSoar(raw: String): String? =
+        SoarConfig.normalizeResolver(raw)
 
     private fun hostOf(address: String): String {
         if (address.startsWith("[")) {

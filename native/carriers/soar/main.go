@@ -1,15 +1,11 @@
-// Command framecraft-soar runs one Soar profile for FrameCraftMobile.
-//
-// It is Lantern's Soar client library (github.com/getlantern/soar) behind an
-// authenticated loopback SOCKS5 listener with the per-launch credentials:
-// every CONNECT becomes a Soar stream to the server named by the profile's
-// zone and Ed25519 public key, through the profile's or the network's resolvers.
 package main
 
 import (
 	"bufio"
 	"context"
 	"crypto/ed25519"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -17,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -28,10 +25,9 @@ import (
 	"github.com/getlantern/soar"
 )
 
-// settings are the advanced Soar options of a WhiteDNS-style profile; zero keeps the default.
 type settings struct {
 	Transport            string `json:"transport"`
-	Discovery            *bool  `json:"discovery"`
+	Discovery            bool   `json:"discovery"`
 	Country              string `json:"country"`
 	DiscoveryWant        int    `json:"discoveryWant"`
 	DiscoveryConcurrency int    `json:"discoveryConcurrency"`
@@ -60,65 +56,206 @@ type profile struct {
 	SOCKSPass       string   `json:"socks_pass"`
 }
 
-// resolverAddresses keeps IP or IP:port resolvers as Soar wants them, port 53 by default.
-func resolverAddresses(list []string) []string {
+type dialFunc func(context.Context, string, string) (net.Conn, error)
+
+func defaultSettings() settings {
+	return settings{
+		Transport:            "auto",
+		Discovery:            true,
+		Country:              "IR",
+		DiscoveryWant:        2,
+		DiscoveryConcurrency: 2,
+		DiscoveryPaceMs:      1000,
+		SafeQName:            101,
+		MaxQName:             253,
+		MaxAnswer:            1232,
+		HoldMs:               500,
+		MaxInflight:          128,
+		MaxPathWindow:        32,
+		MaxStreams:           128,
+		StreamWindowKiB:      256,
+		SendBufferKiB:        64,
+		SessionIdleSeconds:   90,
+		DialTimeoutSeconds:   90,
+	}
+}
+
+func clamp(value, low, high int) int {
+	if value < low {
+		return low
+	}
+	if value > high {
+		return high
+	}
+	return value
+}
+
+func (s *settings) normalize() {
+	switch s.Transport {
+	case "auto", "on", "only", "off":
+	default:
+		s.Transport = "auto"
+	}
+	s.Country = strings.ToUpper(strings.TrimSpace(s.Country))
+	if len(s.Country) != 2 || s.Country[0] < 'A' || s.Country[0] > 'Z' || s.Country[1] < 'A' || s.Country[1] > 'Z' {
+		s.Country = ""
+	}
+	s.DiscoveryWant = clamp(s.DiscoveryWant, 1, 32)
+	s.DiscoveryConcurrency = clamp(s.DiscoveryConcurrency, 1, 16)
+	s.DiscoveryPaceMs = clamp(s.DiscoveryPaceMs, 100, 5000)
+	s.MaxQName = clamp(s.MaxQName, 101, 253)
+	s.SafeQName = clamp(s.SafeQName, 101, s.MaxQName)
+	s.MaxAnswer = clamp(s.MaxAnswer, 512, 1232)
+	s.HoldMs = clamp(s.HoldMs, 100, 1500)
+	s.MaxInflight = clamp(s.MaxInflight, 8, 1024)
+	s.MaxPathWindow = clamp(s.MaxPathWindow, 2, 128)
+	s.MaxStreams = clamp(s.MaxStreams, 8, 256)
+	s.StreamWindowKiB = clamp(s.StreamWindowKiB, 64, 1024)
+	s.SendBufferKiB = clamp(s.SendBufferKiB, 32, 1024)
+	s.SessionIdleSeconds = clamp(s.SessionIdleSeconds, 15, 110)
+	s.DialTimeoutSeconds = clamp(s.DialTimeoutSeconds, 5, 120)
+}
+
+func normalizeZone(raw string) (string, error) {
+	zone := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(raw), "."))
+	if len(zone) < 3 || len(zone) > 45 || !strings.Contains(zone, ".") {
+		return "", errors.New("use one lowercase ASCII tunnel domain, maximum 45 characters")
+	}
+	for _, label := range strings.Split(zone, ".") {
+		if label == "" || len(label) > 63 || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
+			return "", errors.New("invalid tunnel domain")
+		}
+		for _, ch := range label {
+			if !(ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '-') {
+				return "", errors.New("tunnel domain must use ASCII letters, numbers, dots and hyphens")
+			}
+		}
+	}
+	return zone, nil
+}
+
+func resolverAddresses(lists ...[]string) []string {
+	seen := make(map[string]bool)
 	var out []string
-	for _, r := range list {
-		r = strings.TrimPrefix(strings.TrimSpace(r), "udp://")
-		if address, err := netip.ParseAddr(r); err == nil {
-			out = append(out, netip.AddrPortFrom(address, 53).String())
-		} else if address, err := netip.ParseAddrPort(r); err == nil && address.Port() != 0 {
-			out = append(out, address.String())
+	for _, list := range lists {
+		for _, raw := range list {
+			r := strings.TrimPrefix(strings.TrimSpace(raw), "udp://")
+			var address string
+			if ip, err := netip.ParseAddr(r); err == nil {
+				address = netip.AddrPortFrom(ip, 53).String()
+			} else if ap, err := netip.ParseAddrPort(r); err == nil && ap.Port() != 0 {
+				address = ap.String()
+			} else {
+				continue
+			}
+			if !seen[address] {
+				seen[address] = true
+				out = append(out, address)
+			}
 		}
 	}
 	return out
 }
 
-func newClient(p profile) (*soar.Client, time.Duration, error) {
+func resolverPlan(enabled bool, configured []string) ([]string, []string) {
+	if !enabled || len(configured) <= 8 {
+		return configured, nil
+	}
+	initial := append([]string(nil), configured[:8]...)
+	candidates := append([]string(nil), configured[8:]...)
+	return initial, candidates
+}
+
+func readProfile(path string) (profile, error) {
+	p := profile{Soar: defaultSettings()}
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) > 1<<20 {
+		return p, errors.New("invalid configuration")
+	}
+	if err := json.Unmarshal(data, &p); err != nil {
+		return p, errors.New("invalid configuration")
+	}
+	zone, err := normalizeZone(p.Domain)
+	if err != nil {
+		return p, err
+	}
+	p.Domain = zone
+	p.Soar.normalize()
 	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(p.ServerKey))
 	if err != nil || len(key) != ed25519.PublicKeySize {
-		return nil, 0, errors.New("server public key must be a base64 32-byte Ed25519 key")
+		return p, errors.New("server public key must be a base64 32-byte Ed25519 key")
 	}
-	resolvers := resolverAddresses(p.Resolvers)
-	if len(resolvers) == 0 {
-		resolvers = resolverAddresses(p.SystemResolvers)
-	}
+	p.ServerKey = base64.StdEncoding.EncodeToString(key)
+	return p, nil
+}
+
+func (p profile) clientConfig(configured []string, logger *slog.Logger) soar.Config {
+	key, _ := base64.StdEncoding.DecodeString(p.ServerKey)
+	initial, candidates := resolverPlan(p.Soar.Discovery, configured)
 	s := p.Soar
-	cfg := soar.Config{
-		Zone:          strings.TrimSuffix(strings.TrimSpace(p.Domain), "."),
+	return soar.Config{
+		Zone:          p.Domain,
 		ServerKey:     ed25519.PublicKey(key),
-		Resolvers:     resolvers,
+		Resolvers:     initial,
+		TCP:           s.Transport,
 		SafeQName:     s.SafeQName,
 		MaxQName:      s.MaxQName,
 		MaxAnswer:     s.MaxAnswer,
+		Hold:          time.Duration(s.HoldMs) * time.Millisecond,
 		MaxInflight:   s.MaxInflight,
 		MaxPathWindow: s.MaxPathWindow,
 		MaxStreams:    s.MaxStreams,
 		StreamWindow:  uint64(s.StreamWindowKiB) * 1024,
 		SendBuffer:    s.SendBufferKiB * 1024,
-		Hold:          time.Duration(s.HoldMs) * time.Millisecond,
 		SessionIdle:   time.Duration(s.SessionIdleSeconds) * time.Second,
-		TCP:           s.Transport,
-		Logger:        slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
+		Discovery: soar.Discovery{
+			Enabled:     s.Discovery,
+			Country:     s.Country,
+			Candidates:  candidates,
+			Want:        s.DiscoveryWant,
+			Concurrency: s.DiscoveryConcurrency,
+			Pace:        time.Duration(s.DiscoveryPaceMs) * time.Millisecond,
+		},
+		Logger: logger,
 	}
-	// Discovery of in-country resolvers is on unless the profile turns it off, as in the original app.
-	cfg.Discovery = soar.Discovery{Enabled: s.Discovery == nil || *s.Discovery, Country: strings.ToUpper(s.Country),
-		Want: s.DiscoveryWant, Concurrency: s.DiscoveryConcurrency, Pace: time.Duration(s.DiscoveryPaceMs) * time.Millisecond}
-	if s.Discovery == nil && cfg.Discovery.Country == "" {
-		cfg.Discovery.Country = "IR"
+}
+
+func startupHTTPS(ctx context.Context, dial dialFunc, roots *x509.CertPool) error {
+	transport := &http.Transport{
+		DialContext:         dial,
+		DisableKeepAlives:   true,
+		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
+		TLSHandshakeTimeout: 45 * time.Second,
 	}
-	if cfg.Discovery.Enabled && cfg.Discovery.Want == 0 {
-		cfg.Discovery.Want, cfg.Discovery.Concurrency, cfg.Discovery.Pace = 2, 2, time.Second
+	defer transport.CloseIdleConnections()
+	client := &http.Client{
+		Transport: transport,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
-	if len(cfg.Resolvers) == 0 && !cfg.Discovery.Enabled {
-		cfg.Resolvers = []string{"1.1.1.1:53", "8.8.8.8:53"}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://example.com/", nil)
+	if err != nil {
+		return err
 	}
-	client, err := soar.NewClient(cfg)
-	dialTimeout := time.Duration(s.DialTimeoutSeconds) * time.Second
-	if dialTimeout <= 0 {
-		dialTimeout = 90 * time.Second
+	resp, err := client.Do(req)
+	if err != nil {
+		var certificateError *tls.CertificateVerificationError
+		if errors.As(err, &certificateError) {
+			return errors.New("startup HTTPS certificate verification failed; check system certificates and device clock")
+		}
+		var networkError net.Error
+		if ctx.Err() != nil || errors.As(err, &networkError) && networkError.Timeout() {
+			return errors.New("startup HTTPS timed out; try another resolver, discovery or the Conservative preset")
+		}
+		return errors.New("startup HTTPS stream failed; try another resolver or the Conservative preset, and check server outbound HTTPS")
 	}
-	return client, dialTimeout, err
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 400 {
+		return errors.New("startup HTTPS destination returned an unsuccessful status")
+	}
+	_, err = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+	return err
 }
 
 func run() int {
@@ -126,10 +263,9 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "Soar: expected private configuration file")
 		return 2
 	}
-	data, err := os.ReadFile(os.Args[2])
-	var p profile
-	if err != nil || len(data) > 1<<20 || json.Unmarshal(data, &p) != nil {
-		fmt.Fprintln(os.Stderr, "Soar: invalid configuration")
+	p, err := readProfile(os.Args[2])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Soar: %v\n", err)
 		return 2
 	}
 	host, port, err := net.SplitHostPort(p.SOCKS)
@@ -142,17 +278,18 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "Soar: authenticated bridge required")
 		return 2
 	}
-	client, dialTimeout, err := newClient(p)
+	resolvers := resolverAddresses(p.SystemResolvers, p.Resolvers)
+	if len(resolvers) == 0 && !p.Soar.Discovery {
+		fmt.Fprintln(os.Stderr, "Soar: add resolvers or enable Soar discovery")
+		return 1
+	}
+	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	client, err := soar.NewClient(p.clientConfig(resolvers, logger))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Soar: %v\n", err)
 		return 1
 	}
 	defer client.Close()
-	listener, err := net.Listen("tcp", p.SOCKS)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Soar: %v\n", err)
-		return 1
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {
@@ -164,7 +301,28 @@ func run() int {
 		}
 		stop()
 	}()
+	dialTimeout := time.Duration(p.Soar.DialTimeoutSeconds) * time.Second
+	probeCtx, cancel := context.WithTimeout(ctx, dialTimeout)
+	err = startupHTTPS(probeCtx, client.DialContext, nil)
+	cancel()
+	if err != nil {
+		if ctx.Err() != nil {
+			return 0
+		}
+		if !client.Established() {
+			fmt.Fprintln(os.Stderr, "Soar: no authenticated DNS tunnel; verify the public key and delegation, or enable discovery/change network resolvers")
+		} else {
+			fmt.Fprintf(os.Stderr, "Soar: %v\n", err)
+		}
+		return 1
+	}
+	listener, err := net.Listen("tcp", p.SOCKS)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Soar: %v\n", err)
+		return 1
+	}
 	context.AfterFunc(ctx, func() { _ = listener.Close() })
+	fmt.Println("SOAR_READY authenticated=1 https=1")
 	serveSOCKS(ctx, listener, p.SOCKSUser, p.SOCKSPass, dialTimeout, func(ctx context.Context, target string) (net.Conn, error) {
 		return client.DialContext(ctx, "tcp", target)
 	})

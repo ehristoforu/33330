@@ -901,10 +901,33 @@ object LinkParser {
         require(domains.isNotEmpty()) { "whitedns: нет домена" }
         val name = profile.optString("name").ifBlank { profile.optString("tag") }
         if (scheme == "soar" || importType == "soar") {
-            val cfg = JSONObject().put("type", "soar").put("domain", domains.first()).put("pubkey", server.optString("public_key").ifBlank { server.optString("pubkey") })
-            (profile.optJSONArray("resolvers") ?: server.optJSONArray("resolvers"))?.let { cfg.put("resolvers", it) }
-            profile.optJSONObject("soarSettings")?.let { cfg.put("soar", it) }
-            return dnsProfile("soar", "soar", name, domains.first(), cfg)
+            val zone = dev.framecraft.app.carrier.SoarConfig.normalizeZone(domains.first())
+            require(dev.framecraft.app.carrier.SoarConfig.isValidZone(zone)) { "soar: неверный домен туннеля" }
+            val keyText = server.optString("public_key").ifBlank { server.optString("pubkey") }.trim()
+            val key = dev.framecraft.app.carrier.SoarConfig.publicKey(keyText)
+                ?: throw IllegalArgumentException("soar: некорректный публичный ключ")
+            val rawResolvers = profile.optJSONArray("resolvers") ?: server.optJSONArray("resolvers")
+            val resolvers = JSONArray()
+            if (rawResolvers != null) {
+                for (i in 0 until rawResolvers.length()) {
+                    val value = rawResolvers.optString(i).trim()
+                    if (value.isEmpty()) continue
+                    val normalized = dev.framecraft.app.carrier.SoarConfig.normalizeResolver(value)
+                        ?: throw IllegalArgumentException("soar: неверный резолвер")
+                    if (resolvers.length() == 0 || (0 until resolvers.length()).none { resolvers.optString(it) == normalized }) {
+                        resolvers.put(normalized)
+                    }
+                }
+            }
+            if (resolvers.length() == 0) resolvers.put("1.1.1.1")
+            val settings = dev.framecraft.app.carrier.SoarConfig.normalize(profile.optJSONObject("soarSettings"))
+            val cfg = JSONObject()
+                .put("type", "soar")
+                .put("domain", zone)
+                .put("pubkey", java.util.Base64.getEncoder().encodeToString(key))
+                .put("resolvers", resolvers)
+                .put("soar", settings)
+            return dnsProfile("soar", "soar", name, zone, cfg)
         }
         val key = server.optString("encryption_key").ifBlank { server.optString("encryptionKey").ifBlank { server.optString("mkey") } }
         val method = when {

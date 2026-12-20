@@ -644,9 +644,13 @@ object NativeCarrierRegistry {
         o.put("type", type)
         require(o.optString("domain").isNotBlank()) { "DNS-туннель: не задан домен" }
         if (type == "soar") {
-            val pub = o.optString("pubkey").trim()
-            val raw = decodeBase64Loose(pub) ?: error("Soar: некорректный публичный ключ")
+            val zone = SoarConfig.normalizeZone(o.optString("domain"))
+            require(SoarConfig.isValidZone(zone)) { "Soar: неверный домен туннеля" }
+            val pub = o.optString("pubkey").ifBlank { o.optString("server_public_key") }.trim()
+            val raw = SoarConfig.publicKey(pub) ?: error("Soar: некорректный публичный ключ")
+            o.put("domain", zone)
             o.put("server_public_key", java.util.Base64.getEncoder().encodeToString(raw))
+            o.put("soar", SoarConfig.normalize(o.optJSONObject("soar")))
         }
         val profileResolvers = buildList {
             val array = o.optJSONArray("resolvers")
@@ -806,15 +810,6 @@ object NativeCarrierRegistry {
             JSONObject.NULL -> ""
             else -> raw.toString()
         }
-    }
-
-    private fun decodeBase64Loose(raw: String): ByteArray? {
-        val clean = raw.trim()
-        if (clean.isEmpty()) return null
-        val padded = clean + "=".repeat((4 - clean.length % 4) % 4)
-        return runCatching { java.util.Base64.getDecoder().decode(padded) }.getOrNull()
-            ?: runCatching { java.util.Base64.getUrlDecoder().decode(padded) }.getOrNull()
-            ?: runCatching { java.util.Base64.getMimeDecoder().decode(clean) }.getOrNull()
     }
 
     private fun variantInt(obj: JSONObject, key: String, fallback: Int): Int {

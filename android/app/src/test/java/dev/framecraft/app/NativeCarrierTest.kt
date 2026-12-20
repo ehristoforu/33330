@@ -391,4 +391,69 @@ class NativeCarrierTest {
         )
         assertNull(dev.framecraft.app.carrier.TurnAccountHelper.parse("TURN_ACCOUNT|bad|key"))
     }
+
+    @Test
+    fun importsAndBuildsWhiteDnsSoarProfile() {
+        val payload = JSONObject()
+            .put("schema", "whitedns.profile")
+            .put("version", 1)
+            .put(
+                "profile",
+                JSONObject()
+                    .put("id", "d0daacec67d13cfd771588d557665fff")
+                    .put("name", "public")
+                    .put("resolvers", JSONArray().put("8.8.8.8"))
+                    .put(
+                        "server",
+                        JSONObject()
+                            .put("domain", "2dnkz3dh2e6p25yvrdkvozs774.s.rfg.asia")
+                            .put("public_key", "QsB72C+faZ+ZgmZjW3diryI2aMQ3LBgMRt6DJGmXxLQ="),
+                    )
+                    .put(
+                        "soarSettings",
+                        JSONObject()
+                            .put("transport", "auto")
+                            .put("discovery", true)
+                            .put("discoveryWant", 2)
+                            .put("discoveryConcurrency", 2)
+                            .put("discoveryPaceMs", 1000)
+                            .put("safeQName", 101)
+                            .put("maxQName", 253)
+                            .put("maxAnswer", 1232)
+                            .put("holdMs", 500)
+                            .put("maxInflight", 128)
+                            .put("maxPathWindow", 32)
+                            .put("maxStreams", 128)
+                            .put("streamWindowKiB", 256)
+                            .put("sendBufferKiB", 64)
+                            .put("sessionIdleSeconds", 90)
+                            .put("dialTimeoutSeconds", 90)
+                            .put("country", "IR"),
+                    ),
+            )
+        val encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(payload.toString().toByteArray(Charsets.UTF_8))
+        val profile = dev.framecraft.app.data.LinkParser.parse("soar://$encoded")
+        assertEquals("soar", profile.protocol)
+        assertEquals("public", profile.name)
+        assertEquals("2dnkz3dh2e6p25yvrdkvozs774.s.rfg.asia", profile.server.host)
+        val cfg = JSONObject(profile.carrierConfig)
+        assertEquals("soar", cfg.getString("type"))
+        assertEquals(1, cfg.getJSONArray("resolvers").length())
+        assertEquals("8.8.8.8", cfg.getJSONArray("resolvers").getString(0))
+        val soar = cfg.getJSONObject("soar")
+        assertEquals("auto", soar.getString("transport"))
+        assertEquals("IR", soar.getString("country"))
+        assertEquals(90, soar.getInt("dialTimeoutSeconds"))
+
+        val out = JSONObject(NativeCarrierRegistry.buildConfig(profile, 1080, 1081, creds))
+        assertEquals("soar", out.getString("type"))
+        assertEquals("2dnkz3dh2e6p25yvrdkvozs774.s.rfg.asia", out.getString("domain"))
+        assertNotNull(dev.framecraft.app.carrier.SoarConfig.publicKey(out.getString("server_public_key")))
+        assertEquals("user", out.getString("socks_user"))
+        assertEquals(128, out.getJSONObject("soar").getInt("maxInflight"))
+        assertEquals(101, out.getJSONObject("soar").getInt("safeQName"))
+        assertTrue(out.getJSONArray("resolvers").toString().contains("8.8.8.8"))
+    }
+
 }

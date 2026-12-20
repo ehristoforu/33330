@@ -32,12 +32,12 @@ cp "$ROOT/carriers/cottendns/"*.go "$SOURCE/cottendns/cmd/framecraft-cottendns/"
 (cd "$SOURCE/cottendns"; env -u GOARM -u CC GOOS= GOARCH= CGO_ENABLED=0 go test ./cmd/framecraft-cottendns)
 (cd "$SOURCE/cottendns"; go build -trimpath -buildvcs=false -buildmode=pie -ldflags="$FLAGS" -o "$OUT/libcottendns.so" ./cmd/framecraft-cottendns)
 cp "$SOURCE/cottendns/LICENSE" "$OUT/CottenDNS-LICENSE"
-SOAR=2a113bf20907a305c6bfb4b0f49141a88a10b5ce
-fetch_source "$SOURCE/soar" https://github.com/getlantern/soar.git "$SOAR"
-mkdir -p "$SOURCE/soar/cmd/framecraft-soar"
-cp "$ROOT/carriers/soar/"*.go "$SOURCE/soar/cmd/framecraft-soar/"
-(cd "$SOURCE/soar"; go build -trimpath -buildvcs=false -buildmode=pie -ldflags="$FLAGS" -o "$OUT/libsoar.so" ./cmd/framecraft-soar)
-cp "$SOURCE/soar/LICENSE" "$OUT/Soar-LICENSE"
+WHITEDNS_SOAR=406d661578b07d0ff771a2f65600965187cf66c0
+fetch_source "$SOURCE/whitedns" https://github.com/WhiteDNS/WhiteDNS-Android.git "$WHITEDNS_SOAR"
+mkdir -p "$SOURCE/whitedns/soar-engine/cmd/framecraft-soar"
+cp "$ROOT/carriers/soar/"*.go "$SOURCE/whitedns/soar-engine/cmd/framecraft-soar/"
+(cd "$SOURCE/whitedns/soar-engine"; go build -trimpath -buildvcs=false -buildmode=pie -ldflags="$FLAGS" -o "$OUT/libsoar.so" ./cmd/framecraft-soar)
+cp "$SOURCE/whitedns/soar-engine/third_party/soar/LICENSE" "$OUT/Soar-LICENSE"
 # OpenFlux through its own mobile package, as the original Android app runs it (and as the main archive built it).
 FLUX=f492a1a33b7581ad8f88118f97e0b866adda3cdc
 fetch_source "$SOURCE/openflux" https://github.com/p1neappleXpress/OpenFlux.git "$FLUX"
@@ -57,7 +57,7 @@ for binary in "$OUT/"*.so; do
   elf_header=$("$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary")
   grep -q 'Type:.*DYN' <<<"$elf_header"
 done
-python3 - "$ABI" "$OUT" "$COTTENDNS" "$SOAR" "$FLUX" "$FLUXKEY" <<'PY'
+python3 - "$ABI" "$OUT" "$COTTENDNS" "$WHITEDNS_SOAR" "$FLUX" "$FLUXKEY" <<'PY'
 import hashlib,json,subprocess,sys
 from pathlib import Path
 abi,out,cotten,soar,flux,fluxkey=sys.argv[1],Path(sys.argv[2]),sys.argv[3],sys.argv[4],sys.argv[5],sys.argv[6]
@@ -66,7 +66,7 @@ paths=sorted(p for folder in ('carriers/cottendns','carriers/soar','carriers/ope
 paths.append(Path('scripts/build_dns_engines.sh'))
 inputs={p.as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 (out/'DNS.json').write_text(json.dumps({'build_commit':commit,'abi':abi,'inputs':inputs},indent=2)+'\n')
-(out/'SOURCES.txt').write_text(f'FrameCraftMobile DNS engines {commit}\nCottenDNS {cotten}\nSoar {soar}\nOpenFlux {flux}\nOpenFlux Key {fluxkey}\nAndroid ABI {abi}\n')
+(out/'SOURCES.txt').write_text(f'FrameCraftMobile DNS engines {commit}\nCottenDNS {cotten}\nSoar {soar} (WhiteDNS Soar v0.2.6 fork)\nOpenFlux {flux}\nOpenFlux Key {fluxkey}\nAndroid ABI {abi}\n')
 (out/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256((out/n).read_bytes()).hexdigest()}  {n}\n' for n in ('libcottendns.so','libsoar.so','libopenflux.so','libopenfluxkey.so')))
 PY
 tar -C "$OUT" -czf "framecraft-dns-$(git rev-parse --short=8 HEAD)-$ABI.tar.gz" \

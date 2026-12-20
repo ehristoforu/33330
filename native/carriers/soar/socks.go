@@ -164,19 +164,19 @@ func serveSOCKS(ctx context.Context, listener net.Listener, user, pass string, d
 	}
 }
 
-func relay(a, b net.Conn) {
-	done := make(chan struct{}, 2)
-	copyHalf := func(dst, src net.Conn) {
-		_, _ = io.Copy(dst, src)
-		if c, ok := dst.(interface{ CloseWrite() error }); ok {
-			_ = c.CloseWrite()
-		} else {
-			_ = dst.Close()
+func relay(local, remote net.Conn) {
+	done := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(remote, local)
+		if half, ok := remote.(interface{ CloseWrite() error }); ok {
+			_ = half.CloseWrite()
 		}
-		done <- struct{}{}
+		close(done)
+	}()
+	_, _ = io.Copy(local, remote)
+	if half, ok := local.(interface{ CloseWrite() error }); ok {
+		_ = half.CloseWrite()
 	}
-	go copyHalf(a, b)
-	go copyHalf(b, a)
-	<-done
+	_ = local.Close()
 	<-done
 }

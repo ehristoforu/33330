@@ -96,4 +96,26 @@ class NativeSchemaTest {
         assertFalse(saved.has("transport_yandex"))
         assertEquals("docs.example", updated.server.host)
     }
+
+    @Test
+    fun soarInitialConfigNormalizesSettings() {
+        val raw = JSONObject()
+            .put("type", "soar")
+            .put("domain", "Example.COM.")
+            .put("pubkey", "QsB72C+faZ+ZgmZjW3diryI2aMQ3LBgMRt6DJGmXxLQ=")
+            .put("resolvers", JSONArray().put("8.8.8.8"))
+            .put("soar", JSONObject().put("transport", "bad").put("dialTimeoutSeconds", 500).put("maxQName", 10))
+        val profile = Profile(id = "s1", protocol = "soar", carrierConfig = raw.toString())
+        val cfg = NativeSchema.initialConfig(profile)
+        assertEquals("example.com", cfg.getString("domain"))
+        val soar = cfg.getJSONObject("soar")
+        assertEquals("auto", soar.getString("transport"))
+        assertEquals(120, soar.getInt("dialTimeoutSeconds"))
+        assertEquals(101, soar.getInt("maxQName"))
+        assertEquals(101, soar.getInt("safeQName"))
+        assertEquals("IR", soar.getString("country"))
+        assertTrue(soar.getBoolean("discovery"))
+        assertEquals(128, soar.getInt("maxStreams"))
+    }
+
 }

@@ -128,8 +128,14 @@ object CarrierManager {
     }
 
     private fun probeTimeout(profile: Profile, defaultMs: Long): Long {
-        if (defaultMs > 60_000L) return defaultMs
         val kind = NativeCarrierRegistry.kindForProfile(profile) ?: return defaultMs
+        if (kind == CarrierKind.SOAR) {
+            val root = runCatching { org.json.JSONObject(profile.carrierConfig) }.getOrNull()
+            val soar = root?.optJSONObject("soar")
+            val dial = soar?.optInt("dialTimeoutSeconds", 90)?.takeIf { it in 5..120 } ?: 90
+            return maxOf(defaultMs, (dial + 5) * 1000L)
+        }
+        if (defaultMs > 60_000L) return defaultMs
         return when (kind) {
             CarrierKind.MASTERDNS, CarrierKind.COTTENDNS -> minOf(defaultMs, 45_000L)
             CarrierKind.DNSTT, CarrierKind.VAYDNS, CarrierKind.SLIPSTREAM -> minOf(defaultMs, 30_000L)

@@ -717,9 +717,32 @@ private fun dnsFieldsFor(protocol: String): List<NativeField> {
     }
     if (protocol == "soar") {
         base += text("pubkey", "Публичный ключ сервера", "Протокол", placeholder = "base64 Ed25519")
-        base += boolField("soar.discovery", "Искать рабочие резолверы страны", "Протокол", default = true)
-        base += text("soar.country", "Страна сети", "Протокол", placeholder = "IR")
-        base += text("soar.transport", "Транспорт Soar", "Протокол")
+        base += choice(
+            "soar.transport", "Транспорт DNS-резолвера", "Soar",
+            options = choices(
+                "auto" to "Авто: UDP с переходом на TCP",
+                "on" to "UDP и TCP вместе",
+                "only" to "Только TCP",
+                "off" to "Только UDP",
+            ),
+            default = "auto",
+        )
+        base += boolField("soar.discovery", "Искать рабочие резолверы", "Soar", default = true)
+        base += text("soar.country", "Страна сети (IR или пусто)", "Soar", placeholder = "IR", default = "IR")
+        base += number("soar.discoveryWant", "Целевых живых резолверов", "Soar", default = "2", min = 1, max = 32)
+        base += number("soar.discoveryConcurrency", "Параллельность поиска", "Soar", default = "2", min = 1, max = 16)
+        base += number("soar.discoveryPaceMs", "Пауза между попытками, мс", "Soar", default = "1000", min = 100, max = 5000)
+        base += number("soar.maxInflight", "Запросов в полёте (всего)", "Soar", default = "128", min = 8, max = 1024)
+        base += number("soar.maxPathWindow", "Окно на путь резолвера", "Soar", default = "32", min = 2, max = 128)
+        base += number("soar.maxAnswer", "Максимальный ответ DNS, байт", "Soar", default = "1232", min = 512, max = 1232)
+        base += number("soar.maxQName", "Максимальная длина имени запроса", "Soar", default = "253", min = 101, max = 253)
+        base += number("soar.safeQName", "Начальная безопасная длина имени", "Soar", default = "101", min = 101, max = 253)
+        base += number("soar.holdMs", "Удержание опроса, мс", "Soar", default = "500", min = 100, max = 1500)
+        base += number("soar.maxStreams", "Максимум TCP-потоков", "Soar", default = "128", min = 8, max = 256)
+        base += number("soar.streamWindowKiB", "Окно приёма потока, КиБ", "Soar", default = "256", min = 64, max = 1024)
+        base += number("soar.sendBufferKiB", "Буфер отправки потока, КиБ", "Soar", default = "64", min = 32, max = 1024)
+        base += number("soar.sessionIdleSeconds", "Тайм-аут простоя сессии, с", "Soar", default = "90", min = 15, max = 110)
+        base += number("soar.dialTimeoutSeconds", "Тайм-аут подключения, с", "Soar", default = "90", min = 5, max = 120)
     }
     base += multiline("resolvers", "DNS-резолверы", "DNS", hint = "По одному в строке; пусто — системные", array = true)
     if (protocol !in setOf("masterdns", "cottendns", "soar")) {
@@ -1041,9 +1064,8 @@ object NativeSchema {
                         }
                     }
                     "soar" -> {
-                        val soar = cfg.optJSONObject("soar") ?: JSONObject().also { cfg.put("soar", it) }
-                        if (!soar.has("discovery")) soar.put("discovery", true)
-                        if (!soar.has("country")) soar.put("country", "IR")
+                        cfg.put("domain", SoarConfig.normalizeZone(cfg.optString("domain")))
+                        cfg.put("soar", SoarConfig.normalize(cfg.optJSONObject("soar")))
                     }
                 }
             }
@@ -1256,6 +1278,10 @@ object NativeSchema {
                 carrierConfig = out.toString(),
             )
         } else if (protocol in setOf("dnstt", "vaydns", "slipstream", "soar", "masterdns", "stormdns", "cottendns")) {
+            if (protocol == "soar") {
+                out.put("domain", SoarConfig.normalizeZone(out.optString("domain")))
+                out.put("soar", SoarConfig.normalize(out.optJSONObject("soar")))
+            }
             val domain = out.optString("domain").trim()
             val host = if (domain.contains(',')) domain.substringBefore(',') else domain
             val secret = out.optString("pubkey").ifBlank { out.optString("server_public_key") }.ifBlank { out.optString("mkey") }

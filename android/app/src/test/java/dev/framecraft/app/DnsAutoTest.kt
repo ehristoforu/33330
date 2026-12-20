@@ -149,6 +149,17 @@ class DnsAutoTest {
         assertEquals("8.8.8.8:53", dev.framecraft.app.carrier.DnsResolverPool.normalize("udp://8.8.8.8:53"))
         assertEquals(null, dev.framecraft.app.carrier.DnsResolverPool.normalize("10.44.137.4:53"))
         assertEquals("tls://dns.example:853", dev.framecraft.app.carrier.DnsResolverPool.normalize("tls://dns.example:853"))
+        val soar = dev.framecraft.app.carrier.DnsResolverPool.merge(
+            listOf("8.8.8.8", "https://dns.example/dns-query"),
+            listOf("192.168.3.1"),
+            "soar",
+            emptyList(),
+        )
+        assertTrue(soar.contains("8.8.8.8"))
+        assertTrue(soar.contains("192.168.3.1"))
+        assertTrue(soar.none { it.contains("://") })
+        assertEquals("1.1.1.1:5353", dev.framecraft.app.carrier.SoarConfig.normalizeResolver("udp://1.1.1.1:5353"))
+        assertEquals(null, dev.framecraft.app.carrier.SoarConfig.normalizeResolver("10.0.0.0/8"))
         val white = dev.framecraft.app.carrier.DnsResolverPool.merge(
             listOf("1.1.1.1"),
             emptyList(),
