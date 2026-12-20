@@ -15,7 +15,7 @@ internal class TgRemoteCancelled : Exception()
 internal class TgRemoteIo {
     @Volatile private var cancelled = false
     @Volatile private var activeProcess: Process? = null
-    private val connections: MutableSet<HttpURLConnection> = java.util.concurrent.ConcurrentHashMap<HttpURLConnection, Boolean>().keySet(true)
+    private val connections = java.util.concurrent.CopyOnWriteArraySet<HttpURLConnection>()
 
     fun reset() {
         cancelled = false
