@@ -11,7 +11,7 @@ func testDNSQuery(host string, qtype uint16) []byte {
 		q = append(q, byte(len(label)))
 		q = append(q, label...)
 	}
-	q = append(q, 0, 0, byte(qtype>>8), byte(qtype), 0, 1)
+	q = append(q, 0, byte(qtype>>8), byte(qtype), 0, 1)
 	return q
 }
 

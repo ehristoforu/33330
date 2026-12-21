@@ -202,10 +202,7 @@ func (e *Engine) selectTCPGroup(dst netip.Addr, port int, buf []byte, host strin
 	if g := pick(func(g *Group) bool { return g.Detect&failure != 0 }); g != nil {
 		return g
 	}
-	if g := pick(func(g *Group) bool { return g.Detect == 0 }); g != nil {
-		return g
-	}
-	return pick(func(g *Group) bool { return g.Detect != 0 })
+	return pick(func(g *Group) bool { return g.Detect == 0 })
 }
 
 func (e *Engine) hasCascade(dst netip.Addr, port int, buf []byte, host string, current int) bool {
