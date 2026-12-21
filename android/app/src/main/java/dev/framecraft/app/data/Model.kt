@@ -327,6 +327,12 @@ data class AppSettings(
     val masqueSni: String = "",
     val warpDnsPreset: String = "auto",
     val hybridWarpFallback: Boolean = true,
+    val hybridWarpSplit: Boolean = true,
+    val hybridSplitDomains: String = "",
+    val hybridBypassDomains: String = "",
+    val masqueSmartDns: Boolean = false,
+    val masqueDnsCategories: String = "ai,games",
+    val masqueSmartDomains: String = "",
     val modeAutoResult: String = "",
     val tgProxyEnabled: Boolean = false,
     val tgProxyPort: Int = 1443,
@@ -489,6 +495,12 @@ data class AppConfig(
             put("masqueSni", settings.masqueSni)
             put("warpDnsPreset", settings.warpDnsPreset)
             put("hybridWarpFallback", settings.hybridWarpFallback)
+            put("hybridWarpSplit", settings.hybridWarpSplit)
+            put("hybridSplitDomains", settings.hybridSplitDomains)
+            put("hybridBypassDomains", settings.hybridBypassDomains)
+            put("masqueSmartDns", settings.masqueSmartDns)
+            put("masqueDnsCategories", settings.masqueDnsCategories)
+            put("masqueSmartDomains", settings.masqueSmartDomains)
             put("modeAutoResult", settings.modeAutoResult)
             put("tgProxyEnabled", settings.tgProxyEnabled)
             put("tgProxyPort", settings.tgProxyPort)
@@ -675,6 +687,17 @@ data class AppConfig(
                         if (it in setOf("auto", "cloudflare", "google", "adguard", "quad9", "yandex", "comss")) it else "auto"
                     },
                     hybridWarpFallback = s.optBoolean("hybridWarpFallback", true),
+                    hybridWarpSplit = s.optBoolean("hybridWarpSplit", true),
+                    hybridSplitDomains = s.optString("hybridSplitDomains", "").trim().take(1024),
+                    hybridBypassDomains = s.optString("hybridBypassDomains", "").trim().take(1024),
+                    masqueSmartDns = s.optBoolean("masqueSmartDns", false),
+                    masqueDnsCategories = s.optString("masqueDnsCategories", "ai,games")
+                        .split(',')
+                        .map { it.trim().lowercase() }
+                        .filter { it in setOf("ai", "games", "music", "social", "work_dev") }
+                        .distinct()
+                        .joinToString(","),
+                    masqueSmartDomains = s.optString("masqueSmartDomains", "").trim().take(1024),
                     modeAutoResult = s.optString("modeAutoResult", ""),
                     tgProxyEnabled = s.optBoolean("tgProxyEnabled", false),
                     tgProxyPort = s.optInt("tgProxyPort", 1443).coerceIn(1024, 65535),

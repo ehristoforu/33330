@@ -114,6 +114,8 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 		resp, err := d.resolveRaw(query)
 		if err != nil || len(resp) < 12 {
 			resp = dnsServfail(query)
+		} else if d.e.warp != nil {
+			d.e.warp.noteDNSResponse(query, resp)
 		}
 		if err == nil && key != "" && len(resp) >= 12 && resp[3]&0x0f == 0 && binary.BigEndian.Uint16(resp[6:8]) > 0 {
 			ttl := dnsMinTTL(resp)
@@ -233,6 +235,8 @@ func (e *Engine) proxyDNSTCP(client net.Conn) {
 		resp, err := e.dns.resolveRaw(query)
 		if err != nil || len(resp) < 12 {
 			resp = dnsServfail(query)
+		} else if e.warp != nil {
+			e.warp.noteDNSResponse(query, resp)
 		}
 		frame := make([]byte, 2+len(resp))
 		binary.BigEndian.PutUint16(frame[:2], uint16(len(resp)))

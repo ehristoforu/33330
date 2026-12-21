@@ -29,6 +29,7 @@ type Engine struct {
 	tun      *tunRuntime
 	dns      *dnsResolver
 	udp      *udpManager
+	warp     *warpRouter
 	rotate   uint64
 	stopOnce sync.Once
 }
@@ -46,6 +47,7 @@ func NewEngine(cfg *Config) *Engine {
 	e.autoTTL = newAutoTTLCache(e.stats)
 	e.dns = newDNSResolver(cfg, e)
 	e.udp = newUDPManager(cfg, e)
+	e.warp = newWarpRouter(e, cfg)
 	e.stats.hostCacheSize = e.hostCacheCount
 	return e
 }
@@ -82,6 +84,9 @@ func (e *Engine) Stop() {
 	e.stopOnce.Do(func() {
 		e.cancel()
 		e.autoTTL.close()
+		if e.warp != nil {
+			e.warp.close()
+		}
 		if e.tun != nil {
 			e.tun.close()
 		}

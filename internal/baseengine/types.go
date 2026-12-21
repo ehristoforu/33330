@@ -160,35 +160,38 @@ func newGroup(id int) *Group {
 }
 
 type Config struct {
-	ListenIP      string
-	ListenPort    int
-	Groups        []*Group
-	TimeoutMS     int
-	TCPToBytesLim int
-	TLSTimeoutMS  int
-	TLSToCountLim int
-	TLSToBytesLim int
-	DefTTL        int
-	BufSize       int
-	MaxOpen       int
-	WaitSend      bool
-	AwaitInt      int
-	Resolve       bool
-	IPv6          bool
-	UDP           bool
-	HostCache     bool
-	HostCacheFile string
-	Circular      bool
-	CacheTTL      int
-	AutoReconnect bool
-	BindIP        string
-	Debug         int
-	TFOMode       bool
-	UDPRedirect   map[string]string
-	Warnings      []string
-	TunSock       string
-	MTU           int
-	DNSServers    []string
+	ListenIP          string
+	ListenPort        int
+	Groups            []*Group
+	TimeoutMS         int
+	TCPToBytesLim     int
+	TLSTimeoutMS      int
+	TLSToCountLim     int
+	TLSToBytesLim     int
+	DefTTL            int
+	BufSize           int
+	MaxOpen           int
+	WaitSend          bool
+	AwaitInt          int
+	Resolve           bool
+	IPv6              bool
+	UDP               bool
+	HostCache         bool
+	HostCacheFile     string
+	Circular          bool
+	CacheTTL          int
+	AutoReconnect     bool
+	BindIP            string
+	Debug             int
+	TFOMode           bool
+	UDPRedirect       map[string]string
+	Warnings          []string
+	TunSock           string
+	MTU               int
+	DNSServers        []string
+	WarpConfig        string
+	WarpSplitDomains  []string
+	WarpBypassDomains []string
 }
 
 func defaultConfig() *Config {

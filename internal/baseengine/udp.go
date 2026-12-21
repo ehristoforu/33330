@@ -17,7 +17,7 @@ type udpFlowKey struct {
 
 type udpFlow struct {
 	key    udpFlowKey
-	conn   *net.UDPConn
+	conn   net.Conn
 	group  *Group
 	mu     sync.Mutex
 	last   time.Time
@@ -81,20 +81,41 @@ func (m *udpManager) handlePacket(src netip.Addr, srcPort uint16, dst netip.Addr
 }
 
 func (m *udpManager) createFlow(key udpFlowKey, payload []byte, write func([]byte)) *udpFlow {
-	g := m.e.selectUDPGroup(int(key.dst.Port()), key.dst.Addr(), payload)
-	if g != nil && g.RST {
-		return nil
+	var g *Group
+	var conn net.Conn
+	decision := routeNone
+	if m.e.warp != nil {
+		decision = m.e.warp.routeIP(key.dst.Addr(), int(key.dst.Port()))
 	}
-	target := key.dst
-	if mapped, ok := m.cfg.UDPRedirect[key.dst.String()]; ok {
-		if ap, err := netip.ParseAddrPort(mapped); err == nil {
-			target = ap
+	if decision == routeWarp {
+		ctx, cancel := context.WithTimeout(m.ctx, 6*time.Second)
+		wc, err := m.e.warp.dialUDP(ctx, key.dst.Addr(), int(key.dst.Port()))
+		cancel()
+		if err != nil {
+			m.e.logf("WARP split: UDP %s:%d: %v", key.dst.Addr(), key.dst.Port(), err)
+		} else {
+			conn = wc
 		}
 	}
-	addr := &net.UDPAddr{IP: net.IP(target.Addr().AsSlice()), Port: int(target.Port())}
-	conn, err := net.DialUDP("udp", nil, addr)
-	if err != nil {
-		return nil
+	if conn == nil {
+		if decision != routeBypass {
+			g = m.e.selectUDPGroup(int(key.dst.Port()), key.dst.Addr(), payload)
+			if g != nil && g.RST {
+				return nil
+			}
+		}
+		target := key.dst
+		if mapped, ok := m.cfg.UDPRedirect[key.dst.String()]; ok {
+			if ap, err := netip.ParseAddrPort(mapped); err == nil {
+				target = ap
+			}
+		}
+		addr := &net.UDPAddr{IP: net.IP(target.Addr().AsSlice()), Port: int(target.Port())}
+		udpConn, err := net.DialUDP("udp", nil, addr)
+		if err != nil {
+			return nil
+		}
+		conn = udpConn
 	}
 	if g != nil {
 		m.e.stats.groupCall(g.ID)
@@ -128,15 +149,16 @@ func (m *udpManager) sendFlow(flow *udpFlow, payload []byte) {
 		}
 		return
 	}
-	if g.UDPFake > 0 {
+	udpConn, _ := conn.(*net.UDPConn)
+	if udpConn != nil && g.UDPFake > 0 {
 		fake := g.FakeData
 		if len(fake) == 0 {
 			fake = make([]byte, 64)
 		}
-		m.sendUDPFake(conn, g, flow.key.dst.Addr(), fake, g.UDPFake)
+		m.sendUDPFake(udpConn, g, flow.key.dst.Addr(), fake, g.UDPFake)
 	}
-	if g.UDPFake2 > 0 && len(g.FakeData2) > 0 {
-		m.sendUDPFake(conn, g, flow.key.dst.Addr(), g.FakeData2, g.UDPFake2)
+	if udpConn != nil && g.UDPFake2 > 0 && len(g.FakeData2) > 0 {
+		m.sendUDPFake(udpConn, g, flow.key.dst.Addr(), g.FakeData2, g.UDPFake2)
 	}
 	if g.QuicUpgrade {
 		if up := buildQUICV2Upgrade(payload); len(up) > 0 {

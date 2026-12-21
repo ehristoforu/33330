@@ -49,11 +49,13 @@ object BaseEngine {
         sni: String,
         tunFd: ParcelFileDescriptor,
         mtu: Int = DEFAULT_MTU,
+        extraArgs: List<String> = emptyList(),
     ): Int {
         if (!available(context)) return -2
         val sock = CoreController.tunSockPath(context)
         val args = BaseStrategies.argsFor(context, strategy, HOST, PORT, sni).toMutableList()
         args += listOf("-tun-sock", sock, "-mtu", mtu.toString())
+        if (extraArgs.isNotEmpty()) args += extraArgs
         val dns = FrameCraftNetworkHelper.dnsServers(context).filterNot { it.startsWith("198.18.") }
         if (dns.isNotEmpty()) args += listOf("-dns-servers", dns.joinToString(","))
         val code = launch(context, args)

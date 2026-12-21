@@ -177,7 +177,6 @@ object WarpEngine {
         val sni = settings.masqueSni.trim()
         val endpoint = BaseModeCatalog.endpointFor(settings)
         val (epV4, epV6) = sanitizeMasqueEndpoint(endpoint)
-        val dnsUrl = BaseModeCatalog.dnsUrlFor(settings.warpDnsPreset)
         val obj = JSONObject()
             .put("transport", transport)
             .put("tlsFingerprint", "chrome155")
@@ -188,13 +187,7 @@ object WarpEngine {
         if (sni.isNotBlank()) obj.put("sni", sni)
         if (epV4 != null) obj.put("customEndpointV4", epV4)
         if (epV6 != null) obj.put("customEndpointV6", epV6)
-        if (dnsUrl.isNotBlank()) {
-            obj.put("dnsMode", "full_custom")
-            obj.put("dnsPreset", "custom")
-            obj.put("customDnsEndpoint", dnsUrl)
-        } else {
-            obj.put("dnsMode", "standard")
-        }
+        MasqueSmartDns.apply(obj, settings)
         return obj.toString()
     }
 

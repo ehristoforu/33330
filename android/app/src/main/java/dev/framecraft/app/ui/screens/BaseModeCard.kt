@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -177,6 +178,38 @@ fun BaseModeCard(
                     enabled = !running,
                     onChange = { v -> save { it.copy(hybridWarpFallback = v) } },
                 )
+                SwitchRow(
+                    title = "Выбранные сервисы через WARP",
+                    checked = settings.hybridWarpSplit,
+                    enabled = !running,
+                    onChange = { v -> save { it.copy(hybridWarpSplit = v) } },
+                )
+                AppSecondaryButton(
+                    text = if (expanded) "Скрыть настройки" else "Настройки разделения",
+                    onClick = { expanded = !expanded },
+                    enabled = !running,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (expanded && settings.hybridWarpSplit) {
+                    OutlinedTextField(
+                        value = settings.hybridSplitDomains,
+                        onValueChange = { v -> save { it.copy(hybridSplitDomains = v.take(1024)) } },
+                        enabled = !running,
+                        label = { Text("Через WARP (домены через запятую)") },
+                        singleLine = false,
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = settings.hybridBypassDomains,
+                        onValueChange = { v -> save { it.copy(hybridBypassDomains = v.take(1024)) } },
+                        enabled = !running,
+                        label = { Text("Напрямую (домены через запятую)") },
+                        singleLine = false,
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
             BaseModeCatalog.AUTO -> {
                 val last = settings.modeAutoResult.takeIf { it.isNotBlank() }

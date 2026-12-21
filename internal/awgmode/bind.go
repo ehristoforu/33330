@@ -49,6 +49,8 @@ func (b *reservedBind) BatchSize() int { return b.inner.BatchSize() }
 
 func (b *reservedBind) Prime(endpoint string) { b.inner.Prime(endpoint) }
 
+func (b *reservedBind) PrimeBatch(endpoints []string) { b.inner.PrimeBatch(endpoints) }
+
 func (b *reservedBind) Send(bufs [][]byte, endpoint conn.Endpoint) error {
 	if !b.enabled || len(b.reserved) != 3 {
 		return b.inner.Send(bufs, endpoint)

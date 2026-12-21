@@ -191,6 +191,21 @@ func (b *udpBind) Prime(endpoint string) {
 	b.primeLocked(ap)
 }
 
+func (b *udpBind) PrimeBatch(endpoints []string) {
+	aps := make([]netip.AddrPort, 0, len(endpoints))
+	for _, ep := range endpoints {
+		ap, err := resolveUDPEndpoint(ep)
+		if err == nil {
+			aps = append(aps, ap)
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, ap := range aps {
+		b.primeLocked(ap)
+	}
+}
+
 func (b *udpBind) primeLocked(ap netip.AddrPort) {
 	c := b.conn
 	if c == nil || !ap.IsValid() || ap.Addr().IsUnspecified() {

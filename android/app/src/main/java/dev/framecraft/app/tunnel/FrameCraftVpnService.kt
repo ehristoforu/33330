@@ -53,6 +53,7 @@ import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.dns.DnsRouter
 import dev.framecraft.app.proxy.LocalHttpProxy
+import java.io.File
 import java.net.InetAddress
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -527,7 +528,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val v4 = v4Raw.ifBlank { "172.16.0.2" }
                 val v4Only = s.warpIpv4Only || v6Raw.isNullOrBlank()
                 val v6 = if (v4Only) null else v6Raw
-                val virtualDns = s.warpDnsPreset != "auto"
+                val virtualDns = dev.framecraft.app.connect.MasqueSmartDns.usesVirtualDns(s)
                 val dns = if (virtualDns) {
                     listOf("192.0.2.3", "2001:db8:1111::3")
                 } else {
@@ -730,7 +731,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     carrier = PipelineStepState.OK,
                     auth = PipelineStepState.OK,
                 )
-                openBaseTun(cfg, strategy, host)
+                val warpArgs = hybridWarpExtraArgs(cfg, session)
+                if (baseStale(session)) {
+                    BaseEngine.stop()
+                    return@thread
+                }
+                openBaseTun(cfg, strategy, host, warpArgs)
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 CoreController.log("[base] ошибка запуска: $message")
@@ -753,7 +759,49 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         return BaseStrategies.byId(this, id) ?: BaseCatalog.byId(this, id)
     }
 
-    private fun openBaseTun(cfg: dev.framecraft.app.data.AppConfig, strategy: BaseStrategy, host: String) {
+    private fun hybridWarpExtraArgs(
+        cfg: dev.framecraft.app.data.AppConfig,
+        session: Int,
+        allowEnroll: Boolean = true,
+    ): List<String> {
+        val s = cfg.settings
+        if (activeMode(s) != BaseModeCatalog.HYBRID || !s.hybridWarpSplit) return emptyList()
+        if (baseStale(session)) return emptyList()
+        val saved = ModeSecrets.loadWarpIdentity(this)?.takeIf { it.isValid() }
+        val identity = if (saved != null) {
+            saved
+        } else {
+            if (!allowEnroll) return emptyList()
+            CoreController.log("[mode] Гибрид: получение ключа WARP")
+            val enrolled = WarpEngine.enroll(this, Build.MODEL ?: "Android", 15000L)
+                .getOrElse { err ->
+                    CoreController.log("[mode] Гибрид: WARP недоступен · ${err.message ?: "ошибка"}")
+                    return emptyList()
+                }
+            ModeSecrets.saveWarpIdentity(this, enrolled)
+            enrolled
+        }
+        if (baseStale(session)) return emptyList()
+        val payload = DirectModeConfigBuilder.build(identity, null, s, BaseModeCatalog.WARP)
+        val dir = File(noBackupFilesDir, "modes").apply { mkdirs() }
+        val file = File(dir, "hybrid-warp.json")
+        val written = runCatching { file.writeText(payload.toString(), Charsets.UTF_8) }.isSuccess
+        if (!written) {
+            CoreController.log("[mode] Гибрид: не удалось сохранить конфиг WARP")
+            return emptyList()
+        }
+        val args = mutableListOf("--warp-config", file.absolutePath)
+        if (s.hybridSplitDomains.isNotBlank()) args += listOf("--warp-split-domains", s.hybridSplitDomains)
+        if (s.hybridBypassDomains.isNotBlank()) args += listOf("--warp-bypass-domains", s.hybridBypassDomains)
+        return args
+    }
+
+    private fun openBaseTun(
+        cfg: dev.framecraft.app.data.AppConfig,
+        strategy: BaseStrategy,
+        host: String,
+        warpArgs: List<String> = emptyList(),
+    ) {
         if (tun != null || stopping) return
         val builder = Builder()
             .setSession("FrameCraft Base")
@@ -788,7 +836,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (stopping) return
         if (baseStale(baseWatchSession)) return
         val rc = runCatching {
-            BaseEngine.startWithTun(this, strategy, strategy.sni.ifBlank { host }, fd, BASE_MTU)
+            BaseEngine.startWithTun(this, strategy, strategy.sni.ifBlank { host }, fd, BASE_MTU, warpArgs)
         }.getOrElse {
             failBaseOrHybrid("движок Base не запустился: ${it.message ?: it.javaClass.simpleName}")
             return
@@ -908,11 +956,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             CoreController.log("[base] авто: переключение ($reason)")
             BaseEngine.stop()
             val tunFd = tun
+            val warpArgs = hybridWarpExtraArgs(FrameCraftStore(this).load(), session, allowEnroll = false)
             for (alt in alternatives) {
                 if (baseStale(session)) return false
                 val started = if (baseOn && tunFd != null) {
                     runCatching {
-                        BaseEngine.startWithTun(this, alt, alt.sni.ifBlank { host }, tunFd, BASE_MTU)
+                        BaseEngine.startWithTun(this, alt, alt.sni.ifBlank { host }, tunFd, BASE_MTU, warpArgs)
                     }.getOrDefault(-1) == 0
                 } else {
                     BaseEngine.start(this, alt, alt.sni.ifBlank { host }) == 0

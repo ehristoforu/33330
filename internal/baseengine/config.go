@@ -42,6 +42,39 @@ func ParseConfig(args []string) (*Config, error) {
 			}
 			continue
 		}
+		if tok == "-warp-config" || tok == "--warp-config" {
+			if i+1 < len(args) {
+				i++
+				cfg.WarpConfig = args[i]
+			}
+			continue
+		}
+		if strings.HasPrefix(tok, "--warp-config=") {
+			cfg.WarpConfig = strings.TrimPrefix(tok, "--warp-config=")
+			continue
+		}
+		if tok == "-warp-split-domains" || tok == "--warp-split-domains" {
+			if i+1 < len(args) {
+				i++
+				cfg.WarpSplitDomains = splitList(args[i])
+			}
+			continue
+		}
+		if strings.HasPrefix(tok, "--warp-split-domains=") {
+			cfg.WarpSplitDomains = splitList(strings.TrimPrefix(tok, "--warp-split-domains="))
+			continue
+		}
+		if tok == "-warp-bypass-domains" || tok == "--warp-bypass-domains" {
+			if i+1 < len(args) {
+				i++
+				cfg.WarpBypassDomains = splitList(args[i])
+			}
+			continue
+		}
+		if strings.HasPrefix(tok, "--warp-bypass-domains=") {
+			cfg.WarpBypassDomains = splitList(strings.TrimPrefix(tok, "--warp-bypass-domains="))
+			continue
+		}
 		if tok == "-dns-servers" || tok == "--dns-servers" {
 			if i+1 < len(args) {
 				i++

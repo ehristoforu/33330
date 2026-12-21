@@ -4,6 +4,7 @@ import dev.framecraft.app.connect.AwgJunk
 import dev.framecraft.app.connect.AwgParams
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
+import dev.framecraft.app.connect.MasqueSmartDns
 import dev.framecraft.app.connect.ParsedVpnConfig
 import dev.framecraft.app.connect.VpnConfigParser
 import dev.framecraft.app.connect.WarpEngine
@@ -238,6 +239,31 @@ class ModeConfigTest {
 
         val v4OnlyIdentity = JSONObject(WarpEngine.buildMasqueConfig(AppSettings(), """{"ipv4":"172.16.0.2"}"""))
         assertEquals("ipv4_only", v4OnlyIdentity.getString("ipPolicy"))
+
+        assertFalse(MasqueSmartDns.usesVirtualDns(AppSettings()))
+        val smart = JSONObject(WarpEngine.buildMasqueConfig(AppSettings(masqueSmartDns = true), identity))
+        assertEquals("selective", smart.getString("dnsMode"))
+        assertEquals("custom", smart.getString("dnsPreset"))
+        assertEquals("game_auto", smart.getString("gamesDnsPreset"))
+        assertEquals(2, smart.getJSONArray("enabledDnsCategories").length())
+        assertTrue(smart.getJSONArray("customSmartDomains").length() > 20)
+        assertEquals("nullsproxy", smart.getJSONArray("domainRules").getJSONObject(0).getString("target"))
+        assertTrue(MasqueSmartDns.usesVirtualDns(AppSettings(masqueSmartDns = true)))
+        assertEquals("games,social", MasqueSmartDns.toggleCategory("ai,games", "ai").let { MasqueSmartDns.toggleCategory(it, "social") })
+        val customSmart = JSONObject(
+            WarpEngine.buildMasqueConfig(
+                AppSettings(
+                    masqueSmartDns = true,
+                    masqueDnsCategories = "",
+                    masqueSmartDomains = "example.org, sub.example.net",
+                    warpDnsPreset = "quad9",
+                ),
+                identity,
+            ),
+        )
+        assertEquals("full_custom", customSmart.getString("dnsMode"))
+        assertEquals("https://dns.quad9.net/dns-query", customSmart.getString("customDnsEndpoint"))
+        assertEquals(2, customSmart.getJSONArray("customSmartDomains").length())
     }
 
     @Test
@@ -253,6 +279,12 @@ class ModeConfigTest {
             masqueSni = "example.com",
             warpDnsPreset = "quad9",
             hybridWarpFallback = false,
+            hybridWarpSplit = false,
+            hybridSplitDomains = "example.com",
+            hybridBypassDomains = "vk.com",
+            masqueSmartDns = true,
+            masqueDnsCategories = "ai,games",
+            masqueSmartDomains = "example.org",
             modeAutoResult = "awg",
         )
         val back = AppConfig.fromJson(JSONObject(AppConfig(settings = settings).toJson().toString())).settings
@@ -266,6 +298,12 @@ class ModeConfigTest {
         assertEquals("example.com", back.masqueSni)
         assertEquals("quad9", back.warpDnsPreset)
         assertFalse(back.hybridWarpFallback)
+        assertFalse(back.hybridWarpSplit)
+        assertEquals("example.com", back.hybridSplitDomains)
+        assertEquals("vk.com", back.hybridBypassDomains)
+        assertTrue(back.masqueSmartDns)
+        assertEquals("ai,games", back.masqueDnsCategories)
+        assertEquals("example.org", back.masqueSmartDomains)
         assertEquals("awg", back.modeAutoResult)
 
         val sanitized = AppConfig.fromJson(
@@ -276,6 +314,7 @@ class ModeConfigTest {
                     .put("awgJunkPreset", "bogus")
                     .put("awgI1Preset", "bogus")
                     .put("masqueTransport", "bogus")
+                    .put("masqueDnsCategories", "ai,bogus,games")
                     .put("warpDnsPreset", "bogus")),
         ).settings
         assertEquals("base", sanitized.baseMode)
@@ -284,5 +323,6 @@ class ModeConfigTest {
         assertEquals("auto", sanitized.awgI1Preset)
         assertEquals("auto", sanitized.masqueTransport)
         assertEquals("auto", sanitized.warpDnsPreset)
+        assertEquals("ai,games", sanitized.masqueDnsCategories)
     }
 }

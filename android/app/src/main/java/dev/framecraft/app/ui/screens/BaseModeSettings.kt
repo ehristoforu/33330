@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.connect.BaseModeCatalog
+import dev.framecraft.app.connect.MasqueSmartDns
 import dev.framecraft.app.connect.PresetOption
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.HintText
@@ -84,6 +85,37 @@ internal fun ModeAdvancedSettings(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            SwitchRow(
+                title = "Умный DNS (Smart DNS)",
+                checked = settings.masqueSmartDns,
+                enabled = enabled,
+                onChange = { v -> onSave { it.copy(masqueSmartDns = v) } },
+            )
+            if (settings.masqueSmartDns) {
+                Text("Категории Smart DNS", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val selected = MasqueSmartDns.selectedCategories(settings)
+                    MasqueSmartDns.categories.forEach { cat ->
+                        ProtocolChip(cat.label, cat.key in selected, enabled = enabled) {
+                            onSave {
+                                it.copy(masqueDnsCategories = MasqueSmartDns.toggleCategory(it.masqueDnsCategories, cat.key))
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = settings.masqueSmartDomains,
+                    onValueChange = { v -> onSave { it.copy(masqueSmartDomains = v.take(1024)) } },
+                    enabled = enabled,
+                    label = { Text("Свои домены Smart DNS (через запятую)") },
+                    singleLine = false,
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         if (showAwg && mode == BaseModeCatalog.AWG) {
             Text("Маскировка", style = MaterialTheme.typography.labelMedium)

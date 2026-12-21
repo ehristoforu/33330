@@ -191,6 +191,21 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 	if host == "" {
 		host = normalizeHost(target.Host)
 	}
+	if e.warp != nil {
+		decision := e.warp.routeFor(target, host)
+		if decision == routeBypass {
+			e.relayPlain(client, target, initial)
+			return
+		}
+		if decision == routeWarp {
+			if host != "" && e.warp.routeHost(host) == routeWarp {
+				e.warp.rememberWarpIP(target.effectiveIP())
+			}
+			if e.tryWarpTCP(client, target, initial) {
+				return
+			}
+		}
+	}
 	tried := make(map[int]bool)
 	failure := 0
 	usedDirect := false
