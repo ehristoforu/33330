@@ -62,9 +62,9 @@ func TestReservedBindStampsInitiationAndTransport(t *testing.T) {
 	}
 	transport := make([]byte, 40)
 	transport[0] = 4
-	got := b.stamp(transport)
-	if got[1] != 108 || got[2] != 125 || got[3] != 1 {
-		t.Fatalf("transport not stamped: %v", got)
+	gotTransport := b.stamp(transport)
+	if gotTransport[1] != 108 || gotTransport[2] != 125 || gotTransport[3] != 1 {
+		t.Fatalf("transport not stamped: %v", gotTransport)
 	}
 	if transport[1] != 0 {
 		t.Fatal("input mutated")
