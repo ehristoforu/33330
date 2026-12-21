@@ -273,7 +273,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         ?: BaseStrategies.candidates(this).firstOrNull { it.enabled && it.args.isNotEmpty() }
                     val report = runCatching {
                         kotlinx.coroutines.runBlocking {
-                            dev.framecraft.app.base.NetworkTestRunner.run(this@FrameCraftVpnService, strategy, s.baseProbeHost.ifBlank { "www.google.com" })
+                            dev.framecraft.app.base.NetworkTestRunner.run(this@FrameCraftVpnService, strategy, s.baseProbeHost.ifBlank { "www.youtube.com" })
                         }
                     }.getOrNull()
                     val picked = report?.modeRecommendation
@@ -650,7 +650,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val s = cfg.settings
                 val wifi = BaseSmartPicker.isWifi(this)
                 val netLabel = BaseSmartPicker.networkLabel(wifi)
-                val host = s.baseProbeHost.ifBlank { "www.google.com" }
+                val host = s.baseProbeHost.ifBlank { "www.youtube.com" }
                 val auto = s.baseAuto
                 val storedId = BaseSmartPicker.storedId(s, wifi)
                 val preferred = resolveBaseStrategy(storedId)?.let { st ->
@@ -864,11 +864,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun startBaseStats() {
         thread(name = "framecraft-base-stats", isDaemon = true) {
             while (!stopping && baseOn) {
-                if (!sleepQuietly(4000)) return@thread
+                if (!sleepQuietly(1000)) return@thread
                 val json = BaseEngine.statsJson()
                 if (json.isBlank()) continue
-                val stats = runCatching { org.json.JSONObject(json) }.getOrNull() ?: continue
-                Telemetry.onTorBytes(stats.optLong("txBytes"), stats.optLong("rxBytes"))
+                Telemetry.onBaseStats(json)
                 runCatching { AutopilotController.observeEngineStats(this@FrameCraftVpnService, json) }
             }
         }
@@ -884,7 +883,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (!sleepQuietly(4000)) return@thread
                 if (stopping || !baseOn || baseStale(session)) break
                 val s = FrameCraftStore(this).load().settings
-                val host = s.baseProbeHost.ifBlank { "www.google.com" }
+                val host = s.baseProbeHost.ifBlank { "www.youtube.com" }
                 val socksOk = BaseEngine.isRunning() && BaseEngine.waitSocks(900)
                 if (!socksOk) {
                     socksFails++
@@ -941,7 +940,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             val s = FrameCraftStore(this).load().settings
             val wifi = BaseSmartPicker.isWifi(this)
             val netLabel = BaseSmartPicker.networkLabel(wifi)
-            val host = s.baseProbeHost.ifBlank { "www.google.com" }
+            val host = s.baseProbeHost.ifBlank { "www.youtube.com" }
             val stored = BaseSmartPicker.storedId(s, wifi)
             val currentId = baseActiveId.ifBlank { resolveBaseStrategy(stored)?.id.orEmpty() }
             val dynamic = runCatching { BaseMlAnalyzer.refresh(this, probeReachability = false) }.getOrNull()

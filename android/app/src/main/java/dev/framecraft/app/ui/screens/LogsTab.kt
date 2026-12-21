@@ -221,6 +221,10 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                 if (pipeline.visible) {
                     ConnectionPipelineCard(pipeline = pipeline)
                 }
+                if (telemetry.base != null) {
+                    BaseStatusCard(telemetry = telemetry)
+                    BaseGraphsCard(telemetry = telemetry)
+                }
                 LogGraphsCard(telemetry = telemetry, probe = probe, connected = core.connected)
             }
         } else {

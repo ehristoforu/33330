@@ -19,6 +19,16 @@ data class DesyncStats(
     val hostCacheCount: Long,
     val hostCacheHits: Long,
     val autoTtlHits: Long,
+    val activeTcp: Long = 0L,
+    val dohQueries: Long = 0L,
+    val dohFails: Long = 0L,
+    val dnsFallback: Long = 0L,
+    val dnsFails: Long = 0L,
+    val dnsSuppressed: Long = 0L,
+    val dnsFiltered: Long = 0L,
+    val youtubeDns: Long = 0L,
+    val quicDropped: Long = 0L,
+    val cascadeFails: Long = 0L,
     val groups: List<DesyncGroupStat>,
 )
 
@@ -58,6 +68,16 @@ object BaseDiagnostics {
             hostCacheCount = root.optLong("hostCacheCount"),
             hostCacheHits = root.optLong("hostCacheHits"),
             autoTtlHits = root.optLong("autoTtlHits"),
+            activeTcp = root.optLong("activeTcp"),
+            dohQueries = root.optLong("dohQueries"),
+            dohFails = root.optLong("dohFails"),
+            dnsFallback = root.optLong("dnsFallback"),
+            dnsFails = root.optLong("dnsFails"),
+            dnsSuppressed = root.optLong("dnsSuppressed"),
+            dnsFiltered = root.optLong("dnsFiltered"),
+            youtubeDns = root.optLong("youtubeDns"),
+            quicDropped = root.optLong("quicDropped"),
+            cascadeFails = root.optLong("cascadeFails"),
             groups = groups,
         )
     }
@@ -66,7 +86,15 @@ object BaseDiagnostics {
         if (stats == null) return "статистика недоступна"
         val top = stats.groups.maxByOrNull { it.calls }
         val topText = top?.let { " · группа #${it.id}: ${it.calls} выз., ${it.fails} ош." } ?: ""
-        return "TCP=${stats.totalTcp} UDP=${stats.totalUdp} · host-cache ${stats.hostCacheHits}/${stats.hostCacheCount} · autoTTL ${stats.autoTtlHits}$topText"
+        val extra = buildList {
+            add("активных TCP=${stats.activeTcp}")
+            add("DoH=${stats.dohQueries}/${stats.dohFails} ош.")
+            add("DNS-резерв=${stats.dnsFallback}")
+            add("YouTube-DNS=${stats.youtubeDns}")
+            add("QUIC-drop=${stats.quicDropped}")
+            add("каскад-сбои=${stats.cascadeFails}")
+        }.joinToString(" · ")
+        return "TCP=${stats.totalTcp} UDP=${stats.totalUdp} · host-cache ${stats.hostCacheHits}/${stats.hostCacheCount} · autoTTL ${stats.autoTtlHits} · $extra$topText"
     }
 
     fun errorLabel(kind: String): String = when {

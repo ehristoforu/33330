@@ -82,6 +82,7 @@ object BaseStrategies {
         val autopilot = runCatching { File(context.filesDir, AUTOPILOT_FILE).takeIf { it.isFile }?.readText() }
             .getOrNull()?.let { parse(it) }.orEmpty()
         val merged = linkedMapOf<String, BaseStrategy>()
+        BaseBuiltins.presets().forEach { merged[it.id] = it }
         builtin.forEach { merged[it.id] = it }
         dynamic.forEach { merged[it.id] = it }
         autopilot.forEach { merged[it.id] = it }

@@ -7,16 +7,8 @@ object BaseMlTemplates {
         sni: String,
         operator: StrategyOperatorProfile?,
     ): List<String> {
-        val tuning = if (f.mobile) listOf("-T2:16384", "-W1.2:2:16384") else listOf("-T1.5:16384", "-W0.8:2:16384")
-        val quic = if (f.udpAvailable && f.mobile) {
-            listOf(
-                "-Kq", "--udp-ttl", "0", "--quic-rand", "-l", "{blob:quic_google2}", "-a4",
-                "--quic-upgrade", "--udp-pad", "32:1200:300", "-An",
-                "-Ku", "-V443", "--rst", "-An",
-            )
-        } else {
-            listOf("-Kq", "--drop-quic", "-An", "-Ku", "-V443", "--rst", "-An")
-        }
+        val tuning = if (f.mobile) listOf("-T2.3:16384", "-W2.3:2:16384") else listOf("-T2:16384", "-W2:2:16384")
+        val quic = listOf("-Kq", "--drop-quic", "-An", "-Ku", "-V443", "--rst", "-An")
         val discord = listOf("-Kd", "--udp-ttl", "0", "-l", "{blob:active_discord}", "-a6", "-An")
         val http = listOf("-Kh", "-V80", "-Mh,d,r,e", "--methodeol", "-s1+h", "-An")
         val tls = when (template) {

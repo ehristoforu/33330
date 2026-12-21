@@ -97,6 +97,7 @@ object BaseSmartPicker {
 
     fun storedId(s: AppSettings, wifi: Boolean): String =
         (if (wifi) s.baseStrategyWifi else s.baseStrategyMobile).ifBlank { s.baseStrategy }
+            .ifBlank { if (wifi) "preset-balanced" else "preset-mobile" }
 
     fun withStrategy(s: AppSettings, wifi: Boolean, id: String): AppSettings =
         if (wifi) s.copy(baseStrategyWifi = id) else s.copy(baseStrategyMobile = id)

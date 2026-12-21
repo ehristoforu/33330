@@ -221,8 +221,8 @@ object BaseEngine {
             progress("стратегии не найдены")
             return null
         }
-        val primary = probeHost.trim().ifBlank { "www.google.com" }
-        val fallback = if (primary == "www.google.com") "www.youtube.com" else "www.google.com"
+        val primary = probeHost.trim().ifBlank { "www.youtube.com" }
+        val fallback = if (primary == "www.youtube.com") "www.google.com" else "www.youtube.com"
         val targets = listOf(primary, fallback).distinct()
         val results = ArrayList<BaseProbeResult>()
         val deadline = System.currentTimeMillis() + SMART_BUDGET_MS

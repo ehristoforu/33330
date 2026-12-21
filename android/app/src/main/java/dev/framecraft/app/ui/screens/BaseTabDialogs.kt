@@ -1,0 +1,102 @@
+package dev.framecraft.app.ui.screens
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import dev.framecraft.app.AppViewModel
+import dev.framecraft.app.base.BaseStrategy
+
+data class BaseTabDialogState(
+    val showMore: Boolean,
+    val running: Boolean,
+    val coreRunning: Boolean,
+    val diagAllowed: Boolean,
+    val host: String,
+    val wifi: Boolean,
+    val auto: Boolean,
+    val currentLabel: String?,
+    val currentMeta: String,
+    val lastCheck: String,
+    val customActive: Boolean,
+    val custom: String,
+    val currentId: String,
+    val currentStrategy: BaseStrategy?,
+    val diagReport: String,
+    val showPicker: Boolean,
+    val strategies: List<BaseStrategy>,
+    val showCreate: Boolean,
+    val existingCount: Int,
+    val showNetTest: Boolean,
+)
+
+@Composable
+fun BaseTabDialogs(
+    vm: AppViewModel,
+    ctx: Context,
+    state: BaseTabDialogState,
+    onDismissMore: () -> Unit,
+    onAutoChange: (Boolean) -> Unit,
+    onCustomApply: (String) -> Unit,
+    onPickFromMore: () -> Unit,
+    onCreateFromMore: () -> Unit,
+    onImportFromMore: () -> Unit,
+    onDiagnostics: () -> Unit,
+    onStrategies: (List<BaseStrategy>) -> Unit,
+    onStatus: (String) -> Unit,
+    onPickStrategy: (BaseStrategy) -> Unit,
+    onDismissPicker: () -> Unit,
+    onCreate: (String) -> Boolean,
+    onPickFile: () -> Unit,
+    onSelectSaved: (BaseStrategy) -> Unit,
+    onDismissCreate: () -> Unit,
+    onDismissNetTest: () -> Unit,
+    onApplyMode: (String) -> Unit,
+    onDismissDiagnostics: () -> Unit,
+) {
+    BaseMoreDialog(
+        visible = state.showMore,
+        onDismiss = onDismissMore,
+        vm = vm,
+        running = state.running,
+        coreRunning = state.coreRunning,
+        diagAllowed = state.diagAllowed,
+        host = state.host,
+        wifi = state.wifi,
+        auto = state.auto,
+        currentLabel = state.currentLabel,
+        currentMeta = state.currentMeta,
+        lastCheck = state.lastCheck,
+        customActive = state.customActive,
+        custom = state.custom,
+        currentStrategy = state.currentStrategy,
+        onAutoChange = onAutoChange,
+        onCustomApply = onCustomApply,
+        onPick = onPickFromMore,
+        onCreate = onCreateFromMore,
+        onImport = onImportFromMore,
+        onDiagnostics = onDiagnostics,
+        onStrategies = onStrategies,
+        onStatus = onStatus,
+    )
+    BaseDiagnosticsOverlay(report = state.diagReport, onDismiss = onDismissDiagnostics)
+    BaseTabOverlays(
+        vm = vm,
+        showPicker = state.showPicker,
+        strategies = state.strategies,
+        currentId = state.currentId,
+        coreRunning = state.coreRunning,
+        onPickStrategy = onPickStrategy,
+        onDismissPicker = onDismissPicker,
+        showCreate = state.showCreate,
+        host = state.host,
+        existingCount = state.existingCount,
+        running = state.running,
+        onCreate = onCreate,
+        onPickFile = onPickFile,
+        onSelectSaved = onSelectSaved,
+        onDismissCreate = onDismissCreate,
+        showNetTest = state.showNetTest,
+        strategy = state.currentStrategy,
+        onDismissNetTest = onDismissNetTest,
+        onApplyMode = onApplyMode,
+    )
+}

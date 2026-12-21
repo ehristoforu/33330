@@ -3,6 +3,7 @@ package dev.framecraft.app.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -17,12 +18,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.ModeSecrets
 import dev.framecraft.app.connect.ParsedVpnConfig
-import dev.framecraft.app.connect.WarpEngine
 import dev.framecraft.app.connect.WarpIdentity
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.AppPrimaryButton
@@ -60,12 +61,16 @@ fun BaseModeCard(
 
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Режим", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(
+                "Режим",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
             Text(BaseModeCatalog.label(mode), style = MaterialTheme.typography.labelMedium, color = colors.primary)
         }
-        val options = BaseModeCatalog.options
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            options.chunked(3).forEach { row ->
+            BaseModeCatalog.options.chunked(3).forEach { row ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { opt ->
                         ProtocolChip(
@@ -80,19 +85,26 @@ fun BaseModeCard(
                             }
                         }
                     }
-                    repeat(3 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
-        Text(BaseModeCatalog.option(mode).description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        Text(
+            BaseModeCatalog.option(mode).description,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
 
         when (mode) {
             BaseModeCatalog.WARP -> {
                 val ready = warpIdentity?.isValid() == true
                 Text(
-                    if (ready) "Ключ WARP: получен · ${warpIdentity?.addressV4.orEmpty()}" else "Ключ WARP: ещё не получен",
+                    if (ready) "Ключ WARP: готов · ${warpIdentity?.addressV4.orEmpty()}" else "Ключ WARP: будет получен автоматически",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (ready) colors.primary else colors.onSurfaceVariant,
+                    maxLines = 1,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppPrimaryButton(
@@ -111,14 +123,12 @@ fun BaseModeCard(
             BaseModeCatalog.AWG -> {
                 val custom = customAwg
                 Text(
-                    if (custom != null) "Профиль AWG: ${custom.label} · ${custom.endpoint}" else "Профиль AWG: WARP-ключ и маскировка",
+                    if (custom != null) "Профиль: ${custom.label} · ${custom.endpoint}" else "Профиль: WARP-ключ и маскировка",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (custom != null) colors.primary else colors.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (warpIdentity?.isValid() != true && custom == null) {
-                    Text("Для режима AWG сначала получите ключ WARP или импортируйте .conf", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppPrimaryButton(
                         text = if (custom != null) "Заменить .conf" else "Импорт .conf",
@@ -142,20 +152,23 @@ fun BaseModeCard(
                         )
                     }
                 }
-                AppSecondaryButton(
-                    text = if (expanded) "Скрыть настройки" else "Настройки маскировки",
-                    onClick = { expanded = !expanded },
-                    enabled = !running && custom == null,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (custom == null) {
+                    AppSecondaryButton(
+                        text = if (expanded) "Скрыть настройки" else "Настройки маскировки",
+                        onClick = { expanded = !expanded },
+                        enabled = !running,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
             BaseModeCatalog.MASQUE -> {
                 val libOk = remember { runCatching { MasqueNativeEngine.ensureLoaded() }.getOrDefault(false) }
                 val ready = !masqueIdentity.isNullOrBlank()
                 Text(
-                    "Библиотека MASQUE: ${if (libOk) "готова" else "недоступна"} · профиль: ${if (ready) "получен" else "будет создан при запуске"}",
+                    "MASQUE: ${if (libOk) "готов" else "недоступен"} · профиль: ${if (ready) "получен" else "создаётся при запуске"}",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (libOk) colors.primary else colors.error,
+                    maxLines = 1,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppPrimaryButton(
@@ -172,53 +185,69 @@ fun BaseModeCard(
                 }
             }
             BaseModeCatalog.HYBRID -> {
-                SwitchRow(
-                    title = "Автоматический переход на WARP",
-                    checked = settings.hybridWarpFallback,
-                    enabled = !running,
-                    onChange = { v -> save { it.copy(hybridWarpFallback = v) } },
-                )
-                SwitchRow(
-                    title = "Выбранные сервисы через WARP",
-                    checked = settings.hybridWarpSplit,
-                    enabled = !running,
-                    onChange = { v -> save { it.copy(hybridWarpSplit = v) } },
+                val split = if (settings.hybridWarpSplit) "вкл" else "выкл"
+                val fallback = if (settings.hybridWarpFallback) "вкл" else "выкл"
+                Text(
+                    "WARP для сервисов: $split · переход при сбое: $fallback",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
                 )
                 AppSecondaryButton(
-                    text = if (expanded) "Скрыть настройки" else "Настройки разделения",
+                    text = if (expanded) "Скрыть настройки" else "Настройки",
                     onClick = { expanded = !expanded },
                     enabled = !running,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (expanded && settings.hybridWarpSplit) {
-                    OutlinedTextField(
-                        value = settings.hybridSplitDomains,
-                        onValueChange = { v -> save { it.copy(hybridSplitDomains = v.take(1024)) } },
+                if (expanded) {
+                    SwitchRow(
+                        title = "Автоматический переход на WARP",
+                        checked = settings.hybridWarpFallback,
                         enabled = !running,
-                        label = { Text("Через WARP (домены через запятую)") },
-                        singleLine = false,
-                        maxLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
+                        onChange = { v -> save { it.copy(hybridWarpFallback = v) } },
                     )
-                    OutlinedTextField(
-                        value = settings.hybridBypassDomains,
-                        onValueChange = { v -> save { it.copy(hybridBypassDomains = v.take(1024)) } },
+                    SwitchRow(
+                        title = "Выбранные сервисы через WARP",
+                        checked = settings.hybridWarpSplit,
                         enabled = !running,
-                        label = { Text("Напрямую (домены через запятую)") },
-                        singleLine = false,
-                        maxLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
+                        onChange = { v -> save { it.copy(hybridWarpSplit = v) } },
                     )
+                    if (settings.hybridWarpSplit) {
+                        OutlinedTextField(
+                            value = settings.hybridSplitDomains,
+                            onValueChange = { v -> save { it.copy(hybridSplitDomains = v.take(1024)) } },
+                            enabled = !running,
+                            label = { Text("Через WARP (домены через запятую)") },
+                            singleLine = false,
+                            maxLines = 2,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = settings.hybridBypassDomains,
+                            onValueChange = { v -> save { it.copy(hybridBypassDomains = v.take(1024)) } },
+                            enabled = !running,
+                            label = { Text("Напрямую (домены через запятую)") },
+                            singleLine = false,
+                            maxLines = 2,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
             BaseModeCatalog.AUTO -> {
                 val last = settings.modeAutoResult.takeIf { it.isNotBlank() }
                 Text(
-                    if (last != null) "Прошлый выбор: ${BaseModeCatalog.label(last)}" else "Режим определяется проверкой каналов",
+                    if (last != null) "Прошлый выбор: ${BaseModeCatalog.label(last)}" else "Режим выбирается по проверке каналов",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
+                    maxLines = 1,
                 )
-                AppSecondaryButton(text = "Проверить и выбрать", onClick = onRunTest, enabled = !running, modifier = Modifier.fillMaxWidth())
+                AppSecondaryButton(
+                    text = "Проверить и выбрать",
+                    onClick = onRunTest,
+                    enabled = !running,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 

@@ -314,7 +314,7 @@ data class AppSettings(
     val baseStrategy: String = "",
     val baseStrategyWifi: String = "",
     val baseStrategyMobile: String = "",
-    val baseProbeHost: String = "www.google.com",
+    val baseProbeHost: String = "www.youtube.com",
     val baseTestProfile: String = "quick",
     val baseTestDomains: List<String> = emptyList(),
     val baseMode: String = "base",
@@ -660,7 +660,7 @@ data class AppConfig(
                     baseStrategy = s.optString("baseStrategy"),
                     baseStrategyWifi = s.optString("baseStrategyWifi"),
                     baseStrategyMobile = s.optString("baseStrategyMobile"),
-                    baseProbeHost = s.optString("baseProbeHost", "www.google.com"),
+                    baseProbeHost = s.optString("baseProbeHost", "www.youtube.com"),
                     baseTestProfile = s.optString("baseTestProfile", "quick"),
                     baseTestDomains = s.optJSONArray("baseTestDomains")?.let { a ->
                         List(a.length()) { i -> a.optString(i) }.map { it.trim() }.filter { it.isNotEmpty() }

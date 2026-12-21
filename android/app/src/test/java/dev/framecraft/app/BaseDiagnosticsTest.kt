@@ -12,6 +12,8 @@ class BaseDiagnosticsTest {
     fun parsesEngineStatsJson() {
         val json = """
             {"running":true,"version":"1.2.3","totalTcp":10,"totalUdp":4,
+             "activeTcp":3,"dohQueries":9,"dohFails":2,"dnsFallback":1,"dnsFails":0,
+             "dnsSuppressed":6,"dnsFiltered":4,"youtubeDns":5,"quicDropped":7,"cascadeFails":2,
              "hostCacheCount":7,"hostCacheHits":5,"autoTtlHits":3,
              "groups":[{"id":0,"calls":8,"fails":1,"pri":1,"comment":"tls"}]}
         """.trimIndent()
@@ -25,12 +27,23 @@ class BaseDiagnosticsTest {
         assertEquals(7L, stats.hostCacheCount)
         assertEquals(5L, stats.hostCacheHits)
         assertEquals(3L, stats.autoTtlHits)
+        assertEquals(3L, stats.activeTcp)
+        assertEquals(9L, stats.dohQueries)
+        assertEquals(2L, stats.dohFails)
+        assertEquals(1L, stats.dnsFallback)
+        assertEquals(6L, stats.dnsSuppressed)
+        assertEquals(4L, stats.dnsFiltered)
+        assertEquals(5L, stats.youtubeDns)
+        assertEquals(7L, stats.quicDropped)
+        assertEquals(2L, stats.cascadeFails)
         assertEquals(1, stats.groups.size)
         assertEquals(8, stats.groups[0].calls)
         assertEquals("tls", stats.groups[0].comment)
         val formatted = BaseDiagnostics.formatStats(stats)
         assertTrue(formatted.contains("TCP=10"))
         assertTrue(formatted.contains("группа #0"))
+        assertTrue(formatted.contains("DoH=9/2"))
+        assertTrue(formatted.contains("QUIC-drop=7"))
     }
 
     @Test

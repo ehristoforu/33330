@@ -25,6 +25,9 @@ data class TelemetryState(
     val tlsRecv: Long = 0L,
     val bootstrap: List<Int> = emptyList(),
     val pingHistory: List<PingPoint> = emptyList(),
+    val base: BaseEngineStats? = null,
+    val baseSamples: List<BaseSample> = emptyList(),
+    val baseUpdatedAtMs: Long = 0L,
 )
 
 object Telemetry {
@@ -59,6 +62,26 @@ object Telemetry {
 
     fun onTorBytes(tx: Long, rx: Long) {
         onBytes(tx, rx)
+    }
+
+    fun onBaseStats(json: String) {
+        val stats = parseBaseStats(json) ?: return
+        onBytes(stats.txBytes, stats.rxBytes)
+        val now = System.currentTimeMillis()
+        val sample = BaseSample(
+            atMs = now,
+            activeTcp = stats.activeTcp.toInt().coerceAtLeast(0),
+            dnsDoh = stats.dohQueries,
+            dnsFallback = stats.dnsFallback,
+            cascadeFails = stats.cascadeFails,
+            quicDropped = stats.quicDropped,
+        )
+        val cur = _state.value
+        _state.value = cur.copy(
+            base = stats,
+            baseSamples = (cur.baseSamples + sample).takeLast(MAX_SAMPLES),
+            baseUpdatedAtMs = now,
+        )
     }
 
     private fun onBytes(tx: Long, rx: Long) {
