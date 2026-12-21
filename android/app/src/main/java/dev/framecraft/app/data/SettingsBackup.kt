@@ -1,0 +1,57 @@
+package dev.framecraft.app.data
+
+import org.json.JSONObject
+
+data class BackupSummary(
+    val profiles: Int,
+    val managedHosts: Int,
+    val bridgeSets: Int,
+    val subscriptions: Int,
+    val netMode: String,
+)
+
+object SettingsBackup {
+    const val FORMAT = "framecraft_backup"
+    const val FORMAT_VERSION = 1
+    const val MAX_BYTES = 2 * 1024 * 1024
+
+    fun export(cfg: AppConfig, nowMs: Long = System.currentTimeMillis()): String =
+        JSONObject().apply {
+            put("format", FORMAT)
+            put("formatVersion", FORMAT_VERSION)
+            put("exportedAtMs", nowMs)
+            put("config", cfg.toJson())
+        }.toString(2)
+
+    fun import(current: AppConfig, raw: String): Result<Pair<AppConfig, BackupSummary>> = runCatching {
+        if (raw.isBlank()) throw IllegalArgumentException("Пустой файл резервной копии")
+        if (raw.toByteArray(Charsets.UTF_8).size > MAX_BYTES) throw IllegalArgumentException("Файл резервной копии слишком большой")
+        val root = JSONObject(raw)
+        val format = root.optString("format")
+        if (format.isNotBlank() && format != FORMAT) throw IllegalArgumentException("Неизвестный формат резервной копии")
+        val incoming = AppConfig.fromJson(root.optJSONObject("config") ?: root)
+        val profiles = incoming.profiles.ifEmpty { current.profiles }
+        val managedHosts = incoming.managedHosts.ifEmpty { current.managedHosts }
+        val bridgeSets = incoming.bridgeSets.ifEmpty { current.bridgeSets }
+        val subscriptions = incoming.subscriptions.ifEmpty { current.subscriptions }
+        val activeId = incoming.activeId.takeIf { id -> profiles.any { it.id == id } }
+            ?: current.activeId.takeIf { id -> profiles.any { it.id == id } }
+            ?: profiles.firstOrNull()?.id.orEmpty()
+        val merged = current.copy(
+            activeId = activeId,
+            settings = incoming.settings,
+            profiles = profiles,
+            managedHosts = managedHosts,
+            bridgeSets = bridgeSets,
+            subscriptions = subscriptions,
+        )
+        val summary = BackupSummary(
+            profiles = profiles.size,
+            managedHosts = managedHosts.size,
+            bridgeSets = bridgeSets.size,
+            subscriptions = subscriptions.size,
+            netMode = incoming.settings.netMode,
+        )
+        merged to summary
+    }
+}

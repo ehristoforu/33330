@@ -77,6 +77,20 @@ fun AutopilotPanel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        if (state.genomeGeneration > 0) {
+            Text(
+                "Геном: поколение ${state.genomeGeneration}" + (if (state.genomeNote.isNotBlank()) " · ${state.genomeNote}" else ""),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (state.warpHint) {
+            Text(
+                "Канал нестабилен — попробуйте резервный транспорт или другой профиль",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         if (state.networkKey != "default") {
             Text(
                 "Сеть: ${state.networkKey} · оператор: ${state.ispAsn} · в кэше: ${state.cachedTriplets}",

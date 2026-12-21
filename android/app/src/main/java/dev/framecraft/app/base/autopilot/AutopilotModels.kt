@@ -75,6 +75,9 @@ data class AutopilotSnapshot(
     val networkKey: String = "default",
     val ispAsn: String = "unknown",
     val whitelistSuspected: Boolean = false,
+    val genomeGeneration: Int = 0,
+    val genomeNote: String = "",
+    val warpHint: Boolean = false,
     val updatedAtMs: Long = 0L,
 )
 

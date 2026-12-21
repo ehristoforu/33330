@@ -53,8 +53,8 @@ fun BackgroundAccessSection(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Фоновая работа", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.primary)
         Text(
-            if (restricted) "Ограничена системой: разрешите автозапуск и работу в фоне, чтобы Telegram-сервис не останавливался."
-            else "Ограничений батареи нет. Дополнительно можно включить автозапуск в прошивке.",
+            if (restricted) "Ограничена системой (${TgProxyBackground.currentOem().label}): разрешите автозапуск и работу в фоне, чтобы сервис не останавливался."
+            else "Ограничений батареи нет (${TgProxyBackground.currentOem().label}). Дополнительно можно включить автозапуск в прошивке.",
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
@@ -69,6 +69,15 @@ fun BackgroundAccessSection(modifier: Modifier = Modifier) {
                 onClick = { TgProxyBackground.openAutostartSettings(ctx) },
                 modifier = Modifier.weight(1f),
             )
+        }
+        if (!TgProxyBackground.isNotificationPermissionGranted(ctx)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                AppSecondaryButton(
+                    text = "Разрешить уведомления",
+                    onClick = { TgProxyBackground.openNotificationSettings(ctx) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

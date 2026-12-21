@@ -679,6 +679,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _cfg.value = store.updateSettings(transform)
     }
 
+    fun exportSettingsBackup(): String =
+        dev.framecraft.app.data.SettingsBackup.export(_cfg.value)
+
+    fun importSettingsBackup(raw: String): String {
+        val result = dev.framecraft.app.data.SettingsBackup.import(_cfg.value, raw)
+        return result.fold(
+            onSuccess = { (cfg, summary) ->
+                store.save(cfg)
+                _cfg.value = cfg
+                "Импортировано: профилей ${summary.profiles}, узлов ${summary.managedHosts}, мостов ${summary.bridgeSets}"
+            },
+            onFailure = { error -> "Ошибка импорта: ${error.message ?: error.javaClass.simpleName}" },
+        )
+    }
+
     fun resetSettingsToDefaults() {
         val app = getApplication<Application>()
         val previous = _cfg.value.settings

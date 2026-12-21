@@ -176,6 +176,30 @@ fun SettingsDialog(
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Text("Резервная копия", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        HintText("Экспорт и восстановление настроек, профилей, подписок и мостов через буфер обмена.")
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    val raw = vm.exportSettingsBackup()
+                                    cm?.setPrimaryClip(ClipData.newPlainText("framecraft_backup", raw))
+                                    vm.notify("Резервная копия скопирована")
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).height(46.dp),
+                            ) { Text("Копировать", fontWeight = FontWeight.SemiBold) }
+                            OutlinedButton(
+                                onClick = {
+                                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    val raw = cm?.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                                    vm.notify(vm.importSettingsBackup(raw))
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).height(46.dp),
+                            ) { Text("Импорт", fontWeight = FontWeight.SemiBold) }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         Text("Сброс", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         HintText("Вернуть тему, сеть, Base, Telegram и остальные параметры к значениям по умолчанию. Профили и входы в аккаунты сохранятся.")
                         OutlinedButton(

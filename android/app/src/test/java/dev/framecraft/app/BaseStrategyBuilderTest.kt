@@ -47,7 +47,7 @@ class BaseStrategyBuilderTest {
                 assertTrue("${group.title}/${chip.label}", BaseStrategyBuilder.validate(chip.value).ok)
             }
         }
-        assertEquals(4, BaseStrategyBuilder.groups.size)
+        assertEquals(5, BaseStrategyBuilder.groups.size)
     }
 
     @Test
@@ -100,6 +100,32 @@ class BaseStrategyBuilderTest {
             listOf("-s1+h", "-Q", "hostfake", "--mss=1200", "-l", "/tmp/fake.bin", "-Y"),
             filtered,
         )
+    }
+
+    @Test
+    fun rootFlagsWarnInsteadOfFailing() {
+        val signed = BaseStrategyBuilder.validate("-S --wssize 1024:2097152 -Y -s1+s")
+        assertTrue(signed.ok)
+        assertTrue(signed.warnings.any { it.contains("-S") })
+        val raw = BaseStrategyBuilder.validate("--badsum --filter-tcp 443 -s1+s")
+        assertTrue(raw.ok)
+        assertTrue(raw.warnings.any { it.contains("--badsum") })
+        assertTrue(raw.warnings.any { it.contains("--filter-tcp") })
+    }
+
+    @Test
+    fun detectsMetadataAndCircularConflict() {
+        val v = BaseStrategyBuilder.validate(
+            "--circular -Ls -r1+s -At,r -s0+sm --wssize 1024:2097152 -Y -H googlevideo.com",
+        )
+        assertTrue(v.ok)
+        assertEquals(2, v.groupCount)
+        assertTrue(v.hasCircular)
+        assertTrue(v.hasAnti16kb)
+        assertTrue(v.hasDropSack)
+        assertTrue(v.hasHostFilter)
+        assertTrue(v.hasTlsRec)
+        assertTrue(v.warnings.any { it.contains("-Ls") })
     }
 
     @Test

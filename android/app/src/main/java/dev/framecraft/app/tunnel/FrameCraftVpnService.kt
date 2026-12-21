@@ -31,6 +31,7 @@ import dev.framecraft.app.base.BaseMlAnalyzer
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategy
+import dev.framecraft.app.base.autopilot.AutopilotController
 import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.carrier.CarrierManager
@@ -430,6 +431,7 @@ class FrameCraftVpnService : VpnService() {
                 if (json.isBlank()) continue
                 val stats = runCatching { org.json.JSONObject(json) }.getOrNull() ?: continue
                 Telemetry.onTorBytes(stats.optLong("txBytes"), stats.optLong("rxBytes"))
+                runCatching { AutopilotController.observeEngineStats(this@FrameCraftVpnService, json) }
             }
         }
     }

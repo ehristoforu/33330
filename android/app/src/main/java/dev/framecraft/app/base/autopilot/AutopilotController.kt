@@ -7,6 +7,7 @@ import dev.framecraft.app.base.BaseStrategies
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
 import java.io.File
 
 object AutopilotController {
@@ -22,6 +23,8 @@ object AutopilotController {
 
     @Volatile
     private var store = AutopilotTripletStore()
+
+    private val genomeLearner = AutopilotGenomeLearner()
 
     fun storeFile(context: Context): File = File(context.applicationContext.filesDir, STORE_FILE)
 
@@ -56,6 +59,9 @@ object AutopilotController {
                 activeStrategyId = cached?.strategyId.orEmpty(),
                 synthesizedArgs = cached?.args.orEmpty(),
                 tspuProfile = cached?.tspuProfile.orEmpty(),
+                genomeGeneration = 0,
+                genomeNote = "",
+                warpHint = false,
                 cachedTriplets = count,
                 networkKey = networkKey,
                 ispAsn = ispAsn,
@@ -97,6 +103,7 @@ object AutopilotController {
             val netKey = _state.value.networkKey
             val isp = _state.value.ispAsn
             if (plan != null) {
+                genomeLearner.reset(plan.dslArgs)
                 val strategy = BaseStrategy(
                     id = SYNTH_ID,
                     name = "Автопилот · ${profile.compactTag()}",
@@ -129,6 +136,9 @@ object AutopilotController {
                 networkKey = netKey,
                 ispAsn = isp,
                 whitelistSuspected = allFailed && controlOk,
+                genomeGeneration = 0,
+                genomeNote = "",
+                warpHint = false,
                 updatedAtMs = System.currentTimeMillis(),
             )
         }
@@ -189,9 +199,44 @@ object AutopilotController {
         }
     }
 
+    fun observeEngineStats(context: Context, statsJson: String, nowMs: Long = System.currentTimeMillis()) {
+        val root = runCatching { JSONObject(statsJson) }.getOrNull() ?: return
+        val rxBytes = root.optLong("rxBytes")
+        synchronized(lock) {
+            val snap = _state.value
+            if (snap.state != "ready" || snap.synthesizedArgs.isBlank()) return
+            val decision = genomeLearner.evaluate(rxBytes, 0, nowMs)
+            if (!decision.changed && decision.dslArgs == null) return
+            var nextArgs = snap.synthesizedArgs
+            val mutated = decision.dslArgs
+            if (!mutated.isNullOrBlank() && mutated != nextArgs) {
+                nextArgs = mutated
+                val strategy = BaseStrategy(
+                    id = SYNTH_ID,
+                    name = "Автопилот · геном ${decision.generation}",
+                    description = "Мутация генома · ${decision.reason}",
+                    tags = listOf("autopilot", "genome"),
+                    protocol = "any",
+                    sni = "www.google.com",
+                    weight = 260,
+                    args = BaseStrategies.splitArgs(nextArgs),
+                )
+                runCatching { BaseStrategies.saveAutopilot(context, strategy) }
+            }
+            _state.value = snap.copy(
+                synthesizedArgs = nextArgs,
+                genomeGeneration = decision.generation,
+                genomeNote = decision.reason,
+                warpHint = decision.warpHint,
+                updatedAtMs = nowMs,
+            )
+        }
+    }
+
     fun markFailed(context: Context, failures: Int): AutopilotSnapshot {
         synchronized(lock) {
             val current = ensureStore(context)
+            genomeLearner.reset("")
             _state.value = _state.value.copy(
                 state = "failed",
                 tspuProfile = "failures=$failures",
@@ -206,6 +251,7 @@ object AutopilotController {
         synchronized(lock) {
             runCatching { storeFile(context).delete() }
             store = AutopilotTripletStore()
+            genomeLearner.reset("")
             loadedPath = storeFile(context).absolutePath
             runCatching { BaseStrategies.clearAutopilot(context) }
             _state.value = AutopilotSnapshot(

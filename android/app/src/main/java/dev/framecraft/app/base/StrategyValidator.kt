@@ -4,6 +4,15 @@ data class StrategyValidation(
     val ok: Boolean,
     val errors: List<String>,
     val warnings: List<String> = emptyList(),
+    val normalizedArgs: String = "",
+    val groupCount: Int = 1,
+    val hasFake: Boolean = false,
+    val hasOob: Boolean = false,
+    val hasTlsRec: Boolean = false,
+    val hasAnti16kb: Boolean = false,
+    val hasDropSack: Boolean = false,
+    val hasHostFilter: Boolean = false,
+    val hasCircular: Boolean = false,
 )
 
 object StrategyValidator {
@@ -49,6 +58,14 @@ object StrategyValidator {
 
     internal val shortFlagOptions = setOf('S', 'N', 'U', 'X', 'F', 'E', 'Y', '0', 'D', 'h', 'v', 'Z')
 
+    internal val warningValueOptions = setOf(
+        "--fake-tls", "--fake-http", "--fake-data", "--fake-data-external",
+        "--fake-tls-blob", "--fake-http-blob",
+        "--badsum", "--badseq", "--seqovl", "--tcp-ts", "--ip-id", "--ip-id-seq",
+        "--repeats", "--dup", "--dup-ttl", "--dpi-desync-fooling",
+        "--filter-tcp", "--filter-udp", "--filter-l7", "--wf-tcp", "--wf-udp",
+    )
+
     fun validate(args: String): StrategyValidation = validateTokens(BaseStrategies.splitArgs(args))
 
     fun validateTokens(rawTokens: List<String>): StrategyValidation {
@@ -67,8 +84,16 @@ object StrategyValidator {
                     val eq = token.indexOf('=')
                     val name = if (eq >= 0) token.substring(0, eq) else token
                     when {
+                        name in warningValueOptions -> {
+                            if (eq < 0 && i + 1 < tokens.size && !tokens[i + 1].startsWith("-")) {
+                                i++
+                            }
+                            addWarning(warnings, warningForLong(name))
+                            i++
+                        }
                         name in longFlagOptions -> {
                             if (eq >= 0) errors += "$name не принимает значение"
+                            if (name == "--md5sig") addWarning(warnings, "-S / --md5sig требует root/raw sockets; используйте --autottl или --wssize -Y")
                             i++
                         }
                         name in longValueOptions -> {
@@ -116,6 +141,7 @@ object StrategyValidator {
                         }
                         ch in shortFlagOptions -> {
                             if (token.length > 2) errors += "Флаг -$ch нельзя объединять"
+                            if (ch == 'S') addWarning(warnings, "-S (--md5sig) требует root/raw sockets; используйте --autottl или --wssize -Y")
                             i++
                         }
                         else -> {
@@ -131,7 +157,59 @@ object StrategyValidator {
             }
         }
         if (tokens.any { it == "-K" || it == "--proto" }) warnings += "Проверьте параметры протокола"
-        return StrategyValidation(errors.isEmpty(), errors, warnings)
+        val normalized = tokens.filterNot { it == "desync" || it == "ciadpi" }.joinToString(" ")
+        val groups = tokens.count { token ->
+            (token.startsWith("-") && !token.startsWith("--") && token.length >= 2 && token[1] == 'A') ||
+                token == "--auto" || token.startsWith("--auto=") ||
+                token == "--new" || token.startsWith("--new=")
+        }
+        val hasCircular = tokens.any { it == "--circular" }
+        if (hasCircular && tokens.any { it.startsWith("-L") && it.contains('s') }) {
+            addWarning(warnings, "--circular конфликтует с -Ls; -Ls игнорируется")
+        }
+        val hasAnti16kb = tokens.any { it == "--wssize" || it.startsWith("--wssize=") || it == "--anti-16kb" || it.startsWith("--anti-16kb=") || (it.startsWith("-W") && !it.contains('.')) }
+        val hasFake = tokens.any { token ->
+            token == "--chameleon" || token == "--hostfakesplit" || token.startsWith("--hostfakesplit=") ||
+                token.startsWith("--fake") ||
+                (token.startsWith("-f") && !token.startsWith("--"))
+        }
+        val hasOob = tokens.any { token ->
+            token == "--oob" || token == "--disoob" || token.startsWith("--oob=") || token.startsWith("--disoob=") ||
+                ((token.startsWith("-o") || token.startsWith("-q")) && !token.startsWith("--"))
+        }
+        val hasTlsRec = tokens.any { token ->
+            token == "--tlsrec" || token.startsWith("--tlsrec=") || (token.startsWith("-r") && !token.startsWith("--"))
+        }
+        val hasDropSack = tokens.any { it == "-Y" || it == "--drop-sack" }
+        val hasHostFilter = tokens.any { it == "-H" || it.startsWith("-H") && !it.startsWith("--") || it == "--hosts" || it.startsWith("--hosts=") }
+        return StrategyValidation(
+            ok = errors.isEmpty(),
+            errors = errors,
+            warnings = warnings,
+            normalizedArgs = normalized,
+            groupCount = (groups + 1).coerceAtLeast(1),
+            hasFake = hasFake,
+            hasOob = hasOob,
+            hasTlsRec = hasTlsRec,
+            hasAnti16kb = hasAnti16kb,
+            hasDropSack = hasDropSack,
+            hasHostFilter = hasHostFilter,
+            hasCircular = hasCircular,
+        )
+    }
+
+    private fun addWarning(warnings: MutableList<String>, message: String) {
+        if (message.isNotBlank() && message !in warnings) warnings += message
+    }
+
+    private fun warningForLong(name: String): String = when (name) {
+        "--fake-tls", "--fake-http", "--fake-data", "--fake-data-external", "--fake-tls-blob", "--fake-http-blob" ->
+            "$name: внешний blob заменён синтезированным TLS/HTTP-шаблоном"
+        "--filter-tcp", "--filter-udp", "--filter-l7", "--wf-tcp", "--wf-udp" ->
+            "$name требует root/raw sockets; используйте -V443 / -Kt / -Kq"
+        "--dpi-desync-fooling" ->
+            "$name требует root/raw sockets; используйте --wssize 1024:2097152 -Y --tlsrec 1+s или --autottl"
+        else -> "$name требует root/raw sockets и пропущен"
     }
 
     fun supportedTokens(rawTokens: List<String>): List<String> {
@@ -146,6 +224,15 @@ object StrategyValidator {
                     val eq = token.indexOf('=')
                     val name = if (eq >= 0) token.substring(0, eq) else token
                     when {
+                        name in warningValueOptions -> {
+                            out += token
+                            if (eq < 0 && i + 1 < tokens.size && !tokens[i + 1].startsWith("-")) {
+                                out += tokens[i + 1]
+                                i += 2
+                            } else {
+                                i++
+                            }
+                        }
                         name in longFlagOptions -> {
                             if (eq < 0) out += token
                             i++

@@ -1,6 +1,7 @@
 package dev.framecraft.app
 
 import dev.framecraft.app.base.autopilot.AutopilotAnalyzer
+import dev.framecraft.app.base.autopilot.AutopilotGenomeLearner
 import dev.framecraft.app.base.autopilot.AutopilotSynthesizer
 import dev.framecraft.app.base.autopilot.AutopilotTriplet
 import dev.framecraft.app.base.autopilot.AutopilotTripletStore
@@ -109,5 +110,34 @@ class AutopilotTest {
         restored.recordFailure("cell_1_mccmnc_25001", "mccmnc_25001", "s1")
         assertNull(restored.lookup("cell_1_mccmnc_25001", "mccmnc_25001"))
         assertTrue(AutopilotTripletStore.computeScore(28_672, 200, 80) > 0)
+    }
+
+    @Test
+    fun genomeLearnerMutatesCascadeAndEscalatesTransportHint() {
+        val learner = AutopilotGenomeLearner()
+        learner.reset("-r1+s")
+        assertFalse(learner.evaluate(0, 0, 0).changed)
+        var now = 4_000L
+        val first = learner.evaluate(512, 0, now)
+        assertTrue(first.changed)
+        assertEquals(1, first.generation)
+        assertTrue(first.dslArgs!!.contains("--wssize 1024:2097152"))
+        assertTrue(learner.evaluate(2048, 0, now + 4_000).dslArgs == null)
+        now += 12_000L
+        val second = learner.evaluate(4096, 0, now)
+        assertEquals(2, second.generation)
+        assertTrue(second.dslArgs!!.contains("-f-1"))
+        now += 12_000L
+        val third = learner.evaluate(6144, 0, now)
+        assertEquals(3, third.generation)
+        assertTrue(third.dslArgs!!.contains("-q1 -t1"))
+        now += 12_000L
+        val fourth = learner.evaluate(8192, 0, now)
+        assertTrue(fourth.warpHint)
+        assertNull(fourth.dslArgs)
+        val healthy = learner.evaluate(8192L + 512L * 1024, 0, now + 4_000)
+        assertTrue(healthy.warpHint)
+        val recovered = learner.evaluate(8192L + 1024L * 1024, 0, now + 8_000)
+        assertFalse(recovered.warpHint)
     }
 }
