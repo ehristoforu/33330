@@ -1,0 +1,58 @@
+[[strategy]]
+id = "real-30-operator-tele2-yota"
+name = "Теле2 / Yota · Chameleon"
+description = "Chameleon с rndsni, безопасным AutoTTL и резервными disorder/DisOOB."
+tags = ["tls", "mobile", "lte", "tele2", "t2", "yota", "operator", "chameleon", "pq-tls"]
+protocol = "any"
+sni = "www.google.com"
+weight = 99
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh,d,r,e",
+  "--methodeol",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-f-1",
+  "-r1+s",
+  "--autottl",
+  "2:2-4",
+  "-n",
+  "www.google.com",
+  "-Q",
+  "orig,rand,rndsni",
+  "-At,r,s",
+  "-Kt",
+  "-r1+sm",
+  "-d1",
+  "-s0+sm",
+  "-s3+s",
+  "--disorder-ttl",
+  "2",
+  "--no-drop-sack",
+  "-At,r,s",
+  "-Kt",
+  "-q1",
+  "-t1",
+  "-r1+s",
+  "--wssize",
+  "1024:2097152",
+]

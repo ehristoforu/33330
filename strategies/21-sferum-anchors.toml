@@ -1,8 +1,8 @@
 [[strategy]]
 id = "real-21-sferum-anchors"
 name = "Sferum anchors"
-description = "Fake Sferum с якорями SNI/SLD."
-tags = ["tls", "universal"]
+description = "Fake Sferum с якорями SNI/SLD и анти-16KB."
+tags = ["tls", "universal", "mobile", "pq-tls", "16kb"]
 protocol = "tls"
 sni = "www.sferum.ru"
 ports = [443]
@@ -26,6 +26,8 @@ args = [
   "{blob:tls_sferum}",
   "-f-1",
   "-t5",
+  "--wssize",
+  "1024:2097152",
   "-s0+sd",
   "-s3+sd",
   "-s-1+se",

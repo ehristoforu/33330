@@ -1,12 +1,12 @@
 [[strategy]]
 id = "real-12-sni-start-order"
 name = "SNI start + order"
-description = "OOB-старт SNI и disorder по SLD."
-tags = ["tls", "universal"]
+description = "OOB-старт SNI, disorder по SLD и анти-16KB."
+tags = ["tls", "universal", "wifi", "mobile", "16kb", "pq-tls"]
 protocol = "tls"
 sni = "www.google.com"
 ports = [443]
-weight = 87
+weight = 88
 enabled = true
 args = [
   "-T1.5:16384",
@@ -19,6 +19,8 @@ args = [
   "--rst",
   "-An",
   "-Kt",
+  "--wssize",
+  "1024:2097152",
   "-o1",
   "-r1+sl",
   "-s0+sl",

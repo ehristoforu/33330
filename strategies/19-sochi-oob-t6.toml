@@ -1,8 +1,8 @@
 [[strategy]]
 id = "real-19-sochi-oob-t6"
 name = "Sochi OOB T6"
-description = "Fake Sochi Park + OOB split TTL 6."
-tags = ["tls", "universal"]
+description = "Fake Sochi Park, OOB-split TTL 6 и анти-16KB."
+tags = ["tls", "universal", "mobile", "lte", "weak", "16kb", "pq-tls"]
 protocol = "tls"
 sni = "www.google.com"
 ports = [443]
@@ -26,6 +26,8 @@ args = [
   "{blob:tls_sochi_park}",
   "-f-1",
   "-t6",
+  "--wssize",
+  "1024:2097152",
   "-o1",
   "-r1+sl",
   "-s0+sl",

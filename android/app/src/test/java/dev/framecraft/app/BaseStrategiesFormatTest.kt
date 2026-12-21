@@ -2,10 +2,12 @@ package dev.framecraft.app
 
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseStrategy
+import dev.framecraft.app.base.BaseStrategyBuilder
 import dev.framecraft.app.base.BaseToml
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class BaseStrategiesFormatTest {
     @Test
@@ -77,5 +79,44 @@ class BaseStrategiesFormatTest {
     @Test
     fun splitArgsHandlesQuotes() {
         assertEquals(listOf("-s1+h", "--comment", "hello world", "-d3+s"), BaseStrategies.splitArgs("-s1+h --comment \"hello world\" -d3+s"))
+    }
+
+    @Test
+    fun builtinStrategyFilesValidateAndCoverOperatorsAndNetworks() {
+        val dir = listOf(File("../../strategies"), File("../strategies"), File("strategies"))
+            .firstOrNull { it.isDirectory }
+        assertTrue("strategies directory not found", dir != null)
+        val files = dir!!.listFiles { file -> file.isFile && file.name.endsWith(".toml") }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue(files.size >= 41)
+        val all = files.flatMap { BaseStrategies.parseToml(it.readText()) }
+        assertEquals(files.size, all.size)
+        assertEquals(all.size, all.map { it.id }.toSet().size)
+        val preserved = listOf(
+            "real-01-universal-cascade",
+            "real-05-mobile-anchors",
+            "real-09-youtube-disorder-ttl2",
+            "real-24-light-fast",
+            "flowseal-universal",
+            "flowseal-youtube-rcvbuf",
+            "multittl-cascade",
+            "flowseal-http-mobile",
+        )
+        val ids = all.map { it.id }.toSet()
+        preserved.forEach { assertTrue(it, it in ids) }
+        all.forEach { strategy ->
+            val validation = BaseStrategyBuilder.validateTokens(strategy.args)
+            assertTrue("${strategy.id}: ${validation.errors}", validation.ok)
+            assertTrue(strategy.id, strategy.name.isNotBlank() && strategy.description.isNotBlank())
+            assertTrue(strategy.id, strategy.weight > 0)
+        }
+        val tags = all.flatMap { it.tags }.toSet()
+        val coverage = listOf(
+            "mts", "megafon", "tele2", "beeline", "rostelecom", "operator",
+            "wifi", "mobile", "lte", "5g", "weak", "ethernet",
+            "16kb", "pq-tls", "http", "quic", "circular", "no-oob", "chameleon", "mss",
+        )
+        coverage.forEach { assertTrue(it, it in tags) }
     }
 }

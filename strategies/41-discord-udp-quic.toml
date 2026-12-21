@@ -1,0 +1,54 @@
+[[strategy]]
+id = "real-41-discord-udp-quic"
+name = "Discord UDP + QUIC"
+description = "QUIC fake/upgrade, Discord UDP, HTTP-моды и безопасный TLS-резерв."
+tags = ["quic", "udp", "discord", "http", "wifi", "mobile", "pq-tls"]
+protocol = "any"
+sni = "www.google.com"
+weight = 92
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--udp-ttl",
+  "0",
+  "--quic-rand",
+  "-l",
+  "{blob:quic_google2}",
+  "-a4",
+  "--quic-upgrade",
+  "--udp-pad",
+  "32:1200:300",
+  "-At,r,s",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "--fake-data2",
+  "{blob:quic_google2}",
+  "--udp-fake2",
+  "3",
+  "-At,r,s",
+  "-Kh",
+  "-V80",
+  "-Mh,d,r,e",
+  "--methodeol",
+  "-s1+h",
+  "-At,r,s",
+  "-Kt",
+  "-r1+s",
+  "-s0+sm",
+  "-At,r,s",
+  "-Kt",
+  "-f-1",
+  "-r1+s",
+  "--autottl",
+  "2:2-4",
+  "-n",
+  "www.google.com",
+  "-Q",
+  "orig,rand,rndsni",
+]

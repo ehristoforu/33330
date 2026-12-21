@@ -1,8 +1,8 @@
 [[strategy]]
 id = "real-03-cascade-disorder-sl"
 name = "Каскад disorder SLD"
-description = "QUIC и disorder-цепочка по якорю SLD."
-tags = ["tls", "quic", "universal"]
+description = "QUIC и disorder-цепочка по якорю SLD с анти-16KB."
+tags = ["tls", "quic", "universal", "wifi", "mobile", "pq-tls", "16kb"]
 protocol = "any"
 sni = "www.google.com"
 weight = 92
@@ -32,6 +32,8 @@ args = [
   "-Kt",
   "-d1",
   "-s3+s",
+  "--wssize",
+  "1024:2097152",
   "-At,s",
   "-Kt",
   "-r1+sl",

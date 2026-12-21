@@ -1,12 +1,12 @@
 [[strategy]]
 id = "real-10-youtube-disorder-ttl3"
 name = "YouTube disorder TTL 3"
-description = "SLD split + disorder с TTL 3."
-tags = ["youtube", "tls"]
+description = "YouTube MultiRec + disorder TTL 3 с сохранением SACK и анти-16KB."
+tags = ["youtube", "tls", "mobile", "lte", "5g", "16kb", "pq-tls"]
 protocol = "tls"
 sni = "www.youtube.com"
 ports = [443]
-weight = 89
+weight = 90
 enabled = true
 args = [
   "-T1.5:16384",
@@ -19,6 +19,8 @@ args = [
   "--rst",
   "-An",
   "-Kt",
+  "--wssize",
+  "1024:2097152",
   "-r1+sl",
   "-d1",
   "-d0+sl",

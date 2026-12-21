@@ -1,0 +1,58 @@
+[[strategy]]
+id = "real-36-aggressive-16kb"
+name = "16KB · агрессивный SACK"
+description = "Зажим окна 1024:2097152 с drop SACK для clean split и disorder без SACK."
+tags = ["tls", "16kb", "mobile", "wifi", "universal", "mss"]
+protocol = "any"
+sni = "www.google.com"
+weight = 97
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh,d,r,e",
+  "--methodeol",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-r1+s",
+  "-r1+sm",
+  "--mss",
+  "216",
+  "-s0+s",
+  "-s0+sm",
+  "-s0+se",
+  "--wssize",
+  "1024:2097152",
+  "-Y",
+  "-At,r,s",
+  "-Kt",
+  "--wssize",
+  "1024:2097152",
+  "-d1",
+  "-s0+sm",
+  "-s3+s",
+  "--no-drop-sack",
+  "-At,r,s",
+  "-Kt",
+  "--hostfakesplit",
+  "midsld,disorder",
+  "-n",
+  "www.google.com",
+]

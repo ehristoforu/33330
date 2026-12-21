@@ -1,8 +1,8 @@
 [[strategy]]
 id = "real-08-quic-rutube-sferum"
 name = "QUIC Rutube + Sferum"
-description = "QUIC Rutube и fake TLS Sferum."
-tags = ["quic", "udp", "tls"]
+description = "QUIC Rutube и fake TLS Sferum с безопасным AutoTTL."
+tags = ["quic", "udp", "tls", "wifi", "mobile", "pq-tls"]
 protocol = "any"
 sni = "rutube.ru"
 weight = 88
@@ -34,12 +34,12 @@ args = [
   "-Kt",
   "-n",
   "{sni}",
-  "-Qr,d",
+  "-Qorig,rand,rndsni",
   "-l",
   "{blob:tls_sferum}",
   "-f-1",
   "--autottl",
-  "2:3-12",
+  "3:2-5",
   "-t6",
   "-d1",
   "-d0+sl",

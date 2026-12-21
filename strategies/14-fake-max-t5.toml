@@ -1,8 +1,8 @@
 [[strategy]]
 id = "real-14-fake-max-t5"
 name = "Fake Max T5"
-description = "Длинный fake TLS Max с TTL 5."
-tags = ["tls", "universal"]
+description = "Длинный fake TLS Max с TTL 5 и MultiRec."
+tags = ["tls", "universal", "wifi", "mobile", "pq-tls"]
 protocol = "tls"
 sni = "www.google.com"
 ports = [443]

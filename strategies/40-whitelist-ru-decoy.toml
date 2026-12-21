@@ -1,0 +1,55 @@
+[[strategy]]
+id = "real-40-whitelist-ru-decoy"
+name = "Whitelist/Рунет · RU decoy"
+description = "Запасной профиль при жёстких ограничениях: MultiRec и Chameleon под mail.ru."
+tags = ["tls", "universal", "wifi", "mobile", "whitelist", "rostelecom", "tele2", "mts", "megafon", "beeline"]
+protocol = "any"
+sni = "www.google.com"
+weight = 90
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh,d,r,e",
+  "--methodeol",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-r1+s",
+  "-r1+sm",
+  "-s0+s",
+  "-s0+sm",
+  "-s0+se",
+  "-At,r,s",
+  "-Kt",
+  "-f-1",
+  "-r1+s",
+  "--autottl",
+  "2:3-5",
+  "-n",
+  "mail.ru",
+  "-Q",
+  "orig,rand,rndsni",
+  "-At,r,s",
+  "-Kt",
+  "--hostfakesplit",
+  "midsld,disorder",
+  "-n",
+  "mail.ru",
+]

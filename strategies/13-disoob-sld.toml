@@ -1,12 +1,12 @@
 [[strategy]]
 id = "real-13-disoob-sld"
 name = "DisOOB SLD"
-description = "DisOOB с якорем SLD и TTL 2."
-tags = ["tls", "universal"]
+description = "DisOOB с якорем SLD, TTL 2 и анти-16KB для сложных сетей."
+tags = ["tls", "universal", "mobile", "lte", "weak", "16kb", "pq-tls"]
 protocol = "tls"
 sni = "www.google.com"
 ports = [443]
-weight = 86
+weight = 87
 enabled = true
 args = [
   "-T1.5:16384",
@@ -19,6 +19,8 @@ args = [
   "--rst",
   "-An",
   "-Kt",
+  "--wssize",
+  "1024:2097152",
   "-q1",
   "-r1+sl",
   "-s0+sl",

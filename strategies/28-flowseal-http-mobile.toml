@@ -1,13 +1,13 @@
 [[strategy]]
 id = "flowseal-http-mobile"
 name = "Flowseal mobile lightweight"
-description = "Лёгкий мобильный каскад с доменным списком Flowseal."
-tags = ["tls", "quic", "mobile"]
+description = "Лёгкий мобильный каскад Flowseal с HTTP-модами, anti-16KB и disorder."
+tags = ["tls", "quic", "mobile", "http", "lte", "5g", "16kb", "pq-tls"]
 protocol = "any"
 sni = "www.google.com"
 domains = ["youtube.com", "googlevideo.com"]
 ports = [443]
-weight = 82
+weight = 88
 enabled = true
 args = [
   "-T1.5:16384",
@@ -28,13 +28,16 @@ args = [
   "-An",
   "-Kh",
   "-V80",
-  "-Mh",
+  "-Mh,d,r,e",
+  "--methodeol",
   "-s1+h",
   "-An",
   "-Kt",
   "-V443",
   "-H",
   "{listfile:flowseal_google}",
+  "--wssize",
+  "1024:2097152",
   "-r1+sl",
   "-s0+sl",
   "-s-1+se",

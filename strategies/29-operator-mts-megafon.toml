@@ -1,0 +1,66 @@
+[[strategy]]
+id = "real-29-operator-mts-megafon"
+name = "МТС / МегаФон · MSS + PQ"
+description = "Операторский профиль: MultiRec, MSS 216, анти-16KB, Chameleon и DisOOB."
+tags = ["tls", "mobile", "lte", "5g", "mts", "megafon", "operator", "16kb", "pq-tls", "mss"]
+protocol = "any"
+sni = "www.google.com"
+domains = ["youtube.com", "googlevideo.com", "google.com"]
+ports = [443]
+weight = 99
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh,d,r,e",
+  "--methodeol",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-V443",
+  "-H",
+  "{listfile:flowseal_google}",
+  "-r1+s",
+  "-r1+sm",
+  "--mss",
+  "216",
+  "--wssize",
+  "1024:2097152",
+  "--no-drop-sack",
+  "-d1",
+  "-s0+sm",
+  "-s3+s",
+  "-At,r,s",
+  "-Kt",
+  "-f-1",
+  "-r1+s",
+  "--autottl",
+  "2:2-4",
+  "-n",
+  "www.google.com",
+  "-Q",
+  "orig,rand,rndsni",
+  "-At,r,s",
+  "-Kt",
+  "-q1",
+  "-t1",
+  "-r1+s",
+  "--wssize",
+  "1024:2097152",
+]

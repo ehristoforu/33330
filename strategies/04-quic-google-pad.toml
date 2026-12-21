@@ -1,8 +1,8 @@
 [[strategy]]
 id = "real-04-quic-google-pad"
 name = "QUIC Google + pad"
-description = "QUIC fake/upgrade с udp-pad и TLS fake-цепочкой."
-tags = ["quic", "youtube", "tls"]
+description = "QUIC fake/upgrade с udp-pad и TLS fake-цепочкой, безопасный AutoTTL."
+tags = ["quic", "youtube", "tls", "wifi", "mobile", "pq-tls"]
 protocol = "any"
 sni = "www.youtube.com"
 weight = 96
@@ -51,7 +51,7 @@ args = [
   "{blob:tls_google}",
   "-f-1",
   "--autottl",
-  "2:3-12",
+  "2:2-5",
   "-t6",
   "-r1+sl",
   "-s0+sl",
@@ -64,7 +64,7 @@ args = [
   "-s0+s",
   "-f0+se",
   "--autottl",
-  "2:3-12",
+  "2:2-5",
   "-t6",
   "-At,r,s,c",
   "-Ls",

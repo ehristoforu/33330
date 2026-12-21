@@ -1,12 +1,12 @@
 [[strategy]]
 id = "real-24-light-fast"
 name = "Лёгкий быстрый"
-description = "Минимум групп и OOB-старт, низкая нагрузка."
-tags = ["tls", "universal", "mobile"]
+description = "Минимум групп, OOB-старт и анти-16KB — низкая нагрузка на слабых сетях."
+tags = ["tls", "universal", "mobile", "weak", "lte", "3g", "16kb", "pq-tls"]
 protocol = "tls"
 sni = "www.google.com"
 ports = [443]
-weight = 84
+weight = 86
 enabled = true
 args = [
   "-T1.5:16384",
@@ -25,4 +25,7 @@ args = [
   "-Kt",
   "-d1",
   "-s3+s",
+  "--wssize",
+  "1024:2097152",
+  "--no-drop-sack",
 ]

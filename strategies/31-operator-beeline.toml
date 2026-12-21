@@ -1,0 +1,60 @@
+[[strategy]]
+id = "real-31-operator-beeline"
+name = "Билайн · split + disorder"
+description = "Сбалансированный MultiRec, MSS, disorder и Chameleon с безопасным TTL."
+tags = ["tls", "mobile", "lte", "wifi", "beeline", "operator", "16kb", "mss", "pq-tls"]
+protocol = "any"
+sni = "www.google.com"
+weight = 98
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh,d,r,e",
+  "--methodeol",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-r1+s",
+  "-r1+sm",
+  "--mss",
+  "216",
+  "-s0+s",
+  "-s0+sm",
+  "-s0+se",
+  "--wssize",
+  "1024:2097152",
+  "-Y",
+  "-At,r,s",
+  "-Kt",
+  "-d1",
+  "-s0+sm",
+  "-s3+s",
+  "--no-drop-sack",
+  "-At,r,s",
+  "-Kt",
+  "-f-1",
+  "-r1+s",
+  "--autottl",
+  "2:2-4",
+  "-n",
+  "www.google.com",
+  "-Q",
+  "orig,rand,rndsni",
+]

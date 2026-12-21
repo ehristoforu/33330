@@ -1,8 +1,8 @@
 [[strategy]]
 id = "real-17-fake-google-t7"
 name = "Fake Google T7"
-description = "Fake Google TLS с TTL 7 и disorder."
-tags = ["tls", "universal"]
+description = "Fake Google TLS с TTL 7, disorder и клоном ClientHello."
+tags = ["tls", "universal", "wifi", "mobile", "pq-tls"]
 protocol = "tls"
 sni = "www.google.com"
 ports = [443]
@@ -21,7 +21,7 @@ args = [
   "-Kt",
   "-n",
   "{sni}",
-  "-Qr,d",
+  "-Qorig,rand,rndsni",
   "-l",
   "{blob:tls_google}",
   "-f-1",

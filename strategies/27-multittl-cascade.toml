@@ -1,8 +1,8 @@
 [[strategy]]
 id = "multittl-cascade"
 name = "Multi-TTL каскад"
-description = "Каскад с QUIC-fake2, fake TTL и disorder-группами."
-tags = ["tls", "quic", "universal"]
+description = "Каскад с QUIC-fake2, fake TTL, disorder и анти-16KB."
+tags = ["tls", "quic", "universal", "wifi", "mobile", "pq-tls", "16kb"]
 protocol = "any"
 sni = "www.google.com"
 domains = ["youtube.com", "googlevideo.com", "google.com"]
@@ -41,6 +41,8 @@ args = [
   "-Kt",
   "-r1+sl",
   "-s0+sl",
+  "--wssize",
+  "1024:2097152",
   "-At,r,s,c",
   "-Ls",
   "-Kt",
@@ -60,7 +62,7 @@ args = [
   "1500",
   "-f-1",
   "--autottl",
-  "2:3-12",
+  "3:2-5",
   "-t5",
   "-r1+sl",
   "-At,r,s,c",

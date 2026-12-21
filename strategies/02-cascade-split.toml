@@ -1,8 +1,8 @@
 [[strategy]]
 id = "real-02-cascade-split"
 name = "Каскад split/disorder"
-description = "QUIC + split/disorder TLS цепочка без fake."
-tags = ["tls", "quic", "youtube", "universal"]
+description = "QUIC + MultiRec/disorder TLS-цепочка с анти-16KB без fake."
+tags = ["tls", "quic", "youtube", "universal", "wifi", "mobile", "pq-tls", "16kb"]
 protocol = "any"
 sni = "www.google.com"
 domains = ["youtube.com", "googlevideo.com"]
@@ -34,6 +34,8 @@ args = [
   "-r1+sl",
   "-d1",
   "-s3+s",
+  "--wssize",
+  "1024:2097152",
   "-At,s",
   "-Kt",
   "-d1",

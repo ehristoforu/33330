@@ -1,13 +1,13 @@
 [[strategy]]
 id = "real-05-mobile-anchors"
 name = "Мобильные якоря SD/SLD"
-description = "Split/fake Sochi с якорями sd/sl/se и disorder-ttl 2."
-tags = ["mobile", "tls", "youtube"]
+description = "Мобильный MultiRec с якорями SD/SLD/SE, анти-16KB, disorder TTL 2 и Sochi."
+tags = ["mobile", "tls", "youtube", "lte", "5g", "weak", "16kb", "pq-tls"]
 protocol = "tls"
 sni = "www.google.com"
 domains = ["youtube.com", "googlevideo.com"]
 ports = [443]
-weight = 93
+weight = 94
 enabled = true
 args = [
   "-T1.5:16384",
@@ -36,6 +36,9 @@ args = [
   "-s0+sd",
   "-s3+sd",
   "-s-1+se",
+  "--wssize",
+  "1024:2097152",
+  "-Y",
   "-At,s",
   "-Kt",
   "-d1",
@@ -44,12 +47,12 @@ args = [
   "-Kt",
   "-n",
   "{sni}",
-  "-Qr,d",
+  "-Qorig,rand,rndsni",
   "-l",
   "{blob:tls_sochi_park}",
   "-f-1",
   "--autottl",
-  "2:3-10",
+  "2:2-4",
   "-t5",
   "-d1",
   "-d0+sl",

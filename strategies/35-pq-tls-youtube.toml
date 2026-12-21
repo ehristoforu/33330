@@ -1,0 +1,56 @@
+[[strategy]]
+id = "real-35-pq-tls-youtube"
+name = "PQ-TLS · YouTube/GGC"
+description = "Поздний SNI PQ-TLS: MultiRec, disorder TTL 2, анти-16KB и фильтр доменов."
+tags = ["tls", "youtube", "mobile", "wifi", "pq-tls", "16kb", "operator"]
+protocol = "any"
+sni = "www.google.com"
+domains = ["youtube.com", "googlevideo.com", "youtubei.googleapis.com", "ytimg.com"]
+ports = [443]
+weight = 99
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh,d,r,e",
+  "--methodeol",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-V443",
+  "-H",
+  "googlevideo.com,youtube.com,youtubei.googleapis.com,ytimg.com",
+  "-r1+sm",
+  "-d1",
+  "-s0+sm",
+  "-s3+s",
+  "--wssize",
+  "1024:2097152",
+  "--no-drop-sack",
+  "-At,r,s",
+  "-Kt",
+  "-f-1",
+  "-r1+s",
+  "--autottl",
+  "2:2-4",
+  "-n",
+  "www.google.com",
+  "-Q",
+  "orig,rand,rndsni",
+]

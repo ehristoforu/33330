@@ -1,8 +1,8 @@
 [[strategy]]
 id = "flowseal-youtube-rcvbuf"
 name = "Flowseal YouTube rcvbuf"
-description = "YouTube-профиль с listfile, rcvbuf и якорями SD/SLD."
-tags = ["tls", "quic", "youtube"]
+description = "YouTube-профиль Flowseal с listfile, rcvbuf, безопасным AutoTTL и анти-16KB."
+tags = ["tls", "quic", "youtube", "mobile", "lte", "5g", "16kb", "pq-tls"]
 protocol = "any"
 sni = "www.youtube.com"
 domains = ["youtube.com", "googlevideo.com", "ytimg.com", "google.com"]
@@ -39,6 +39,8 @@ args = [
   "{listfile:flowseal_google}",
   "--rcvbuf",
   "2048:262144",
+  "--wssize",
+  "1024:2097152",
   "-n",
   "www.google.com",
   "-Qr,d",
@@ -46,7 +48,7 @@ args = [
   "{blob:tls_google3}",
   "-f-1",
   "--autottl",
-  "2:3-12",
+  "2:2-4",
   "-t6",
   "-r1+sl",
   "-s0+sd",
@@ -82,7 +84,7 @@ args = [
   "{blob:tls_sferum}",
   "-f-1",
   "--autottl",
-  "2:3-10",
+  "2:2-4",
   "-t5",
   "-d1",
   "-d0+sl",

@@ -1,0 +1,60 @@
+[[strategy]]
+id = "real-32-operator-rostelecom"
+name = "Ростелеком / Дом.ру · без OOB"
+description = "Чистый MultiRec без OOB в первой группе, HostFakeSplit disorder и Chameleon."
+tags = ["tls", "wifi", "ethernet", "rostelecom", "operator", "clean", "no-oob", "pq-tls"]
+protocol = "any"
+sni = "www.google.com"
+domains = ["youtube.com", "googlevideo.com", "google.com"]
+ports = [443]
+weight = 99
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh,d,r,e",
+  "--methodeol",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-r1+s",
+  "-r1+sm",
+  "-s0+s",
+  "-s0+sm",
+  "-s0+se",
+  "--tls-pad",
+  "1400",
+  "--no-drop-sack",
+  "-At,r,s",
+  "-Kt",
+  "--hostfakesplit",
+  "midsld,disorder",
+  "-n",
+  "mail.ru",
+  "-At,r,s",
+  "-Kt",
+  "-f-1",
+  "-r1+s",
+  "--autottl",
+  "2:2-4",
+  "-n",
+  "www.google.com",
+  "-Q",
+  "orig,rand,rndsni",
+]

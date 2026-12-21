@@ -1,12 +1,12 @@
 [[strategy]]
 id = "real-20-4pda-disorder-t5"
 name = "4PDA disorder T5"
-description = "Fake 4PDA с disorder SLD TTL 5."
-tags = ["tls", "mobile", "universal"]
+description = "Fake 4PDA, disorder SLD TTL 2 и анти-16KB."
+tags = ["tls", "mobile", "universal", "lte", "5g", "16kb", "pq-tls"]
 protocol = "tls"
 sni = "www.4pda.to"
 ports = [443]
-weight = 88
+weight = 89
 enabled = true
 args = [
   "-T1.5:16384",
@@ -21,11 +21,13 @@ args = [
   "-Kt",
   "-n",
   "{sni}",
-  "-Qr,d",
+  "-Qorig,rand,rndsni",
   "-l",
   "{blob:tls_4pda}",
   "-f-1",
   "-t5",
+  "--wssize",
+  "1024:2097152",
   "-d1",
   "-d0+sl",
   "--disorder-ttl",

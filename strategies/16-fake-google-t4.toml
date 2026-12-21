@@ -1,12 +1,12 @@
 [[strategy]]
 id = "real-16-fake-google-t4"
 name = "Fake Google T4"
-description = "Fake Google TLS с TTL 4 и disorder."
-tags = ["tls", "universal"]
+description = "Fake Google TLS с TTL 4, disorder и клоном ClientHello."
+tags = ["tls", "universal", "mobile", "lte", "pq-tls"]
 protocol = "tls"
 sni = "www.google.com"
 ports = [443]
-weight = 85
+weight = 86
 enabled = true
 args = [
   "-T1.5:16384",
@@ -21,7 +21,7 @@ args = [
   "-Kt",
   "-n",
   "{sni}",
-  "-Qr,d",
+  "-Qorig,rand,rndsni",
   "-l",
   "{blob:tls_google}",
   "-f-1",

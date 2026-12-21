@@ -52,7 +52,24 @@ class BaseStrategyBuilderTest {
 
     @Test
     fun allTemplatesValidate() {
-        assertEquals(20, BaseStrategyBuilder.templates.size)
+        assertEquals(28, BaseStrategyBuilder.templates.size)
+        assertEquals(28, BaseStrategyBuilder.templates.map { it.id }.toSet().size)
+        val required = listOf(
+            "flowseal_multirec",
+            "rostelecom_hostfake_clean",
+            "beeline_balanced_split",
+            "tele2_chameleon_autottl",
+            "mts_megafon_16kb_pq",
+            "mobile_disoob_rescue",
+            "rostelecom_mobile_clean",
+            "wifi_clean_multirec",
+            "pqtls_hostfilter_16kb",
+            "http_tls_combo",
+            "quic_discord_guard",
+            "whitelist_ru_decoy",
+        )
+        val ids = BaseStrategyBuilder.templates.map { it.id }.toSet()
+        required.forEach { assertTrue(it, it in ids) }
         BaseStrategyBuilder.templates.forEach { template ->
             assertTrue(template.id, BaseStrategyBuilder.validate(template.args).ok)
         }

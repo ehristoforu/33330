@@ -1,0 +1,53 @@
+[[strategy]]
+id = "real-34-wifi-clean-multirec"
+name = "Wi-Fi · чистый MultiRec"
+description = "Быстрый MultiRec без fake и OOB для домашних сетей и Ethernet."
+tags = ["tls", "wifi", "ethernet", "clean", "no-oob", "pq-tls"]
+protocol = "any"
+sni = "www.google.com"
+weight = 96
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh,d,r,e",
+  "--methodeol",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-r1+s",
+  "-r1+sm",
+  "-s0+s",
+  "-s0+sm",
+  "-s0+se",
+  "--no-drop-sack",
+  "-At,r,s",
+  "-Kt",
+  "-r1+sm",
+  "-d1",
+  "-s0+sm",
+  "-s3+s",
+  "--no-drop-sack",
+  "-At,r,s",
+  "-Kt",
+  "--hostfakesplit",
+  "midsld,disorder",
+  "-n",
+  "mail.ru",
+]

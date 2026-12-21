@@ -1,0 +1,60 @@
+[[strategy]]
+id = "real-39-circular-universal"
+name = "Circular · 4 группы"
+description = "Круговая ротация четырёх методов с кэшем хостов и без -Ls."
+tags = ["tls", "universal", "wifi", "mobile", "circular", "pq-tls"]
+protocol = "any"
+sni = "www.google.com"
+weight = 98
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh,d,r,e",
+  "--methodeol",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-r1+s",
+  "-r1+sm",
+  "-s0+s",
+  "-s0+sm",
+  "-s0+se",
+  "--circular",
+  "--host-cache",
+  "-At,r",
+  "-Kt",
+  "-d1",
+  "-s0+sm",
+  "-s3+s",
+  "-At,r",
+  "-Kt",
+  "--hostfakesplit",
+  "midsld,disorder",
+  "-n",
+  "www.google.com",
+  "-At,s",
+  "-Kt",
+  "-f-1",
+  "-r1+s",
+  "--autottl",
+  "2:3-4",
+  "-n",
+  "www.google.com",
+]

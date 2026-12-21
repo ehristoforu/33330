@@ -1,12 +1,12 @@
 [[strategy]]
 id = "real-07-fake-google-disorder"
 name = "Fake Google + disorder"
-description = "Fake Google TLS с дисордером SLD."
-tags = ["tls", "mobile", "universal"]
+description = "Fake Google TLS с клоном ClientHello, disorder SLD и анти-16KB."
+tags = ["tls", "mobile", "universal", "lte", "5g", "16kb", "pq-tls"]
 protocol = "tls"
 sni = "www.google.com"
 ports = [443]
-weight = 91
+weight = 92
 enabled = true
 args = [
   "-T1.5:16384",
@@ -33,13 +33,15 @@ args = [
   "-Kt",
   "-n",
   "{sni}",
-  "-Qr,d",
+  "-Qorig,rand,rndsni",
   "-l",
   "{blob:tls_google}",
   "--tls-pad",
   "1500",
   "-f-1",
   "-t6",
+  "--wssize",
+  "1024:2097152",
   "-r1+sl",
   "-d1",
   "-d0+sl",

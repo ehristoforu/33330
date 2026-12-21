@@ -1,0 +1,56 @@
+[[strategy]]
+id = "real-37-mobile-disoob-rescue"
+name = "Мобильный · DisOOB rescue"
+description = "Срочный байт TTL 1, Chameleon AutoTTL и Disorder для сложных мобильных сетей."
+tags = ["tls", "mobile", "lte", "3g", "weak", "operator", "16kb", "pq-tls"]
+protocol = "any"
+sni = "www.google.com"
+weight = 95
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh,d,r,e",
+  "--methodeol",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-q1",
+  "-t1",
+  "-r1+s",
+  "--wssize",
+  "1024:2097152",
+  "-At,r,s",
+  "-Kt",
+  "-f-1",
+  "-r1+s",
+  "--autottl",
+  "2:2-4",
+  "-n",
+  "www.google.com",
+  "-Q",
+  "orig,rand,rndsni",
+  "-At,r,s",
+  "-Kt",
+  "-r1+sm",
+  "-d1",
+  "-s0+sm",
+  "-s3+s",
+  "--no-drop-sack",
+]
