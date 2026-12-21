@@ -40,18 +40,23 @@ data class WarpIdentity(
                 listOf(0, 0, 0)
             }
             WarpIdentity(
-                privateKey = o.optString("privateKey").trim(),
-                publicKey = o.optString("publicKey").trim(),
-                peerPublicKey = o.optString("peerPublicKey").trim(),
-                clientId = o.optString("clientId").trim(),
+                privateKey = clean(o, "privateKey").trim(),
+                publicKey = clean(o, "publicKey").trim(),
+                peerPublicKey = clean(o, "peerPublicKey").trim(),
+                clientId = clean(o, "clientId").trim(),
                 reserved = reserved,
-                addressV4 = o.optString("addressV4").substringBefore('/').ifBlank { "172.16.0.2" },
-                addressV6 = o.optString("addressV6").substringBefore('/'),
-                regId = o.optString("regId"),
-                token = o.optString("token"),
-                accountType = o.optString("accountType", "free").ifBlank { "free" },
+                addressV4 = clean(o, "addressV4").substringBefore('/').ifBlank { "172.16.0.2" },
+                addressV6 = clean(o, "addressV6").substringBefore('/').takeIf { it.contains(':') }.orEmpty(),
+                regId = clean(o, "regId"),
+                token = clean(o, "token"),
+                accountType = clean(o, "accountType").ifBlank { "free" },
             )
         }.getOrNull()
+
+        private fun clean(o: JSONObject, key: String): String {
+            if (!o.has(key) || o.isNull(key)) return ""
+            return o.optString(key, "").takeIf { it != "null" }.orEmpty()
+        }
     }
 }
 

@@ -12,13 +12,17 @@ object WarpEngine {
     private val lock = Any()
     @Volatile
     private var process: Process? = null
+    @Volatile
+    private var lastDirectLine: String = ""
 
     fun binary(context: Context): File =
         File(context.applicationInfo.nativeLibraryDir, "libframecraft_modes.so")
 
     fun available(context: Context): Boolean = binary(context).isFile
 
-    fun enroll(context: Context, deviceName: String = android.os.Build.MODEL ?: "Android", timeoutMs: Long = 18000L): Result<WarpIdentity> =
+    fun lastDirectOutput(): String = lastDirectLine
+
+    fun enroll(context: Context, deviceName: String = android.os.Build.MODEL ?: "Android", timeoutMs: Long = 90000L): Result<WarpIdentity> =
         runCatching {
             val bin = binary(context)
             if (!bin.isFile) error("модуль режимов не установлен")
@@ -35,6 +39,7 @@ object WarpEngine {
             }
             if (!proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
                 proc.destroyForcibly()
+                proc.waitFor(1000, TimeUnit.MILLISECONDS)
                 error("истекло время ожидания")
             }
             outReader.join(1500)
@@ -61,13 +66,17 @@ object WarpEngine {
             val proc = ProcessBuilder(bin.absolutePath, "-action", "run-direct", "-config", cfg.absolutePath, "-tun-sock", tunSock)
                 .redirectErrorStream(true)
                 .start()
+            lastDirectLine = ""
             synchronized(lock) { process = proc }
             Thread({
                 try {
                     proc.inputStream.bufferedReader().use { reader ->
                         while (true) {
                             val line = reader.readLine() ?: break
-                            if (line.isNotBlank()) onLine(line)
+                            if (line.isNotBlank()) {
+                                lastDirectLine = line
+                                onLine(line)
+                            }
                         }
                     }
                 } catch (_: Throwable) {
@@ -103,6 +112,7 @@ object WarpEngine {
             }
             if (!proc.waitFor(timeoutMs + 3000L, TimeUnit.MILLISECONDS)) {
                 proc.destroyForcibly()
+                proc.waitFor(1000, TimeUnit.MILLISECONDS)
                 error("истекло время ожидания")
             }
             outReader.join(1000)
@@ -138,9 +148,9 @@ object WarpEngine {
             ?: error("регистрация MASQUE не ответила")
         val obj = runCatching { JSONObject(reply) }.getOrNull() ?: error("некорректный ответ регистрации")
         if (!obj.optBoolean("ok", false)) {
-            error(obj.optString("error").ifBlank { "регистрация MASQUE отклонена" })
+            error(str(obj, "error").ifBlank { "регистрация MASQUE отклонена" })
         }
-        val identity = obj.optString("identityJson")
+        val identity = str(obj, "identityJson")
         if (identity.isBlank()) error("сервер не вернул профиль MASQUE")
         ModeSecrets.saveMasqueIdentity(context, identity)
         identity
@@ -155,14 +165,16 @@ object WarpEngine {
         settings: dev.framecraft.app.data.AppSettings,
         identityJson: String,
         transportOverride: String = "",
+        portableJson: String = "",
     ): String {
-        val ipv4Only = settings.warpIpv4Only || extractIdentityAddress(identityJson).second.isNullOrBlank()
+        val addressSource = portableJson.ifBlank { identityJson }
+        val ipv4Only = settings.warpIpv4Only || extractIdentityAddress(addressSource).second.isNullOrBlank()
         val requested = transportOverride.ifBlank { settings.masqueTransport }
         val transport = when (requested) {
             "http2" -> "http2"
             else -> "http3"
         }
-        val sni = settings.masqueSni.trim().ifBlank { "consumer-masque.cloudflareclient.com" }
+        val sni = settings.masqueSni.trim()
         val endpoint = BaseModeCatalog.endpointFor(settings)
         val (epV4, epV6) = sanitizeMasqueEndpoint(endpoint)
         val dnsUrl = BaseModeCatalog.dnsUrlFor(settings.warpDnsPreset)
@@ -173,7 +185,7 @@ object WarpEngine {
             .put("ipPolicy", if (ipv4Only) "ipv4_only" else "auto")
             .put("mtu", 1280)
             .put("allowLan", false)
-            .put("sni", sni)
+        if (sni.isNotBlank()) obj.put("sni", sni)
         if (epV4 != null) obj.put("customEndpointV4", epV4)
         if (epV6 != null) obj.put("customEndpointV6", epV6)
         if (dnsUrl.isNotBlank()) {
@@ -186,16 +198,28 @@ object WarpEngine {
         return obj.toString()
     }
 
+    private fun str(o: JSONObject?, key: String): String {
+        if (o == null || !o.has(key) || o.isNull(key)) return ""
+        return o.optString(key, "").takeIf { it != "null" }.orEmpty()
+    }
+
     fun extractIdentityAddress(identityJson: String): Pair<String, String?> {
         val root = runCatching { JSONObject(identityJson) }.getOrNull()
             ?: return "172.16.0.2" to null
-        val v4 = root.optString("ipv4").substringBefore('/').ifBlank {
-            root.optJSONObject("interface")?.optJSONObject("addresses")?.optString("v4").orEmpty().substringBefore('/')
-        }.ifBlank { "172.16.0.2" }
-        val v6 = root.optString("ipv6").substringBefore('/').ifBlank {
-            root.optJSONObject("interface")?.optJSONObject("addresses")?.optString("v6").orEmpty().substringBefore('/')
-        }.takeIf { it.contains(':') }
+        val iface = root.optJSONObject("interface")?.optJSONObject("addresses")
+        val v4 = str(root, "ipv4").substringBefore('/').trim().ifBlank {
+            str(iface, "v4").substringBefore('/').trim()
+        }.takeIf { validIpv4(it) } ?: "172.16.0.2"
+        val v6 = str(root, "ipv6").substringBefore('/').trim().ifBlank {
+            str(iface, "v6").substringBefore('/').trim()
+        }.takeIf { it.contains(':') && !it.startsWith("::") }
         return v4 to v6
+    }
+
+    private fun validIpv4(raw: String): Boolean {
+        val parts = raw.split('.')
+        if (parts.size != 4) return false
+        return parts.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }
     }
 
     fun sanitizeMasqueEndpoint(raw: String): Pair<String?, String?> {
@@ -227,19 +251,21 @@ object WarpEngine {
         timeoutMs: Long = 8000L,
     ): Result<String> = runCatching {
         val identity = startMasque(context).getOrThrow()
+        val inspected = runCatching { MasqueNativeEngine.nativeInspectIdentity(identity) }.getOrNull().orEmpty()
         val settings = dev.framecraft.app.data.FrameCraftStore(context).load().settings
         val transports = when (settings.masqueTransport) {
             "http2" -> listOf("http2")
-            "http3" -> listOf("http3")
             else -> listOf("http3", "http2")
         }
         var lastError = ""
         for (transport in transports) {
             runCatching { MasqueNativeEngine.nativeStopSession() }
-            val cfg = buildMasqueConfig(settings, identity, transport)
+            val cfg = buildMasqueConfig(settings, identity, transport, inspected)
             val rc = MasqueNativeEngine.nativeStartSession(identity, cfg, tunFd, callback)
             if (rc != MasqueNativeEngine.START_OK) {
-                lastError = "MASQUE не запустился (код $rc)"
+                val status = runCatching { JSONObject(MasqueNativeEngine.nativeGetStatusJson()) }.getOrNull()
+                val startMsg = status?.optString("errorMessage").orEmpty().let { if (it == "null") "" else it }
+                lastError = "MASQUE $transport не запустился (код $rc" + startMsg.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty() + ")"
                 continue
             }
             val deadline = System.currentTimeMillis() + timeoutMs
@@ -248,15 +274,16 @@ object WarpEngine {
                 val status = runCatching { JSONObject(MasqueNativeEngine.nativeGetStatusJson()) }.getOrNull()
                 val phase = status?.optString("phase").orEmpty()
                 if (phase == "connected") return@runCatching phase
-                val err = status?.optString("errorMessage").orEmpty()
-                if (phase == "error" || err.isNotBlank()) {
-                    transportError = err.ifBlank { "ошибка MASQUE" }
+                val err = status?.optString("errorMessage").orEmpty().let { if (it == "null") "" else it }
+                val code = status?.optString("errorCode").orEmpty().let { if (it == "null") "" else it }
+                if (phase == "error" || err.isNotBlank() || code.isNotBlank()) {
+                    transportError = listOf(code, err, "ошибка MASQUE").filter { it.isNotBlank() }.joinToString(" · ")
                     break
                 }
                 Thread.sleep(250)
             }
             runCatching { MasqueNativeEngine.nativeStopSession() }
-            lastError = transportError.ifBlank { "MASQUE не ответил вовремя" }
+            lastError = "$transport: " + transportError.ifBlank { "MASQUE не ответил вовремя" }
         }
         error(lastError.ifBlank { "MASQUE не запустился" })
     }
@@ -279,6 +306,7 @@ object WarpEngine {
         runCatching { proc.destroy() }
         if (!runCatching { proc.waitFor(700, TimeUnit.MILLISECONDS) }.getOrDefault(true)) {
             runCatching { proc.destroyForcibly() }
+            runCatching { proc.waitFor(1500, TimeUnit.MILLISECONDS) }
         }
     }
 }

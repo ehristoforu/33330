@@ -643,9 +643,17 @@ object CoreController {
 
     fun tunSockPath(ctx: Context): String = "framecraft_tun_${android.os.Process.myUid()}"
 
-    fun serveTunFd(sockPath: String, fd: android.os.ParcelFileDescriptor): Boolean {
+    fun serveTunFd(
+        sockPath: String,
+        fd: android.os.ParcelFileDescriptor,
+        isCancelled: () -> Boolean = { false },
+    ): Boolean {
         val name = sockPath.removePrefix("@")
         repeat(50) {
+            if (isCancelled()) {
+                log("[ERR] TUN-fd: модуль остановился")
+                return false
+            }
             var client: android.net.LocalSocket? = null
             try {
                 client = android.net.LocalSocket()
@@ -661,6 +669,10 @@ object CoreController {
                 log("[OK] TUN-fd отдан ядру")
                 return true
             } catch (_: Exception) {
+                if (isCancelled()) {
+                    log("[ERR] TUN-fd: модуль остановился")
+                    return false
+                }
                 try {
                     Thread.sleep(200)
                 } catch (_: InterruptedException) {

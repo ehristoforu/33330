@@ -77,6 +77,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     @Volatile private var lastLinkKey = ""
     @Volatile private var screenOffAt = 0L
     @Volatile private var netGen = 0
+    @Volatile private var underlyingGen = 1L
+    @Volatile private var modeUnderlyingSystem = false
+    @Volatile private var hybridFallbackUsed = false
+    @Volatile private var masqueFallbackUsed = false
+    @Volatile private var activeModeKey = ""
     private val reconnectGen = java.util.concurrent.atomic.AtomicLong(0L)
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -278,6 +283,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     mode = picked
                 }
                 if (stopping || userStopped) return@thread
+                activeModeKey = mode
                 when (mode) {
                     BaseModeCatalog.WARP, BaseModeCatalog.AWG -> startDirectMode(cfg, mode)
                     BaseModeCatalog.MASQUE -> startMasqueMode(cfg)
@@ -289,10 +295,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
+    private fun activeMode(s: AppSettings): String =
+        activeModeKey.ifBlank { BaseModeCatalog.normalize(s.baseMode) }
+
     private fun hybridFallback(reason: String): Boolean {
         val s = currentSettings()
-        if (BaseModeCatalog.normalize(s.baseMode) != BaseModeCatalog.HYBRID || !s.hybridWarpFallback) return false
-        if (stopping || userStopped) return false
+        if (activeMode(s) != BaseModeCatalog.HYBRID || !s.hybridWarpFallback) return false
+        if (hybridFallbackUsed || stopping || userStopped) return false
+        hybridFallbackUsed = true
         CoreController.log("[mode] гибрид: Base не сработал ($reason) → WARP")
         synchronized(this) {
             baseSession += 1
@@ -304,33 +314,70 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         runCatching { BaseEngine.stop() }
         runCatching { tun?.close() }
         tun = null
+        modeUnderlyingSystem = false
         val cfg = FrameCraftStore(this).load()
         startDirectMode(cfg, BaseModeCatalog.WARP)
         return true
     }
 
-    private fun failBaseOrHybrid(reason: String) {
-        if (!hybridFallback(reason)) fatal(reason)
+    private fun masqueFallback(reason: String): Boolean {
+        val s = currentSettings()
+        if (activeMode(s) != BaseModeCatalog.MASQUE) return false
+        if (masqueFallbackUsed || stopping || userStopped) return false
+        masqueFallbackUsed = true
+        CoreController.log("[mode] MASQUE не сработал ($reason) → AWG")
+        synchronized(this) {
+            baseSession += 1
+            baseWatchSession = baseSession
+        }
+        modeOn = false
+        masqueSession = false
+        watchdog?.interrupt()
+        watchdog = null
+        runCatching { WarpEngine.stopMasque() }
+        runCatching { tun?.close() }
+        tun = null
+        modeUnderlyingSystem = false
+        val cfg = FrameCraftStore(this).load()
+        startDirectMode(cfg, BaseModeCatalog.AWG)
+        return true
     }
 
-    private fun openModeTun(sessionName: String, address: String, v6: String?, dns: List<String>, mtu: Int, cfg: dev.framecraft.app.data.AppConfig): ParcelFileDescriptor? {
+    private fun failBaseOrHybrid(reason: String) {
+        if (hybridFallback(reason)) return
+        if (masqueFallback(reason)) return
+        fatal(reason)
+    }
+
+    private fun openModeTun(
+        sessionName: String,
+        address: String,
+        v6: String?,
+        dns: List<String>,
+        mtu: Int,
+        cfg: dev.framecraft.app.data.AppConfig,
+        virtualDns: Boolean = false,
+        nonBlocking: Boolean = false,
+    ): ParcelFileDescriptor? {
         val builder = Builder()
             .setSession(sessionName)
             .setMtu(mtu)
             .addAddress(address, 32)
-        if (v6 != null && v6.isNotBlank()) {
-            runCatching {
-                builder.addAddress(v6, 128)
-                builder.addRoute("::", 0)
-            }
-        } else if (cfg.settings.blockIPv6) {
-            runCatching {
-                builder.addAddress("fd00:77::2", 128)
-                builder.addRoute("::", 0)
+        if (nonBlocking) runCatching { builder.setBlocking(false) }
+        val v6Addr = v6?.takeIf { it.isNotBlank() } ?: "fd00:7761:7270::2"
+        runCatching {
+            builder.addAddress(v6Addr, 128)
+            builder.addRoute("::", 0)
+        }
+        dns.filter { it.isNotBlank() }.forEach { server ->
+            runCatching { builder.addDnsServer(server) }
+            if (virtualDns) {
+                when {
+                    server.contains(':') -> runCatching { builder.addRoute(server, 128) }
+                    server.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}")) -> runCatching { builder.addRoute(server, 32) }
+                }
             }
         }
-        dns.filter { it.isNotBlank() }.forEach { runCatching { builder.addDnsServer(it) } }
-        runCatching { builder.addDisallowedApplication(packageName) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
@@ -340,9 +387,22 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         val routing = appSettings?.routing ?: cfg.settings.routing
         applyRouting(builder, routing)
+        val includeTargets = if (routing.mode == "include") {
+            routing.packages.filter { it != packageName }.distinct()
+        } else {
+            emptyList()
+        }
+        if (includeTargets.isEmpty()) {
+            runCatching { builder.addDisallowedApplication(packageName) }
+            runCatching { builder.addDisallowedApplication("com.android.vending") }
+            runCatching { builder.addDisallowedApplication("com.android.captiveportallogin") }
+            runCatching { builder.addDisallowedApplication("com.google.android.captiveportallogin") }
+        }
         applyRoutingPackages(builder, routing)
-        applyUnderlying(builder)
-        return runCatching { builder.establish() }.getOrNull()
+        runCatching { builder.setUnderlyingNetworks(null) }
+        val fd = runCatching { builder.establish() }.getOrNull()
+        if (fd != null) modeUnderlyingSystem = true
+        return fd
     }
 
     private fun startDirectMode(cfg: dev.framecraft.app.data.AppConfig, mode: String) {
@@ -391,7 +451,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 tun = fd
                 onTunUp()
-                if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return@thread
+                if (!sleepQuietly(NATIVE_FD_LISTEN_MS)) return@thread
                 if (baseStale(session)) return@thread
                 val sock = CoreController.tunSockPath(this)
                 val started = WarpEngine.startDirect(this, payload.toString(), sock) { line ->
@@ -403,9 +463,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     if (!baseStale(session)) failBaseOrHybrid("$label: ${started.exceptionOrNull()?.message ?: "модуль не запустился"}")
                     return@thread
                 }
-                if (!CoreController.serveTunFd(sock, fd)) {
+                if (!CoreController.serveTunFd(sock, fd) { !WarpEngine.isRunning() }) {
+                    val detail = WarpEngine.lastDirectOutput()
                     WarpEngine.stop()
-                    if (!baseStale(session)) failBaseOrHybrid("$label: TUN-fd не дошёл до модуля")
+                    if (!baseStale(session)) {
+                        failBaseOrHybrid("$label: TUN-fd не дошёл до модуля" + if (detail.isNotBlank()) " · $detail" else "")
+                    }
                     return@thread
                 }
                 if (stopping || baseStale(session)) {
@@ -459,17 +522,32 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val identity = WarpEngine.startMasque(this, android.os.Build.MODEL ?: "Android")
                     .getOrElse { error(it.message ?: "регистрация не удалась") }
                 if (baseStale(session)) return@thread
-                val (v4Raw, v6) = WarpEngine.extractIdentityAddress(identity)
+                val inspected = runCatching { MasqueNativeEngine.nativeInspectIdentity(identity) }.getOrNull().orEmpty()
+                val (v4Raw, v6Raw) = WarpEngine.extractIdentityAddress(inspected.ifBlank { identity })
                 val v4 = v4Raw.ifBlank { "172.16.0.2" }
-                val dns = if (s.warpDnsPreset != "auto") listOf("192.0.2.3", "2001:db8:1111::3") else listOf("1.1.1.1", "1.0.0.1")
-                val fd = openModeTun("FrameCraft MASQUE", v4, if (s.warpIpv4Only) null else v6, dns, 1280, cfg)
+                val v4Only = s.warpIpv4Only || v6Raw.isNullOrBlank()
+                val v6 = if (v4Only) null else v6Raw
+                val virtualDns = s.warpDnsPreset != "auto"
+                val dns = if (virtualDns) {
+                    listOf("192.0.2.3", "2001:db8:1111::3")
+                } else {
+                    buildList {
+                        add("1.1.1.1")
+                        add("1.0.0.1")
+                        if (!v4Only) {
+                            add("2606:4700:4700::1111")
+                            add("2606:4700:4700::1001")
+                        }
+                    }
+                }
+                val fd = openModeTun("FrameCraft MASQUE", v4, v6, dns, 1280, cfg, virtualDns, nonBlocking = true)
                 if (fd == null) {
                     if (!baseStale(session)) failBaseOrHybrid("MASQUE: TUN не поднялся")
                     return@thread
                 }
                 tun = fd
                 onTunUp()
-                if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return@thread
+                if (!sleepQuietly(NATIVE_FD_LISTEN_MS)) return@thread
                 if (baseStale(session)) return@thread
                 val masqueStarted = WarpEngine.startMasqueSession(this, fd.fd, this)
                 if (masqueStarted.isFailure) {
@@ -492,8 +570,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         if (stopping || baseStale(session) || !modeOn) break
                         val status = runCatching { org.json.JSONObject(WarpEngine.masqueStatusJson()) }.getOrNull() ?: continue
                         val phase = status.optString("phase")
-                        if (phase == "error") {
-                            fatal("MASQUE: ${status.optString("errorMessage").ifBlank { "ошибка" }}")
+                        val errCode = status.optString("errorCode").let { if (it == "null") "" else it }
+                        val errText = status.optString("errorMessage").let { if (it == "null") "" else it }
+                        if (phase == "error" || errCode.isNotBlank()) {
+                            val why = listOf(errCode, errText, "ошибка")
+                                .filter { it.isNotBlank() }.joinToString(" · ")
+                            failBaseOrHybrid("MASQUE: $why")
                             break
                         }
                     }
@@ -527,7 +609,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     override fun getUnderlyingFamilyMask(): Int =
         MasqueServiceCallback.FAMILY_MASK_IPV4 or MasqueServiceCallback.FAMILY_MASK_IPV6
 
-    override fun getUnderlyingNetworkGeneration(): Long = maxOf(1L, netGen.toLong())
+    override fun getUnderlyingNetworkGeneration(): Long = underlyingGen
 
     override fun resolveUnderlyingHost(host: String): Array<String> {
         val clean = host.trim()
@@ -760,6 +842,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     socksFails++
                     if (socksFails >= 2) {
                         CoreController.log("[base] SOCKS не отвечает")
+                        if (activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpFallback) {
+                            if (hybridFallback("SOCKS не отвечает")) break
+                        }
                         if (s.baseAuto && rotateBaseStrategy("SOCKS не отвечает")) {
                             socksFails = 0
                             lastProbe = System.currentTimeMillis()
@@ -782,6 +867,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (download.ok) continue
                 val why = BaseDiagnostics.errorLabel(download.errorKind)
                 CoreController.log("[base] проверка не прошла · $why · ${download.bytes} Б")
+                if (activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpFallback) {
+                    if (hybridFallback("проверка не прошла: $why")) break
+                }
                 if (s.baseAuto) {
                     if (rotateBaseStrategy("$host: $why")) {
                         lastProbe = System.currentTimeMillis()
@@ -1480,7 +1568,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             if (defaultNetwork != null) {
                 defaultNetwork = null
                 lastNetKey = ""
-                runCatching { setUnderlyingNetworks(null) }
+                underlyingGen += 1
+                if (modeOn && masqueSession) {
+                    runCatching { MasqueNativeEngine.nativeNotifyNetworkChanged(underlyingGen) }
+                }
+                if (!modeUnderlyingSystem) runCatching { setUnderlyingNetworks(null) }
             }
             lastLinkKey = ""
             if (!networkDown) {
@@ -1503,7 +1595,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         defaultNetwork = best
         lastNetKey = key
         lastLinkKey = linkKey
-        runCatching { setUnderlyingNetworks(arrayOf(best)) }
+        if (!modeUnderlyingSystem) runCatching { setUnderlyingNetworks(arrayOf(best)) }
         networkDown = false
         if (prev.isNotEmpty() && prev == key && !wasDown && !linkChanged) return
         if (prev.isEmpty() && !wasDown) return
@@ -1512,6 +1604,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             prev.substringAfter(':') != key.substringAfter(':') -> "смена сети Wi-Fi/мобильная"
             linkChanged -> "сеть: параметры подключения"
             else -> "сеть изменилась"
+        }
+        underlyingGen += 1
+        if (modeOn && masqueSession) {
+            runCatching { MasqueNativeEngine.nativeNotifyNetworkChanged(underlyingGen) }
         }
         CoreController.log("[net] $reason")
         runCatching { TgProxy.onNetworkChanged() }
@@ -1550,7 +1646,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             if (baseOn || BaseEngine.isRunning()) {
                 reconnectBase("сеть: $reason")
             } else if (modeOn && masqueSession) {
-                runCatching { MasqueNativeEngine.nativeNotifyNetworkChanged(netGen.toLong()) }
+                runCatching { MasqueNativeEngine.nativeNotifyNetworkChanged(underlyingGen) }
                 runCatching { MasqueNativeEngine.nativeRequestRecovery() }
             } else if (modeOn && WarpEngine.isRunning()) {
                 WarpEngine.stop()
@@ -1754,6 +1850,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             runCatching { WarpEngine.stopMasque() }
             modeOn = false
             masqueSession = false
+            modeUnderlyingSystem = false
+            hybridFallbackUsed = false
+            masqueFallbackUsed = false
+            activeModeKey = ""
             baseActiveId = ""
             val currentBridge = bridge
             bridge = null
@@ -1963,7 +2063,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (n != null) {
             defaultNetwork = n
             lastNetKey = transportKey(n)
-            runCatching { setUnderlyingNetworks(arrayOf(n)) }
+            if (!modeUnderlyingSystem) runCatching { setUnderlyingNetworks(arrayOf(n)) }
         }
     }
 

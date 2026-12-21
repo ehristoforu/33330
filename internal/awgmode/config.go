@@ -39,6 +39,7 @@ type Config struct {
 	MTU           int       `json:"mtu"`
 	Keepalive     int       `json:"keepalive"`
 	Awg           AwgParams `json:"awg"`
+	Endpoints     []string  `json:"endpoints"`
 }
 
 func ParseConfig(raw []byte) (Config, error) {
@@ -46,10 +47,47 @@ func ParseConfig(raw []byte) (Config, error) {
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return cfg, fmt.Errorf("config json: %w", err)
 	}
+	cfg.applyDefaults()
 	if err := cfg.Validate(); err != nil {
 		return cfg, err
 	}
 	return cfg, nil
+}
+
+func (c *Config) applyDefaults() {
+	if c.Awg.H1 == 0 {
+		c.Awg.H1 = 1
+	}
+	if c.Awg.H2 == 0 {
+		c.Awg.H2 = 2
+	}
+	if c.Awg.H3 == 0 {
+		c.Awg.H3 = 3
+	}
+	if c.Awg.H4 == 0 {
+		c.Awg.H4 = 4
+	}
+}
+
+func (c Config) endpointList() []string {
+	seen := make(map[string]struct{}, len(c.Endpoints)+1)
+	out := make([]string, 0, len(c.Endpoints)+1)
+	add := func(ep string) {
+		ep = strings.TrimSpace(ep)
+		if ep == "" || !strings.Contains(ep, ":") {
+			return
+		}
+		if _, ok := seen[ep]; ok {
+			return
+		}
+		seen[ep] = struct{}{}
+		out = append(out, ep)
+	}
+	add(c.Endpoint)
+	for _, ep := range c.Endpoints {
+		add(ep)
+	}
+	return out
 }
 
 func (c Config) Validate() error {
@@ -128,6 +166,8 @@ func (c Config) ToUAPI() (string, error) {
 	}
 	write("private_key", priv)
 	write("listen_port", "0")
+	write("rekey_timeout", "1")
+	write("max_handshake_attempts", "120")
 	if c.Awg.Jc > 0 {
 		write("jc", strconv.Itoa(c.Awg.Jc))
 		write("jmin", strconv.Itoa(c.Awg.Jmin))
@@ -168,7 +208,9 @@ func (c Config) ToUAPI() (string, error) {
 	}
 	write("endpoint", strings.TrimSpace(c.Endpoint))
 	write("allowed_ip", "0.0.0.0/0")
-	write("allowed_ip", "::/0")
+	if strings.TrimSpace(c.AddressV6) != "" {
+		write("allowed_ip", "::/0")
+	}
 	ka := c.Keepalive
 	if ka <= 0 {
 		ka = 25

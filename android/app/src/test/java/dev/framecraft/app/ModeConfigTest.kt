@@ -152,7 +152,11 @@ class ModeConfigTest {
         assertEquals("172.16.0.2", warp.getString("addressV4"))
         assertEquals("2606:4700::2", warp.getString("addressV6"))
         assertEquals(3, warp.getJSONArray("reserved").length())
-        assertEquals(0, warp.getJSONObject("awg").getInt("jc"))
+        val warpAwg = warp.getJSONObject("awg")
+        assertEquals(3, warpAwg.getInt("jc"))
+        assertEquals(0, warpAwg.getInt("s1"))
+        assertEquals(BaseModeCatalog.i1For("compact"), warpAwg.getString("i1"))
+        assertTrue(warp.getJSONArray("endpoints").length() > 1)
 
         val v4Only = DirectModeConfigBuilder.build(identity, null, AppSettings(warpIpv4Only = true), BaseModeCatalog.WARP)
         assertEquals("", v4Only.getString("addressV6"))
@@ -163,7 +167,8 @@ class ModeConfigTest {
         assertEquals(8, awgJson.getInt("jc"))
         assertEquals(24, awgJson.getInt("jmin"))
         assertEquals(88, awgJson.getInt("jmax"))
-        assertEquals(16, awgJson.getInt("s1"))
+        assertEquals(0, awgJson.getInt("s1"))
+        assertEquals(0, awgJson.getInt("s2"))
         assertEquals(BaseModeCatalog.i1For("compact"), awgJson.getString("i1"))
         assertEquals("", awgJson.getString("i2"))
 
@@ -217,7 +222,7 @@ class ModeConfigTest {
         assertEquals("auto", config.getString("ipPolicy"))
         assertEquals("full_custom", config.getString("dnsMode"))
         assertEquals("https://dns.google/dns-query", config.getString("customDnsEndpoint"))
-        assertEquals("consumer-masque.cloudflareclient.com", config.getString("sni"))
+        assertFalse(config.has("sni"))
         assertFalse(config.has("customEndpointV4"))
 
         val h2 = JSONObject(

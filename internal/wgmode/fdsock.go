@@ -61,5 +61,6 @@ func ReceiveFD(ctx context.Context, sockPath string, timeout time.Duration) (*os
 	if err != nil || len(fds) == 0 {
 		return nil, fmt.Errorf("wgmode: no fd received")
 	}
+	syscall.CloseOnExec(fds[0])
 	return os.NewFile(uintptr(fds[0]), "tun"), nil
 }

@@ -98,7 +98,7 @@ func Probe(ctx context.Context, cfg Config, timeout time.Duration) (time.Duratio
 		return 0, err
 	}
 	devTun := newProbeTun()
-	bind := newReservedBind(cfg.ReservedBytes(), cfg.HasReserved())
+	bind := newReservedBind(cfg)
 	dev := device.NewDevice(devTun, bind, device.NewLogger(device.LogLevelError, ""))
 	if err := dev.IpcSet(raw); err != nil {
 		dev.Close()
@@ -132,7 +132,7 @@ func Probe(ctx context.Context, cfg Config, timeout time.Duration) (time.Duratio
 	}
 }
 
-func probeHandshakeSeen(raw string) bool {
+func handshakeSeen(raw string) bool {
 	for _, line := range splitLines(raw) {
 		k, v, ok := cutOnce(line, "=")
 		if !ok || k != "last_handshake_time_sec" {
@@ -143,3 +143,5 @@ func probeHandshakeSeen(raw string) bool {
 	}
 	return false
 }
+
+func probeHandshakeSeen(raw string) bool { return handshakeSeen(raw) }

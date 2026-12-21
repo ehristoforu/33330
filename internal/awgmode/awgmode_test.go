@@ -51,3 +51,52 @@ func TestStampReservedPacket(t *testing.T) {
 		t.Fatal("non-initiation packet must stay unchanged")
 	}
 }
+
+func TestReservedBindStampsInitiationAndTransport(t *testing.T) {
+	b := &reservedBind{reserved: [3]byte{108, 125, 1}, enabled: true, h1: 1, h4: 4}
+	initiation := make([]byte, initiationPacketSize)
+	initiation[0] = 1
+	got := b.stamp(initiation)
+	if got[1] != 108 || got[2] != 125 || got[3] != 1 {
+		t.Fatalf("initiation not stamped: %v", got[:4])
+	}
+	transport := make([]byte, 40)
+	transport[0] = 4
+	got := b.stamp(transport)
+	if got[1] != 108 || got[2] != 125 || got[3] != 1 {
+		t.Fatalf("transport not stamped: %v", got)
+	}
+	if transport[1] != 0 {
+		t.Fatal("input mutated")
+	}
+	padded := make([]byte, 200)
+	padded[16] = 1
+	b2 := &reservedBind{reserved: [3]byte{7, 8, 9}, enabled: true, s1: 16, h1: 1, h4: 4}
+	got2 := b2.stamp(padded)
+	if got2[17] != 7 || got2[18] != 8 || got2[19] != 9 || got2[1] != 0 {
+		t.Fatalf("padded initiation mismatch: %v", got2[:20])
+	}
+	cfg := Config{Awg: AwgParams{H1: 1, H2: 2, H3: 3, H4: 4}}
+	cfg.Endpoints = []string{"162.159.192.1:500", " 162.159.192.2:1014 ", "162.159.192.1:500"}
+	if got := cfg.endpointList(); len(got) != 2 || got[1] != "162.159.192.2:1014" {
+		t.Fatalf("endpoint list: %v", got)
+	}
+}
+
+func TestBuildStunDecoyShape(t *testing.T) {
+	pkt := buildStunDecoy(0xDEADBEEFCAFE1234, 217)
+	if len(pkt) != 216 {
+		t.Fatalf("len=%d", len(pkt))
+	}
+	if pkt[0] != 0 || pkt[1] != 1 || pkt[4] != 0x21 || pkt[5] != 0x12 || pkt[6] != 0xA4 || pkt[7] != 0x42 {
+		t.Fatalf("header=% x", pkt[:8])
+	}
+	small := buildStunDecoy(1, 10)
+	if len(small) < 60 {
+		t.Fatalf("small len=%d", len(small))
+	}
+	ap, err := resolveUDPEndpoint("162.159.192.1:500")
+	if err != nil || ap.Port() != 500 || !ap.Addr().Is4() {
+		t.Fatalf("endpoint=%v err=%v", ap, err)
+	}
+}

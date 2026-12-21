@@ -164,7 +164,7 @@ object NetworkTestRunner {
         val result = runCatching {
             val settings = FrameCraftStore(context).load().settings
             val identity = ModeSecrets.loadWarpIdentity(context)?.takeIf { it.isValid() } ?: run {
-                val enrolled = WarpEngine.enroll(context, android.os.Build.MODEL ?: "Android", 6000L).getOrThrow()
+                val enrolled = WarpEngine.enroll(context, android.os.Build.MODEL ?: "Android", 90000L).getOrThrow()
                 ModeSecrets.saveWarpIdentity(context, enrolled)
                 enrolled
             }
@@ -172,7 +172,7 @@ object NetworkTestRunner {
             var lastError: Throwable? = null
             for (endpoint in BaseModeCatalog.verifiedEndpoints.shuffled().take(3)) {
                 val cfg = JSONObject(baseCfg.toString()).put("endpoint", endpoint).toString()
-                val probe = WarpEngine.probeAwg(context, cfg, 1600L)
+                val probe = WarpEngine.probeAwg(context, cfg, 2200L)
                 if (probe.isSuccess) return@runCatching probe.getOrThrow()
                 lastError = probe.exceptionOrNull()
             }

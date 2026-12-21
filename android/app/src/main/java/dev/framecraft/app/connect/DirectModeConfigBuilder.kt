@@ -6,15 +6,18 @@ import org.json.JSONObject
 
 object DirectModeConfigBuilder {
     fun build(identity: WarpIdentity, custom: ParsedVpnConfig?, settings: AppSettings, mode: String): JSONObject {
-        val awgEnabled = mode == BaseModeCatalog.AWG
-        val endpoint = when {
-            custom != null && mode == BaseModeCatalog.AWG -> custom.endpoint
-            else -> BaseModeCatalog.directEndpointFor(settings)
-        }
         if (custom != null && mode == BaseModeCatalog.AWG) {
             val awg = custom.awg
+            val endpoints = if (custom.isWarp) {
+                val filtered = cloudflareCustomEndpoint(custom.endpoint)
+                val pool = BaseModeCatalog.verifiedEndpoints.shuffled()
+                (listOfNotNull(filtered) + pool).distinct()
+            } else {
+                listOf(custom.endpoint)
+            }
             return JSONObject()
-                .put("endpoint", endpoint)
+                .put("endpoint", endpoints.first())
+                .put("endpoints", JSONArray(endpoints))
                 .put("privateKey", custom.privateKey)
                 .put("peerPublicKey", custom.peerPublicKey)
                 .put("presharedKey", custom.presharedKey)
@@ -24,42 +27,37 @@ object DirectModeConfigBuilder {
                 .put("mtu", custom.mtu)
                 .put("awg", awgJson(awg))
         }
-        val junk = if (awgEnabled) BaseModeCatalog.junkFor(settings.awgJunkPreset) else AwgJunk(0, 0, 0)
-        val i1 = if (awgEnabled) {
+        val endpoint = BaseModeCatalog.directEndpointFor(settings)
+        val awgMode = mode == BaseModeCatalog.AWG
+        val junk = if (awgMode) BaseModeCatalog.junkFor(settings.awgJunkPreset) else BaseModeCatalog.junkFor("auto")
+        val i1Key = if (awgMode) {
             when (settings.awgI1Preset) {
-                "auto" -> BaseModeCatalog.i1For("compact")
-                "off" -> ""
-                else -> BaseModeCatalog.i1For(settings.awgI1Preset)
+                "auto" -> "compact"
+                "off" -> "off"
+                else -> settings.awgI1Preset
             }
         } else {
-            ""
+            "compact"
         }
-        val i2 = if (awgEnabled && settings.awgI1Preset != "auto" && settings.awgI1Preset != "off") {
-            BaseModeCatalog.i2For(settings.awgI1Preset)
-        } else if (awgEnabled && settings.awgI1Preset == "auto") {
-            BaseModeCatalog.i2For("compact")
-        } else {
-            ""
-        }
-        val awg = if (awgEnabled) {
-            AwgParams(
-                jc = junk.jc,
-                jmin = junk.jmin,
-                jmax = junk.jmax,
-                s1 = if (junk.jc > 0) 16 else 0,
-                s2 = if (junk.jc > 0) 16 else 0,
-                h1 = 1L,
-                h2 = 2L,
-                h3 = 3L,
-                h4 = 4L,
-                i1 = i1,
-                i2 = i2,
-            )
-        } else {
-            AwgParams(h1 = 1L, h2 = 2L, h3 = 3L, h4 = 4L)
-        }
+        val i1 = if (i1Key == "off") "" else BaseModeCatalog.i1For(i1Key)
+        val i2 = if (i1Key == "off") "" else BaseModeCatalog.i2For(i1Key)
+        val awg = AwgParams(
+            jc = junk.jc,
+            jmin = junk.jmin,
+            jmax = junk.jmax,
+            s1 = 0,
+            s2 = 0,
+            h1 = 1L,
+            h2 = 2L,
+            h3 = 3L,
+            h4 = 4L,
+            i1 = i1,
+            i2 = i2,
+        )
+        val endpoints = endpointCandidates(settings, endpoint)
         return JSONObject()
             .put("endpoint", endpoint)
+            .put("endpoints", JSONArray(endpoints))
             .put("privateKey", identity.privateKey)
             .put("peerPublicKey", identity.peerPublicKey)
             .put("presharedKey", "")
@@ -68,6 +66,39 @@ object DirectModeConfigBuilder {
             .put("addressV6", if (settings.warpIpv4Only) "" else identity.addressV6)
             .put("mtu", 1280)
             .put("awg", awgJson(awg))
+    }
+
+    private fun cloudflareCustomEndpoint(raw: String): String? {
+        val ep = raw.trim()
+        val host: String
+        val port: Int
+        if (ep.startsWith("[")) {
+            val close = ep.indexOf(']')
+            if (close <= 1 || close + 1 >= ep.length || ep[close + 1] != ':') return null
+            host = ep.substring(1, close)
+            port = ep.substring(close + 2).toIntOrNull() ?: return null
+            if (!host.contains(':')) return null
+        } else {
+            val sep = ep.lastIndexOf(':')
+            if (sep <= 0 || ep.indexOf(':') != sep) return null
+            host = ep.substring(0, sep)
+            port = ep.substring(sep + 1).toIntOrNull() ?: return null
+            if (!Regex("\\d{1,3}(\\.\\d{1,3}){3}").matches(host)) return null
+        }
+        if (port !in 1..65535) return null
+        if (port == 443 || port == 1701 || port == 2408 || port == 8095 || port == 8443) return null
+        if (host.startsWith("162.159.198.")) return null
+        return ep
+    }
+
+    private fun endpointCandidates(settings: AppSettings, endpoint: String): List<String> {
+        if (settings.warpEndpointPreset == "custom") return listOf(endpoint)
+        val pool = if (settings.warpEndpointPreset == "auto") {
+            BaseModeCatalog.verifiedEndpoints.shuffled()
+        } else {
+            BaseModeCatalog.verifiedEndpoints.filter { it != endpoint }.shuffled()
+        }
+        return (listOf(endpoint) + pool.filter { it != endpoint }).distinct()
     }
 
     private fun awgJson(awg: AwgParams): JSONObject = JSONObject()

@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -18,6 +19,18 @@ import (
 	"strings"
 	"time"
 )
+
+//go:embed roots.pem
+var embeddedRootPEM []byte
+
+func rootPool() *x509.CertPool {
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
+	pool.AppendCertsFromPEM(embeddedRootPEM)
+	return pool
+}
 
 const (
 	cfAPIHost     = "api.cloudflareclient.com"
@@ -65,52 +78,111 @@ type regData struct {
 			} `json:"addresses"`
 		} `json:"interface"`
 	} `json:"config"`
+	Addresses struct {
+		V4 string `json:"v4"`
+		V6 string `json:"v6"`
+	} `json:"addresses"`
+}
+
+type enrollAttempt struct {
+	ip    string
+	split bool
+	noSni bool
+}
+
+func enrollAttempts() []enrollAttempt {
+	return []enrollAttempt{
+		{ip: cfZeroBootstrapIPs[0], split: false, noSni: true},
+		{ip: cfZeroBootstrapIPs[1], split: false, noSni: true},
+		{ip: cfZeroBootstrapIPs[0], split: true, noSni: true},
+		{ip: cfZeroBootstrapIPs[1], split: true, noSni: true},
+		{ip: bootstrapIPs[0], split: false, noSni: false},
+		{ip: bootstrapIPs[1], split: false, noSni: false},
+	}
 }
 
 func mainEnroll() error {
-	priv, pub, err := newKeypair()
-	if err != nil {
-		return err
-	}
-	body, err := registrationBody(pub)
-	if err != nil {
-		return err
-	}
-	raw, host, noSni, err := postRegistration(body)
-	if err != nil {
-		return err
-	}
-	reg, err := parseRegResponse(raw)
-	if err != nil {
-		return err
-	}
-	if !reg.WarpEnabled && reg.ID != "" && reg.Token != "" {
-		patchPath := cfRegPath + "/" + reg.ID
-		patchBody := []byte(`{"warp_enabled":true}`)
-		var patchErr error
-		if noSni {
-			patchErr = patchViaNoSni(patchPath, patchBody, reg.Token)
-			if patchErr != nil {
-				if _, _, e := sendCF(cfZeroHost, http.MethodPatch, patchPath, patchBody, reg.Token); e == nil {
-					patchErr = nil
-				} else {
-					patchErr = e
-				}
+	var lastErr error
+	for _, attempt := range enrollAttempts() {
+		priv, pub, err := newKeypair()
+		if err != nil {
+			return err
+		}
+		body, err := registrationBody(pub)
+		if err != nil {
+			return err
+		}
+		host := cfAPIHost
+		if attempt.noSni {
+			host = cfZeroHost
+		}
+		raw, err := sendAttempt(attempt, host, http.MethodPost, cfRegPath, body, "")
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		reg, err := parseRegResponse(raw)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if !reg.WarpEnabled && reg.ID != "" && reg.Token != "" {
+			patchPath := cfRegPath + "/" + reg.ID
+			patchBody := []byte(`{"warp_enabled":true}`)
+			if err := patchEnrollment(attempt, host, patchPath, patchBody, reg.Token); err != nil {
+				lastErr = err
+				continue
 			}
-		} else if _, _, e := sendCF(host, http.MethodPatch, patchPath, patchBody, reg.Token); e != nil {
-			patchErr = e
 		}
-		if patchErr != nil {
-			return fmt.Errorf("patch warp_enabled: %w", patchErr)
+		id := buildIdentity(priv, pub, reg)
+		out, err := json.Marshal(id)
+		if err != nil {
+			return err
 		}
+		fmt.Println(string(out))
+		return nil
 	}
-	id := buildIdentity(priv, pub, reg)
-	out, err := json.Marshal(id)
-	if err != nil {
-		return err
+	if lastErr == nil {
+		lastErr = fmt.Errorf("enroll failed")
 	}
-	fmt.Println(string(out))
-	return nil
+	return lastErr
+}
+
+func sendAttempt(attempt enrollAttempt, host, method, path string, body []byte, token string) ([]byte, error) {
+	if attempt.noSni {
+		return sendNoSni(attempt.ip, host, method, path, body, token, attempt.split)
+	}
+	return sendBootstrap(attempt.ip, host, method, path, body, token)
+}
+
+func patchEnrollment(attempt enrollAttempt, host, path string, body []byte, token string) error {
+	if attempt.noSni {
+		sibling := cfZeroBootstrapIPs[0]
+		if attempt.ip == sibling {
+			sibling = cfZeroBootstrapIPs[1]
+		}
+		var lastErr error
+		for _, ip := range []string{attempt.ip, sibling} {
+			if _, err := sendNoSni(ip, host, http.MethodPatch, path, body, token, attempt.split); err == nil {
+				return nil
+			} else {
+				lastErr = err
+			}
+		}
+		return lastErr
+	}
+	_, err := sendBootstrap(attempt.ip, host, http.MethodPatch, path, body, token)
+	if err == nil {
+		return nil
+	}
+	sibling := bootstrapIPs[0]
+	if attempt.ip == sibling {
+		sibling = bootstrapIPs[1]
+	}
+	if _, retryErr := sendBootstrap(sibling, host, http.MethodPatch, path, body, token); retryErr == nil {
+		return nil
+	}
+	return err
 }
 
 func newKeypair() (string, string, error) {
@@ -136,40 +208,7 @@ func registrationBody(pub string) ([]byte, error) {
 	return json.Marshal(payload)
 }
 
-func postRegistration(body []byte) ([]byte, string, bool, error) {
-	var lastErr error
-	for _, ip := range cfZeroBootstrapIPs {
-		for _, split := range []bool{false, true} {
-			raw, err := sendNoSni(ip, cfZeroHost, http.MethodPost, cfRegPath, body, "", split)
-			if err == nil {
-				return raw, cfZeroHost, true, nil
-			}
-			lastErr = err
-		}
-	}
-	for _, host := range []string{cfAPIHost, cfZeroHost} {
-		raw, _, err := sendCF(host, http.MethodPost, cfRegPath, body, "")
-		if err == nil {
-			return raw, host, false, nil
-		}
-		lastErr = err
-	}
-	return nil, "", false, fmt.Errorf("enroll failed: %w", lastErr)
-}
-
-func patchViaNoSni(path string, body []byte, token string) error {
-	var lastErr error
-	for _, ip := range cfZeroBootstrapIPs {
-		if _, err := sendNoSni(ip, cfZeroHost, http.MethodPatch, path, body, token, false); err == nil {
-			return nil
-		} else {
-			lastErr = err
-		}
-	}
-	return lastErr
-}
-
-func sendNoSni(ip, host, method, path string, body []byte, token string, split bool) ([]byte, error) {
+func newCFRequest(host, method, path string, body []byte, token string) (*http.Request, error) {
 	req, err := http.NewRequest(method, "https://"+host+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -184,9 +223,27 @@ func sendNoSni(ip, host, method, path string, body []byte, token string, split b
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
+	return req, nil
+}
+
+func sendNoSni(ip, host, method, path string, body []byte, token string, split bool) ([]byte, error) {
+	req, err := newCFRequest(host, method, path, body, token)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5500*time.Millisecond)
 	defer cancel()
 	return doHTTP(noSniClient(ip, host, split), req.WithContext(ctx))
+}
+
+func sendBootstrap(ip, host, method, path string, body []byte, token string) ([]byte, error) {
+	req, err := newCFRequest(host, method, path, body, token)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5500*time.Millisecond)
+	defer cancel()
+	return doHTTP(bootstrapClient(ip, host), req.WithContext(ctx))
 }
 
 type splitFirstWriteConn struct {
@@ -214,15 +271,12 @@ func noSniClient(ip, host string, split bool) *http.Client {
 		if len(cs.PeerCertificates) == 0 {
 			return fmt.Errorf("empty certificate chain")
 		}
-		roots, err := x509.SystemCertPool()
-		if err != nil || roots == nil {
-			return fmt.Errorf("system roots unavailable")
-		}
+		roots := rootPool()
 		inter := x509.NewCertPool()
 		for _, cert := range cs.PeerCertificates[1:] {
 			inter.AddCert(cert)
 		}
-		_, err = cs.PeerCertificates[0].Verify(x509.VerifyOptions{
+		_, err := cs.PeerCertificates[0].Verify(x509.VerifyOptions{
 			DNSName:       host,
 			Roots:         roots,
 			Intermediates: inter,
@@ -252,70 +306,19 @@ func noSniClient(ip, host string, split bool) *http.Client {
 			return tc, nil
 		},
 	}
-	return &http.Client{Transport: tr, Timeout: 8 * time.Second}
-}
-
-func sendCF(host, method, path string, body []byte, token string) ([]byte, string, error) {
-	req, err := http.NewRequest(method, "https://"+host+path, bytes.NewReader(body))
-	if err != nil {
-		return nil, host, err
-	}
-	req.Host = host
-	req.Header.Set("User-Agent", cfUserAgent)
-	req.Header.Set("CF-Client-Version", cfClientVer)
-	req.Header.Set("Content-Type", "application/json; charset=UTF-8")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Accept-Encoding", "identity")
-	req.Header.Set("Connection", "close")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
-	defer cancel()
-	req = req.WithContext(ctx)
-	client := &http.Client{Timeout: 8 * time.Second}
-	raw, err := doHTTP(client, req)
-	if err == nil {
-		return raw, host, nil
-	}
-	for _, ip := range bootstrapIPs {
-		client = bootstrapClient(ip, host)
-		req2, e := http.NewRequestWithContext(ctx, method, "https://"+host+path, bytes.NewReader(body))
-		if e != nil {
-			continue
-		}
-		req2.Host = host
-		copyCFHeaders(req2, req, token)
-		raw, e = doHTTP(client, req2)
-		if e == nil {
-			return raw, host, nil
-		}
-		err = e
-	}
-	return nil, host, err
-}
-
-func copyCFHeaders(dst, src *http.Request, token string) {
-	for k, vv := range src.Header {
-		for _, v := range vv {
-			dst.Header.Add(k, v)
-		}
-	}
-	if token != "" {
-		dst.Header.Set("Authorization", "Bearer "+token)
-	}
+	return &http.Client{Transport: tr, Timeout: 6 * time.Second}
 }
 
 func bootstrapClient(ip, host string) *http.Client {
 	dialer := &net.Dialer{Timeout: 4 * time.Second}
 	tr := &http.Transport{
 		DisableKeepAlives: true,
-		TLSClientConfig:   &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host},
+		TLSClientConfig:   &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host, RootCAs: rootPool()},
 		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			return dialer.DialContext(ctx, network, net.JoinHostPort(ip, "443"))
 		},
 	}
-	return &http.Client{Transport: tr, Timeout: 8 * time.Second}
+	return &http.Client{Transport: tr, Timeout: 6 * time.Second}
 }
 
 func doHTTP(client *http.Client, req *http.Request) ([]byte, error) {
@@ -358,6 +361,10 @@ func parseRegResponse(raw []byte) (regData, error) {
 	}
 	if reg.ClientID == "" {
 		reg.ClientID = reg.Config.ClientID
+	}
+	if reg.Config.Interface.Addresses.V4 == "" && reg.Addresses.V4 != "" {
+		reg.Config.Interface.Addresses.V4 = reg.Addresses.V4
+		reg.Config.Interface.Addresses.V6 = reg.Addresses.V6
 	}
 	if reg.Config.Interface.Addresses.V4 == "" {
 		return reg, fmt.Errorf("missing v4 address")
@@ -403,6 +410,8 @@ func stripCIDR(s string) string {
 func parseReserved(raw string) [3]byte {
 	var out [3]byte
 	s := strings.TrimSpace(raw)
+	s = strings.Trim(s, "[]")
+	s = strings.TrimSpace(s)
 	if s == "" {
 		return out
 	}
@@ -421,13 +430,17 @@ func parseReserved(raw string) [3]byte {
 			return out
 		}
 	}
-	if dec, err := base64.StdEncoding.DecodeString(s); err == nil && len(dec) == 3 {
-		copy(out[:], dec)
-		return out
+	if len(s) == 6 {
+		if dec, err := hex.DecodeString(s); err == nil && len(dec) == 3 {
+			copy(out[:], dec)
+			return out
+		}
 	}
-	if dec, err := hex.DecodeString(s); err == nil && len(dec) == 3 {
-		copy(out[:], dec)
-		return out
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding} {
+		if dec, err := enc.DecodeString(s); err == nil && len(dec) == 3 {
+			copy(out[:], dec)
+			return out
+		}
 	}
 	return out
 }
