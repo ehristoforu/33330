@@ -1,6 +1,7 @@
 package dev.framecraft.app
 
 import dev.framecraft.app.base.BaseStrategy
+import dev.framecraft.app.base.BaseStrategyBuilder
 import dev.framecraft.app.base.StrategyOperatorCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -33,11 +34,13 @@ class StrategyOperatorCatalogTest {
 
     @Test
     fun profilesReferenceExistingTemplatesAndStrategies() {
+        val templateIds = BaseStrategyBuilder.templates.map { it.id }.toSet()
         StrategyOperatorCatalog.profiles.forEach { profile ->
             assertTrue(profile.key.isNotBlank())
             assertTrue(profile.label.isNotBlank())
             assertTrue(profile.recommendedStrategyIds.isNotEmpty())
             assertTrue(profile.preferredTemplateIds.isNotEmpty())
+            profile.preferredTemplateIds.forEach { assertTrue("$it for ${profile.key}", it in templateIds) }
         }
         val ids = StrategyOperatorCatalog.profiles.flatMap { it.recommendedStrategyIds }.toSet()
         assertTrue(ids.contains("real-29-operator-mts-megafon"))

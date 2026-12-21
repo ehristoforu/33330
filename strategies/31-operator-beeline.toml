@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-31-operator-beeline"
-name = "Билайн · split + disorder"
-description = "Сбалансированный MultiRec, MSS, disorder и Chameleon с безопасным TTL."
+name = "Билайн: разрез и disorder"
+description = "Сбалансированный MultiRec, MSS, disorder и клон ClientHello с безопасным TTL."
 tags = ["tls", "mobile", "lte", "wifi", "beeline", "operator", "16kb", "mss", "pq-tls"]
 protocol = "any"
 sni = "www.google.com"

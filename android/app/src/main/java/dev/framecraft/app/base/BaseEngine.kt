@@ -197,8 +197,8 @@ object BaseEngine {
             BaseStrategy(
                 id = record.strategyId,
                 name = record.label.ifBlank { record.strategyId },
-                description = "Кэш автопилота · ${record.tspuProfile}",
-                tags = listOf("autopilot", "cache"),
+                description = "Кэш авто · ${AutopilotAnalyzer.profileLabel(record.tspuProfile)}",
+                tags = listOf("auto", "cache"),
                 protocol = "any",
                 sni = "www.google.com",
                 weight = 300,
@@ -301,7 +301,7 @@ object BaseEngine {
         progress(
             when {
                 resultId == null -> "подбор: ничего не подошло"
-                resultId == AutopilotController.SYNTH_ID -> "подбор: синтезирована стратегия автопилота"
+                resultId == AutopilotController.SYNTH_ID -> "подбор: синтезирована стратегия авто"
                 else -> "подбор: выбрана $resultId"
             },
         )

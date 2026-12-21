@@ -49,7 +49,7 @@ class AutopilotGenomeLearner {
             healthyTicks++
             if (warpHint && healthyTicks >= 2) {
                 warpHint = false
-                return GenomeDecision(generation = generation, reason = "recovered", warpHint = false, changed = true)
+                return GenomeDecision(generation = generation, reason = "восстановлено", warpHint = false, changed = true)
             }
             return GenomeDecision(generation = generation, warpHint = warpHint)
         }
@@ -61,7 +61,7 @@ class AutopilotGenomeLearner {
             val changed = !warpHint
             warpHint = true
             lastMutationAtMs = nowMs
-            return GenomeDecision(generation = generation, reason = "transport_hint", warpHint = true, changed = changed)
+            return GenomeDecision(generation = generation, reason = "смена канала", warpHint = true, changed = changed)
         }
         generation++
         lastMutationAtMs = nowMs
@@ -78,31 +78,31 @@ class AutopilotGenomeLearner {
 
     private fun mutate(step: Int): String = when {
         fakePrimary || operatorKey == "tele2" -> when (step) {
-            1 -> replaceOrAdd(CHAMELEON_RNDSNI_GROUP, "-f-", "chameleon_rndsni")
-            2 -> if (hasDisorder()) "disorder_present" else appendGroup(DISORDER_GROUP, "disorder")
-            else -> if (hasOob()) "disoob_present" else appendGroup(DISOOB_GROUP, "disoob")
+            1 -> replaceOrAdd(CHAMELEON_RNDSNI_GROUP, "-f-", "клон с rndsni")
+            2 -> if (hasDisorder()) "disorder уже есть" else appendGroup(DISORDER_GROUP, "добавлен disorder")
+            else -> if (hasOob()) "срочный байт уже есть" else appendGroup(DISOOB_GROUP, "добавлен срочный байт")
         }
         operatorKey == "rostelecom" -> when (step) {
-            1 -> ensureGroup(ROSTELECOM_HOSTFAKE_GROUP, "--hostfakesplit", "hostfake_disorder")
-            2 -> ensureGroup(CHAMELEON_RNDSNI_GROUP, "-f-", "chameleon_rndsni")
-            else -> ensureGroup(DISOOB_GROUP, "-q1", "disoob")
+            1 -> ensureGroup(ROSTELECOM_HOSTFAKE_GROUP, "--hostfakesplit", "разбиение хоста")
+            2 -> ensureGroup(CHAMELEON_RNDSNI_GROUP, "-f-", "клон с rndsni")
+            else -> ensureGroup(DISOOB_GROUP, "-q1", "добавлен срочный байт")
         }
         operatorKey == "mts" || operatorKey == "megafon" -> when (step) {
-            1 -> ensureGroup(ANTI_16KB_MSS_GROUP, "--mss", "mss_anti16kb")
-            2 -> ensureGroup(CHAMELEON_RNDSNI_GROUP, "-f-", "chameleon_rndsni")
-            else -> ensureGroup(DISOOB_GROUP, "-q1", "disoob")
+            1 -> ensureGroup(ANTI_16KB_MSS_GROUP, "--mss", "MSS и окно 16 КБ")
+            2 -> ensureGroup(CHAMELEON_RNDSNI_GROUP, "-f-", "клон с rndsni")
+            else -> ensureGroup(DISOOB_GROUP, "-q1", "добавлен срочный байт")
         }
         else -> when (step) {
-            1 -> ensureGroup(ANTI_16KB_GROUP, "--wssize", "anti16kb")
-            2 -> ensureGroup(CHAMELEON_GROUP, "-f-", "chameleon")
-            else -> ensureGroup(DISOOB_GROUP, "-q", "disoob")
+            1 -> ensureGroup(ANTI_16KB_GROUP, "--wssize", "окно 16 КБ")
+            2 -> ensureGroup(CHAMELEON_GROUP, "-f-", "клон ClientHello")
+            else -> ensureGroup(DISOOB_GROUP, "-q", "добавлен срочный байт")
         }
     }
 
     private fun replaceOrAdd(group: String, marker: String, reason: String): String {
         val index = groups.indexOfFirst { it.contains(marker) }
         if (index >= 0) {
-            if (groups[index] == group) return "${reason}_present"
+            if (groups[index] == group) return "$reason уже есть"
             groups[index] = group
             return reason
         }
@@ -127,7 +127,7 @@ class AutopilotGenomeLearner {
     }
 
     private fun ensureGroup(group: String, marker: String, reason: String): String {
-        if (groups.any { it.contains(marker) }) return "${reason}_present"
+        if (groups.any { it.contains(marker) }) return "$reason уже есть"
         if (groups.size >= MAX_GROUPS) groups.removeAt(groups.lastIndex)
         groups += group
         return reason

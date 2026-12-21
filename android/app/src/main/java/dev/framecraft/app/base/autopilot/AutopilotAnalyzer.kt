@@ -149,6 +149,56 @@ object AutopilotAnalyzer {
         return "${if (isMobile) "cell" else "wifi"}_${handle}_${ispTag(context, isMobile)}"
     }
 
+    fun blockLabel(tag: String): String = when (tag) {
+        "clean" -> "чистая сеть"
+        "sni_rst" -> "сброс соединения"
+        "zero_eof" -> "пустой ответ"
+        "sni_blackhole" -> "чёрная дыра"
+        "tls_alert" -> "TLS-ошибка"
+        "http_redirect" -> "переадресация"
+        "16kb_shaper" -> "срез 16 КБ"
+        "hard_block" -> "жёсткое ограничение"
+        "offline" -> "нет сети"
+        else -> tag
+    }
+
+    fun profileLabel(raw: String): String = raw.split("|").mapNotNull { token ->
+        when {
+            token.isBlank() || token == "clean" -> null
+            token == "pq_ok" -> "видео OK"
+            token.startsWith("ttl") -> "TTL ${token.removePrefix("ttl")}"
+            token == "wifi" -> "Wi-Fi"
+            token == "mobile" -> "мобильная"
+            token == "ethernet" -> "Ethernet"
+            token == "clean_split" -> "чистый разрез"
+            token == "disorder" -> "disorder"
+            token == "chameleon" -> "клон ClientHello"
+            token == "disoob" -> "срочный байт"
+            token == "fallback" -> "резерв"
+            token.startsWith("op_") -> StrategyOperatorCatalog.profile(token.removePrefix("op_"))?.label
+                ?: token.removePrefix("op_")
+            else -> blockLabel(token)
+        }
+    }.joinToString(" · ")
+
+    fun profileName(profile: TspuProfile): String = buildList {
+        val operator = StrategyOperatorCatalog.profile(profile.operatorKey)?.label
+        if (!operator.isNullOrBlank()) {
+            add(operator)
+        } else {
+            add(
+                when (profile.networkKind) {
+                    "mobile" -> "мобильная"
+                    "wifi" -> "Wi-Fi"
+                    "ethernet" -> "Ethernet"
+                    else -> "сеть"
+                },
+            )
+        }
+        if (profile.shaper16kbDetected) add("16 КБ")
+        if (profile.blockKind != TspuBlockKind.NONE) add(blockLabel(profile.blockKind.tag))
+    }.joinToString(" · ")
+
     fun errorLabel(kind: String): String = when {
         kind == "timeout" -> "таймаут"
         kind == "reset" -> "сброс соединения"

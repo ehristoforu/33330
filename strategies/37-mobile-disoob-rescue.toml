@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-37-mobile-disoob-rescue"
-name = "Мобильный · DisOOB rescue"
-description = "Срочный байт TTL 1, Chameleon AutoTTL и Disorder для сложных мобильных сетей."
+name = "Мобильный: аварийный TTL 1"
+description = "Срочный байт TTL 1, клон ClientHello с безопасным TTL и запасной disorder."
 tags = ["tls", "mobile", "lte", "3g", "weak", "operator", "16kb", "pq-tls"]
 protocol = "any"
 sni = "www.google.com"

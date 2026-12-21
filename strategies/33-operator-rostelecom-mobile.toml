@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-33-operator-rostelecom-mobile"
-name = "Ростелеком · мобильный 16KB"
-description = "Без OOB в начале: MSS 216, анти-16KB, HostFakeSplit, Chameleon и DisOOB в конце."
+name = "Ростелеком: мобильный 16 КБ"
+description = "Без OOB в начале: MSS 216, окно 16 КБ, разбиение хоста, клон и резервный срочный байт в конце."
 tags = ["tls", "mobile", "lte", "rostelecom", "operator", "no-oob", "16kb", "mss", "pq-tls"]
 protocol = "any"
 sni = "www.google.com"

@@ -109,11 +109,11 @@ object AutopilotController {
                 genomeLearner.reset(plan.dslArgs, operatorKey, fakePrimary)
                 val strategy = BaseStrategy(
                     id = SYNTH_ID,
-                    name = "Автопилот · ${profile.compactTag()}",
-                    description = "Синтезированная каскадная стратегия · ${profile.blockKind.tag}" +
+                    name = "Авто · ${AutopilotAnalyzer.profileName(profile)}",
+                    description = "Синтезированная стратегия для этой сети" +
                         operator?.label?.let { " · $it" }.orEmpty(),
                     tags = buildList {
-                        addAll(listOf("autopilot", "tls", "universal", profile.networkKind))
+                        addAll(listOf("auto", "tls", "universal", profile.networkKind))
                         if (operator != null) {
                             add(operator.key)
                             add("operator")
@@ -223,9 +223,9 @@ object AutopilotController {
                 nextArgs = mutated
                 val strategy = BaseStrategy(
                     id = SYNTH_ID,
-                    name = "Автопилот · геном ${decision.generation}",
-                    description = "Мутация генома · ${decision.reason}",
-                    tags = listOf("autopilot", "genome"),
+                    name = "Авто · вариант ${decision.generation}",
+                    description = "Подстройка авто · ${decision.reason}",
+                    tags = listOf("auto", "auto-variant"),
                     protocol = "any",
                     sni = "www.google.com",
                     weight = 260,

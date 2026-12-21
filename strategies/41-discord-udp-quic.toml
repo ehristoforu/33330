@@ -1,6 +1,6 @@
 [[strategy]]
 id = "real-41-discord-udp-quic"
-name = "Discord UDP + QUIC"
+name = "Discord, QUIC и UDP"
 description = "QUIC fake/upgrade, Discord UDP, HTTP-моды и безопасный TLS-резерв."
 tags = ["quic", "udp", "discord", "http", "wifi", "mobile", "pq-tls"]
 protocol = "any"

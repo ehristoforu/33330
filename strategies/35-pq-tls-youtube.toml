@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-35-pq-tls-youtube"
-name = "PQ-TLS · YouTube/GGC"
-description = "Поздний SNI PQ-TLS: MultiRec, disorder TTL 2, анти-16KB и фильтр доменов."
+name = "YouTube: длинный ClientHello"
+description = "Разрез, disorder TTL 2, окно 16 КБ и фильтр видеодоменов для больших приветствий."
 tags = ["tls", "youtube", "mobile", "wifi", "pq-tls", "16kb", "operator"]
 protocol = "any"
 sni = "www.google.com"

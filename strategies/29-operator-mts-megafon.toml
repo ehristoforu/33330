@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-29-operator-mts-megafon"
-name = "МТС / МегаФон · MSS + PQ"
-description = "Операторский профиль: MultiRec, MSS 216, анти-16KB, Chameleon и DisOOB."
+name = "МТС и МегаФон: дробление MSS"
+description = "Профиль для мобильных сетей: MultiRec, MSS 216, окно 16 КБ, клон ClientHello и резерв TTL 1."
 tags = ["tls", "mobile", "lte", "5g", "mts", "megafon", "operator", "16kb", "pq-tls", "mss"]
 protocol = "any"
 sni = "www.google.com"

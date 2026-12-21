@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-34-wifi-clean-multirec"
-name = "Wi-Fi · чистый MultiRec"
-description = "Быстрый MultiRec без fake и OOB для домашних сетей и Ethernet."
+name = "Домашний Wi-Fi: чистый MultiRec"
+description = "Быстрое разбиение записей без подделок и OOB для Wi-Fi и Ethernet."
 tags = ["tls", "wifi", "ethernet", "clean", "no-oob", "pq-tls"]
 protocol = "any"
 sni = "www.google.com"

@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-40-whitelist-ru-decoy"
-name = "Whitelist/Рунет · RU decoy"
-description = "Запасной профиль при жёстких ограничениях: MultiRec и Chameleon под mail.ru."
+name = "Резерв для локальных доменов"
+description = "Запасной профиль при жёстких ограничениях: чистый MultiRec и локальное имя."
 tags = ["tls", "universal", "wifi", "mobile", "whitelist", "rostelecom", "tele2", "mts", "megafon", "beeline"]
 protocol = "any"
 sni = "www.google.com"

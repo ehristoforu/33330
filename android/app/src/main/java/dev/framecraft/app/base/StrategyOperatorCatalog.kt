@@ -37,10 +37,10 @@ object StrategyOperatorCatalog {
                 "real-39-circular-universal",
             ),
             preferredTemplateIds = listOf(
-                "mts_megafon_16kb_pq",
-                "pqtls_sni_disorder",
-                "aggressive_16kb_sack",
-                "mts_wifi_clean_mss",
+                "mno-mss-window-chain",
+                "long-hello-split-disorder",
+                "window16k-sack-guard",
+                "mno-wifi-mss-chain",
             ),
         ),
         StrategyOperatorProfile(
@@ -56,10 +56,10 @@ object StrategyOperatorCatalog {
                 "real-39-circular-universal",
             ),
             preferredTemplateIds = listOf(
-                "mts_megafon_16kb_pq",
-                "pqtls_sni_disorder",
-                "aggressive_16kb_sack",
-                "mts_wifi_clean_mss",
+                "mno-mss-window-chain",
+                "long-hello-split-disorder",
+                "window16k-sack-guard",
+                "mno-wifi-mss-chain",
             ),
         ),
         StrategyOperatorProfile(
@@ -75,10 +75,10 @@ object StrategyOperatorCatalog {
                 "real-40-whitelist-ru-decoy",
             ),
             preferredTemplateIds = listOf(
-                "tele2_chameleon_autottl",
-                "mobile_disoob_rescue",
-                "mobile_fake_family",
-                "pqtls_sni_disorder",
+                "mobile-clone-safe-ttl",
+                "mobile-lowttl-rescue",
+                "mobile-clone-chain",
+                "long-hello-split-disorder",
             ),
         ),
         StrategyOperatorProfile(
@@ -93,9 +93,9 @@ object StrategyOperatorCatalog {
                 "real-39-circular-universal",
             ),
             preferredTemplateIds = listOf(
-                "beeline_balanced_split",
-                "aggressive_16kb_sack",
-                "mts_wifi_clean_mss",
+                "beeline-split-chain",
+                "window16k-sack-guard",
+                "mno-wifi-mss-chain",
             ),
         ),
         StrategyOperatorProfile(
@@ -113,10 +113,10 @@ object StrategyOperatorCatalog {
                 "real-40-whitelist-ru-decoy",
             ),
             preferredTemplateIds = listOf(
-                "rostelecom_hostfake_clean",
-                "wifi_clean_multirec",
-                "rostelecom_mobile_clean",
-                "byedpi_circular_universal",
+                "rt-clean-host-split",
+                "wifi-clean-multirec",
+                "rt-mobile-window-chain",
+                "groups-rotation-cache",
             ),
         ),
         StrategyOperatorProfile(
@@ -130,8 +130,8 @@ object StrategyOperatorCatalog {
                 "real-37-mobile-disoob-rescue",
             ),
             preferredTemplateIds = listOf(
-                "beeline_balanced_split",
-                "pqtls_sni_disorder",
+                "beeline-split-chain",
+                "long-hello-split-disorder",
             ),
         ),
     )

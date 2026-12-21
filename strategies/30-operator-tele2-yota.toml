@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-30-operator-tele2-yota"
-name = "Теле2 / Yota · Chameleon"
-description = "Chameleon с rndsni, безопасным AutoTTL и резервными disorder/DisOOB."
+name = "Теле2 и Yota: мобильный клон"
+description = "Клон ClientHello со случайным поддоменом, безопасным TTL, disorder и срочным байтом."
 tags = ["tls", "mobile", "lte", "tele2", "t2", "yota", "operator", "chameleon", "pq-tls"]
 protocol = "any"
 sni = "www.google.com"

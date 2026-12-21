@@ -23,7 +23,7 @@ import dev.framecraft.app.base.BaseEngine
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseStrategy
-import dev.framecraft.app.base.StrategyOperatorCatalog
+import dev.framecraft.app.base.autopilot.AutopilotAnalyzer
 import dev.framecraft.app.base.autopilot.AutopilotController
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
@@ -59,7 +59,7 @@ fun AutopilotPanel(
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Автопилот",
+                "Авто",
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
@@ -72,7 +72,7 @@ fun AutopilotPanel(
         Text(diagnosis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.tspuProfile.isNotBlank()) {
             Text(
-                "Профиль: ${state.tspuProfile}",
+                "Профиль: ${AutopilotAnalyzer.profileLabel(state.tspuProfile)}",
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -80,7 +80,7 @@ fun AutopilotPanel(
         }
         if (state.genomeGeneration > 0) {
             Text(
-                "Геном: поколение ${state.genomeGeneration}" + (if (state.genomeNote.isNotBlank()) " · ${state.genomeNote}" else ""),
+                "Подстройка: вариант ${state.genomeGeneration}" + (if (state.genomeNote.isNotBlank()) " · ${state.genomeNote}" else ""),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -90,18 +90,6 @@ fun AutopilotPanel(
                 "Канал нестабилен — попробуйте резервный транспорт или другой профиль",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
-            )
-        }
-        val operatorKey = state.tspuProfile.split("|")
-            .firstOrNull { it.startsWith("op_") }
-            ?.removePrefix("op_")
-            .orEmpty()
-        val operatorLabel = StrategyOperatorCatalog.profile(operatorKey)?.label
-        if (operatorLabel != null) {
-            Text(
-                "Оператор: $operatorLabel",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
             )
         }
         if (state.networkKey != "default") {
@@ -133,7 +121,7 @@ fun AutopilotPanel(
                     val text = state.synthesizedArgs.ifBlank { state.tspuProfile }
                     if (text.isNotBlank()) {
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("autopilot", text))
+                        cm?.setPrimaryClip(ClipData.newPlainText("auto", text))
                         onMessage("Скопировано")
                     }
                 },
@@ -142,10 +130,10 @@ fun AutopilotPanel(
             )
         }
         AppSecondaryButton(
-            text = "Сбросить кэш автопилота",
+            text = "Сбросить кэш авто",
             onClick = {
                 AutopilotController.clearCache(ctx)
-                onMessage("Кэш автопилота очищен")
+                onMessage("Кэш авто очищен")
             },
             enabled = state.cachedTriplets > 0 || state.synthesizedArgs.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
@@ -170,7 +158,7 @@ fun BaseAutopilotCard(
         enabled = !running,
         onRescan = {
             if (!running) {
-                onStatus("Автопилот: сканирование…")
+                onStatus("Авто: сканирование…")
                 scope.launch {
                     val picked = withContext(Dispatchers.IO) {
                         runCatching {
@@ -185,10 +173,10 @@ fun BaseAutopilotCard(
                             vm.updateSettings { x ->
                                 BaseSmartPicker.withStrategy(x, wifi, chosen.id).copy(baseStrategy = chosen.id, baseAuto = false)
                             }
-                            onStatus("Автопилот выбрал: ${chosen.label}")
+                            onStatus("Авто выбрал: ${chosen.label}")
                         }
                     } else {
-                        onStatus("Автопилот: подходящая стратегия не найдена")
+                        onStatus("Авто: подходящая стратегия не найдена")
                     }
                 }
             }

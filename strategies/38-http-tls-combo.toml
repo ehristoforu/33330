@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-38-http-tls-combo"
-name = "HTTP + TLS комбо"
-description = "Обфускация HTTP-заголовков и MultiRec TLS для портов 80/443."
+name = "HTTP и TLS: смешанный профиль"
+description = "Изменение HTTP-заголовков и MultiRec TLS для портов 80 и 443."
 tags = ["http", "tls", "universal", "wifi", "mobile"]
 protocol = "any"
 sni = "www.google.com"

@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-36-aggressive-16kb"
-name = "16KB · агрессивный SACK"
-description = "Зажим окна 1024:2097152 с drop SACK для clean split и disorder без SACK."
+name = "Окно 16 КБ: усиленное сжатие"
+description = "Узкое окно с SACK для чистого разреза и disorder без потери SACK."
 tags = ["tls", "16kb", "mobile", "wifi", "universal", "mss"]
 protocol = "any"
 sni = "www.google.com"

@@ -55,18 +55,18 @@ class BaseStrategyBuilderTest {
         assertEquals(28, BaseStrategyBuilder.templates.size)
         assertEquals(28, BaseStrategyBuilder.templates.map { it.id }.toSet().size)
         val required = listOf(
-            "flowseal_multirec",
-            "rostelecom_hostfake_clean",
-            "beeline_balanced_split",
-            "tele2_chameleon_autottl",
-            "mts_megafon_16kb_pq",
-            "mobile_disoob_rescue",
-            "rostelecom_mobile_clean",
-            "wifi_clean_multirec",
-            "pqtls_hostfilter_16kb",
-            "http_tls_combo",
-            "quic_discord_guard",
-            "whitelist_ru_decoy",
+            "wifi-fast-multirec",
+            "rt-clean-host-split",
+            "beeline-split-chain",
+            "mobile-clone-safe-ttl",
+            "mno-mss-window-chain",
+            "mobile-lowttl-rescue",
+            "rt-mobile-window-chain",
+            "wifi-clean-multirec",
+            "video-long-hello-16k",
+            "plain-http-tls-mix",
+            "quic-discord-mix",
+            "local-domain-fallback",
         )
         val ids = BaseStrategyBuilder.templates.map { it.id }.toSet()
         required.forEach { assertTrue(it, it in ids) }

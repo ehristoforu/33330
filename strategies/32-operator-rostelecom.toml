@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-32-operator-rostelecom"
-name = "Ростелеком / Дом.ру · без OOB"
-description = "Чистый MultiRec без OOB в первой группе, HostFakeSplit disorder и Chameleon."
+name = "Ростелеком и Дом.ру: чистый старт"
+description = "Чистый MultiRec без срочных байтов в первой группе, резервное разбиение хоста и клон ClientHello."
 tags = ["tls", "wifi", "ethernet", "rostelecom", "operator", "clean", "no-oob", "pq-tls"]
 protocol = "any"
 sni = "www.google.com"
