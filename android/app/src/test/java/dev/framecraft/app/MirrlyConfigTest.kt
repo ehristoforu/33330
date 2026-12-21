@@ -39,7 +39,7 @@ class MirrlyConfigTest {
         assertEquals(0, MirrlyConfig.resolveUplinkMode(cf))
         assertEquals(1, MirrlyConfig.resolveUplinkMode(AppSettings(tgProxyCf = true, tgProxyCfDomain = "")))
         assertEquals(1, MirrlyConfig.resolveUplinkMode(cf.copy(tgProxySocksUser = "u", tgProxyUplinkMode = 1)))
-        assertEquals("example.workers.dev", MirrlyConfig.cfDomainFor(cf.copy(tgProxyCfDomain = "", tgProxyWorkers = "w1.example, w2.example")))
+        assertEquals("w1.example", MirrlyConfig.cfDomainFor(cf.copy(tgProxyCfDomain = "", tgProxyWorkers = "w1.example, w2.example")))
         assertEquals("multisplit", MirrlyConfig.splitMode(AppSettings(tgProxySplit = true)))
         assertEquals("sni_mid", MirrlyConfig.splitMode(AppSettings(tgProxySplit = false)))
         assertEquals("IPV6_FIRST", MirrlyConfig.resolveIpFamily(AppSettings(tgProxyIpFamily = "ipv6_first")))

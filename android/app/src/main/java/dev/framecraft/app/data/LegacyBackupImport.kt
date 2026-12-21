@@ -118,7 +118,10 @@ object LegacyBackupImport {
             count++
         }
 
-        val junk = settings.optString("awgJunkPreset", "").ifBlank { settings.optString("warp_awg_junk_preset", "") }.trim()
+        val junk = settings.optString("awgJunkPreset", "")
+            .ifBlank { settings.optString("warpAwgJunkPreset", "") }
+            .ifBlank { settings.optString("warp_awg_junk_preset", "") }
+            .trim()
         if (junk.isNotEmpty()) {
             val mapped = when (junk) {
                 "jc4_40_70", "light" -> "light"
@@ -131,7 +134,10 @@ object LegacyBackupImport {
             next = next.copy(awgJunkPreset = mapped)
             count++
         }
-        val i1 = settings.optString("awgI1Preset", "").ifBlank { settings.optString("warp_awg_i1_preset", "") }.trim()
+        val i1 = settings.optString("awgI1Preset", "")
+            .ifBlank { settings.optString("warpAwgI1Preset", "") }
+            .ifBlank { settings.optString("warp_awg_i1_preset", "") }
+            .trim()
         if (i1.isNotEmpty()) {
             val mapped = when (i1) {
                 "v1_full_quic", "full" -> "full"
