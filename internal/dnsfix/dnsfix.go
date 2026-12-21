@@ -21,7 +21,7 @@ func Install(servers []string) {
 	seen := make(map[string]bool)
 	var final []string
 	for _, s := range list {
-		if s == "" || seen[s] || isLoopback(s) {
+		if s == "" || seen[s] || isLoopback(s) || isLocalVpn(s) {
 			continue
 		}
 		seen[s] = true
@@ -83,4 +83,13 @@ func isLoopback(s string) bool {
 	}
 	h = strings.Trim(h, "[]")
 	return h == "::1" || h == "127.0.0.1" || h == "localhost"
+}
+
+func isLocalVpn(s string) bool {
+	h := s
+	if host, _, err := net.SplitHostPort(s); err == nil {
+		h = host
+	}
+	h = strings.Trim(h, "[]")
+	return strings.HasPrefix(h, "198.18.")
 }
