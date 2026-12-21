@@ -15,6 +15,7 @@
 #   FRAMECRAFT_BIN=/path/to/framecraft-server
 #   FRAMECRAFT_SHA256=<expected binary sha256>
 #   FRAMECRAFT_PUBLIC_HOST=<host or ip>
+#   FRAMECRAFT_EXTRA_ARGS=<extra server flags>
 set -Eeuo pipefail
 
 ACTION="${1:-install}"
@@ -38,6 +39,7 @@ SRC_BIN="${FRAMECRAFT_BIN:-$(dirname "$0")/framecraft-server}"
 CURRENT_STAGE="init"
 LAST_PERCENT=0
 BACKUP_DIR=""
+ROLLED_BACK=0
 
 timestamp() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -59,6 +61,7 @@ die() {
   local hint="${3:-Проверьте лог установки и повторите запуск}"
   log_line "ERROR" "$*"
   printf 'FRAMECRAFT_ERROR|%s|%s|%s|%s\n' "$CURRENT_STAGE" "$code" "$*" "$hint" >&2
+  rollback_if_needed
   exit "$code"
 }
 stage() {
@@ -74,6 +77,7 @@ on_error() {
     log_line "ERROR" "команда завершилась с кодом $code (строка $line, стадия $CURRENT_STAGE)"
     printf 'FRAMECRAFT_ERROR|%s|%s|script failed at line %s|Проверьте %s\n' "$CURRENT_STAGE" "$code" "$line" "$LOG_FILE" >&2
     rollback_if_needed
+    exit "$code"
   fi
 }
 trap 'on_error $LINENO' ERR
@@ -101,21 +105,32 @@ install_deps() {
 }
 
 backup_existing() {
-  if [[ -f "$BIN" || -f "$CONFIG_DIR/framecraft.json" ]]; then
+  if [[ -f "$BIN" || -f "$CONFIG_DIR/framecraft.json" || -f "$SERVICE" ]]; then
     BACKUP_DIR="/var/lib/framecraft/backup-$(date +%s)"
     mkdir -p "$BACKUP_DIR"
     [[ -f "$BIN" ]] && cp -p "$BIN" "$BACKUP_DIR/framecraft-server" || true
     [[ -f "$CONFIG_DIR/framecraft.json" ]] && cp -p "$CONFIG_DIR/framecraft.json" "$BACKUP_DIR/framecraft.json" || true
+    [[ -f "$SERVICE" ]] && cp -p "$SERVICE" "$BACKUP_DIR/framecraft.service" || true
     log "резервная копия сохранена в $BACKUP_DIR"
   fi
 }
 
 rollback_if_needed() {
-  if [[ -n "$BACKUP_DIR" && -f "$BACKUP_DIR/framecraft-server" && "$CURRENT_STAGE" == "verify" ]]; then
+  [[ $ROLLED_BACK -eq 0 ]] || return 0
+  case "$CURRENT_STAGE" in
+    install-binary|config|certs|firewall|service|verify) ;;
+    *) return 0 ;;
+  esac
+  if [[ -n "$BACKUP_DIR" && -f "$BACKUP_DIR/framecraft-server" ]]; then
+    ROLLED_BACK=1
     warn "откат к предыдущей версии сервера из $BACKUP_DIR"
     cp -p "$BACKUP_DIR/framecraft-server" "$BIN" 2>/dev/null || true
     if [[ -f "$BACKUP_DIR/framecraft.json" ]]; then
       cp -p "$BACKUP_DIR/framecraft.json" "$CONFIG_DIR/framecraft.json" 2>/dev/null || true
+    fi
+    if [[ -f "$BACKUP_DIR/framecraft.service" ]]; then
+      cp -p "$BACKUP_DIR/framecraft.service" "$SERVICE" 2>/dev/null || true
+      systemctl daemon-reload 2>/dev/null || true
     fi
     systemctl restart framecraft 2>/dev/null || true
     log "откат завершён"
@@ -172,6 +187,7 @@ write_service() {
   local extra="-listen $LISTEN -raw-listen 0.0.0.0:$RAW_PORT -dtls-listen 0.0.0.0:$DTLS_PORT -admin-listen 127.0.0.1:$ADMIN_PORT -dns $DNS -subnet $SUBNET -tun $TUN"
   [[ -n "$PUBLIC_HOST" ]] && extra="$extra -public-host $PUBLIC_HOST"
   [[ -f "$CONFIG_DIR/password" ]] && extra="$extra -access-file $CONFIG_DIR/password"
+  [[ -n "${FRAMECRAFT_EXTRA_ARGS:-}" ]] && extra="$extra ${FRAMECRAFT_EXTRA_ARGS}"
   cat >"$SERVICE" <<EOF
 [Unit]
 Description=FrameCraft exit server
@@ -187,6 +203,15 @@ LimitNOFILE=1048576
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
 NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
 StandardOutput=journal
 StandardError=journal
 
@@ -210,6 +235,11 @@ verify() {
   local ver
   ver=$("$BIN" -version | awk '{print $2}')
   log "сервер запущен, версия $ver"
+  if command -v ss >/dev/null 2>&1; then
+    if ! ss -H -ltn "sport = :$ADMIN_PORT" 2>/dev/null | grep -q .; then
+      warn "admin-порт $ADMIN_PORT пока не слушает"
+    fi
+  fi
   printf 'FRAMECRAFT_VERSION|%s\n' "$ver"
   printf 'FRAMECRAFT_LISTEN|%s\n' "$LISTEN"
   printf 'FRAMECRAFT_RAW|%s\n' "$RAW_PORT"
@@ -238,6 +268,10 @@ open_ports() {
   stage "firewall" 75 "открытие портов в фаерволе"
   local p1="${LISTEN##*:}"
   local rules=("udp:$p1" "tcp:$p1" "udp:$DTLS_PORT" "udp:$RAW_PORT")
+  local listen6=0
+  if [[ "$LISTEN" == \[* || "$PUBLIC_HOST" == *:* ]]; then
+    listen6=1
+  fi
   if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
     log "ufw: открываю $p1/$DTLS_PORT/$RAW_PORT"
     for r in "${rules[@]}"; do ufw allow "${r/:/\/}" >/dev/null || warn "ufw не открыл $r"; done
@@ -251,10 +285,25 @@ open_ports() {
       proto="${r%%:*}"; port="${r##*:}"
       iptables -C INPUT -p "$proto" --dport "$port" -j ACCEPT 2>/dev/null ||
         iptables -I INPUT -p "$proto" --dport "$port" -j ACCEPT || warn "iptables не открыл $r"
+      if [[ $listen6 -eq 1 ]] && command -v ip6tables >/dev/null; then
+        ip6tables -C INPUT -p "$proto" --dport "$port" -j ACCEPT 2>/dev/null ||
+          ip6tables -I INPUT -p "$proto" --dport "$port" -j ACCEPT || warn "ip6tables не открыл $r"
+      fi
     done
   else
     warn "фаервол не обнаружен, порты не изменялись"
   fi
+}
+
+do_status() {
+  local active="inactive"
+  local ver="unknown"
+  local tun_state="absent"
+  systemctl is-active --quiet framecraft 2>/dev/null && active="active"
+  [[ -x "$BIN" ]] && ver=$("$BIN" -version 2>/dev/null | awk '{print $2}') || ver="unknown"
+  ip link show "$TUN" >/dev/null 2>&1 && tun_state="up"
+  printf 'FRAMECRAFT_STATUS|%s|%s|%s\n' "$active" "$ver" "$tun_state"
+  systemctl status framecraft --no-pager 2>/dev/null || true
 }
 
 do_uninstall() {
@@ -264,13 +313,16 @@ do_uninstall() {
   rm -f "$SERVICE" "$BIN"
   systemctl daemon-reload
   ip link del "$TUN" 2>/dev/null || true
-  if [[ $PURGE -eq 1 ]]; then rm -rf "$CONFIG_DIR"; fi
+  if [[ $PURGE -eq 1 ]]; then
+    rm -rf "$CONFIG_DIR"
+    rm -rf "$LOG_DIR"
+  fi
   printf 'FRAMECRAFT_UNINSTALL_OK\n'
 }
 
 case "$ACTION" in
-  install) do_install ;;
+  install|upgrade) do_install ;;
   uninstall) do_uninstall ;;
-  status) systemctl status framecraft --no-pager || true ;;
-  *) die "неизвестное действие: $ACTION" 2 "Используйте install|uninstall|status" ;;
+  status) do_status ;;
+  *) die "неизвестное действие: $ACTION" 2 "Используйте install|upgrade|uninstall|status" ;;
 esac

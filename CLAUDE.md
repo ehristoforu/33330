@@ -21,7 +21,10 @@ later (`LICENSE`); сторонние компоненты — см. `THIRD-PART
 
 ```
 cmd/framecraft-core     клиентское ядро (libframecraft.so, -mode raw|wg)
+cmd/framecraft-base     Go-движок Base (libframecraft_base.so, SOCKS5/TUN)
+cmd/framecraft-tgcheck  проверка MTProto-прокси (libframecraft_tgcheck.so)
 cmd/framecraft-server   серверный узел (raw TUN, NAT, DTLS, admin API)
+internal/baseengine     движок Base: netstack, стратегии, автопатчинг пакетов
 internal/provider       TURN-креды провайдеров и кэш
 internal/carrier        каналы до сервера
 internal/turn           STUN/TURN-клиент
@@ -32,7 +35,7 @@ internal/link           fctt:// и legacy-ссылки
 internal/config         JSON-модель клиента и сервера
 internal/wrtc           WebRTC DataChannel
 android/                приложение dev.framecraft.app
-deploy/install.sh       установщик сервера
+deploy/install.sh       установщик и обслуживание сервера
 ```
 
 ## Команды
