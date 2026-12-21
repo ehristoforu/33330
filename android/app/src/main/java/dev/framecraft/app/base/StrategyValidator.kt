@@ -1,5 +1,11 @@
 package dev.framecraft.app.base
 
+data class StrategyValidation(
+    val ok: Boolean,
+    val errors: List<String>,
+    val warnings: List<String> = emptyList(),
+)
+
 object StrategyValidator {
     internal val longValueOptions = setOf(
         "--ip", "--port", "--max-conn", "--buf-size", "--debug", "--def-ttl",
