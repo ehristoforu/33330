@@ -30,6 +30,7 @@ object BaseStrategies {
     private const val BLOBS_DIR = "base_blobs"
     private const val LISTS_DIR = "base_lists"
     private const val DYNAMIC_FILE = "base_dynamic.toml"
+    private const val AUTOPILOT_FILE = "base_autopilot.toml"
     private const val USER_FILE = "strategies.toml"
     const val MAX_USER_STRATEGIES = 32
 
@@ -78,9 +79,12 @@ object BaseStrategies {
             .getOrNull()?.let { parse(it) }.orEmpty().filterNot { BaseCatalog.isReserve(it) }
         val dynamic = runCatching { File(context.filesDir, DYNAMIC_FILE).takeIf { it.isFile }?.readText() }
             .getOrNull()?.let { parse(it) }.orEmpty()
+        val autopilot = runCatching { File(context.filesDir, AUTOPILOT_FILE).takeIf { it.isFile }?.readText() }
+            .getOrNull()?.let { parse(it) }.orEmpty()
         val merged = linkedMapOf<String, BaseStrategy>()
         builtin.forEach { merged[it.id] = it }
         dynamic.forEach { merged[it.id] = it }
+        autopilot.forEach { merged[it.id] = it }
         user.forEach { merged[it.id] = it }
         val list = merged.values.toList().distinctBy { it.id }.takeUnless { it.isEmpty() }
             ?: loadLegacy(context).distinctBy { it.id }
@@ -100,6 +104,21 @@ object BaseStrategies {
         runCatching { File(context.filesDir, DYNAMIC_FILE).takeIf { it.isFile }?.readText() }
             .getOrNull()?.let { parse(it).firstOrNull { s -> s.id == BaseMlAnalyzer.DYNAMIC_ID } }
 
+
+    fun saveAutopilot(context: Context, strategy: BaseStrategy) {
+        val file = File(context.filesDir, AUTOPILOT_FILE)
+        runCatching { file.writeText(formatToml(strategy)) }
+        reload()
+    }
+
+    fun autopilot(context: Context): BaseStrategy? =
+        runCatching { File(context.filesDir, AUTOPILOT_FILE).takeIf { it.isFile }?.readText() }
+            .getOrNull()?.let { parse(it) }?.firstOrNull()
+
+    fun clearAutopilot(context: Context) {
+        runCatching { File(context.filesDir, AUTOPILOT_FILE).delete() }
+        reload()
+    }
 
     fun saveUser(context: Context, text: String): Int {
         val parsed = parse(text).filterNot { BaseCatalog.isReserve(it) }

@@ -18,6 +18,7 @@ import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.tunnel.CoreController
+import dev.framecraft.app.tunnel.KeepAliveReceiver
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -78,6 +79,7 @@ class TgProxyService : Service() {
         }
         manualStop = false
         active = true
+        KeepAliveReceiver.scheduleProxyHeartbeat(this, KeepAliveReceiver.DEFAULT_HEARTBEAT_INTERVAL_MS)
         startLoops()
         when (action) {
             ACTION_RESTART -> requestEnsure(forceRestart = true, reason = "перезапуск")
@@ -330,6 +332,7 @@ class TgProxyService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (active && !manualStop && isEnabled()) {
             requestEnsure(false, "задача закрыта")
+            KeepAliveReceiver.scheduleProxyHeartbeat(this, KeepAliveReceiver.TASK_REMOVED_REVIVE_DELAY_MS)
             TgProxyNotify.wake(this, 1500L)
         }
         super.onTaskRemoved(rootIntent)
@@ -353,6 +356,7 @@ class TgProxyService : Service() {
         }.onFailure {
             runCatching { TgProxy.stop() }
         }
+        KeepAliveReceiver.cancelProxyHeartbeat(this)
         CoreController.log("[tg] локальный: остановлен")
         stopForeground(Service.STOP_FOREGROUND_REMOVE)
         stopSelf()

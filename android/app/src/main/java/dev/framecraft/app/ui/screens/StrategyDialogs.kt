@@ -185,16 +185,17 @@ fun StrategyCreateDialog(
                     }
                     if (showHelp) {
                         Text(
-                            "Split/Disorder: -s -d -o -q -r (якоря +h +sd +sl +nm +se)\n" +
-                                "Fake: -f -t -Q -O -l -n -S -Y --autottl --disorder-ttl\n" +
-                                "TLS/QUIC/UDP: --tls-pad --tlsrec --rcvbuf --mss --drop-quic --quic-upgrade -a --udp-ttl\n" +
-                                "Параметры: -K -H -V -A -L -T -W",
+                            "Split/Disorder: -s -d -o -q -r (якоря +h +sd +sl +nm +se +he)\n" +
+                                "Fake: -f -t -Q -O -l -n --chameleon --autottl --disorder-ttl\n" +
+                                "HostFake: --hostfakesplit midsld,disorder; HTTP: -M --methodeol\n" +
+                                "Окно/16KB: -W --wssize --anti-16kb -Y --rcvbuf --mss; --circular\n" +
+                                "Параметры: -K -H -V -A -L -T -N --new",
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    BaseStrategyBuilder.groups.take(3).forEach { group ->
+                    BaseStrategyBuilder.groups.forEach { group ->
                         Text(group.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         group.chips.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {

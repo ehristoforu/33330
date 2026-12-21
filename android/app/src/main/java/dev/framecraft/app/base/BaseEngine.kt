@@ -1,9 +1,19 @@
 package dev.framecraft.app.base
 
 import android.content.Context
+import android.os.ParcelFileDescriptor
+import dev.framecraft.app.base.autopilot.AutopilotController
+import dev.framecraft.app.base.autopilot.AutopilotNet
+import dev.framecraft.app.base.autopilot.AutopilotAnalyzer
+import dev.framecraft.app.network.FrameCraftNetworkHelper
 import dev.framecraft.app.tunnel.CoreController
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 object BaseEngine {
     const val HOST = "127.0.0.1"
@@ -11,60 +21,110 @@ object BaseEngine {
     private const val SMART_BUDGET_MS = 30_000L
     private const val RESERVE_BUDGET_MS = 15_000L
     private const val RESERVE_PROBE_TIMEOUT_MS = 2000
+    private const val DEFAULT_MTU = 1500
 
-    private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val running = AtomicBoolean(false)
     private val lock = Any()
-    @Volatile private var worker: Thread? = null
+    @Volatile private var process: Process? = null
+    @Volatile private var lastStats: String = ""
 
-    fun isRunning(): Boolean = running.get()
+    fun binary(context: Context): File =
+        File(context.applicationInfo.nativeLibraryDir, "libframecraft_base.so")
+
+    fun available(context: Context): Boolean = binary(context).isFile
+
+    fun isRunning(): Boolean = running.get() && process?.isAlive == true
 
     fun start(context: Context, strategy: BaseStrategy, sni: String = "www.google.com"): Int {
-        if (!DesyncProxy.available) return -2
-        val args = BaseStrategies.argsFor(context, strategy, HOST, PORT, sni)
-        synchronized(lock) {
-            if (running.get() || worker?.isAlive == true) stop()
-            running.set(true)
-            val t = Thread({
-                val code = runCatching { DesyncProxy.jniStartProxy(args) }.getOrElse { error ->
-                    CoreController.log("[base] движок: ${error.message ?: error.javaClass.simpleName}")
-                    -1
-                }
-                if (code != 0) CoreController.log("[base] движок завершился с кодом $code")
-                running.set(false)
-            }, "desync-proxy")
-            t.isDaemon = true
-            worker = t
-            t.start()
+        if (!available(context)) return -2
+        val args = BaseStrategies.argsFor(context, strategy, HOST, PORT, sni).toMutableList()
+        val dns = FrameCraftNetworkHelper.dnsServers(context).filterNot { it.startsWith("198.18.") }
+        if (dns.isNotEmpty()) args += listOf("-dns-servers", dns.joinToString(","))
+        return launch(context, args)
+    }
+
+    fun startWithTun(
+        context: Context,
+        strategy: BaseStrategy,
+        sni: String,
+        tunFd: ParcelFileDescriptor,
+        mtu: Int = DEFAULT_MTU,
+    ): Int {
+        if (!available(context)) return -2
+        val sock = CoreController.tunSockPath(context)
+        val args = BaseStrategies.argsFor(context, strategy, HOST, PORT, sni).toMutableList()
+        args += listOf("-tun-sock", sock, "-mtu", mtu.toString())
+        val dns = FrameCraftNetworkHelper.dnsServers(context).filterNot { it.startsWith("198.18.") }
+        if (dns.isNotEmpty()) args += listOf("-dns-servers", dns.joinToString(","))
+        val code = launch(context, args)
+        if (code != 0) return code
+        if (!CoreController.serveTunFd(sock, tunFd)) {
+            stop()
+            return -3
         }
         return 0
     }
 
+    private fun launch(context: Context, args: List<String>): Int {
+        stop()
+        val bin = binary(context)
+        if (!bin.isFile) return -2
+        val proc = synchronized(lock) {
+            val started = runCatching {
+                ProcessBuilder(listOf(bin.absolutePath) + args)
+                    .redirectErrorStream(true)
+                    .start()
+            }.getOrElse { error ->
+                CoreController.log("[base] движок: ${error.message ?: error.javaClass.simpleName}")
+                return -1
+            }
+            process = started
+            lastStats = ""
+            running.set(true)
+            started
+        }
+        val reader = Thread({
+            try {
+                BufferedReader(InputStreamReader(proc.inputStream)).use { input ->
+                    while (true) {
+                        val line = input.readLine() ?: break
+                        if (line.startsWith("STATS|")) {
+                            lastStats = line.removePrefix("STATS|")
+                        } else if (line.isNotBlank()) {
+                            CoreController.log(line)
+                        }
+                    }
+                }
+            } catch (error: Throwable) {
+                if (process === proc && running.get()) {
+                    CoreController.log("[base] чтение логов: ${error.message ?: error.javaClass.simpleName}")
+                }
+            } finally {
+                if (process === proc) running.set(false)
+            }
+        }, "framecraft-base-log")
+        reader.isDaemon = true
+        reader.start()
+        return 0
+    }
+
     fun stop() {
-        val w: Thread?
+        val proc: Process?
         synchronized(lock) {
             running.set(false)
-            w = worker
-            if (w != null && w.isAlive) {
-                val readyBy = System.currentTimeMillis() + 2500
-                while (w.isAlive && System.currentTimeMillis() < readyBy) {
-                    val started = runCatching { DesyncProxy.jniIsProxyStarted() }.getOrDefault(true)
-                    if (started) break
-                    w.join(20)
-                }
-                if (w.isAlive && runCatching { DesyncProxy.jniIsProxyStarted() }.getOrDefault(true)) {
-                    runCatching { DesyncProxy.jniStopProxy() }
-                }
-                val deadline = System.currentTimeMillis() + 4000
-                while (w.isAlive && System.currentTimeMillis() < deadline) {
-                    w.join(80)
-                    if (w.isAlive) runCatching { DesyncProxy.jniStopProxy() }
-                }
-                if (w.isAlive) w.interrupt()
-            } else {
-                w?.join(80)
-            }
-            worker = null
+            proc = process
+            process = null
+            lastStats = ""
         }
+        if (proc == null) return
+        runCatching { proc.destroy() }
+        if (!runCatching { proc.waitFor(700, TimeUnit.MILLISECONDS) }.getOrDefault(true)) {
+            runCatching { proc.destroyForcibly() }
+            runCatching { proc.waitFor(400, TimeUnit.MILLISECONDS) }
+        }
+        runCatching { proc.inputStream.close() }
+        runCatching { proc.errorStream.close() }
+        runCatching { proc.outputStream.close() }
     }
 
     fun waitSocks(timeoutMs: Long = 4000): Boolean {
@@ -74,8 +134,8 @@ object BaseEngine {
                 Socket().use { it.connect(InetSocketAddress(HOST, PORT), 300) }
                 return true
             }
-            if (!running.get()) return false
-            Thread.sleep(120)
+            if (!isRunning()) return false
+            Thread.sleep(100)
         }
         return false
     }
@@ -127,12 +187,30 @@ object BaseEngine {
         } else {
             runCatching { BaseStrategies.dynamic(context) }.getOrNull()
         }
-        val all = (listOfNotNull(dynamic) + BaseStrategies.candidates(context))
+        val isMobile = !BaseSmartPicker.isWifi(context)
+        val networkKey = runCatching { AutopilotAnalyzer.networkKey(context, isMobile) }.getOrDefault("default")
+        val ispAsn = runCatching { AutopilotAnalyzer.ispTag(context, isMobile) }.getOrDefault("unknown")
+        val cached = runCatching { AutopilotController.cached(context, networkKey, ispAsn) }.getOrNull()
+        AutopilotController.onProbeStart(context, networkKey, ispAsn, cached)
+        val cachedStrategy = cached?.takeIf { it.args.isNotBlank() }?.let { record ->
+            BaseStrategy(
+                id = record.strategyId,
+                name = record.label.ifBlank { record.strategyId },
+                description = "Кэш автопилота · ${record.tspuProfile}",
+                tags = listOf("autopilot", "cache"),
+                protocol = "any",
+                sni = "www.google.com",
+                weight = 300,
+                args = BaseStrategies.splitArgs(record.args),
+            )
+        }
+        val all = (listOfNotNull(dynamic, cachedStrategy) + BaseStrategies.candidates(context))
             .filter { it.id != excludeId && it.enabled && it.args.isNotEmpty() }
             .filter { includeMl || it.id != BaseMlAnalyzer.DYNAMIC_ID }
             .distinctBy { it.id }
             .sortedWith(
-                compareByDescending<BaseStrategy> { it.id == BaseMlAnalyzer.DYNAMIC_ID }
+                compareByDescending<BaseStrategy> { cached?.strategyId == it.id }
+                    .thenByDescending { it.id == BaseMlAnalyzer.DYNAMIC_ID }
                     .thenByDescending { it.weight },
             )
         if (all.isEmpty()) {
@@ -181,10 +259,51 @@ object BaseEngine {
             if (chosen != null) {
                 val network = BaseSmartPicker.networkLabel(BaseSmartPicker.isWifi(context))
                 BaseCheckCache.record(context, network, chosen)
+                val strategy = all.firstOrNull { it.id == chosen.id }
+                if (strategy != null) {
+                    runCatching {
+                        AutopilotController.recordSuccess(
+                            context = context,
+                            strategy = strategy,
+                            result = chosen,
+                            networkKey = networkKey,
+                            ispAsn = ispAsn,
+                            tspuProfile = "",
+                        )
+                    }
+                }
             }
         }
-        progress(if (best == null) "подбор: ничего не подошло" else "подбор: выбрана $best")
-        return best
+        if (cached != null && best != cached.strategyId && results.any { it.id == cached.strategyId && !it.ok }) {
+            runCatching { AutopilotController.recordFailure(context, cached.strategyId, networkKey, ispAsn) }
+        }
+        val controlOk = if (best == null && !isCancelled()) AutopilotNet.ruControlReachable() else false
+        val plan = if (!isCancelled()) {
+            runCatching {
+                AutopilotController.finishProbe(
+                    context = context,
+                    strategies = all,
+                    results = results,
+                    isMobile = isMobile,
+                    controlOk = controlOk,
+                )
+            }.getOrNull()
+        } else {
+            null
+        }
+        val resultId = if (plan != null && best != null && (plan.groups.size > 1 || plan.profile.shaper16kbDetected)) {
+            AutopilotController.SYNTH_ID
+        } else {
+            best
+        }
+        progress(
+            when {
+                resultId == null -> "подбор: ничего не подошло"
+                resultId == AutopilotController.SYNTH_ID -> "подбор: синтезирована стратегия автопилота"
+                else -> "подбор: выбрана $resultId"
+            },
+        )
+        return resultId
     }
 
     private fun probeCandidate(
@@ -333,5 +452,5 @@ object BaseEngine {
         )
     }
 
-    fun statsJson(): String = runCatching { DesyncProxy.jniGetStats() }.getOrNull().orEmpty()
+    fun statsJson(): String = lastStats
 }

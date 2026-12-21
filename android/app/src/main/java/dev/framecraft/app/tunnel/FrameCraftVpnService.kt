@@ -31,7 +31,6 @@ import dev.framecraft.app.base.BaseMlAnalyzer
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategy
-import dev.framecraft.app.base.DesyncProxy
 import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.carrier.CarrierManager
@@ -54,6 +53,7 @@ class FrameCraftVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     private var bridge: TunBridge? = null
     @Volatile private var hevOn = false
+    @Volatile private var baseOn = false
     @Volatile private var stopping = false
     @Volatile private var networkDown = false
     @Volatile private var reconnecting = false
@@ -94,6 +94,7 @@ class FrameCraftVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        serviceRunning = true
         createChannel()
         registerNetworkCallback()
         registerIdleReceiver()
@@ -108,6 +109,7 @@ class FrameCraftVpnService : VpnService() {
         }
         if (intent?.action == ACTION_STOP) {
             ConnectionCooldown.arm()
+            KeepAliveReceiver.cancelVpnRevive(this)
             userStopped = true
             stopping = true
             cancelReconnect()
@@ -140,6 +142,7 @@ class FrameCraftVpnService : VpnService() {
     }
 
     private fun handleStart(gen: Long) {
+        KeepAliveReceiver.cancelVpnRevive(this)
         closeBlocker()
         stopTunnel(preserveError = false)
         if (userStopped || gen != lifecycleSeq.get()) return
@@ -248,7 +251,7 @@ class FrameCraftVpnService : VpnService() {
                 Telemetry.reset()
                 if (baseStale(session)) return@thread
                 BaseEngine.stop()
-                if (!DesyncProxy.available) {
+                if (!BaseEngine.available(this)) {
                     fatal("движок Base не загружен")
                     return@thread
                 }
@@ -319,15 +322,6 @@ class FrameCraftVpnService : VpnService() {
                     BaseEngine.stop()
                     return@thread
                 }
-                if (BaseEngine.start(this, strategy, strategy.sni.ifBlank { host }) != 0 || !BaseEngine.waitSocks(2500)) {
-                    BaseEngine.stop()
-                    if (!baseStale(session)) fatal("движок не запустился: ${strategy.label}")
-                    return@thread
-                }
-                if (baseStale(session)) {
-                    BaseEngine.stop()
-                    return@thread
-                }
                 baseActiveId = strategy.id
                 if (!auto && strategy.id != "cmd") {
                     FrameCraftStore(this).updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, strategy.id) }
@@ -345,7 +339,7 @@ class FrameCraftVpnService : VpnService() {
                     carrier = PipelineStepState.OK,
                     auth = PipelineStepState.OK,
                 )
-                openBaseTun(cfg)
+                openBaseTun(cfg, strategy, host)
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 CoreController.log("[base] ошибка запуска: $message")
@@ -368,7 +362,7 @@ class FrameCraftVpnService : VpnService() {
         return BaseStrategies.byId(this, id) ?: BaseCatalog.byId(this, id)
     }
 
-    private fun openBaseTun(cfg: dev.framecraft.app.data.AppConfig) {
+    private fun openBaseTun(cfg: dev.framecraft.app.data.AppConfig, strategy: BaseStrategy, host: String) {
         if (tun != null || stopping) return
         val builder = Builder()
             .setSession("FrameCraft Base")
@@ -401,27 +395,42 @@ class FrameCraftVpnService : VpnService() {
         onTunUp()
         if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return
         if (stopping) return
+        if (baseStale(baseWatchSession)) return
         val rc = runCatching {
-            dev.framecraft.app.tor.HevTunnel.nativeStart(
-                dev.framecraft.app.tor.HevTunnel.config(BaseEngine.PORT, BASE_MTU),
-                fd.fd,
-            )
+            BaseEngine.startWithTun(this, strategy, strategy.sni.ifBlank { host }, fd, BASE_MTU)
         }.getOrElse {
-            fatal("hev не запустился: ${it.message}")
+            fatal("движок Base не запустился: ${it.message ?: it.javaClass.simpleName}")
             return
         }
         if (rc != 0) {
-            fatal("hev вернул код $rc")
+            fatal("движок Base вернул код $rc")
             return
         }
-        hevOn = true
+        if (!BaseEngine.isRunning() || !BaseEngine.waitSocks(2500)) {
+            BaseEngine.stop()
+            if (!stopping) fatal("движок Base не ответил")
+            return
+        }
+        baseOn = true
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = BASE_MTU)
         updateNotification("Base подключён")
-        CoreController.log("[base] TUN готов · стратегия активна")
-        startTorStats()
+        CoreController.log("[base] TUN готов · ${strategy.label}")
+        startBaseStats()
         startBaseWatchdog()
         if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
             ProbeRunner.runTor(dev.framecraft.app.base.BaseEngine.PORT)
+        }
+    }
+
+    private fun startBaseStats() {
+        thread(name = "framecraft-base-stats", isDaemon = true) {
+            while (!stopping && baseOn) {
+                if (!sleepQuietly(4000)) return@thread
+                val json = BaseEngine.statsJson()
+                if (json.isBlank()) continue
+                val stats = runCatching { org.json.JSONObject(json) }.getOrNull() ?: continue
+                Telemetry.onTorBytes(stats.optLong("txBytes"), stats.optLong("rxBytes"))
+            }
         }
     }
 
@@ -431,9 +440,9 @@ class FrameCraftVpnService : VpnService() {
             var lastProbe = System.currentTimeMillis()
             var socksFails = 0
             val session = baseWatchSession
-            while (!stopping && hevOn && !baseStale(session)) {
+            while (!stopping && baseOn && !baseStale(session)) {
                 if (!sleepQuietly(4000)) return@thread
-                if (stopping || !hevOn || baseStale(session)) break
+                if (stopping || !baseOn || baseStale(session)) break
                 val s = FrameCraftStore(this).load().settings
                 val host = s.baseProbeHost.ifBlank { "www.google.com" }
                 val socksOk = BaseEngine.isRunning() && BaseEngine.waitSocks(900)
@@ -500,15 +509,24 @@ class FrameCraftVpnService : VpnService() {
             val alternatives = own + reserves
             CoreController.log("[base] авто: переключение ($reason)")
             BaseEngine.stop()
+            val tunFd = tun
             for (alt in alternatives) {
                 if (baseStale(session)) return false
-                if (BaseEngine.start(this, alt, alt.sni.ifBlank { host }) != 0) continue
-                if (!BaseEngine.waitSocks(2500)) {
+                val started = if (baseOn && tunFd != null) {
+                    runCatching {
+                        BaseEngine.startWithTun(this, alt, alt.sni.ifBlank { host }, tunFd, BASE_MTU)
+                    }.getOrDefault(-1) == 0
+                } else {
+                    BaseEngine.start(this, alt, alt.sni.ifBlank { host }) == 0
+                }
+                if (!started) continue
+                if (!BaseEngine.waitSocks(2500) || baseStale(session)) {
                     BaseEngine.stop()
+                    if (baseStale(session)) return false
                     continue
                 }
                 val download = BaseProbe.download(host, timeoutMs = 3500)
-                if (download.ok) {
+                if (download.ok && !baseStale(session)) {
                     baseActiveId = alt.id
                     FrameCraftStore(this).updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, alt.id) }
                     CoreController.log("[base] авто: выбрана ${alt.label} · ${download.bytes} Б · $netLabel")
@@ -1219,7 +1237,7 @@ class FrameCraftVpnService : VpnService() {
             return
         }
         if (s.netMode == "base") {
-            if (hevOn || BaseEngine.isRunning()) reconnectBase("сеть: $reason")
+            if (baseOn || BaseEngine.isRunning()) reconnectBase("сеть: $reason")
             return
         }
         if (CoreController.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning() || hevOn || tun != null) {
@@ -1410,6 +1428,7 @@ class FrameCraftVpnService : VpnService() {
         synchronized(nativeLock) {
             val hadHev = hevOn
             hevOn = false
+            baseOn = false
             stopDnsHttpProxy()
             if (hadHev) runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             runCatching { BaseEngine.stop() }
@@ -1496,6 +1515,7 @@ class FrameCraftVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        serviceRunning = false
         lifecycleSeq.incrementAndGet()
         stopping = true
         cancelReconnect()
@@ -1665,7 +1685,7 @@ class FrameCraftVpnService : VpnService() {
         screenOffAt = 0L
         if (stopping || userStopped) return
         val s = currentSettings()
-        val alive = CoreController.isRunning() || hevOn || BaseEngine.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning() || tun != null
+        val alive = CoreController.isRunning() || hevOn || baseOn || BaseEngine.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning() || tun != null
         if (!alive) return
         acquireLocks(s)
         CoreController.log("[lifecycle] пробуждение после сна: обновление сети и соединения")
@@ -1692,7 +1712,7 @@ class FrameCraftVpnService : VpnService() {
                 }
                 if (stopping || userStopped) return
                 val legacyCore = CoreController.isRunning()
-                val alive = legacyCore || hevOn || BaseEngine.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning()
+                val alive = legacyCore || hevOn || baseOn || BaseEngine.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning()
                 if (!alive) return
                 val pm = getSystemService(PowerManager::class.java)
                 if (action == PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED && pm?.isDeviceIdleMode == false) {
@@ -1720,13 +1740,17 @@ class FrameCraftVpnService : VpnService() {
         if (userStopped || !currentSettings().keepConnected) {
             userStopped = true
             stopping = true
+            KeepAliveReceiver.cancelVpnRevive(this)
             cancelReconnect()
             runCatching { DnsRouter.stop() }
             val gen = lifecycleSeq.incrementAndGet()
             dispatchStop(gen, preserveError = false, allowKillSwitch = false)
+        } else {
+            KeepAliveReceiver.scheduleVpnRevive(this, KeepAliveReceiver.TASK_REMOVED_REVIVE_DELAY_MS)
         }
         super.onTaskRemoved(rootIntent)
     }
+
 
     private fun sleepQuietly(ms: Long): Boolean = try {
         Thread.sleep(ms)
@@ -1767,6 +1791,7 @@ class FrameCraftVpnService : VpnService() {
     }
 
     companion object {
+        @Volatile var serviceRunning: Boolean = false
         const val ACTION_START = "dev.framecraft.app.START"
         const val ACTION_STOP = "dev.framecraft.app.STOP"
         const val ACTION_UNBLOCK = "dev.framecraft.app.UNBLOCK"

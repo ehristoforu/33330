@@ -59,14 +59,15 @@ Orbot использован как архитектурный ориентир 
 
 ### Base
 
-`android/app/src/main/cpp/desync` — модифицированный движок, основанный на
-[FershAni/ByeByeDPI-Plus](https://github.com/FershAni/ByeByeDPI-Plus)
-(GPL-3.0) и upstream
-[hufrea/byedpi](https://github.com/hufrea/byedpi) (MIT, © 2024 hufrea).
-Добавлены JNI-обёртка и изменения FrameCraft. Текст MIT находится в
-`android/app/src/main/cpp/desync/LICENSE`; условия GPL-3.0 применяются к
-производным от ByeByeDPI-Plus частям. Исходный код производной версии
-доступен в этом репозитории.
+`internal/baseengine` и `cmd/framecraft-base` — собственный Go-движок
+FrameCraft (AGPL-3.0-or-later) для локального SOCKS5, TUN-режима и обработки
+потоков. Встроенный TCP-стек построен на
+[gvisor.dev/gvisor](https://github.com/google/gvisor) (Apache-2.0). Синтаксис
+правил и набор техник совместимы с DSL
+[hufrea/byedpi](https://github.com/hufrea/byedpi) (MIT, © 2024 hufrea) и
+идеями автопилота [VelaMirel](https://github.com/romanvht) (MIT); код этих
+проектов не копировался, реализация написана заново. Каталог стратегий и
+blob-наборы описаны в разделе «Стратегии, списки и данные».
 
 ### hev-socks5-tunnel
 
@@ -252,7 +253,7 @@ CottenDNS (tajirax). Исходники и лицензии, скопирова�
   9.0.1 — Apache-2.0.
 - [Kotlin](https://kotlinlang.org/) 2.1.20 — Apache-2.0.
 - [Android NDK](https://developer.android.com/ndk) 29.0.14206865 — Apache-2.0.
-- [Go](https://go.dev/) 1.24+ — BSD-3-Clause.
+- [Go](https://go.dev/) 1.25+ — BSD-3-Clause.
 - [Rust](https://www.rust-lang.org/) 1.97.1 и
   [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) 4.1.2 — MIT/Apache-2.0.
 - [Python 3](https://www.python.org/) — PSF License.

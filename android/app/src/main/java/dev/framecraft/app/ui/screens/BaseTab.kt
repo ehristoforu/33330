@@ -29,6 +29,8 @@ import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.base.BaseTestCache
+import dev.framecraft.app.base.autopilot.AutopilotController
+import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.connectionStatus
@@ -53,8 +55,10 @@ fun BaseTab(
     var status by remember { mutableStateOf("") }
     var showPicker by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
+    var showNetTest by remember { mutableStateOf(false) }
     var diagReport by remember { mutableStateOf("") }
     var diagBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { AutopilotController.refreshCacheCount(ctx) } }
     val wifi = BaseSmartPicker.isWifi(ctx)
     val netLabel = BaseSmartPicker.networkLabel(wifi)
     var lastCheck by remember(netLabel) {
@@ -215,6 +219,27 @@ fun BaseTab(
             diagEnabled = diagEnabled && !diagBusy,
         )
 
+        BaseAutopilotCard(
+            vm = vm,
+            running = running,
+            host = host,
+            wifi = wifi,
+            onStrategies = { strategies = it },
+            onStatus = { msg ->
+                status = msg
+                vm.notify(msg)
+            },
+        )
+
+        AppSecondaryButton(
+            text = "Тест сети",
+            onClick = {
+                haptics.tick()
+                showNetTest = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
         BaseTabTestCard(
             vm = vm,
             strategy = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null,
@@ -262,4 +287,9 @@ fun BaseTab(
         onDismiss = { showCreate = false },
     )
     BaseDiagnosticsOverlay(report = diagReport, onDismiss = { diagReport = "" })
+    NetworkTestSheet(
+        visible = showNetTest,
+        strategy = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null,
+        onDismiss = { showNetTest = false },
+    )
 }

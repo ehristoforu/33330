@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
@@ -59,36 +62,58 @@ fun AppTopBar(
     onOpenSettings: () -> Unit,
     onOpenLogs: () -> Unit,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
-        tonalElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth(),
+    val colors = MaterialTheme.colorScheme
+    val headerShape = RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
+    val headerBrush = Brush.verticalGradient(
+        listOf(
+            lerp(colors.surface, colors.primaryContainer, 0.34f),
+            colors.surface,
+        ),
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(headerShape)
+            .background(headerBrush)
+            .border(1.dp, colors.primary.copy(alpha = 0.18f), headerShape),
     ) {
         Column(
             modifier = Modifier
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brush.linearGradient(listOf(colors.primary, colors.secondary))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("F", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = colors.onPrimary)
+                }
                 Text(
                     "FrameCraft",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = colors.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     "v" + BuildConfig.VERSION_NAME,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.primary.copy(alpha = 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
                 IconButton(onClick = onOpenSettings) {
                     Icon(
                         Icons.Filled.Settings,
                         contentDescription = "Настройки",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = colors.onSurfaceVariant,
                     )
                 }
             }

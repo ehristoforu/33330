@@ -2,6 +2,8 @@ package dev.framecraft.app.network
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import dev.framecraft.app.data.Profile
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -13,13 +15,35 @@ import java.util.concurrent.TimeUnit
 object FrameCraftNetworkHelper {
     fun dnsServers(ctx: Context): List<String> {
         return runCatching {
-            val cm = ctx.getSystemService(ConnectivityManager::class.java)
-            val network = cm?.activeNetwork ?: return emptyList()
+            val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return emptyList()
+            val network = physicalNetwork(cm) ?: return emptyList()
             cm.getLinkProperties(network)?.dnsServers
                 ?.mapNotNull { it.hostAddress }
-                ?.filter { it.isNotBlank() && it != "::1" && it != "127.0.0.1" }
+                ?.filter { it.isNotBlank() && it != "::1" && it != "127.0.0.1" && !it.startsWith("198.18.") }
                 ?: emptyList()
         }.getOrDefault(emptyList())
+    }
+
+    private fun physicalNetwork(cm: ConnectivityManager): Network? {
+        val active = cm.activeNetwork
+        if (active != null && cm.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) {
+            return active
+        }
+        return cm.allNetworks.filter { n ->
+            val c = cm.getNetworkCapabilities(n) ?: return@filter false
+            !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.maxByOrNull { n ->
+            val c = cm.getNetworkCapabilities(n)
+            var score = 0
+            if (c?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true) score += 100
+            when {
+                c?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> score += 40
+                c?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> score += 30
+                c?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> score += 20
+            }
+            score
+        } ?: active
     }
 
     private val http by lazy {

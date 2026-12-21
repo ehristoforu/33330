@@ -47,12 +47,12 @@ class BaseStrategyBuilderTest {
                 assertTrue("${group.title}/${chip.label}", BaseStrategyBuilder.validate(chip.value).ok)
             }
         }
-        assertEquals(5, BaseStrategyBuilder.groups.size)
+        assertEquals(4, BaseStrategyBuilder.groups.size)
     }
 
     @Test
     fun allTemplatesValidate() {
-        assertEquals(10, BaseStrategyBuilder.templates.size)
+        assertEquals(20, BaseStrategyBuilder.templates.size)
         BaseStrategyBuilder.templates.forEach { template ->
             assertTrue(template.id, BaseStrategyBuilder.validate(template.args).ok)
         }
@@ -81,16 +81,14 @@ class BaseStrategyBuilderTest {
 
     @Test
     fun templateTomlAvoidsDuplicateIds() {
-        val first = BaseStrategyBuilder.templateToml(BaseStrategyBuilder.templates.first())
-        val second = BaseStrategyBuilder.templateToml(
-            BaseStrategyBuilder.templates.first(),
-            existingIds = setOf(BaseStrategyBuilder.templates.first().id),
-        )
+        val template = BaseStrategyBuilder.templates.first { it.id == "split-disorder" }
+        val first = BaseStrategyBuilder.templateToml(template)
+        val second = BaseStrategyBuilder.templateToml(template, existingIds = setOf(template.id))
         assertTrue(first.contains("id = \"split-disorder\""))
         assertTrue(second.contains("id = \"split-disorder-2\""))
         val parsed = BaseStrategies.parseToml(first)
         assertEquals(1, parsed.size)
-        assertEquals(BaseStrategyBuilder.templates.first().args, parsed.first().command)
+        assertEquals(template.args, parsed.first().command)
     }
 
     @Test

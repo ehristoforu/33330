@@ -115,18 +115,28 @@ object BaseProbe {
                     BaseDownloadResult(false, 0, response.code, "empty_body")
                 } else {
                     val limit = minBytes.coerceIn(1, 4 * 1024 * 1024)
-                    val body = readBody(stream, limit)
-                    val signatureError = responseSignatureError(cleanHost, body.sample)
-                    if (response.code in 200..299 && body.bytes >= limit && signatureError == null) {
-                        BaseDownloadResult(true, body.bytes, response.code)
-                    } else {
-                        val kind = when {
-                            response.code !in 200..299 -> "http_${response.code}"
-                            body.bytes < limit -> "short_body"
-                            signatureError != null -> signatureError
-                            else -> "invalid_body"
+                    val read = readBodyCatching(stream, limit)
+                    val body = read.sample
+                    if (read.error != null) {
+                        val kind = if (errorKind(read.error) == "timeout" && body.bytes >= 8 * 1024) {
+                            "timeout_body_16kb"
+                        } else {
+                            errorKind(read.error)
                         }
                         BaseDownloadResult(false, body.bytes, response.code, kind)
+                    } else {
+                        val signatureError = responseSignatureError(cleanHost, body.sample)
+                        if (response.code in 200..299 && body.bytes >= limit && signatureError == null) {
+                            BaseDownloadResult(true, body.bytes, response.code)
+                        } else {
+                            val kind = when {
+                                response.code !in 200..299 -> "http_${response.code}"
+                                body.bytes < limit -> "short_body"
+                                signatureError != null -> signatureError
+                                else -> "invalid_body"
+                            }
+                            BaseDownloadResult(false, body.bytes, response.code, kind)
+                        }
                     }
                 }
             }
@@ -224,18 +234,24 @@ object BaseProbe {
 
     private data class BodySample(val bytes: Long, val sample: ByteArray)
 
-    private fun readBody(input: InputStream, limit: Int): BodySample {
+    private data class BodyRead(val sample: BodySample, val error: Throwable?)
+
+    private fun readBodyCatching(input: InputStream, limit: Int): BodyRead {
         val sample = ByteArrayOutputStream(minOf(limit, BODY_SAMPLE_LIMIT))
         val buffer = ByteArray(minOf(8192, maxOf(limit, 1)))
         var total = 0L
         while (total < limit) {
-            val n = input.read(buffer, 0, minOf(buffer.size.toLong(), limit - total).toInt())
-            if (n < 0) break
-            val room = BODY_SAMPLE_LIMIT - sample.size()
-            if (room > 0) sample.write(buffer, 0, minOf(n, room))
-            total += n
+            try {
+                val n = input.read(buffer, 0, minOf(buffer.size.toLong(), limit - total).toInt())
+                if (n < 0) break
+                val room = BODY_SAMPLE_LIMIT - sample.size()
+                if (room > 0) sample.write(buffer, 0, minOf(n, room))
+                total += n
+            } catch (t: Throwable) {
+                return BodyRead(BodySample(total, sample.toByteArray()), t)
+            }
         }
-        return BodySample(total, sample.toByteArray())
+        return BodyRead(BodySample(total, sample.toByteArray()), null)
     }
 
     fun udpDnsProbe(timeoutMs: Int = 700, dnsServer: String = "1.1.1.1"): Boolean {
