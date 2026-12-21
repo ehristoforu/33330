@@ -67,10 +67,13 @@ func ParseConfig(args []string) (*Config, error) {
 				return "", false
 			}
 			if name == "auto" || name == "new" {
-				n := newGroup(groupIndex + 1)
-				groupIndex++
-				cfg.Groups = append(cfg.Groups, n)
-				cur = n
+				if groupHasActions(cur) {
+					n := newGroup(groupIndex + 1)
+					groupIndex++
+					cfg.Groups = append(cfg.Groups, n)
+					cur = n
+				}
+				cur.Detect = 0
 				trigger := "t,r,s"
 				if hasVal {
 					trigger = val
@@ -131,10 +134,13 @@ func ParseConfig(args []string) (*Config, error) {
 				}
 				switch flag {
 				case 'A':
-					n := newGroup(groupIndex + 1)
-					groupIndex++
-					cfg.Groups = append(cfg.Groups, n)
-					cur = n
+					if groupHasActions(cur) {
+						n := newGroup(groupIndex + 1)
+						groupIndex++
+						cfg.Groups = append(cfg.Groups, n)
+						cur = n
+					}
+					cur.Detect = 0
 					trigger := "t,r,s"
 					if rest != "" {
 						trigger = rest
@@ -178,7 +184,15 @@ func ParseConfig(args []string) (*Config, error) {
 				case 'W':
 					v, ok := takeArg()
 					if ok {
-						parseTimeout(v, cfg, true)
+						colonCount := strings.Count(v, ":")
+						if strings.Contains(v, ".") || colonCount >= 2 {
+							parseTimeout(v, cfg, true)
+						} else {
+							parseWSSize(cur, v, cfg)
+						}
+					} else {
+						cur.WSSize = true
+						cur.WSSizeRestore = 2097152
 					}
 					pos = len(tok)
 				case 'i', 'p', 'c', 'b', 'x', 'T', 'K', 'H', 'V', 'R', 'n', 't', 'l', 'Q', 'e', 'M', 'm', 'g', 'u', 'j', 'y', 'I', 'C', 'B', 'P', 'z', 'L':
@@ -210,6 +224,15 @@ func ParseConfig(args []string) (*Config, error) {
 			}
 			continue
 		}
+	}
+	filtered := make([]*Group, 0, len(cfg.Groups))
+	for _, g := range cfg.Groups {
+		if groupHasActions(g) {
+			filtered = append(filtered, g)
+		}
+	}
+	if len(filtered) > 0 {
+		cfg.Groups = filtered
 	}
 	for _, g := range cfg.Groups {
 		if g.Rcvbuf > 0 && g.RcvbufRestore <= 0 {
@@ -261,4 +284,17 @@ func applyDetect(g *Group, v string) {
 			g.Detect |= DetectConn
 		}
 	}
+}
+
+func groupHasActions(g *Group) bool {
+	if g == nil {
+		return false
+	}
+	return len(g.Parts) > 0 || len(g.TLSRec) > 0 || g.FakeMod != 0 || g.HostFakeSplit ||
+		g.DropQuic || g.QuicUpgrade || g.QuicRand || g.RST || len(g.FakeData) > 0 ||
+		len(g.FakeData2) > 0 || g.ModHTTP != 0 || g.MethodEOL || g.TLSPad > 0 ||
+		g.WSSize || g.DropSack || g.Rcvbuf > 0 || g.MSS > 0 || g.UDPFake > 0 ||
+		g.UDPFake2 > 0 || g.UDPTTL >= 0 || g.UDPPadInc > 0 || g.Proto != 0 ||
+		len(g.Hosts) > 0 || g.PortFrom != 0 || len(g.Ports) > 0 || g.TLSMinorSet ||
+		len(g.FakeSNI) > 0
 }

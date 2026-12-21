@@ -353,16 +353,14 @@ func applyLongOption(cfg *Config, g *Group, name string, next func() (string, bo
 			addUDPRedirect(cfg, v)
 		}
 	case "fake-tls", "fake-http", "fake-data-external":
-		_, _ = next()
 		cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("--%s заменён синтезированным TLS/HTTP-шаблоном", name))
 	case "fake-tls-blob", "fake-http-blob":
-		_, _ = next()
+		cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("--%s заменён синтезированным TLS/HTTP-шаблоном", name))
 	default:
 		if name == "badsum" || name == "badseq" || name == "seqovl" || name == "tcp-ts" ||
 			name == "ip-id" || name == "ip-id-seq" || name == "repeats" || name == "dup" ||
 			name == "dup-ttl" || name == "dpi-desync-fooling" || name == "filter-tcp" ||
 			name == "filter-udp" || name == "filter-l7" || name == "wf-tcp" || name == "wf-udp" {
-			_, _ = next()
 			cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("--%s требует raw sockets/root и пропущен", name))
 			return
 		}

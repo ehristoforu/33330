@@ -185,6 +185,20 @@ func TestHostFiltersAndWSSizeAdapt(t *testing.T) {
 	}
 }
 
+func TestShortWTimeoutAndWSSizeCompatibility(t *testing.T) {
+	cfg, err := ParseConfig([]string{"-W0.8:2:16384", "-W2:2"})
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if cfg.TLSTimeoutMS != 800 || cfg.TLSToCountLim != 2 || cfg.TLSToBytesLim != 16384 {
+		t.Fatalf("timeout = %d/%d/%d", cfg.TLSTimeoutMS, cfg.TLSToCountLim, cfg.TLSToBytesLim)
+	}
+	g := cfg.Groups[0]
+	if !g.WSSize || g.WSSizeClamp != 1024 || g.WSSizeRestore != 2097152 {
+		t.Fatalf("wssize short compatibility: %+v", g)
+	}
+}
+
 func TestCircularSelectionRotates(t *testing.T) {
 	cfg := defaultConfig()
 	cfg.Circular = true
