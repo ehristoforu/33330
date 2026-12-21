@@ -235,7 +235,7 @@ func isSpecificGooglevideoNode(host string) bool {
 	return strings.HasSuffix(h, ".googlevideo.com") && strings.Contains(h, "---sn-")
 }
 
-func buildDNSQuery(host string) []byte {
+func buildDNSQueryWire(host string) []byte {
 	name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
 	if name == "" || len(name) > 253 {
 		return nil

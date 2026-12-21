@@ -30,7 +30,7 @@ func (d *dnsResolver) resolveHostIPv4(host string) []netip.Addr {
 		return ips
 	}
 	d.hostMu.Unlock()
-	query := buildDNSQuery(name)
+	query := buildDNSQueryWire(name)
 	if len(query) == 0 {
 		return nil
 	}
