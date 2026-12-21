@@ -50,7 +50,9 @@ func (m *udpManager) close() {
 	for _, f := range m.flows {
 		f.mu.Lock()
 		f.closed = true
-		_ = f.conn.Close()
+		if f.conn != nil {
+			_ = f.conn.Close()
+		}
 		f.mu.Unlock()
 	}
 	m.flows = make(map[udpFlowKey]*udpFlow)
@@ -100,8 +102,8 @@ func (m *udpManager) createFlow(key udpFlowKey, payload []byte, write func([]byt
 	if conn == nil {
 		if decision != routeBypass {
 			g = m.e.selectUDPGroup(int(key.dst.Port()), key.dst.Addr(), payload)
-			if g != nil && g.RST {
-				return nil
+			if g != nil && (g.RST || g.DropQuic) {
+				return &udpFlow{key: key, group: g, last: time.Now()}
 			}
 		}
 		target := key.dst
@@ -117,10 +119,10 @@ func (m *udpManager) createFlow(key udpFlowKey, payload []byte, write func([]byt
 		}
 		conn = udpConn
 	}
+	flow := &udpFlow{key: key, conn: conn, group: g, last: time.Now()}
 	if g != nil {
 		m.e.stats.groupCall(g.ID)
 	}
-	flow := &udpFlow{key: key, conn: conn, group: g, last: time.Now()}
 	go m.readLoop(flow, write)
 	return flow
 }
@@ -132,6 +134,8 @@ func (m *udpManager) sendFlow(flow *udpFlow, payload []byte) {
 			return
 		}
 		if g.DropQuic {
+			m.e.stats.quicDrop()
+			m.e.logLimited("quicdrop", "QUIC: пакет отброшен для перехода на TCP · %s:%d", flow.key.dst.Addr(), flow.key.dst.Port())
 			return
 		}
 	}

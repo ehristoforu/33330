@@ -13,11 +13,11 @@ import (
 
 func (e *Engine) readServerPrefix(remote *net.TCPConn, initial []byte, g *Group) ([]byte, int, error) {
 	timeout := e.cfg.TLSTimeoutMS
-	if g != nil && g.TimeoutMS > 0 {
-		timeout = g.TimeoutMS
+	if timeout < 1200 {
+		timeout = 1200
 	}
-	if timeout <= 0 {
-		timeout = 2500
+	if timeout > 4500 {
+		timeout = 4500
 	}
 	_ = remote.SetReadDeadline(time.Now().Add(time.Duration(timeout) * time.Millisecond))
 	readSize := 4096

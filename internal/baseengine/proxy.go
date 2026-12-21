@@ -1,16 +1,14 @@
 package baseengine
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net"
 	"net/netip"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 type targetAddr struct {
@@ -21,11 +19,11 @@ type targetAddr struct {
 }
 
 func (t targetAddr) dialHost() string {
-	if t.Host != "" {
-		return t.Host
-	}
 	if t.IP.IsValid() {
 		return t.IP.Unmap().String()
+	}
+	if t.Host != "" {
+		return t.Host
 	}
 	return ""
 }
@@ -97,67 +95,8 @@ func (e *Engine) dialTCP(parent context.Context, g *Group, target targetAddr) (*
 	_ = tcp.SetNoDelay(true)
 	_ = tcp.SetKeepAlive(true)
 	_ = tcp.SetKeepAlivePeriod(30 * time.Second)
-	if e.cfg.TimeoutMS > 0 {
-		if raw, err := tcp.SyscallConn(); err == nil {
-			_ = raw.Control(func(fd uintptr) {
-				_ = unix.SetsockoptInt(int(fd), unix.IPPROTO_TCP, unix.TCP_USER_TIMEOUT, e.cfg.TimeoutMS)
-			})
-		}
-	}
 	applyPostConnectTuning(tcp, g, port)
 	return tcp, nil
-}
-
-func readInitial(conn net.Conn, max int) ([]byte, bool, error) {
-	if max < 4096 {
-		max = 4096
-	}
-	buf := make([]byte, max)
-	_ = conn.SetReadDeadline(time.Now().Add(800 * time.Millisecond))
-	n, err := conn.Read(buf)
-	if n == 0 {
-		_ = conn.SetReadDeadline(time.Time{})
-		if err != nil {
-			var ne net.Error
-			if errors.As(err, &ne) && ne.Timeout() {
-				return nil, false, nil
-			}
-			return nil, false, err
-		}
-		return nil, false, nil
-	}
-	for n < max {
-		need := 0
-		if n < 6 && buf[0] == 0x16 && (n < 2 || buf[1] == 0x03) {
-			need = 6
-		} else if isTLSClientHello(buf[:n]) {
-			recLen := int(tlsU16(buf[:n], 3))
-			total := recLen + 5
-			if total > n && total <= max {
-				need = total
-			}
-		} else if isHTTPRequest(buf[:n]) {
-			if !bytes.Contains(buf[:n], []byte("\r\n\r\n")) && !bytes.Contains(buf[:n], []byte("\n\n")) {
-				need = n + 1
-			}
-		}
-		if need <= n {
-			break
-		}
-		_ = conn.SetReadDeadline(time.Now().Add(120 * time.Millisecond))
-		m, rerr := conn.Read(buf[n:])
-		if m > 0 {
-			n += m
-		}
-		if rerr != nil {
-			break
-		}
-		if m == 0 {
-			break
-		}
-	}
-	_ = conn.SetReadDeadline(time.Time{})
-	return buf[:n], true, nil
 }
 
 func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
@@ -171,6 +110,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 		return
 	}
 	e.stats.tcpConn()
+	defer e.stats.tcpDone()
 	initial, hasData, err := readInitial(client, e.cfg.BufSize)
 	if err != nil {
 		_ = client.Close()
@@ -191,6 +131,16 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 	if host == "" {
 		host = normalizeHost(target.Host)
 	}
+	if !target.IP.IsValid() && target.Host != "" {
+		h := normalizeHost(target.Host)
+		if parsed, perr := netip.ParseAddr(h); perr == nil {
+			target.IP = parsed.Unmap()
+		} else if e.dns != nil && h != "localhost" && !strings.HasSuffix(h, ".local") {
+			if ips := e.dns.resolveHostIPv4(h); len(ips) > 0 {
+				target.IP = ips[0]
+			}
+		}
+	}
 	if e.warp != nil {
 		decision := e.warp.routeFor(target, host)
 		if decision == routeBypass {
@@ -209,6 +159,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 	tried := make(map[int]bool)
 	failure := 0
 	usedDirect := false
+	validate := isTLSClientHello(initial) || isHTTPRequest(initial)
 	for {
 		g := e.selectTCPGroup(target.effectiveIP(), target.Port, initial, host, tried, failure)
 		if g == nil {
@@ -217,6 +168,9 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 				return
 			}
 			usedDirect = true
+			if failure != 0 {
+				e.logLimited("direct", "DPI: группы исчерпаны, прямое соединение · %s:%d", host, target.Port)
+			}
 			remote, derr := e.dialTCP(nil, nil, target)
 			if derr != nil {
 				_ = client.Close()
@@ -239,6 +193,8 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 		remote, derr := e.dialTCP(nil, g, target)
 		if derr != nil {
 			e.stats.groupFail(g.ID)
+			e.stats.cascadeFail()
+			e.logLimited("gconn", "DPI: группа #%d не соединилась · %s:%d · %v", g.ID, host, target.Port, derr)
 			failure = DetectConn
 			continue
 		}
@@ -246,23 +202,51 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 		if serr := e.sendInitial(remote, initial, g, &attemptInfo, target.effectiveIP()); serr != nil {
 			_ = remote.Close()
 			e.stats.groupFail(g.ID)
+			e.stats.cascadeFail()
+			e.logLimited("gsend", "DPI: группа #%d ошибка отправки · %s:%d · %v", g.ID, host, target.Port, serr)
 			failure = DetectConn
 			continue
 		}
 		var prefix []byte
-		validate := e.hasCascade(target.effectiveIP(), target.Port, initial, host, g.ID)
 		if validate {
 			var detect int
 			prefix, detect, _ = e.readServerPrefix(remote, initial, g)
 			if detect != 0 {
 				_ = remote.Close()
 				e.stats.groupFail(g.ID)
+				e.stats.cascadeFail()
+				e.logLimited("gdetect", "DPI: группа #%d отклонена (%s) · %s:%d", g.ID, detectLabel(detect), hostOrIP(host, target), target.Port)
 				failure = detect
 				continue
 			}
 		}
+		if failure != 0 {
+			e.logLimited("gwin", "DPI: соединение через группу #%d · %s:%d", g.ID, hostOrIP(host, target), target.Port)
+		}
 		e.hostCachePut(host, g.ID)
 		e.relay(client, remote, prefix, g)
 		return
+	}
+}
+
+func hostOrIP(host string, target targetAddr) string {
+	if host != "" {
+		return host
+	}
+	return target.dialHost()
+}
+
+func detectLabel(detect int) string {
+	switch detect {
+	case DetectTLS:
+		return "TLS-подмена"
+	case DetectHTTP:
+		return "HTTP-блок"
+	case DetectTO:
+		return "таймаут"
+	case DetectConn:
+		return "соединение"
+	default:
+		return "сбой"
 	}
 }

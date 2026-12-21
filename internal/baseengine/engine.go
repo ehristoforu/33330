@@ -26,6 +26,8 @@ type Engine struct {
 	sem      chan struct{}
 	hostMu   sync.Mutex
 	hosts    map[string]hostCacheEntry
+	logMu    sync.Mutex
+	lastLogs map[string]time.Time
 	tun      *tunRuntime
 	dns      *dnsResolver
 	udp      *udpManager
@@ -37,12 +39,13 @@ type Engine struct {
 func NewEngine(cfg *Config) *Engine {
 	ctx, cancel := context.WithCancel(context.Background())
 	e := &Engine{
-		cfg:    cfg,
-		stats:  newStats(cfg, Version),
-		ctx:    ctx,
-		cancel: cancel,
-		sem:    make(chan struct{}, cfg.MaxOpen),
-		hosts:  make(map[string]hostCacheEntry),
+		cfg:      cfg,
+		stats:    newStats(cfg, Version),
+		ctx:      ctx,
+		cancel:   cancel,
+		sem:      make(chan struct{}, cfg.MaxOpen),
+		hosts:    make(map[string]hostCacheEntry),
+		lastLogs: make(map[string]time.Time),
 	}
 	e.autoTTL = newAutoTTLCache(e.stats)
 	e.dns = newDNSResolver(cfg, e)
@@ -54,6 +57,25 @@ func NewEngine(cfg *Config) *Engine {
 
 func (e *Engine) logf(format string, args ...any) {
 	fmt.Printf("[base] "+format+"\n", args...)
+}
+
+func (e *Engine) logLimited(key, format string, args ...any) {
+	e.logMu.Lock()
+	if last, ok := e.lastLogs[key]; ok && time.Since(last) < 5*time.Second {
+		e.logMu.Unlock()
+		return
+	}
+	if len(e.lastLogs) > 128 {
+		now := time.Now()
+		for k, at := range e.lastLogs {
+			if now.Sub(at) > 30*time.Second {
+				delete(e.lastLogs, k)
+			}
+		}
+	}
+	e.lastLogs[key] = time.Now()
+	e.logMu.Unlock()
+	e.logf(format, args...)
 }
 
 func (e *Engine) acquire() bool {
@@ -94,41 +116,6 @@ func (e *Engine) Stop() {
 			e.udp.close()
 		}
 	})
-}
-
-func (e *Engine) hostCacheCount() uint64 {
-	e.hostMu.Lock()
-	defer e.hostMu.Unlock()
-	return uint64(len(e.hosts))
-}
-
-func (e *Engine) hostCacheGet(host string) (int, bool) {
-	if !e.cfg.HostCache || host == "" {
-		return 0, false
-	}
-	e.hostMu.Lock()
-	defer e.hostMu.Unlock()
-	entry, ok := e.hosts[host]
-	if !ok || time.Now().After(entry.expire) {
-		return 0, false
-	}
-	return entry.groupID, true
-}
-
-func (e *Engine) hostCachePut(host string, groupID int) {
-	if !e.cfg.HostCache || host == "" {
-		return
-	}
-	ttl := e.cfg.CacheTTL
-	if ttl <= 0 {
-		ttl = 600
-	}
-	e.hostMu.Lock()
-	if len(e.hosts) > 4096 {
-		e.hosts = make(map[string]hostCacheEntry)
-	}
-	e.hosts[host] = hostCacheEntry{groupID: groupID, expire: time.Now().Add(time.Duration(ttl) * time.Second)}
-	e.hostMu.Unlock()
 }
 
 func groupMatchesPort(g *Group, port int) bool {
@@ -185,7 +172,7 @@ func (e *Engine) matchTCPFilters(g *Group, dst netip.Addr, port int, buf []byte,
 func (e *Engine) selectTCPGroup(dst netip.Addr, port int, buf []byte, host string, tried map[int]bool, failure int) *Group {
 	if cached, ok := e.hostCacheGet(host); ok {
 		for _, g := range e.cfg.Groups {
-			if g.ID == cached && !tried[g.ID] && (g.Detect == 0 || (failure != 0 && g.Detect&failure != 0)) {
+			if g.ID == cached && !tried[g.ID] && (g.Detect == 0 || failure != 0) {
 				if e.matchTCPFilters(g, dst, port, buf, host) {
 					e.stats.hostCacheHit()
 					return g
@@ -198,22 +185,27 @@ func (e *Engine) selectTCPGroup(dst netip.Addr, port int, buf []byte, host strin
 		start := int(atomic.AddUint64(&e.rotate, 1)-1) % len(order)
 		order = append(append([]*Group{}, order[start:]...), order[:start]...)
 	}
-	for _, g := range order {
-		if tried[g.ID] {
-			continue
-		}
-		if failure == 0 {
-			if g.Detect != 0 {
+	pick := func(match func(*Group) bool) *Group {
+		for _, g := range order {
+			if tried[g.ID] || !match(g) {
 				continue
 			}
-		} else if g.Detect != 0 && g.Detect&failure == 0 {
-			continue
+			if e.matchTCPFilters(g, dst, port, buf, host) {
+				return g
+			}
 		}
-		if e.matchTCPFilters(g, dst, port, buf, host) {
-			return g
-		}
+		return nil
 	}
-	return nil
+	if failure == 0 {
+		return pick(func(g *Group) bool { return g.Detect == 0 })
+	}
+	if g := pick(func(g *Group) bool { return g.Detect&failure != 0 }); g != nil {
+		return g
+	}
+	if g := pick(func(g *Group) bool { return g.Detect == 0 }); g != nil {
+		return g
+	}
+	return pick(func(g *Group) bool { return g.Detect != 0 })
 }
 
 func (e *Engine) hasCascade(dst netip.Addr, port int, buf []byte, host string, current int) bool {
@@ -249,7 +241,7 @@ func (e *Engine) selectUDPGroup(port int, dst netip.Addr, payload []byte) *Group
 			}
 			continue
 		}
-		if mask&ProtoQUIC != 0 && isQUICInitial(payload) {
+		if mask&ProtoQUIC != 0 && (isQUICInitial(payload) || (port == 443 && isQUICLongHeader(payload))) {
 			return g
 		}
 		if mask&ProtoDiscord != 0 && isDiscordSTUN(payload) {

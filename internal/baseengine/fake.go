@@ -387,8 +387,27 @@ func buildFake(g *Group, buf []byte, info *ProtoInfo, cursor, chunkLen int) []by
 	return fake
 }
 
+func isQUICLongHeader(buf []byte) bool {
+	if len(buf) < 7 || buf[0]&0x80 == 0 || buf[0]&0x40 == 0 {
+		return false
+	}
+	ver := uint32(buf[1])<<24 | uint32(buf[2])<<16 | uint32(buf[3])<<8 | uint32(buf[4])
+	if ver == 0 {
+		return false
+	}
+	dcidLen := int(buf[5])
+	if dcidLen < 1 || dcidLen > 20 || len(buf) < 7+dcidLen {
+		return false
+	}
+	scidLen := int(buf[6+dcidLen])
+	if scidLen > 20 || len(buf) < 7+dcidLen+scidLen {
+		return false
+	}
+	return true
+}
+
 func isQUICInitial(buf []byte) bool {
-	if len(buf) < 64 || buf[0]&0x80 == 0 {
+	if !isQUICLongHeader(buf) {
 		return false
 	}
 	ver := uint32(buf[1])<<24 | uint32(buf[2])<<16 | uint32(buf[3])<<8 | uint32(buf[4])
@@ -397,8 +416,10 @@ func isQUICInitial(buf []byte) bool {
 		return buf[0]&0x30 == 0x00
 	case 0x6b3343cf:
 		return buf[0]&0x30 == 0x10
+	case 0xff000020, 0xff000021, 0xff000022:
+		return buf[0]&0x30 == 0x00
 	}
-	return false
+	return buf[0]&0x30 == 0x00
 }
 
 func isDiscordSTUN(buf []byte) bool {
@@ -438,7 +459,7 @@ func buildQUICV2Upgrade(in []byte) []byte {
 }
 
 func randomizeQUICInitial(buf []byte) {
-	if len(buf) < 20 || !isQUICInitial(buf) {
+	if len(buf) < 8 || !isQUICInitial(buf) {
 		return
 	}
 	dcidLen := int(buf[5])

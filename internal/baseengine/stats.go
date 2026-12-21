@@ -17,12 +17,22 @@ type StatsSnapshot struct {
 	Running        bool        `json:"running"`
 	Version        string      `json:"version"`
 	TotalTCP       uint64      `json:"totalTcp"`
+	ActiveTCP      uint64      `json:"activeTcp"`
 	TotalUDP       uint64      `json:"totalUdp"`
 	TxBytes        uint64      `json:"txBytes"`
 	RxBytes        uint64      `json:"rxBytes"`
 	HostCacheCount uint64      `json:"hostCacheCount"`
 	HostCacheHits  uint64      `json:"hostCacheHits"`
 	AutoTTLHits    uint64      `json:"autoTtlHits"`
+	DohQueries     uint64      `json:"dohQueries"`
+	DohFails       uint64      `json:"dohFails"`
+	DnsFallback    uint64      `json:"dnsFallback"`
+	DnsFails       uint64      `json:"dnsFails"`
+	DnsSuppressed  uint64      `json:"dnsSuppressed"`
+	DnsFiltered    uint64      `json:"dnsFiltered"`
+	YoutubeDns     uint64      `json:"youtubeDns"`
+	QuicDropped    uint64      `json:"quicDropped"`
+	CascadeFails   uint64      `json:"cascadeFails"`
 	Groups         []GroupStat `json:"groups"`
 }
 
@@ -36,6 +46,16 @@ type Stats struct {
 	rxBytes       uint64
 	hostCacheHits uint64
 	autoTTLHits   uint64
+	activeTCP     uint64
+	dohQueries    uint64
+	dohFails      uint64
+	dnsFallback   uint64
+	dnsFails      uint64
+	dnsSuppressed uint64
+	dnsFiltered   uint64
+	youtubeDns    uint64
+	quicDropped   uint64
+	cascadeFails  uint64
 	calls         []uint64
 	fails         []uint64
 	pri           []int
@@ -56,6 +76,69 @@ func newStats(cfg *Config, version string) *Stats {
 func (s *Stats) tcpConn() {
 	s.mu.Lock()
 	s.totalTCP++
+	s.activeTCP++
+	s.mu.Unlock()
+}
+
+func (s *Stats) tcpDone() {
+	s.mu.Lock()
+	if s.activeTCP > 0 {
+		s.activeTCP--
+	}
+	s.mu.Unlock()
+}
+
+func (s *Stats) dohQuery() {
+	s.mu.Lock()
+	s.dohQueries++
+	s.mu.Unlock()
+}
+
+func (s *Stats) dohFail() {
+	s.mu.Lock()
+	s.dohFails++
+	s.mu.Unlock()
+}
+
+func (s *Stats) dnsFallbackHit() {
+	s.mu.Lock()
+	s.dnsFallback++
+	s.mu.Unlock()
+}
+
+func (s *Stats) dnsFail() {
+	s.mu.Lock()
+	s.dnsFails++
+	s.mu.Unlock()
+}
+
+func (s *Stats) dnsSuppress() {
+	s.mu.Lock()
+	s.dnsSuppressed++
+	s.mu.Unlock()
+}
+
+func (s *Stats) dnsFilterIP() {
+	s.mu.Lock()
+	s.dnsFiltered++
+	s.mu.Unlock()
+}
+
+func (s *Stats) youtubeDNS() {
+	s.mu.Lock()
+	s.youtubeDns++
+	s.mu.Unlock()
+}
+
+func (s *Stats) quicDrop() {
+	s.mu.Lock()
+	s.quicDropped++
+	s.mu.Unlock()
+}
+
+func (s *Stats) cascadeFail() {
+	s.mu.Lock()
+	s.cascadeFails++
 	s.mu.Unlock()
 }
 
@@ -136,12 +219,22 @@ func (s *Stats) snapshot() StatsSnapshot {
 		Running:        true,
 		Version:        s.version,
 		TotalTCP:       s.totalTCP,
+		ActiveTCP:      s.activeTCP,
 		TotalUDP:       s.totalUDP,
 		TxBytes:        s.txBytes,
 		RxBytes:        s.rxBytes,
 		HostCacheCount: cacheCount,
 		HostCacheHits:  s.hostCacheHits,
 		AutoTTLHits:    s.autoTTLHits,
+		DohQueries:     s.dohQueries,
+		DohFails:       s.dohFails,
+		DnsFallback:    s.dnsFallback,
+		DnsFails:       s.dnsFails,
+		DnsSuppressed:  s.dnsSuppressed,
+		DnsFiltered:    s.dnsFiltered,
+		YoutubeDns:     s.youtubeDns,
+		QuicDropped:    s.quicDropped,
+		CascadeFails:   s.cascadeFails,
 		Groups:         groups,
 	}
 }

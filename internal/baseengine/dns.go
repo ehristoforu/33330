@@ -3,8 +3,6 @@ package baseengine
 import (
 	"context"
 	"encoding/binary"
-	"errors"
-	"io"
 	"net"
 	"net/netip"
 	"strings"
@@ -18,11 +16,24 @@ type dnsCacheEntry struct {
 }
 
 type dnsResolver struct {
-	cfg       *Config
-	e         *Engine
-	upstreams []string
-	mu        sync.Mutex
-	cache     map[string]dnsCacheEntry
+	cfg            *Config
+	e              *Engine
+	upstreams      []string
+	mu             sync.Mutex
+	cache          map[string]dnsCacheEntry
+	dohMu          sync.Mutex
+	dohDead        map[string]time.Time
+	logMu          sync.Mutex
+	lastLog        time.Time
+	youtubeDohOnce sync.Once
+	generalDohOnce sync.Once
+	hostMu         sync.Mutex
+	hostIPs        map[string]hostIPEntry
+}
+
+type hostIPEntry struct {
+	ips    []netip.Addr
+	expire time.Time
 }
 
 var publicDNS = []string{"1.1.1.1:53", "8.8.8.8:53", "77.88.8.8:53", "9.9.9.9:53"}
@@ -38,10 +49,10 @@ func newDNSResolver(cfg *Config, e *Engine) *dnsResolver {
 		seen[s] = true
 		list = append(list, s)
 	}
-	for _, s := range cfg.DNSServers {
+	for _, s := range publicDNS {
 		add(s)
 	}
-	for _, s := range publicDNS {
+	for _, s := range cfg.DNSServers {
 		add(s)
 	}
 	if len(list) == 0 {
@@ -52,6 +63,8 @@ func newDNSResolver(cfg *Config, e *Engine) *dnsResolver {
 		e:         e,
 		upstreams: list,
 		cache:     make(map[string]dnsCacheEntry),
+		dohDead:   make(map[string]time.Time),
+		hostIPs:   make(map[string]hostIPEntry),
 	}
 }
 
@@ -84,6 +97,17 @@ func isLoopbackDNS(s string) bool {
 	return host == "127.0.0.1" || host == "::1" || strings.EqualFold(host, "localhost")
 }
 
+func (d *dnsResolver) logLimited(format string, args ...any) {
+	d.logMu.Lock()
+	if time.Since(d.lastLog) < 5*time.Second {
+		d.logMu.Unlock()
+		return
+	}
+	d.lastLog = time.Now()
+	d.logMu.Unlock()
+	d.e.logf(format, args...)
+}
+
 func (d *dnsResolver) cacheKey(query []byte) string {
 	if len(query) <= 2 {
 		return ""
@@ -91,8 +115,21 @@ func (d *dnsResolver) cacheKey(query []byte) string {
 	return string(query[2:])
 }
 
+func suppressQType(qtype uint16) bool {
+	return qtype == 28 || qtype == 64 || qtype == 65
+}
+
 func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr, dstPort uint16, payload []byte, write func([]byte)) {
 	if len(payload) < 12 {
+		return
+	}
+	if q, ok := parseDNSQuestion(payload); ok && suppressQType(q.qtype) {
+		d.e.stats.dnsSuppress()
+		if resp := synthesizeDNSReply(payload, q, 0, nil); resp != nil {
+			if pkt := buildUDPPacket(dst, dstPort, src, srcPort, resp); pkt != nil {
+				write(pkt)
+			}
+		}
 		return
 	}
 	key := d.cacheKey(payload)
@@ -103,6 +140,9 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 		if ok && time.Now().Before(entry.expires) {
 			resp := append([]byte(nil), entry.resp...)
 			copy(resp[:2], payload[:2])
+			if q, qok := parseDNSQuestion(payload); qok && q.qtype == 1 && isYouTubeEcosystem(q.name) {
+				reorderCleanIPv4(resp)
+			}
 			if pkt := buildUDPPacket(dst, dstPort, src, srcPort, resp); pkt != nil {
 				write(pkt)
 			}
@@ -111,11 +151,13 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 	}
 	query := append([]byte(nil), payload...)
 	go func() {
-		resp, err := d.resolveRaw(query)
+		resp, err := d.resolveProcessed(query)
 		if err != nil || len(resp) < 12 {
 			resp = dnsServfail(query)
-		} else if d.e.warp != nil {
-			d.e.warp.noteDNSResponse(query, resp)
+		} else {
+			if d.e.warp != nil {
+				d.e.warp.noteDNSResponse(query, resp)
+			}
 		}
 		if err == nil && key != "" && len(resp) >= 12 && resp[3]&0x0f == 0 && binary.BigEndian.Uint16(resp[6:8]) > 0 {
 			ttl := dnsMinTTL(resp)
@@ -134,115 +176,66 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 	}()
 }
 
-func (d *dnsResolver) resolveRaw(query []byte) ([]byte, error) {
-	var lastErr error
-	for _, server := range d.upstreams {
-		resp, err := d.queryUDP(server, query, 1500*time.Millisecond)
-		if err == nil && len(resp) >= 12 {
-			if len(resp) >= 4 && resp[2]&0x02 != 0 {
-				tcpResp, tcpErr := d.queryTCP(server, query, 2*time.Second)
-				if tcpErr == nil && len(tcpResp) >= 12 {
-					return tcpResp, nil
-				}
-			}
+func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
+	q, ok := parseDNSQuestion(query)
+	if ok && suppressQType(q.qtype) {
+		if resp := synthesizeDNSReply(query, q, 0, nil); resp != nil {
 			return resp, nil
 		}
-		lastErr = err
 	}
-	for _, server := range d.upstreams {
-		resp, err := d.queryTCP(server, query, 2*time.Second)
-		if err == nil && len(resp) >= 12 {
-			return resp, nil
+	resp, err := d.resolveEncrypted(query, q, ok)
+	if err != nil {
+		d.e.stats.dnsFallbackHit()
+		d.logLimited("DNS: шифрованный резолвер недоступен (%s), резерв UDP", err.Error())
+		resp, err = d.resolveRaw(query)
+		if err != nil {
+			d.e.stats.dnsFail()
+			return nil, err
 		}
-		lastErr = err
+	} else {
+		d.e.stats.dohQuery()
+		if ok && q.qtype == 1 && isYouTubeEcosystem(q.name) {
+			d.youtubeDohOnce.Do(func() {
+				d.e.logf("DNS: шифрованный резолвер активен · YouTube — чистый пул")
+			})
+		} else {
+			d.generalDohOnce.Do(func() { d.e.logf("DNS: шифрованный резолвер активен · пул DoH") })
+		}
 	}
-	if lastErr == nil {
-		lastErr = errors.New("dns: no upstreams")
-	}
-	return nil, lastErr
-}
-
-func (d *dnsResolver) queryUDP(server string, query []byte, timeout time.Duration) ([]byte, error) {
-	dialer := net.Dialer{Timeout: timeout}
-	ctx, cancel := context.WithTimeout(d.e.ctx, timeout)
-	defer cancel()
-	conn, err := dialer.DialContext(ctx, "udp", server)
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(timeout))
-	if _, err := conn.Write(query); err != nil {
-		return nil, err
-	}
-	buf := make([]byte, 4096)
-	n, err := conn.Read(buf)
-	if err != nil {
-		return nil, err
-	}
-	return append([]byte(nil), buf[:n]...), nil
-}
-
-func (d *dnsResolver) queryTCP(server string, query []byte, timeout time.Duration) ([]byte, error) {
-	dialer := net.Dialer{Timeout: timeout}
-	ctx, cancel := context.WithTimeout(d.e.ctx, timeout)
-	defer cancel()
-	conn, err := dialer.DialContext(ctx, "tcp", server)
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(timeout))
-	if len(query) > 65535 {
-		return nil, errors.New("dns query too large")
-	}
-	frame := make([]byte, 2+len(query))
-	binary.BigEndian.PutUint16(frame[:2], uint16(len(query)))
-	copy(frame[2:], query)
-	if _, err := conn.Write(frame); err != nil {
-		return nil, err
-	}
-	var lenBuf [2]byte
-	if _, err := io.ReadFull(conn, lenBuf[:]); err != nil {
-		return nil, err
-	}
-	rlen := int(binary.BigEndian.Uint16(lenBuf[:]))
-	if rlen <= 0 || rlen > 65535 {
-		return nil, errors.New("dns tcp bad length")
-	}
-	resp := make([]byte, rlen)
-	if _, err := io.ReadFull(conn, resp); err != nil {
-		return nil, err
+	if ok && q.qtype == 1 && isYouTubeEcosystem(q.name) {
+		d.e.stats.youtubeDNS()
+		if reorderCleanIPv4(resp) {
+			d.e.stats.dnsFilterIP()
+		}
 	}
 	return resp, nil
 }
 
-func (e *Engine) proxyDNSTCP(client net.Conn) {
-	defer client.Close()
-	var lenBuf [2]byte
-	for {
-		if _, err := io.ReadFull(client, lenBuf[:]); err != nil {
-			return
-		}
-		qlen := int(binary.BigEndian.Uint16(lenBuf[:]))
-		if qlen <= 0 || qlen > 65535 {
-			return
-		}
-		query := make([]byte, qlen)
-		if _, err := io.ReadFull(client, query); err != nil {
-			return
-		}
-		resp, err := e.dns.resolveRaw(query)
-		if err != nil || len(resp) < 12 {
-			resp = dnsServfail(query)
-		} else if e.warp != nil {
-			e.warp.noteDNSResponse(query, resp)
-		}
-		frame := make([]byte, 2+len(resp))
-		binary.BigEndian.PutUint16(frame[:2], uint16(len(resp)))
-		copy(frame[2:], resp)
-		if _, err := client.Write(frame); err != nil {
-			return
+func (d *dnsResolver) resolveEncrypted(query []byte, q dnsQuestion, hasQuestion bool) ([]byte, error) {
+	if hasQuestion && q.qtype == 1 && isYouTubeEcosystem(q.name) && !isSpecificGooglevideoNode(q.name) {
+		resp, err := d.raceDoH(d.e.ctx, query, dohYoutubeCleanEU, 2200*time.Millisecond)
+		if err == nil && len(resp) >= 12 {
+			if allIPv4Throttled(resp) {
+				altCtx, cancel := context.WithTimeout(d.e.ctx, 800*time.Millisecond)
+				alt, altErr := d.raceDoH(altCtx, query, dohYouTubeAltPool, 650*time.Millisecond)
+				cancel()
+				if altErr == nil && hasCleanIPv4(alt) {
+					d.e.stats.dnsFilterIP()
+					return alt, nil
+				}
+			}
+			return resp, nil
 		}
 	}
+	if hasQuestion && isRussianDomesticDomain(q.name) {
+		if resp, err := d.raceDoH(d.e.ctx, query, dohRuPool, 2200*time.Millisecond); err == nil {
+			return resp, nil
+		}
+	}
+	resp, err := d.raceDoH(d.e.ctx, query, dohGeneralPool, 2200*time.Millisecond)
+	if err == nil {
+		return resp, nil
+	}
+	d.e.stats.dohFail()
+	return nil, err
 }
