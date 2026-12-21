@@ -20,5 +20,8 @@ for pair in "arm64-v8a arm64"; do
   CGO_ENABLED=0 GOOS=android GOARCH="$goarch" \
     go build -buildmode=pie -trimpath -ldflags="-s -w -checklinkname=0" \
     -o "$OUT/$abi/libframecraft_base.so" ./cmd/framecraft-base
+  CGO_ENABLED=0 GOOS=android GOARCH="$goarch" \
+    go build -buildmode=pie -trimpath -ldflags="-s -w -checklinkname=0" \
+    -o "$OUT/$abi/libframecraft_modes.so" ./cmd/framecraft-modes
 done
 echo "done: $OUT"

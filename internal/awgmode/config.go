@@ -1,0 +1,195 @@
+package awgmode
+
+import (
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+type AwgParams struct {
+	Jc   int    `json:"jc"`
+	Jmin int    `json:"jmin"`
+	Jmax int    `json:"jmax"`
+	S1   int    `json:"s1"`
+	S2   int    `json:"s2"`
+	S3   int    `json:"s3"`
+	S4   int    `json:"s4"`
+	H1   uint32 `json:"h1"`
+	H2   uint32 `json:"h2"`
+	H3   uint32 `json:"h3"`
+	H4   uint32 `json:"h4"`
+	I1   string `json:"i1"`
+	I2   string `json:"i2"`
+	I3   string `json:"i3"`
+	I4   string `json:"i4"`
+	I5   string `json:"i5"`
+}
+
+type Config struct {
+	Endpoint      string    `json:"endpoint"`
+	PrivateKey    string    `json:"privateKey"`
+	PeerPublicKey string    `json:"peerPublicKey"`
+	PresharedKey  string    `json:"presharedKey"`
+	Reserved      []int     `json:"reserved"`
+	AddressV4     string    `json:"addressV4"`
+	AddressV6     string    `json:"addressV6"`
+	MTU           int       `json:"mtu"`
+	Keepalive     int       `json:"keepalive"`
+	Awg           AwgParams `json:"awg"`
+}
+
+func ParseConfig(raw []byte) (Config, error) {
+	var cfg Config
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return cfg, fmt.Errorf("config json: %w", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return cfg, err
+	}
+	return cfg, nil
+}
+
+func (c Config) Validate() error {
+	if strings.TrimSpace(c.Endpoint) == "" || !strings.Contains(c.Endpoint, ":") {
+		return fmt.Errorf("endpoint: host:port")
+	}
+	if _, err := keyToHex(c.PrivateKey); err != nil {
+		return fmt.Errorf("privateKey: %w", err)
+	}
+	if _, err := keyToHex(c.PeerPublicKey); err != nil {
+		return fmt.Errorf("peerPublicKey: %w", err)
+	}
+	if strings.TrimSpace(c.PresharedKey) != "" {
+		if _, err := keyToHex(c.PresharedKey); err != nil {
+			return fmt.Errorf("presharedKey: %w", err)
+		}
+	}
+	if len(c.Reserved) != 0 && len(c.Reserved) != 3 {
+		return fmt.Errorf("reserved: 3 bytes expected")
+	}
+	if c.Awg.Jc < 0 || c.Awg.Jc > 128 {
+		return fmt.Errorf("awg.jc: 0..128")
+	}
+	if c.Awg.Jmin < 0 || c.Awg.Jmax < 0 || c.Awg.Jmin > 1280 || c.Awg.Jmax > 1280 {
+		return fmt.Errorf("awg.jmin/jmax: 0..1280")
+	}
+	if c.Awg.Jmin > 0 && c.Awg.Jmax > 0 && c.Awg.Jmin > c.Awg.Jmax {
+		return fmt.Errorf("awg.jmin > awg.jmax")
+	}
+	for name, v := range map[string]int{
+		"s1": c.Awg.S1, "s2": c.Awg.S2, "s3": c.Awg.S3, "s4": c.Awg.S4,
+	} {
+		if v < 0 || v > 1280 {
+			return fmt.Errorf("awg.%s: 0..1280", name)
+		}
+	}
+	if c.MTU != 0 && (c.MTU < 576 || c.MTU > 1500) {
+		return fmt.Errorf("mtu: 576..1500")
+	}
+	return nil
+}
+
+func (c Config) ReservedBytes() [3]byte {
+	var out [3]byte
+	for i := 0; i < len(c.Reserved) && i < 3; i++ {
+		if c.Reserved[i] < 0 || c.Reserved[i] > 255 {
+			continue
+		}
+		out[i] = byte(c.Reserved[i])
+	}
+	return out
+}
+
+func (c Config) HasReserved() bool {
+	return len(c.Reserved) == 3 && (c.Reserved[0] != 0 || c.Reserved[1] != 0 || c.Reserved[2] != 0)
+}
+
+func (c Config) ToUAPI() (string, error) {
+	priv, err := keyToHex(c.PrivateKey)
+	if err != nil {
+		return "", err
+	}
+	pub, err := keyToHex(c.PeerPublicKey)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	write := func(k, v string) {
+		if v == "" {
+			return
+		}
+		b.WriteString(k)
+		b.WriteByte('=')
+		b.WriteString(v)
+		b.WriteByte('\n')
+	}
+	write("private_key", priv)
+	write("listen_port", "0")
+	if c.Awg.Jc > 0 {
+		write("jc", strconv.Itoa(c.Awg.Jc))
+		write("jmin", strconv.Itoa(c.Awg.Jmin))
+		write("jmax", strconv.Itoa(c.Awg.Jmax))
+	}
+	for _, pair := range []struct {
+		key string
+		val int
+	}{
+		{"s1", c.Awg.S1}, {"s2", c.Awg.S2}, {"s3", c.Awg.S3}, {"s4", c.Awg.S4},
+	} {
+		if pair.val > 0 {
+			write(pair.key, strconv.Itoa(pair.val))
+		}
+	}
+	for _, pair := range []struct {
+		key string
+		val uint32
+	}{
+		{"h1", c.Awg.H1}, {"h2", c.Awg.H2}, {"h3", c.Awg.H3}, {"h4", c.Awg.H4},
+	} {
+		if pair.val > 0 {
+			write(pair.key, strconv.FormatUint(uint64(pair.val), 10))
+		}
+	}
+	for i, v := range []string{c.Awg.I1, c.Awg.I2, c.Awg.I3, c.Awg.I4, c.Awg.I5} {
+		if strings.TrimSpace(v) != "" {
+			write("i"+strconv.Itoa(i+1), strings.TrimSpace(v))
+		}
+	}
+	write("public_key", pub)
+	if strings.TrimSpace(c.PresharedKey) != "" {
+		psk, err := keyToHex(c.PresharedKey)
+		if err != nil {
+			return "", err
+		}
+		write("preshared_key", psk)
+	}
+	write("endpoint", strings.TrimSpace(c.Endpoint))
+	write("allowed_ip", "0.0.0.0/0")
+	write("allowed_ip", "::/0")
+	ka := c.Keepalive
+	if ka <= 0 {
+		ka = 25
+	}
+	write("persistent_keepalive_interval", strconv.Itoa(ka))
+	return b.String(), nil
+}
+
+func keyToHex(value string) (string, error) {
+	clean := strings.Map(func(r rune) rune {
+		if r == ' ' || r == '\t' || r == '\n' || r == '\r' {
+			return -1
+		}
+		return r
+	}, value)
+	raw, err := base64.StdEncoding.DecodeString(clean)
+	if err != nil {
+		return "", fmt.Errorf("base64: %w", err)
+	}
+	if len(raw) != 32 {
+		return "", fmt.Errorf("expected 32 bytes, got %d", len(raw))
+	}
+	return hex.EncodeToString(raw), nil
+}
