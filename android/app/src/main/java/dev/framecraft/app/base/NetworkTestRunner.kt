@@ -229,7 +229,7 @@ object NetworkTestRunner {
                 raw.tcpNoDelay = true
                 raw.soTimeout = 2200
                 raw.connect(InetSocketAddress(address, port), 2200)
-                val ssl = SSLSocketFactory.getDefault().createSocket(raw, host, port, true) as SSLSocket
+                val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw, host, port, true) as SSLSocket
                 ssl.sslParameters = ssl.sslParameters.apply {
                     serverNames = listOf(SNIHostName("consumer-masque.cloudflareclient.com"))
                 }

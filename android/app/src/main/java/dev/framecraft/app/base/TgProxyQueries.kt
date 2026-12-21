@@ -1,7 +1,7 @@
 package dev.framecraft.app.base
 
 object TgProxyQueries {
-    fun diagnostics(): String = MirrlyQueries.diagnosticSummary()
+    fun diagnosticSummary(): String = MirrlyQueries.diagnosticSummary()
 
     fun statsJson(): String = MirrlyQueries.statsJson()
 

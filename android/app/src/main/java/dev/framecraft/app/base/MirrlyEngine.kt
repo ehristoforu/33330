@@ -33,13 +33,16 @@ object MirrlyEngine {
     @Volatile var verboseLogs: Boolean = false
     @Volatile private var protectHandler: ((Int) -> Boolean)? = null
 
-    private val protectCallback = ProtectSocketCallback { fd ->
-        val handler = protectHandler
-        if (handler == null) 1 else if (runCatching { handler(fd) }.getOrDefault(false)) 1 else 0
+    private val protectCallback = object : ProtectSocketCallback {
+        override fun invoke(fd: Int): Int {
+            val handler = protectHandler
+            return if (handler == null) 1 else if (runCatching { handler(fd) }.getOrDefault(false)) 1 else 0
+        }
     }
 
-    private val logCallback = EngineLogCallback { level, message, _ ->
-        if (verboseLogs && message != null) {
+    private val logCallback = object : EngineLogCallback {
+        override fun invoke(level: Int, message: Pointer?, userData: Pointer?) {
+            if (!verboseLogs || message == null) return
             val text = runCatching { message.getString(0L, "UTF-8") }.getOrNull()
             if (!text.isNullOrBlank()) CoreController.log("[tg] native[$level]: ${text.take(300)}")
         }
