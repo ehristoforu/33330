@@ -149,7 +149,7 @@ func probeIncomingTTL(dst netip.Addr, timeout time.Duration) (int, error) {
 	binary.BigEndian.PutUint16(pkt[4:6], uint16(randomInt(0xffff)+1))
 	binary.BigEndian.PutUint16(pkt[6:8], 1)
 	putChecksum(pkt)
-	if _, err := unix.Sendto(fd, pkt, 0, sockaddr); err != nil {
+	if err := unix.Sendto(fd, pkt, 0, sockaddr); err != nil {
 		return 0, err
 	}
 	deadline := time.Now().Add(timeout)
@@ -190,7 +190,7 @@ func parseTTLControl(oob []byte, isV4 bool) int {
 	}
 	for _, m := range msgs {
 		if isV4 {
-			if m.Level == unix.IPPROTO_IP && (m.Type == unix.IP_TTL || m.Type == unix.IP_RECVTTL) {
+			if m.Header.Level == unix.IPPROTO_IP && (m.Header.Type == unix.IP_TTL || m.Header.Type == unix.IP_RECVTTL) {
 				if len(m.Data) >= 4 {
 					v := int(int32(binary.NativeEndian.Uint32(m.Data[:4])))
 					if v > 0 {
@@ -201,7 +201,7 @@ func parseTTLControl(oob []byte, isV4 bool) int {
 					return int(m.Data[0])
 				}
 			}
-		} else if m.Level == unix.IPPROTO_IPV6 && (m.Type == unix.IPV6_HOPLIMIT || m.Type == unix.IPV6_RECVHOPLIMIT) {
+		} else if m.Header.Level == unix.IPPROTO_IPV6 && (m.Header.Type == unix.IPV6_HOPLIMIT || m.Header.Type == unix.IPV6_RECVHOPLIMIT) {
 			if len(m.Data) >= 4 {
 				v := int(int32(binary.NativeEndian.Uint32(m.Data[:4])))
 				if v > 0 {

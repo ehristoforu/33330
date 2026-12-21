@@ -112,9 +112,7 @@ func (e *Engine) relay(client net.Conn, remote *net.TCPConn, prefix []byte, g *G
 			closeBoth()
 			return
 		}
-		if cw, ok := remote.(interface{ CloseWrite() error }); ok {
-			_ = cw.CloseWrite()
-		}
+		_ = remote.CloseWrite()
 	}()
 	go func() {
 		defer wg.Done()

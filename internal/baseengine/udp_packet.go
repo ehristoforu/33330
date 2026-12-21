@@ -3,6 +3,8 @@ package baseengine
 import (
 	"encoding/binary"
 	"net/netip"
+
+	"gvisor.dev/gvisor/pkg/tcpip"
 )
 
 func isUDPIPv4OrV6(pkt []byte) bool {
