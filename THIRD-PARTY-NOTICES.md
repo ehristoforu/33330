@@ -40,7 +40,7 @@ FrameCraft использует открытые библиотеки, движ�
 | OkHttp (`com.squareup.okhttp3`) | 4.12.0 | Apache-2.0 | [исходники](https://github.com/lysine-dev/okhttp), [Maven Central](https://central.sonatype.com/artifact/com.squareup.okhttp3/okhttp/4.12.0) |
 | JSch (mwiede fork) | 0.2.20 | Revised BSD; JZlib — Revised BSD; jBCrypt — ISC | [mwiede/jsch](https://github.com/mwiede/jsch) |
 | ZXing Core | 3.5.3 | Apache-2.0 | [zxing/zxing](https://github.com/zxing/zxing) |
-| JNA | 5.14.0 | LGPL-2.1-or-later или Apache-2.0 (двойная) | [java-native-access/jna](https://github.com/java-native-access/jna) |
+| JNA | 5.19.1 | LGPL-2.1-or-later или Apache-2.0 (двойная) | [java-native-access/jna](https://github.com/java-native-access/jna) |
 | tor-android | 0.4.8.16 | BSD-3-Clause | [guardianproject/tor-android](https://github.com/guardianproject/tor-android), [Tor](https://github.com/torproject/tor) |
 | jtorctl (через tor-android) | 0.4.5.7 | BSD-3-Clause | [guardianproject/jtorctl](https://github.com/guardianproject/jtorctl) |
 | LocalBroadcastManager (через tor-android) | 1.1.0 | Apache-2.0 | [androidx localbroadcastmanager](https://developer.android.com/jetpack/androidx/releases/localbroadcastmanager) |
@@ -101,11 +101,15 @@ JNI-обёртка `com.mirrly.tgproxy.service.masque` и предсобранн
 
 ### Движок Telegram-сервиса
 
-`android/app/src/main/tglibs/arm64-v8a/libmirrlyengine.so` собран из
+`android/app/src/main/tglibs/arm64-v8a/libmirrlyengine.so` (SHA-256
+`86a14766549c581f04dc6b2b2e070a27b53874beed53d72c559d1c129cfc16c0`)
+используется как предсобранный arm64-файл из проекта VelaMirel (MIT) без
+изменения бинарника; библиотека основана на
 [Mirrly-TG-Proxy](https://github.com/joycecurcirt539-dot/Mirrly-TG-Proxy)
-(GPL-3.0). Используются C-API `StartProxy`/`StopProxy`, TLS split
-ClientHello, padding, профили, медиа-шлюз, CDN-полоса, буферы сокетов и
-сброс сокетов при смене сети. Полный текст лицензии —
+(GPL-3.0). Задействованы C-API `StartProxy`/`StopProxy`, DoH, TLS split и
+отпечатки, padding, медиа-шлюз, CDN-полоса, QoS и телеметрия питания,
+сетевые профили и жизненный цикл, буферы сокетов, Flowseal и сброс сокетов
+при смене сети. Полный текст лицензии —
 `android/app/src/main/rust/mirrly/LICENSE`.
 
 ### Мобильное ядро и патчи

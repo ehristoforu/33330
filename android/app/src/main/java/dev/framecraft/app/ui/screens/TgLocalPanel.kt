@@ -25,6 +25,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.base.MirrlyEngine
 import dev.framecraft.app.base.TgProxy
+import dev.framecraft.app.base.TgProxyLinks
+import dev.framecraft.app.base.TgProxyQueries
 import dev.framecraft.app.base.TgProxyBackground
 import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.base.TgProxyStats
@@ -56,12 +58,14 @@ fun TgLocalPanel(vm: AppViewModel) {
     var statsOpen by remember { mutableStateOf(false) }
     var statsSamples by remember { mutableStateOf(emptyList<TgStatsPoint>()) }
     var statsRaw by remember { mutableStateOf<TgStatsRaw?>(null) }
+    var diagnosticsText by remember { mutableStateOf("") }
 
     val available = TgProxy.available
     val running = s.tgProxyEnabled && (status.running || TgProxy.running)
     val displayPort = if (status.port > 0) status.port else s.tgProxyPort
+    val displayHost = if (s.tgProxyLan) "0.0.0.0" else (if (status.host.isNotBlank()) status.host else "127.0.0.1")
     val secret = s.tgProxySecret
-    val link = if (secret.length == 32) TgProxy.link(s.tgProxyPort, secret, s.tgProxyTls) else ""
+    val link = if (secret.length == 32) TgProxyLinks.link(displayPort, secret, TgProxy.effectiveTls(s)) else ""
     val statusMessage = statusLine.ifBlank {
         if (status.error.isNotBlank()) "Ошибка: ${status.error}" else status.message
     }
@@ -75,6 +79,7 @@ fun TgLocalPanel(vm: AppViewModel) {
         var previousAt = 0L
         while (true) {
             val text = withContext(Dispatchers.IO) { runCatching { TgProxy.stats() }.getOrDefault("") }
+            diagnosticsText = withContext(Dispatchers.IO) { runCatching { TgProxyQueries.diagnosticSummary() }.getOrDefault("") }
             val raw = TgProxyStats.parse(text)
             val now = System.currentTimeMillis()
             if (raw != null) {
@@ -111,6 +116,30 @@ fun TgLocalPanel(vm: AppViewModel) {
                 val err = TgProxy.status.value.error.ifBlank { "код $rc" }
                 CoreController.log("[tg] локальный: ошибка запуска: $err")
                 statusLine = "Ошибка запуска: $err"
+            }
+        }
+    }
+
+    fun rotateSecret() {
+        val current = vm.cfg.value.settings
+        val next = TgProxy.rotateSecret { value ->
+            vm.updateSettings { it.copy(tgProxySecret = value) }
+        }
+        haptics.tick()
+        CoreController.log("[tg] локальный: секрет обновлён")
+        if (!current.tgProxyEnabled) {
+            statusLine = "Секрет обновлён"
+            return
+        }
+        statusLine = "Применение нового секрета…"
+        scope.launch {
+            val effective = current.copy(tgProxySecret = next)
+            val rc = withContext(Dispatchers.IO) { TgProxy.restart(ctx, effective, next) }
+            if (rc == 0) {
+                runCatching { TgProxyService.sync(ctx) }
+                statusLine = "Секрет обновлён · ${TgProxy.activePort}"
+            } else {
+                statusLine = "Ошибка применения: ${TgProxy.status.value.error.ifBlank { "код $rc" }}"
             }
         }
     }
@@ -159,7 +188,7 @@ fun TgLocalPanel(vm: AppViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text("Локальный Telegram-прокси", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "127.0.0.1:$displayPort · " +
+                        "$displayHost:$displayPort · " +
                             when {
                                 !s.tgProxyEnabled -> "выключен"
                                 status.starting -> "запуск…"
@@ -227,6 +256,13 @@ fun TgLocalPanel(vm: AppViewModel) {
             }
             if (statsOpen) {
                 TgStatsPanel(samples = statsSamples, raw = statsRaw, running = running)
+                if (diagnosticsText.isNotBlank()) {
+                    Text(
+                        diagnosticsText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (statusMessage.isNotBlank()) {
                 Text(
@@ -251,6 +287,7 @@ fun TgLocalPanel(vm: AppViewModel) {
                 onToggle = { settingsExpanded = !settingsExpanded },
                 onApply = { transform -> scheduleApply(transform) },
                 onTick = { haptics.tick() },
+                onRotateSecret = { rotateSecret() },
             )
         }
 

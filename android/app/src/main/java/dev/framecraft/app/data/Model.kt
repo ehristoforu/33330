@@ -347,6 +347,29 @@ data class AppSettings(
     val tgProxyCdnStripe: Boolean = true,
     val tgProxyPowerSave: Boolean = true,
     val tgProxyBufferKb: Int = 256,
+    val tgProxyHttp80: Boolean = true,
+    val tgProxyLan: Boolean = false,
+    val tgProxyPoolSize: Int = 4,
+    val tgProxyStandby: Int = 2,
+    val tgProxyVerbose: Boolean = false,
+    val tgProxyAutoStart: Boolean = false,
+    val tgProxyAutoStop: Boolean = false,
+    val tgProxySyncVpn: Boolean = false,
+    val tgProxyDohMode: String = "auto",
+    val tgProxyDohUrl: String = "",
+    val tgProxyTcpMss: Int = 0,
+    val tgProxySplitMode: String = "auto",
+    val tgProxySplitDelayMs: Int = 10,
+    val tgProxyRecordFragment: Boolean = true,
+    val tgProxySocksOptimistic: Boolean = true,
+    val tgProxyUplinkMode: Int = -1,
+    val tgProxySocksUser: String = "",
+    val tgProxySocksPass: String = "",
+    val tgProxyBatteryQos: String = "auto",
+    val tgProxyZombieAgeSec: Int = 0,
+    val tgProxyKeepAliveSec: Int = 0,
+    val tgProxyIpFamily: String = "auto",
+    val tgProxyHappyEyeballsMs: Int = 200,
     val tgProxyMode: String = "local",
     val tgRemoteSourceUrl: String = TG_REMOTE_SOURCE_URL,
     val tgRemoteAutoRefresh: Boolean = false,
@@ -486,6 +509,29 @@ data class AppConfig(
             put("tgProxyCdnStripe", settings.tgProxyCdnStripe)
             put("tgProxyPowerSave", settings.tgProxyPowerSave)
             put("tgProxyBufferKb", settings.tgProxyBufferKb)
+            put("tgProxyHttp80", settings.tgProxyHttp80)
+            put("tgProxyLan", settings.tgProxyLan)
+            put("tgProxyPoolSize", settings.tgProxyPoolSize)
+            put("tgProxyStandby", settings.tgProxyStandby)
+            put("tgProxyVerbose", settings.tgProxyVerbose)
+            put("tgProxyAutoStart", settings.tgProxyAutoStart)
+            put("tgProxyAutoStop", settings.tgProxyAutoStop)
+            put("tgProxySyncVpn", settings.tgProxySyncVpn)
+            put("tgProxyDohMode", settings.tgProxyDohMode)
+            put("tgProxyDohUrl", settings.tgProxyDohUrl)
+            put("tgProxyTcpMss", settings.tgProxyTcpMss)
+            put("tgProxySplitMode", settings.tgProxySplitMode)
+            put("tgProxySplitDelayMs", settings.tgProxySplitDelayMs)
+            put("tgProxyRecordFragment", settings.tgProxyRecordFragment)
+            put("tgProxySocksOptimistic", settings.tgProxySocksOptimistic)
+            put("tgProxyUplinkMode", settings.tgProxyUplinkMode)
+            put("tgProxySocksUser", settings.tgProxySocksUser)
+            put("tgProxySocksPass", settings.tgProxySocksPass)
+            put("tgProxyBatteryQos", settings.tgProxyBatteryQos)
+            put("tgProxyZombieAgeSec", settings.tgProxyZombieAgeSec)
+            put("tgProxyKeepAliveSec", settings.tgProxyKeepAliveSec)
+            put("tgProxyIpFamily", settings.tgProxyIpFamily)
+            put("tgProxyHappyEyeballsMs", settings.tgProxyHappyEyeballsMs)
             put("tgProxyMode", settings.tgProxyMode)
             put("tgRemoteSourceUrl", settings.tgRemoteSourceUrl)
             put("tgRemoteAutoRefresh", settings.tgRemoteAutoRefresh)
@@ -648,7 +694,42 @@ data class AppConfig(
                     tgProxySafeMedia = s.optBoolean("tgProxySafeMedia", true),
                     tgProxyCdnStripe = s.optBoolean("tgProxyCdnStripe", true),
                     tgProxyPowerSave = s.optBoolean("tgProxyPowerSave", true),
-                    tgProxyBufferKb = s.optInt("tgProxyBufferKb", 256).coerceIn(64, 2048),
+                    tgProxyBufferKb = s.optInt("tgProxyBufferKb", 256).coerceIn(32, 2048),
+                    tgProxyHttp80 = s.optBoolean("tgProxyHttp80", true),
+                    tgProxyLan = s.optBoolean("tgProxyLan", false),
+                    tgProxyPoolSize = s.optInt("tgProxyPoolSize", 4).coerceIn(1, 16),
+                    tgProxyStandby = s.optInt("tgProxyStandby", 2).coerceIn(1, 4),
+                    tgProxyVerbose = s.optBoolean("tgProxyVerbose", false),
+                    tgProxyAutoStart = s.optBoolean("tgProxyAutoStart", false),
+                    tgProxyAutoStop = s.optBoolean("tgProxyAutoStop", false),
+                    tgProxySyncVpn = s.optBoolean("tgProxySyncVpn", false),
+                    tgProxyDohMode = s.optString("tgProxyDohMode", "auto").let {
+                        if (it in setOf("auto", "system", "cloudflare", "google", "adguard", "quad9", "yandex", "comss", "custom")) it else "auto"
+                    },
+                    tgProxyDohUrl = s.optString("tgProxyDohUrl", "").trim().take(512),
+                    tgProxyTcpMss = s.optInt("tgProxyTcpMss", 0).let { if (it in 0..1460) it else 0 },
+                    tgProxySplitMode = s.optString("tgProxySplitMode", "auto").let {
+                        if (it in setOf("auto", "multisplit", "sni_mid")) it else "auto"
+                    },
+                    tgProxySplitDelayMs = s.optInt("tgProxySplitDelayMs", 10).coerceIn(0, 50),
+                    tgProxyRecordFragment = s.optBoolean("tgProxyRecordFragment", true),
+                    tgProxySocksOptimistic = s.optBoolean("tgProxySocksOptimistic", true),
+                    tgProxyUplinkMode = s.optInt("tgProxyUplinkMode", -1).coerceIn(-1, 1),
+                    tgProxySocksUser = s.optString("tgProxySocksUser", "").trim().take(128),
+                    tgProxySocksPass = s.optString("tgProxySocksPass", "").trim().take(128),
+                    tgProxyBatteryQos = s.optString("tgProxyBatteryQos", "auto").let {
+                        if (it in setOf("auto", "off", "moderate", "severe")) it else "auto"
+                    },
+                    tgProxyZombieAgeSec = s.optInt("tgProxyZombieAgeSec", 0).let {
+                        if (it == 0) 0 else it.coerceIn(15, 600)
+                    },
+                    tgProxyKeepAliveSec = s.optInt("tgProxyKeepAliveSec", 0).let {
+                        if (it == 0) 0 else it.coerceIn(15, 120)
+                    },
+                    tgProxyIpFamily = s.optString("tgProxyIpFamily", "auto").let {
+                        if (it in setOf("auto", "ipv4_only", "ipv6_first", "dual_stack")) it else "auto"
+                    },
+                    tgProxyHappyEyeballsMs = s.optInt("tgProxyHappyEyeballsMs", 200).coerceIn(100, 1000),
                     tgProxyMode = s.optString("tgProxyMode").let { if (it == "remote") "remote" else "local" },
                     tgRemoteSourceUrl = s.optString("tgRemoteSourceUrl").trim().takeIf {
                         it.startsWith("https://t.me/") || it.startsWith("https://telegram.me/")

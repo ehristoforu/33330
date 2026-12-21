@@ -19,7 +19,7 @@ class BootReceiver : BroadcastReceiver() {
         val updated = action == Intent.ACTION_MY_PACKAGE_REPLACED
         if (!boot && !updated) return
         val cfg = runCatching { FrameCraftStore(ctx).load() }.getOrNull() ?: return
-        if (cfg.settings.tgProxyEnabled) TgProxyService.start(ctx)
+        if (cfg.settings.tgProxyEnabled || cfg.settings.tgProxyAutoStart) TgProxyService.start(ctx)
         if (!shouldConnect(cfg)) return
         if (runCatching { VpnService.prepare(ctx) }.getOrNull() != null) return
         runCatching {

@@ -32,6 +32,7 @@ import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.base.autopilot.AutopilotController
+import dev.framecraft.app.base.MirrlyEngine
 import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.carrier.CarrierManager
@@ -104,8 +105,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         serviceRunning = true
         createChannel()
+        MirrlyEngine.attachVpnProtector { fd -> protectExternalFd(fd) }
         registerNetworkCallback()
         registerIdleReceiver()
     }
@@ -124,6 +127,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             stopping = true
             cancelReconnect()
             runCatching { DnsRouter.stop() }
+            syncTgProxyOnVpnStop()
             val gen = lifecycleSeq.incrementAndGet()
             dispatchStop(gen, preserveError = false, allowKillSwitch = true)
             return START_NOT_STICKY
@@ -160,6 +164,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         val cfg = FrameCraftStore(this).load()
         appSettings = cfg.settings
         acquireLocks(cfg.settings)
+        if (cfg.settings.tgProxySyncVpn) syncTgProxyOnVpnStart()
         if (cfg.settings.netMode == "tor") {
             val tp = torProfileFor(cfg)
             if (tp == null) {
@@ -1773,6 +1778,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         cancelReconnect()
         closeBlocker()
         runCatching { DnsRouter.stop() }
+        syncTgProxyOnVpnStop()
         val gen = lifecycleSeq.incrementAndGet()
         dispatchStop(gen, preserveError = false, allowKillSwitch = false)
     }
@@ -1832,6 +1838,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         serviceRunning = false
         lifecycleSeq.incrementAndGet()
         stopping = true
@@ -2107,8 +2114,28 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         nm.notify(NOTIF_ID, notification(text))
     }
 
+    private fun syncTgProxyOnVpnStart() {
+        FrameCraftStore(this).updateSettings { it.copy(tgProxyEnabled = true) }
+        TgProxyService.start(this)
+    }
+
+    private fun syncTgProxyOnVpnStop() {
+        val enabled = runCatching { FrameCraftStore(this).load().settings.tgProxySyncVpn }.getOrDefault(false)
+        if (!enabled) return
+        FrameCraftStore(this).updateSettings { it.copy(tgProxyEnabled = false) }
+        TgProxyService.stop(this)
+    }
+
     companion object {
         @Volatile var serviceRunning: Boolean = false
+        @Volatile private var activeInstance: FrameCraftVpnService? = null
+
+        fun protectExternalFd(fd: Int): Boolean {
+            if (fd < 0) return false
+            if (!serviceRunning) return true
+            val svc = activeInstance ?: return false
+            return runCatching { svc.protect(fd) }.getOrDefault(false)
+        }
         const val ACTION_START = "dev.framecraft.app.START"
         const val ACTION_STOP = "dev.framecraft.app.STOP"
         const val ACTION_UNBLOCK = "dev.framecraft.app.UNBLOCK"

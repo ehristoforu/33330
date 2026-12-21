@@ -1,49 +1,57 @@
 package dev.framecraft.app.base
 
 import android.content.Context
-import com.sun.jna.Library
+import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
+import android.content.Intent
+import android.content.IntentFilter
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import dev.framecraft.app.data.AppSettings
-
-interface MirrlyLibrary : Library {
-    fun StartProxy(host: String, port: Int, dcIps: String, secret: String, verbose: Int): Int
-    fun StopProxy(): Int
-    fun SetPoolSize(size: Int): Int
-    fun SetCfProxyCacheDir(dir: String)
-    fun SetCfProxyConfig(enabled: Int, userDomain: String)
-    fun SetTlsEnabled(enabled: Int)
-    fun SetTlsClientHelloSplitEnabled(enabled: Int)
-    fun SetTlsRecordPaddingEnabled(enabled: Int)
-    fun SetTlsSplitAllDomainsEnabled(enabled: Int)
-    fun SetTlsFingerprintProfile(profile: String): Int
-    fun SetWsHttpFallbackEnabled(enabled: Int)
-    fun SetSecret(secret: String): Int
-    fun SetFlowsealPerDcEnabled(enabled: Int)
-    fun SetMediaGatewayMode(mode: Int)
-    fun SetSocks5SafeMediaHandshakeEnabled(enabled: Int)
-    fun SetMediaCdnStripeEnabled(enabled: Int)
-    fun SetTcpNoDelay(enabled: Int)
-    fun SetDialThrottlingEnabled(enabled: Int)
-    fun SetMtprotoStandbyPerActiveSlot(size: Int): Int
-    fun SetSocketBufferSizes(recvSize: Int, sendSize: Int): Int
-    fun SetNetworkGeneration(gen: Long)
-    fun SetScreenState(screenOn: Int, powerSaveMode: Int)
-    fun ResetNetworkSockets()
-    fun SuspendNetworkSockets()
-    fun OnScreenWakeup()
-    fun WarmupWsPool()
-    fun GetStats(): Pointer?
-    fun GetStatsJson(): Pointer?
-    fun GetLastStartError(): Pointer?
-    fun GetSecretWithPrefix(): Pointer?
-    fun FreeString(pointer: Pointer)
-}
+import dev.framecraft.app.tunnel.CoreController
+import org.json.JSONObject
+import java.io.File
 
 object MirrlyEngine {
+    const val START_OK = 0
+    const val START_ERR_ADDR_IN_USE = -3
+    const val START_ERR_PERMISSION_DENIED = -4
+    const val START_ERR_OTHER = -5
+
+    const val LIFECYCLE_SCREEN_STATE = 1
+    const val LIFECYCLE_SCREEN_WAKEUP = 2
+    const val LIFECYCLE_NETWORK_HANDOVER = 3
+    const val LIFECYCLE_NETWORK_OFFLINE = 4
+
+    const val DC_IPS =
+        "1:149.154.175.50,2:149.154.167.51,3:149.154.175.100,4:149.154.167.91,5:91.108.56.130,203:91.105.192.100"
+    const val DEFAULT_FAKE_TLS_DOMAIN_HEX = "7777772e676f6f676c652e636f6d"
+
+    private val profiles = listOf("chrome155", "chrome", "firefox", "safari", "randomized")
+
+    @Volatile var verboseLogs: Boolean = false
+    @Volatile private var protectHandler: ((Int) -> Boolean)? = null
+
+    private val protectCallback = ProtectSocketCallback { fd ->
+        val handler = protectHandler
+        if (handler == null) 1 else if (runCatching { handler(fd) }.getOrDefault(false)) 1 else 0
+    }
+
+    private val logCallback = EngineLogCallback { level, message, _ ->
+        if (verboseLogs && message != null) {
+            val text = runCatching { message.getString(0L, "UTF-8") }.getOrNull()
+            if (!text.isNullOrBlank()) CoreController.log("[tg] native[$level]: ${text.take(300)}")
+        }
+    }
+
     private val loaded: Pair<MirrlyLibrary?, String> by lazy {
         try {
-            Native.load("mirrlyengine", MirrlyLibrary::class.java) to ""
+            val library = Native.load("mirrlyengine", MirrlyLibrary::class.java)
+            runCatching { library.SetAutoPilotEnabled(0) }
+            runCatching { library.SetLogCallback(logCallback, null) }
+            runCatching { library.SetProtectSocketCallback(protectCallback) }
+            library to ""
         } catch (error: Throwable) {
             val msg = error.message.orEmpty().ifBlank { error.javaClass.simpleName }
             null to "${error.javaClass.simpleName}: $msg"
@@ -51,122 +59,219 @@ object MirrlyEngine {
     }
 
     val available: Boolean get() = loaded.first != null
-
     val loadError: String get() = loaded.second
+    internal val lib: MirrlyLibrary? get() = loaded.first
 
-    private val lib: MirrlyLibrary? get() = loaded.first
-
-    private val profiles = listOf("chrome155", "chrome", "firefox", "safari", "randomized")
+    fun resolveDohMode(s: AppSettings): String = MirrlyConfig.resolveDohMode(s)
+    fun resolveBatteryQos(mode: String, activeScreen: Boolean, saving: Boolean): Int =
+        MirrlyConfig.resolveBatteryQos(mode, activeScreen, saving)
+    fun resolveZombieAge(s: AppSettings, isMobile: Boolean): Int = MirrlyConfig.resolveZombieAge(s, isMobile)
+    fun resolveKeepAlive(s: AppSettings, isMobile: Boolean): Int = MirrlyConfig.resolveKeepAlive(s, isMobile)
+    fun resolveIpFamily(s: AppSettings): String = MirrlyConfig.resolveIpFamily(s)
+    fun buildNetworkProfileJson(net: EngineNetwork, s: AppSettings): String =
+        MirrlyConfig.buildNetworkProfileJson(net, s)
 
     @Volatile private var started = false
     @Volatile private var generation = 0L
     @Volatile private var screenOn = true
+    @Volatile private var powerSave = false
 
     val isStarted: Boolean get() = started
+    val currentGeneration: Long get() = generation
 
-    private inline fun <T> safe(default: T, block: (MirrlyLibrary) -> T): T {
-        val l = lib ?: return default
-        return runCatching { block(l) }.getOrDefault(default)
+    fun attachVpnProtector(handler: ((Int) -> Boolean)?) {
+        protectHandler = handler
     }
 
-    private fun readString(block: (MirrlyLibrary) -> Pointer?): String? {
-        val l = lib ?: return null
-        val p = runCatching { block(l) }.getOrNull() ?: return null
+    internal fun readString(block: (MirrlyLibrary) -> Pointer?): String {
+        val library = lib ?: return ""
+        val pointer = runCatching { block(library) }.getOrNull() ?: return ""
         return try {
-            p.getString(0L, "UTF-8")
+            pointer.getString(0L, "UTF-8").orEmpty().trim()
         } catch (_: Throwable) {
-            null
+            ""
         } finally {
-            runCatching { l.FreeString(p) }
+            runCatching { library.FreeString(pointer) }
         }
     }
 
-    private fun flag(value: Boolean): Int = if (value) 1 else 0
+    fun configure(context: Context, s: AppSettings, net: EngineNetwork, secret: String): Int {
+        val library = lib ?: return START_ERR_OTHER
+        generation = net.generation
+        screenOn = net.screenOn
+        powerSave = net.powerSave
+        verboseLogs = s.tgProxyVerbose
+        val cacheDir = File(context.cacheDir, "mirrly_cf").apply { mkdirs() }
+        val domain = MirrlyConfig.cfDomainFor(s)
+        val bufferBytes = (s.tgProxyBufferKb.coerceIn(32, 2048) * 1024)
+        val http80 = s.tgProxyHttp80
+        val tlsEnabled = !http80 && s.tgProxyTls
+        return try {
+            runCatching { library.SetAutoPilotEnabled(0) }
+            library.SetCfProxyCacheDir(cacheDir.absolutePath)
+            library.SetDohMode(MirrlyConfig.resolveDohMode(s))
+            MirrlyConfig.applyNetworkProfile(library, net, s)
+            library.SetIpv6OnlyNetwork(flag(net.ipv6Only))
+            library.SetNetworkGeneration(net.generation)
+            library.SetZombiePoolMaxAgeSecs(MirrlyConfig.resolveZombieAge(s, net.isMobile))
+            library.SetTcpMss(s.tgProxyTcpMss)
+            library.SetPoolSize(s.tgProxyPoolSize.coerceIn(1, 16))
+            library.SetMtprotoStandbyPerActiveSlot(s.tgProxyStandby.coerceIn(1, 4))
+            library.SetSocketBufferSizes(bufferBytes, bufferBytes)
+            library.SetTcpNoDelay(flag(s.tgProxyTcpNoDelay))
+            library.SetSocks5Auth(s.tgProxySocksUser, s.tgProxySocksPass)
+            library.SetTlsEnabled(flag(tlsEnabled))
+            library.SetWsHttpFallbackEnabled(if (http80) 0 else flag(s.tgProxyPort80))
+            library.SetTlsRecordPaddingEnabled(flag(s.tgProxyPadding))
+            library.SetTlsClientHelloSplitEnabled(flag(s.tgProxySplit))
+            library.SetTlsSplitAllDomainsEnabled(flag(s.tgProxySplitAll))
+            library.SetTlsSplitOptions(
+                MirrlyConfig.splitMode(s),
+                if (s.tgProxySplit) s.tgProxySplitDelayMs.coerceIn(0, 50) else 0,
+                flag(s.tgProxyRecordFragment && s.tgProxySplit),
+            )
+            applyFingerprint(library, s.tgProxyFingerprint)
+            library.SetCfProxyConfig(flag(s.tgProxyCf), if (s.tgProxyCf) domain else "")
+            library.SetFlowsealPerDcEnabled(flag(s.tgProxyFlowseal))
+            library.SetMediaGatewayMode(s.tgProxyMediaGateway.coerceIn(0, 2))
+            library.SetSocks5SafeMediaHandshakeEnabled(flag(s.tgProxySafeMedia))
+            library.SetMediaCdnStripeEnabled(flag(s.tgProxyCdnStripe))
+            library.SetSocks5Optimistic(flag(s.tgProxySocksOptimistic))
+            library.SetSocks5UplinkMode(MirrlyConfig.resolveUplinkMode(s))
+            library.SetDialThrottlingEnabled(flag(s.tgProxyPowerSave))
+            library.SetScreenState(flag(net.screenOn), flag(net.powerSave))
+            library.SetBatteryQoSLevel(MirrlyConfig.resolveBatteryQos(s.tgProxyBatteryQos, net.screenOn, net.powerSave))
+            library.SetSecret(secret)
+            START_OK
+        } catch (error: Throwable) {
+            CoreController.log("[tg] локальный: ошибка настройки движка: ${error.message ?: error.javaClass.simpleName}")
+            START_ERR_OTHER
+        }
+    }
 
-    fun start(context: Context, port: Int, secret: String, s: AppSettings): Int {
-        val l = lib ?: return -3
-        started = false
-        safe(Unit) { it.SetCfProxyCacheDir(context.cacheDir.absolutePath) }
-        safe(0) { it.SetPoolSize(8) }
-        safe(0) { it.SetMtprotoStandbyPerActiveSlot(2) }
-        safe(Unit) { it.SetTcpNoDelay(flag(s.tgProxyTcpNoDelay)) }
-        safe(Unit) { it.SetTlsEnabled(flag(s.tgProxyTls)) }
-        safe(Unit) { it.SetTlsClientHelloSplitEnabled(flag(s.tgProxySplit)) }
-        safe(Unit) { it.SetTlsRecordPaddingEnabled(flag(s.tgProxyPadding)) }
-        safe(Unit) { it.SetTlsSplitAllDomainsEnabled(flag(s.tgProxySplitAll)) }
-        val wanted = s.tgProxyFingerprint.trim()
-        val fingerprintList = if (wanted.isBlank() || wanted.equals("auto", true)) {
+    private fun applyFingerprint(library: MirrlyLibrary, wanted: String) {
+        val clean = wanted.trim()
+        val list = if (clean.isBlank() || clean.equals("auto", true)) {
             profiles
         } else {
-            (listOf(wanted) + profiles).distinct()
+            (listOf(clean) + profiles).distinct()
         }
-        for (profile in fingerprintList) {
-            if (safe(-1) { it.SetTlsFingerprintProfile(profile) } == 0) break
+        for (profile in list) {
+            if (runCatching { library.SetTlsFingerprintProfile(profile) }.getOrDefault(-1) == 0) break
         }
-        val domain = s.tgProxyCfDomain.trim().ifBlank {
-            s.tgProxyWorkers.split(',', ';', ' ').firstOrNull { it.isNotBlank() }.orEmpty().trim()
-        }
-        safe(Unit) { it.SetCfProxyConfig(flag(s.tgProxyCf), domain) }
-        safe(Unit) { it.SetWsHttpFallbackEnabled(flag(s.tgProxyPort80)) }
-        safe(Unit) { it.SetFlowsealPerDcEnabled(flag(s.tgProxyFlowseal)) }
-        safe(Unit) { it.SetMediaGatewayMode(s.tgProxyMediaGateway.coerceIn(0, 2)) }
-        safe(Unit) { it.SetSocks5SafeMediaHandshakeEnabled(flag(s.tgProxySafeMedia)) }
-        safe(Unit) { it.SetMediaCdnStripeEnabled(flag(s.tgProxyCdnStripe)) }
-        safe(Unit) { it.SetDialThrottlingEnabled(flag(s.tgProxyPowerSave)) }
-        val buf = s.tgProxyBufferKb.coerceIn(64, 2048) * 1024
-        safe(0) { it.SetSocketBufferSizes(buf, buf) }
-        safe(Unit) { it.SetScreenState(if (screenOn) 1 else 0, 0) }
-        safe(Unit) { it.SetNetworkGeneration(generation) }
-        safe(Unit) { it.SetSecret(secret) }
-        val rc = runCatching { l.StartProxy("127.0.0.1", port, DC_IPS, secret, 0) }.getOrElse { -4 }
-        if (rc == 0) {
+    }
+
+    fun start(context: Context, s: AppSettings, secret: String, host: String, port: Int, net: EngineNetwork): Int {
+        val library = lib ?: return START_ERR_OTHER
+        val cfgRc = configure(context, s, net, secret)
+        if (cfgRc != START_OK) return cfgRc
+        started = false
+        val rc = runCatching {
+            library.StartProxy(host, port, DC_IPS, secret, flag(s.tgProxyVerbose))
+        }.getOrElse { START_ERR_OTHER }
+        if (rc == START_OK) {
             started = true
-            safe(Unit) { it.WarmupWsPool() }
+            runCatching { library.WarmupWsPool() }
+            runCatching { library.GetMtprotoListenPort() }
         }
         return rc
     }
 
     fun stop(): Int {
         started = false
-        return safe(-1) { it.StopProxy() }
+        return runCatching { lib?.StopProxy() ?: -1 }.getOrDefault(-1)
+    }
+
+    fun notifyLifecycle(action: Int, net: EngineNetwork, s: AppSettings) {
+        val library = lib ?: return
+        generation = net.generation
+        screenOn = net.screenOn
+        powerSave = net.powerSave
+        when (action) {
+            LIFECYCLE_SCREEN_STATE -> {
+                runCatching { library.SetScreenState(flag(net.screenOn), flag(net.powerSave)) }
+                runCatching {
+                    library.SetBatteryQoSLevel(MirrlyConfig.resolveBatteryQos(s.tgProxyBatteryQos, net.screenOn, net.powerSave))
+                }
+            }
+            LIFECYCLE_SCREEN_WAKEUP -> {
+                runCatching { library.SetScreenState(1, flag(net.powerSave)) }
+                runCatching {
+                    library.SetBatteryQoSLevel(MirrlyConfig.resolveBatteryQos(s.tgProxyBatteryQos, true, net.powerSave))
+                }
+                runCatching { library.OnScreenWakeup() }
+                runCatching { library.WarmupWsPool() }
+            }
+            LIFECYCLE_NETWORK_HANDOVER -> {
+                runCatching { library.SetNetworkGeneration(net.generation) }
+                runCatching { MirrlyConfig.applyNetworkProfile(library, net, s) }
+                runCatching { library.SetIpv6OnlyNetwork(flag(net.ipv6Only)) }
+                runCatching { library.SetZombiePoolMaxAgeSecs(MirrlyConfig.resolveZombieAge(s, net.isMobile)) }
+                runCatching { library.SetScreenState(flag(net.screenOn), flag(net.powerSave)) }
+                runCatching { library.SetBatteryQoSLevel(MirrlyConfig.resolveBatteryQos(s.tgProxyBatteryQos, net.screenOn, net.powerSave)) }
+                runCatching { library.ResetNetworkSockets() }
+            }
+            LIFECYCLE_NETWORK_OFFLINE -> runCatching { library.SuspendNetworkSockets() }
+        }
+    }
+
+    fun pushPowerTelemetry(context: Context) {
+        val library = lib ?: return
+        if (!started) return
+        val pm = context.getSystemService(PowerManager::class.java)
+        val bm = context.getSystemService(BatteryManager::class.java)
+        val battery = runCatching {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        val tempTenths = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 300) ?: 300
+        val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) pm?.currentThermalStatus ?: 0 else 0
+        val rawMicroAmps = runCatching {
+            bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+        }.getOrDefault(0)
+        val currentMa = if (charging) 0 else (kotlin.math.abs(rawMicroAmps) / 1000).coerceIn(0, 6000)
+        runCatching {
+            library.SetDevicePowerTelemetry(
+                thermal.coerceIn(0, 6),
+                tempTenths.coerceIn(-400, 1200),
+                currentMa,
+                0,
+                flag(charging),
+            )
+        }
     }
 
     fun secretWithPrefix(secret: String, tls: Boolean): String {
         if (started) {
-            val native = readString { it.GetSecretWithPrefix() }?.trim().orEmpty()
+            val native = readString { it.GetSecretWithPrefix() }
             if (native.isNotBlank()) return native
         }
         return if (tls) "ee$secret$DEFAULT_FAKE_TLS_DOMAIN_HEX" else "dd$secret"
     }
 
-    fun lastStartError(): String {
-        val raw = readString { it.GetLastStartError() }.orEmpty().trim()
-        return raw
-    }
+    fun lastStartError(): String = readString { it.GetLastStartError() }
 
     fun stats(): String {
-        val raw = readString { it.GetStats() }.orEmpty().trim()
-        if (raw.startsWith("{") && raw != "{}") return raw
-        val json = readString { it.GetStatsJson() }.orEmpty().trim()
-        if (json.startsWith("{") && json != "{}") return json
-        return raw.ifBlank { json }
+        val raw = readString { it.GetStats() }
+        val json = readString { it.GetStatsJson() }
+        return when {
+            json.startsWith("{") && json != "{}" -> json
+            raw.isNotBlank() -> raw
+            else -> json
+        }
     }
 
-    fun onNetworkChanged() {
-        generation += 1
-        val gen = generation
-        safe(Unit) { it.ResetNetworkSockets() }
-        safe(Unit) { it.SetNetworkGeneration(gen) }
+    fun resetNetworkSockets() {
+        runCatching { lib?.ResetNetworkSockets() }
     }
 
-    fun onScreenState(on: Boolean) {
-        screenOn = on
-        safe(Unit) { it.SetScreenState(if (on) 1 else 0, 0) }
-        if (on) safe(Unit) { it.OnScreenWakeup() }
+    fun suspendNetworkSockets() {
+        runCatching { lib?.SuspendNetworkSockets() }
     }
 
-    const val DEFAULT_FAKE_TLS_DOMAIN_HEX = "7777772e676f6f676c652e636f6d"
-
-    const val DC_IPS =
-        "1:149.154.175.50,2:149.154.167.51,3:149.154.175.100,4:149.154.167.91,5:91.108.56.130"
+    fun emergencyKillAllSockets() {
+        runCatching { lib?.EmergencyKillAllSockets() }
+    }
 }

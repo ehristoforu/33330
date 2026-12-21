@@ -1,6 +1,7 @@
 package dev.framecraft.app.base
 
 import android.content.Context
+import android.os.PowerManager
 import dev.framecraft.app.data.AppSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,18 +11,10 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.SecureRandom
 
-data class TgProxyStatus(
-    val running: Boolean = false,
-    val starting: Boolean = false,
-    val port: Int = 0,
-    val message: String = "",
-    val error: String = "",
-    val link: String = "",
-    val restarts: Int = 0,
-    val updatedAtMs: Long = 0L,
-)
-
 object TgProxy {
+    private val fallbackPorts = intArrayOf(1443, 1082, 1444, 1445, 1446, 1080, 1081, 1088, 10888)
+    private val defaultPorts = (1443..1453) + (1080..1090) + fallbackPorts.toList()
+
     val available: Boolean get() = MirrlyEngine.available
     val unavailableReason: String get() = MirrlyEngine.loadError
 
@@ -35,31 +28,64 @@ object TgProxy {
     @Volatile var activePort: Int = 0
         private set
 
-    private fun candidatePorts(preferred: Int): List<Int> =
-        (listOf(preferred.coerceIn(1024, 65535)) + (1443..1453) + (1080..1090)).distinct()
+    @Volatile internal var activeHost: String = "127.0.0.1"
+    @Volatile private var activeVerbose: Boolean = false
+    @Volatile private var activeSecret: String = ""
+    @Volatile private var lastNetwork: EngineNetwork = EngineNetwork()
 
-    private fun portIsFree(port: Int): Boolean = runCatching {
+    private fun hostFor(s: AppSettings): String = if (s.tgProxyLan) "0.0.0.0" else "127.0.0.1"
+
+    fun effectiveTls(s: AppSettings): Boolean = !s.tgProxyHttp80 && s.tgProxyTls
+
+    private fun candidatePorts(preferred: Int): List<Int> =
+        (listOf(preferred.coerceIn(1024, 65535)) + fallbackPorts.toList() + defaultPorts).distinct()
+
+    private fun portIsFree(host: String, port: Int): Boolean = runCatching {
         ServerSocket().use { socket ->
             socket.reuseAddress = true
-            socket.bind(InetSocketAddress("127.0.0.1", port), 1)
+            socket.bind(InetSocketAddress(host, port), 1)
         }
         true
     }.getOrDefault(false)
 
+    fun currentNetwork(context: Context, generation: Long = PhysicalNetworkTracker.currentGeneration()): EngineNetwork {
+        val (mobile, ipv6Only) = PhysicalNetworkTracker.detectActiveLink(context)
+        val pm = context.getSystemService(PowerManager::class.java)
+        val doze = pm?.isDeviceIdleMode == true
+        val screenOn = (pm?.isInteractive ?: true) && !doze
+        val powerSave = (pm?.isPowerSaveMode ?: false) || doze
+        return EngineNetwork(
+            isMobile = mobile,
+            ipv6Only = ipv6Only,
+            screenOn = screenOn,
+            powerSave = powerSave,
+            generation = generation.coerceAtLeast(1L),
+        )
+    }
+
     fun ensureSecret(settings: AppSettings, save: (String) -> Unit): String {
         val existing = settings.tgProxySecret.trim().lowercase()
         if (existing.length == 32 && existing.all { it in '0'..'9' || it in 'a'..'f' }) return existing
+        return rotateSecret(save)
+    }
+
+    fun rotateSecret(save: (String) -> Unit): String {
         val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val secret = bytes.joinToString("") { "%02x".format(it) }
         save(secret)
         return secret
     }
 
-    fun start(context: Context, s: AppSettings, secret: String): Int = synchronized(lock) {
-        startLocked(context.applicationContext ?: context, s, secret)
+    fun start(
+        context: Context,
+        s: AppSettings,
+        secret: String,
+        network: EngineNetwork = currentNetwork(context),
+    ): Int = synchronized(lock) {
+        startLocked(context.applicationContext ?: context, s, secret, network)
     }
 
-    private fun startLocked(context: Context, s: AppSettings, secret: String): Int {
+    private fun startLocked(context: Context, s: AppSettings, secret: String, network: EngineNetwork): Int {
         if (!MirrlyEngine.available) {
             val msg = "движок недоступен: ${MirrlyEngine.loadError.ifBlank { "библиотека не загружена" }}"
             running = false
@@ -73,15 +99,19 @@ object TgProxy {
                 link = "",
                 updatedAtMs = System.currentTimeMillis(),
             )
-            return -3
+            return MirrlyEngine.START_ERR_OTHER
         }
-        if (running && activePort > 0 && probePort(activePort, 600)) {
-            val link = buildLink(activePort, secret, s.tgProxyTls)
+        val host = hostFor(s)
+        if (running && activePort > 0 && isHealthy()) {
+            val link = TgProxyLinks.buildLink(activePort, secret, effectiveTls(s), host)
             _status.value = _status.value.copy(
                 running = true,
                 starting = false,
                 port = activePort,
-                message = "работает на 127.0.0.1:$activePort",
+                host = host,
+                lan = s.tgProxyLan,
+                http80 = s.tgProxyHttp80,
+                message = "работает на $host:$activePort",
                 error = "",
                 link = link,
                 updatedAtMs = System.currentTimeMillis(),
@@ -93,39 +123,45 @@ object TgProxy {
             running = false,
             starting = true,
             port = 0,
+            host = host,
+            lan = s.tgProxyLan,
+            http80 = s.tgProxyHttp80,
             message = "запуск…",
             error = "",
             link = "",
             updatedAtMs = System.currentTimeMillis(),
         )
         var chosen = 0
-        var lastError = ""
-        var lastCode = -1
+        var lastCode = MirrlyEngine.START_ERR_OTHER
         for (port in candidatePorts(s.tgProxyPort)) {
-            if (!portIsFree(port)) continue
-            val rc = runCatching { MirrlyEngine.start(context, port, secret, s) }.getOrElse { error ->
-                lastError = error.message ?: error.javaClass.simpleName
-                -4
-            }
+            if (!portIsFree(host, port)) continue
+            val rc = runCatching {
+                MirrlyEngine.start(context, s, secret, host, port, network)
+            }.getOrElse { MirrlyEngine.START_ERR_OTHER }
             lastCode = rc
-            if (rc == 0) {
+            if (rc == MirrlyEngine.START_OK) {
                 chosen = port
                 break
             }
-            val nativeError = MirrlyEngine.lastStartError()
-            if (nativeError.isNotBlank()) lastError = nativeError
             runCatching { MirrlyEngine.stop() }
-            if (rc == -3) break
+            if (rc != MirrlyEngine.START_ERR_ADDR_IN_USE) break
         }
         if (chosen > 0) {
             running = true
             activePort = chosen
-            val link = buildLink(chosen, secret, s.tgProxyTls)
+            activeHost = host
+            activeVerbose = s.tgProxyVerbose
+            activeSecret = secret
+            lastNetwork = network
+            val link = TgProxyLinks.buildLink(chosen, secret, effectiveTls(s), host)
             _status.value = _status.value.copy(
                 running = true,
                 starting = false,
                 port = chosen,
-                message = "работает на 127.0.0.1:$chosen",
+                host = host,
+                lan = s.tgProxyLan,
+                http80 = s.tgProxyHttp80,
+                message = "работает на $host:$chosen",
                 error = "",
                 link = link,
                 updatedAtMs = System.currentTimeMillis(),
@@ -134,26 +170,35 @@ object TgProxy {
         }
         running = false
         activePort = 0
-        val message = lastError.ifBlank { "не удалось запустить" }
+        val nativeError = MirrlyEngine.lastStartError()
+        val message = nativeError.ifBlank { "не удалось запустить (код $lastCode)" }
         _status.value = _status.value.copy(
             running = false,
             starting = false,
             port = 0,
+            host = host,
+            lan = s.tgProxyLan,
+            http80 = s.tgProxyHttp80,
             message = message,
             error = message,
             link = "",
             updatedAtMs = System.currentTimeMillis(),
         )
-        return if (lastCode != 0) lastCode else -1
+        return lastCode
     }
 
-    fun restart(context: Context, s: AppSettings, secret: String): Int = synchronized(lock) {
+    fun restart(
+        context: Context,
+        s: AppSettings,
+        secret: String,
+        network: EngineNetwork = currentNetwork(context),
+    ): Int = synchronized(lock) {
         _status.value = _status.value.copy(
             restarts = _status.value.restarts + 1,
             updatedAtMs = System.currentTimeMillis(),
         )
         stopLocked()
-        startLocked(context.applicationContext ?: context, s, secret)
+        startLocked(context.applicationContext ?: context, s, secret, network)
     }
 
     fun stop(): Int = synchronized(lock) { stopLocked() }
@@ -163,6 +208,9 @@ object TgProxy {
         val rc = if (wasActive) runCatching { MirrlyEngine.stop() }.getOrDefault(-1) else 0
         running = false
         activePort = 0
+        activeHost = "127.0.0.1"
+        activeVerbose = false
+        activeSecret = ""
         _status.value = _status.value.copy(
             running = false,
             starting = false,
@@ -175,46 +223,76 @@ object TgProxy {
         return rc
     }
 
-    fun markRestart() {
-        _status.value = _status.value.copy(
-            restarts = _status.value.restarts + 1,
-            updatedAtMs = System.currentTimeMillis(),
-        )
-    }
-
-    fun probePort(port: Int = activePort, timeoutMs: Int = 1500): Boolean {
-        if (port <= 0) return false
-        val timeout = timeoutMs.coerceIn(100, 3000)
-        return runCatching {
-            Socket().use {
-                it.connect(InetSocketAddress("127.0.0.1", port), timeout)
-                true
-            }
-        }.getOrDefault(false)
+    fun applyLiveTuning(context: Context, s: AppSettings): Boolean {
+        if (!running) return true
+        val desiredHost = hostFor(s)
+        if (desiredHost != activeHost || s.tgProxyVerbose != activeVerbose) return false
+        val secret = activeSecret
+        if (secret.isBlank()) return true
+        val net = currentNetwork(context, lastNetwork.generation)
+        val rc = MirrlyEngine.configure(context.applicationContext ?: context, s, net, secret)
+        if (rc == 0) {
+            _status.value = _status.value.copy(
+                host = desiredHost,
+                lan = s.tgProxyLan,
+                http80 = s.tgProxyHttp80,
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        }
+        return rc == 0
     }
 
     fun isHealthy(timeoutMs: Int = 1000): Boolean {
-        val port = activePort
-        return running && port > 0 && probePort(port, timeoutMs)
+        if (!running || activePort <= 0) return false
+        val (mtPort, _) = MirrlyQueries.listenPorts()
+        if (mtPort <= 0) return false
+        val stats = MirrlyQueries.statsJson()
+        return stats.isNotBlank() && stats != "{}"
     }
 
     fun stats(): String = MirrlyEngine.stats()
 
+    fun pushPowerTelemetry(context: Context) {
+        if (running) MirrlyEngine.pushPowerTelemetry(context.applicationContext ?: context)
+    }
+
+    fun onNetworkHandover(context: Context, s: AppSettings, snapshot: PhysicalNetworkSnapshot) {
+        if (!running) return
+        val pm = context.getSystemService(PowerManager::class.java)
+        val doze = pm?.isDeviceIdleMode == true
+        val net = EngineNetwork(
+            isMobile = snapshot.isMobile,
+            ipv6Only = snapshot.ipv6Only,
+            screenOn = (pm?.isInteractive ?: true) && !doze,
+            powerSave = (pm?.isPowerSaveMode ?: false) || doze,
+            generation = snapshot.generation,
+        )
+        lastNetwork = net
+        MirrlyEngine.notifyLifecycle(MirrlyEngine.LIFECYCLE_NETWORK_HANDOVER, net, s)
+    }
+
+    fun onNetworkOffline() {
+        if (!running) return
+        MirrlyEngine.notifyLifecycle(MirrlyEngine.LIFECYCLE_NETWORK_OFFLINE, lastNetwork, AppSettings())
+    }
+
+    fun onScreenState(on: Boolean, powerSave: Boolean = false, s: AppSettings = AppSettings()) {
+        if (!running) return
+        val net = lastNetwork.copy(screenOn = on, powerSave = powerSave)
+        lastNetwork = net
+        MirrlyEngine.notifyLifecycle(MirrlyEngine.LIFECYCLE_SCREEN_STATE, net, s)
+    }
+
+    fun onScreenWakeup(powerSave: Boolean, s: AppSettings) {
+        if (!running) return
+        val net = lastNetwork.copy(screenOn = true, powerSave = powerSave)
+        lastNetwork = net
+        MirrlyEngine.notifyLifecycle(MirrlyEngine.LIFECYCLE_SCREEN_WAKEUP, net, s)
+    }
+
     fun onNetworkChanged() {
-        if (running) MirrlyEngine.onNetworkChanged()
+        if (!running) return
+        MirrlyEngine.resetNetworkSockets()
     }
 
-    fun onScreenState(on: Boolean) {
-        if (running) MirrlyEngine.onScreenState(on)
-    }
-
-    private fun buildLink(port: Int, secret: String, tls: Boolean): String {
-        val prefixed = MirrlyEngine.secretWithPrefix(secret, tls)
-        return "tg://proxy?server=127.0.0.1&port=$port&secret=$prefixed"
-    }
-
-    fun link(port: Int, secret: String): String = link(port, secret, true)
-
-    fun link(port: Int, secret: String, tls: Boolean): String =
-        buildLink(if (activePort > 0) activePort else port, secret, tls)
 }

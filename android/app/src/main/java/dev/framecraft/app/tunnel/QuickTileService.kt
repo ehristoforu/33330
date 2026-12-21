@@ -1,6 +1,7 @@
 package dev.framecraft.app.tunnel
 
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.net.VpnService
@@ -11,6 +12,7 @@ import androidx.core.content.ContextCompat
 import dev.framecraft.app.MainActivity
 import dev.framecraft.app.R
 import dev.framecraft.app.base.BaseEngine
+import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.data.FrameCraftStore
 
@@ -22,16 +24,31 @@ class QuickTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        val settings = runCatching { FrameCraftStore(this).load().settings }.getOrNull()
         val active = isActive()
         if (active) {
             runCatching {
                 startService(Intent(this, FrameCraftVpnService::class.java).setAction(FrameCraftVpnService.ACTION_STOP))
             }
+            if (TgProxy.running || tgProxyEnabled()) {
+                runCatching {
+                    FrameCraftStore(this).updateSettings { it.copy(tgProxyEnabled = false) }
+                }
+                runCatching { TgProxyService.stop(this) }
+            }
             updateTile(false)
             return
         }
+        val vpnActive = FrameCraftVpnService.serviceRunning || CoreController.isRunning() || BaseEngine.isRunning()
+        if (!vpnActive && settings?.tgProxyAutoStart == true && VpnService.prepare(this) != null) {
+            runCatching {
+                FrameCraftStore(this).updateSettings { it.copy(tgProxyEnabled = true) }
+                TgProxyService.start(this)
+            }
+            updateTile(true)
+            return
+        }
         if (VpnService.prepare(this) == null) {
-            val settings = runCatching { FrameCraftStore(this).load().settings }.getOrNull()
             val started = runCatching {
                 ContextCompat.startForegroundService(
                     this,
@@ -39,14 +56,17 @@ class QuickTileService : TileService() {
                 )
                 true
             }.getOrDefault(false)
-            if (!started && settings?.tgProxyEnabled == true) {
-                runCatching { startService(Intent(this, FrameCraftVpnService::class.java).setAction(FrameCraftVpnService.ACTION_START)) }
+            if (started && settings?.tgProxyAutoStart == true) {
+                runCatching { TgProxyService.start(this) }
             }
-            updateTile(FrameCraftVpnService.serviceRunning)
+            updateTile(started || TgProxy.running)
         } else {
             openApp()
         }
     }
+
+    private fun tgProxyEnabled(): Boolean =
+        runCatching { FrameCraftStore(this).load().settings.tgProxyEnabled }.getOrDefault(false)
 
     private fun isActive(): Boolean =
         FrameCraftVpnService.serviceRunning || CoreController.isRunning() || BaseEngine.isRunning() || TgProxy.running
@@ -60,10 +80,29 @@ class QuickTileService : TileService() {
         tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(R.string.app_name)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (active) "Подключено" else "Отключено"
+            val vpnActive = FrameCraftVpnService.serviceRunning || CoreController.isRunning() || BaseEngine.isRunning()
+            tile.subtitle = when {
+                !active -> "Отключено"
+                vpnActive && TgProxy.running -> "VPN · TG"
+                vpnActive -> "Подключено"
+                else -> "Telegram-сервис"
+            }
         }
         runCatching { tile.icon = Icon.createWithResource(this, R.drawable.ic_framecraft) }
         runCatching { tile.updateTile() }
+    }
+
+    companion object {
+        fun requestSync(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                runCatching {
+                    TileService.requestListeningState(
+                        context.applicationContext,
+                        ComponentName(context.applicationContext, QuickTileService::class.java),
+                    )
+                }
+            }
+        }
     }
 
     private fun openApp() {
