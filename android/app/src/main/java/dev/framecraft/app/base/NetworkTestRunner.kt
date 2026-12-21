@@ -54,7 +54,7 @@ object NetworkTestRunner {
     fun recommendMode(baseOk: Boolean, awgOk: Boolean, masqueOk: Boolean, controlOk: Boolean): Pair<String, String> = when {
         baseOk && awgOk -> BaseModeCatalog.HYBRID to "Базовый канал и WARP доступны одновременно"
         baseOk -> BaseModeCatalog.BASE to "Базовый канал работает"
-        !baseOk && awgOk -> BaseModeCatalog.AWG to "WARP AWG доступен, базовый обход не сработал"
+        !baseOk && awgOk -> BaseModeCatalog.AWG to "WARP AWG доступен, базовый режим не сработал"
         !baseOk && !awgOk && masqueOk -> BaseModeCatalog.MASQUE to "MASQUE доступен, остальные каналы недоступны"
         controlOk -> BaseModeCatalog.HYBRID to "Прямые ресурсы доступны, нужен резервный туннель"
         else -> BaseModeCatalog.AUTO to "Нет доступных каналов"

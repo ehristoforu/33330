@@ -45,7 +45,9 @@ import dev.framecraft.app.ui.components.AppBackdrop
 import dev.framecraft.app.ui.components.AppTopBar
 import dev.framecraft.app.ui.components.NavItem
 import dev.framecraft.app.ui.components.ProxyNavigationBar
+import dev.framecraft.app.base.TgProxyBackground
 import dev.framecraft.app.ui.screens.AddImportDialog
+import dev.framecraft.app.ui.screens.BackgroundOnboardingDialog
 import dev.framecraft.app.ui.screens.BaseTab
 import dev.framecraft.app.ui.screens.DiagnosticsDialog
 import dev.framecraft.app.ui.screens.DnsTab
@@ -119,6 +121,7 @@ fun FrameCraftApp(
     var showImport by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showDiagnostics by remember { mutableStateOf(false) }
+    var showOnboarding by remember { mutableStateOf(false) }
     var editProfile by remember { mutableStateOf<Profile?>(null) }
     var exportProfile by remember { mutableStateOf<Profile?>(null) }
 
@@ -130,6 +133,12 @@ fun FrameCraftApp(
     }
 
     LaunchedEffect(Unit) {
+        showOnboarding = TgProxyBackground.shouldShowOnboarding(
+            onboardingCompleted = TgProxyBackground.isOnboardingCompleted(context),
+            notificationsGranted = TgProxyBackground.isNotificationPermissionGranted(context),
+            batteryUnrestricted = TgProxyBackground.isBatteryExempt(context),
+            autostartConfirmed = TgProxyBackground.isAutostartConfirmed(context),
+        )
         vm.removeBuiltinDnsProfiles()
         CrashGuard.takePending(context)?.let {
             snack.showSnackbar("Приложение восстановлено после сбоя: $it")
@@ -357,6 +366,9 @@ fun FrameCraftApp(
     }
     if (showDiagnostics) {
         DiagnosticsDialog(vm = vm, onDismiss = { showDiagnostics = false })
+    }
+    if (showOnboarding) {
+        BackgroundOnboardingDialog(onDismiss = { showOnboarding = false })
     }
     editProfile?.let { p ->
         ProfileEditorDialog(

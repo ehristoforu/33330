@@ -177,7 +177,7 @@ fun SettingsDialog(
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         Text("Резервная копия", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        HintText("Экспорт и восстановление настроек, профилей, подписок и мостов через буфер обмена.")
+                        HintText("Экспорт и восстановление настроек, профилей, подписок и мостов через буфер обмена. Поддерживается импорт совместимых резервных копий.")
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = {

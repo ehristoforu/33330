@@ -32,7 +32,7 @@ object BaseModeCatalog {
     const val AUTO = "auto"
 
     val options = listOf(
-        ModeOption(BASE, "Базовый", "Локальный движок со стратегиями обхода"),
+        ModeOption(BASE, "Базовый", "Локальный движок со стратегиями обработки трафика"),
         ModeOption(WARP, "WARP", "WireGuard-туннель Cloudflare с резервным ключом"),
         ModeOption(AWG, "AWG", "AmneziaWG: маскировка рукопожатия и трафика"),
         ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 с переходом на HTTP/2"),

@@ -688,7 +688,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             onSuccess = { (cfg, summary) ->
                 store.save(cfg)
                 _cfg.value = cfg
-                "Импортировано: профилей ${summary.profiles}, узлов ${summary.managedHosts}, мостов ${summary.bridgeSets}"
+                if (summary.source == "framecraft") {
+                    "Импортировано: профилей ${summary.profiles}, узлов ${summary.managedHosts}, мостов ${summary.bridgeSets}"
+                } else {
+                    "Импортированы настройки из совместимого формата: режим ${summary.netMode}"
+                }
             },
             onFailure = { error -> "Ошибка импорта: ${error.message ?: error.javaClass.simpleName}" },
         )
@@ -703,7 +707,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 maxAccountToken = current.maxAccountToken,
             )
         }
-        if (previous.tgProxyEnabled) TgProxyService.stop(app)
+        if (previous.tgProxyEnabled || previous.tgProxyAutoStart) TgProxyService.stop(app)
         TgProxyRemote.cancel()
         DnsScanner.stop()
         _message.value = "Настройки сброшены до значений по умолчанию"

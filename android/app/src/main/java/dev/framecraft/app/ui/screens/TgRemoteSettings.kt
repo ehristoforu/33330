@@ -118,7 +118,7 @@ internal fun TgRemoteSettingsAccordion(
         onTick()
         onApply { it.copy(tgRemoteHideDead = value) }
     }
-    HintText("Проверка идёт реальным MTProto-обменом с Telegram, а не TCP-пингом. Используйте сервис с соблюдением законодательства.")
+    HintText("Проверка идёт реальным MTProto-обменом с Telegram, а не TCP-пингом.")
 }
 
 private fun validSourceUrl(url: String): Boolean =

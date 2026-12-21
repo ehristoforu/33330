@@ -113,9 +113,10 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
         }
     }
 
-    val fullText = remember(logs, core, telemetry, probe, headerSubtitle) {
+    val fullText = remember(logs, core, telemetry, probe, headerSubtitle, context) {
         buildString {
             appendLine("FrameCraft logs · $headerSubtitle")
+            appendLine(dev.framecraft.app.base.DeviceDiagnostics.summary(context))
             if (core.connected) {
                 appendLine(
                     "[STATUS] IP=${core.ip} MTU=${core.mtu} ${core.activeCarrier}/${core.activeProvider} " +

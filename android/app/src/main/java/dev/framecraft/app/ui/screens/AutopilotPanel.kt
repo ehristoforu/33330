@@ -51,7 +51,7 @@ fun AutopilotPanel(
         "tls_alert" -> "TLS alert от промежуточного узла"
         "http_redirect" -> "Переадресация HTTP-запроса"
         "16kb_shaper" -> "Ограничение скорости после 16 КБ"
-        "hard_block" -> "Жёсткая блокировка"
+        "hard_block" -> "Сильное ограничение"
         "offline" -> "Нет сети"
         "probing" -> "Сканирование…"
         else -> "Ожидание проверки"

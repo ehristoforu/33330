@@ -8,6 +8,7 @@ data class BackupSummary(
     val bridgeSets: Int,
     val subscriptions: Int,
     val netMode: String,
+    val source: String = "framecraft",
 )
 
 object SettingsBackup {
@@ -28,7 +29,23 @@ object SettingsBackup {
         if (raw.toByteArray(Charsets.UTF_8).size > MAX_BYTES) throw IllegalArgumentException("Файл резервной копии слишком большой")
         val root = JSONObject(raw)
         val format = root.optString("format")
-        if (format.isNotBlank() && format != FORMAT) throw IllegalArgumentException("Неизвестный формат резервной копии")
+        if (format.isNotBlank() && format != FORMAT) {
+            if (LegacyBackupImport.detect(root) == null) throw IllegalArgumentException("Неизвестный формат резервной копии")
+        }
+        val legacy = LegacyBackupImport.detect(root)
+        if (legacy != null && format != FORMAT) {
+            val result = LegacyBackupImport.apply(current.settings, root)
+            val merged = current.copy(settings = result.settings)
+            val summary = BackupSummary(
+                profiles = merged.profiles.size,
+                managedHosts = merged.managedHosts.size,
+                bridgeSets = merged.bridgeSets.size,
+                subscriptions = merged.subscriptions.size,
+                netMode = result.settings.netMode,
+                source = result.format,
+            )
+            return@runCatching merged to summary
+        }
         val incoming = AppConfig.fromJson(root.optJSONObject("config") ?: root)
         val profiles = incoming.profiles.ifEmpty { current.profiles }
         val managedHosts = incoming.managedHosts.ifEmpty { current.managedHosts }

@@ -303,6 +303,20 @@ object RoutingPresets {
         "212.113.0.0/16",
     )
 
+    val forumsDomains = listOf("4pda.to", "ntc.party", "rutracker.org")
+    val socialDomains = listOf(
+        "instagram.com", "facebook.com", "x.com", "twitter.com", "medium.com", "patreon.com",
+        "threads.net", "tiktok.com", "discord.com", "reddit.com",
+    )
+    val aiDomains = listOf(
+        "chatgpt.com", "openai.com", "claude.ai", "anthropic.com", "gemini.google.com",
+        "proton.me", "perplexity.ai", "huggingface.co",
+    )
+    val mediaDomains = listOf(
+        "youtube.com", "youtu.be", "spotify.com", "netflix.com", "twitch.tv", "soundcloud.com",
+        "github.com", "gitlab.com", "stackoverflow.com",
+    )
+
     val presets = listOf(
         RoutingPreset(
             id = "banks",
@@ -329,6 +343,30 @@ object RoutingPresets {
             packages = bankPackages,
             domains = ruDomains,
             cidrs = ruCidrs,
+        ),
+        RoutingPreset(
+            id = "forums",
+            name = "Форумы",
+            description = "Выбранные площадки исключаются из туннеля при разрешении имён.",
+            domains = forumsDomains,
+        ),
+        RoutingPreset(
+            id = "social",
+            name = "Соцсети",
+            description = "Социальные платформы исключаются из туннеля при разрешении имён.",
+            domains = socialDomains,
+        ),
+        RoutingPreset(
+            id = "ai",
+            name = "ИИ-сервисы",
+            description = "Сервисы ИИ и связанные домены исключаются из туннеля.",
+            domains = aiDomains,
+        ),
+        RoutingPreset(
+            id = "media",
+            name = "Медиа и разработка",
+            description = "Медиаплатформы и площадки для разработки исключаются из туннеля.",
+            domains = mediaDomains,
         ),
     )
 
