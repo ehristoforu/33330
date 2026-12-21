@@ -3,7 +3,6 @@ package dev.framecraft.app.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,14 +23,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.base.BaseCheckCache
-import dev.framecraft.app.base.BaseDiagnostics
 import dev.framecraft.app.base.BaseMlAnalyzer
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.base.BaseTestCache
 import dev.framecraft.app.base.autopilot.AutopilotController
-import dev.framecraft.app.ui.components.AppSecondaryButton
+import dev.framecraft.app.connect.BaseModeCatalog
+import dev.framecraft.app.connect.ModeSecrets
+import dev.framecraft.app.connect.WarpEngine
 import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.connectionStatus
@@ -40,6 +40,7 @@ import dev.framecraft.app.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
 @Composable
 fun BaseTab(
     vm: AppViewModel,
@@ -52,13 +53,13 @@ fun BaseTab(
     val ctx = LocalContext.current
     val haptics = rememberHaptics(s.hapticsEnabled)
     val scope = rememberCoroutineScope()
+    val mode = BaseModeCatalog.normalize(s.baseMode)
+    val strategyRelevant = mode in setOf(BaseModeCatalog.BASE, BaseModeCatalog.HYBRID, BaseModeCatalog.AUTO)
     var strategies by remember { mutableStateOf(BaseStrategies.load(ctx).distinctBy { it.id }) }
     var status by remember { mutableStateOf("") }
     var showPicker by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
     var showNetTest by remember { mutableStateOf(false) }
-    var diagReport by remember { mutableStateOf("") }
-    var diagBusy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { AutopilotController.refreshCacheCount(ctx) } }
     val wifi = BaseSmartPicker.isWifi(ctx)
     val netLabel = BaseSmartPicker.networkLabel(wifi)
@@ -68,46 +69,27 @@ fun BaseTab(
     val running = core.running || core.connected
     val auto = s.baseAuto
     val currentId = BaseSmartPicker.storedId(s, wifi)
-    val currentStrategy = strategies.firstOrNull { it.id == currentId }
-        ?.takeUnless { auto && it.id == BaseMlAnalyzer.DYNAMIC_ID }
+    val currentStrategy = strategies.firstOrNull { it.id == currentId }?.takeUnless { auto && it.id == BaseMlAnalyzer.DYNAMIC_ID }
     val customActive = !auto && currentId.startsWith("cmd:") && currentId.removePrefix("cmd:").isNotBlank()
     val host = s.baseProbeHost.ifBlank { "www.google.com" }
     var custom by remember { mutableStateOf("") }
     LaunchedEffect(currentId, strategies) {
         custom = baseCommandFor(ctx, strategies, currentId)
     }
-
     val launchImport = rememberStrategyImportAction(ctx) { msg, n ->
         if (n > 0) strategies = BaseStrategies.load(ctx).distinctBy { it.id }
         status = msg
         vm.notify(msg)
     }
+    val launchAwgImport = rememberAwgImportAction(ctx, scope) { msg ->
+        status = msg
+        vm.notify(msg)
+    }
     val (stateLabel, stateTone) = connectionStatus(core)
     val cooldown = rememberConnectCooldown()
-    val heroTitle = currentStrategy?.label ?: when {
-        auto -> "Авто-подбор"
-        customActive -> "Своя команда"
-        else -> "Стратегия не выбрана"
-    }
-    val heroSubtitle = when {
-        core.error.isNotBlank() && !core.running -> "Ошибка: ${core.error}"
-        auto -> "Авто-режим · $netLabel"
-        customActive -> "Своя команда · $netLabel"
-        currentStrategy != null -> "Стратегия сети «$netLabel»"
-        else -> "Выберите стратегию"
-    }
-    val diagEnabled = !running || (s.netMode == "base" && core.connected)
-    val currentMeta = buildString {
-        if (currentStrategy != null) {
-            if (currentStrategy.description.isNotBlank()) append(currentStrategy.description)
-            if (currentStrategy.tags.isNotEmpty()) {
-                if (isNotEmpty()) append(" · ")
-                append(currentStrategy.tags.filterNot { it.startsWith("template:") }.joinToString(" "))
-            }
-        } else if (customActive) {
-            append(custom)
-        }
-    }
+    val currentMeta = baseCurrentMeta(currentStrategy, customActive, custom)
+    val hero = baseHeroText(strategyRelevant, mode, netLabel, currentStrategy, auto, customActive, core.error, running)
+    val selectedStrategy = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null
     val quickResult = remember(strategies, currentId, auto) {
         if (auto) null
         else currentId.takeIf { it.isNotBlank() }?.let { id -> BaseTestCache.latestFor(ctx, id) }
@@ -138,6 +120,17 @@ fun BaseTab(
         }
     }
 
+    fun runModeAction(label: String, block: suspend () -> String) {
+        if (running) return
+        haptics.tick()
+        status = label
+        scope.launch {
+            val result = runCatching { withContext(Dispatchers.IO) { block() } }
+            status = result.getOrElse { "${label.removeSuffix("…")}: ${it.message ?: "ошибка"}" }
+            vm.notify(status)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -145,20 +138,22 @@ fun BaseTab(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AppScreenHeader(
-            title = "Base",
-            subtitle = "Локальный SOCKS5 · $netLabel",
-        )
+        AppScreenHeader(title = "Base", subtitle = "${BaseModeCatalog.label(mode)} · $netLabel")
 
         ConnectionHeroCard(
-            title = heroTitle,
-            subtitle = heroSubtitle,
+            title = hero.title,
+            subtitle = hero.subtitle,
             statusLabel = stateLabel,
             statusTone = stateTone,
-            secondaryLabel = "Стратегии",
+            secondaryLabel = if (strategyRelevant) "Стратегии" else "Тест сети",
             secondaryIcon = Icons.Filled.PowerSettingsNew,
-            secondaryEnabled = !core.running && !auto,
-            onSecondary = { openStrategyPicker() },
+            secondaryEnabled = if (strategyRelevant) !core.running && !auto else !running,
+            onSecondary = {
+                if (strategyRelevant) openStrategyPicker() else {
+                    haptics.tick()
+                    showNetTest = true
+                }
+            },
             primaryLabel = when {
                 core.connected -> "Стоп"
                 core.running -> "Отмена"
@@ -175,100 +170,106 @@ fun BaseTab(
             },
         )
 
-        BaseStrategyCard(
-            netLabel = netLabel,
-            host = host,
-            auto = auto,
-            onAutoChange = { v ->
-                haptics.tick()
-                vm.updateSettings { it.copy(baseAuto = v) }
-                status = if (v) "Авто-режим: подбор при сбое и смене сети" else "Выберите стратегию вручную"
+        BaseModeCard(
+            vm = vm,
+            settings = s,
+            running = running,
+            status = status,
+            onStatus = { status = it },
+            onEnrollWarp = {
+                runModeAction("Получение ключа WARP…") {
+                    val identity = WarpEngine.enroll(ctx).getOrThrow()
+                    ModeSecrets.saveWarpIdentity(ctx, identity)
+                    "Ключ WARP получен · ${identity.addressV4}"
+                }
+            },
+            onImportAwg = launchAwgImport,
+            onClearAwg = {
+                ModeSecrets.clearAwgConfig(ctx)
+                status = "Профиль AWG сброшен"
                 vm.notify(status)
             },
-            autoEnabled = !core.running,
-            currentLabel = currentStrategy?.label ?: if (auto) "Авто-подбор" else null,
-            currentMeta = currentMeta,
-            customActive = customActive,
-            custom = custom,
-            onCustomChange = { value ->
-                custom = value
-                val id = "cmd:$value"
-                vm.updateSettings { st ->
-                    BaseSmartPicker.withStrategy(st, wifi, id).copy(baseStrategy = id, baseAuto = false)
+            onPrepareMasque = {
+                runModeAction("Подготовка профиля MASQUE…") {
+                    WarpEngine.startMasque(ctx).getOrThrow()
+                    "Профиль MASQUE готов"
                 }
             },
-            customEnabled = !core.running && !auto,
-            lastCheck = lastCheck,
-            onPick = { openStrategyPicker() },
-            onCreate = { showCreate = true },
-            onDiagnostics = {
-                val target = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null
-                diagBusy = true
-                diagReport = "Проверка…"
-                scope.launch {
-                    diagReport = try {
-                        withContext(Dispatchers.IO) {
-                            BaseDiagnostics.run(ctx, target, host, 3500)
-                        }.text()
-                    } catch (t: Throwable) {
-                        "Ошибка диагностики: ${t.message ?: t.javaClass.simpleName}"
-                    } finally {
-                        diagBusy = false
-                    }
-                }
-            },
-            diagEnabled = diagEnabled && !diagBusy,
-        )
-
-        BaseAutopilotCard(
-            vm = vm,
-            running = running,
-            host = host,
-            wifi = wifi,
-            onStrategies = { strategies = it },
-            onStatus = { msg ->
-                status = msg
-                vm.notify(msg)
-            },
-        )
-
-        AppSecondaryButton(
-            text = "Тест сети",
-            onClick = {
+            onRunTest = {
                 haptics.tick()
                 showNetTest = true
             },
-            modifier = Modifier.fillMaxWidth(),
         )
+
+        if (strategyRelevant) {
+            BaseStrategySection(
+                vm = vm,
+                netLabel = netLabel,
+                host = host,
+                wifi = wifi,
+                running = running,
+                coreRunning = core.running,
+                diagAllowed = !running || (s.netMode == "base" && core.connected),
+                auto = auto,
+                currentLabel = currentStrategy?.label ?: if (auto) "Авто-подбор" else null,
+                currentMeta = currentMeta,
+                customActive = customActive,
+                custom = custom,
+                currentId = currentId,
+                currentStrategy = currentStrategy,
+                lastCheck = lastCheck,
+                onAutoChange = { v ->
+                    haptics.tick()
+                    vm.updateSettings { it.copy(baseAuto = v) }
+                    status = if (v) "Авто-подбор: при сбое и смене сети" else "Выберите стратегию вручную"
+                    vm.notify(status)
+                },
+                onCustomChange = { value ->
+                    custom = value
+                    val id = "cmd:$value"
+                    vm.updateSettings { st ->
+                        BaseSmartPicker.withStrategy(st, wifi, id).copy(baseStrategy = id, baseAuto = false)
+                    }
+                },
+                onPick = { openStrategyPicker() },
+                onCreate = { showCreate = true },
+                onStrategies = { strategies = it },
+                onStatus = { msg ->
+                    status = msg
+                    vm.notify(msg)
+                },
+            )
+        }
 
         BaseTabTestCard(
             vm = vm,
-            strategy = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null,
+            strategy = selectedStrategy,
             skipBuildCheck = customActive,
             engineBusy = running,
             lastResult = quickResult,
             status = status,
+            onTest = {
+                haptics.tick()
+                showNetTest = true
+            },
             onImport = launchImport,
         )
     }
-
-    BasePickerOverlay(
-        show = showPicker,
+    BaseTabOverlays(
+        vm = vm,
+        showPicker = showPicker,
         strategies = strategies,
-        selectedId = currentId,
-        running = core.running,
-        onPick = { st ->
+        currentId = currentId,
+        coreRunning = core.running,
+        onPickStrategy = { st ->
             selectStrategy(st)
             showPicker = false
         },
-        onDismiss = { showPicker = false },
-    )
-    BaseCreateOverlay(
-        show = showCreate,
-        vm = vm,
+        onDismissPicker = { showPicker = false },
+        showCreate = showCreate,
         host = host,
         existingCount = BaseStrategies.userStrategies(ctx).size,
-        engineBusy = running,
+        running = running,
         onCreate = { text ->
             val n = runCatching { BaseStrategies.saveUser(ctx, text) }.getOrDefault(0)
             if (n > 0) {
@@ -285,12 +286,14 @@ fun BaseTab(
             strategies = BaseStrategies.load(ctx).distinctBy { it.id }
             selectStrategy(st)
         },
-        onDismiss = { showCreate = false },
-    )
-    BaseDiagnosticsOverlay(report = diagReport, onDismiss = { diagReport = "" })
-    NetworkTestSheet(
-        visible = showNetTest,
-        strategy = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null,
-        onDismiss = { showNetTest = false },
+        onDismissCreate = { showCreate = false },
+        showNetTest = showNetTest,
+        strategy = selectedStrategy,
+        onDismissNetTest = { showNetTest = false },
+        onApplyMode = { picked ->
+            vm.updateSettings { it.copy(baseMode = picked) }
+            status = "Режим: ${BaseModeCatalog.label(picked)}"
+            vm.notify(status)
+        },
     )
 }

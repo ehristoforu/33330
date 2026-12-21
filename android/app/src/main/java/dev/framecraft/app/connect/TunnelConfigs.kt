@@ -26,6 +26,8 @@ data class AwgParams(
     val jmax: Int = 0,
     val s1: Int = 0,
     val s2: Int = 0,
+    val s3: Int = 0,
+    val s4: Int = 0,
     val h1: Long = 0,
     val h2: Long = 0,
     val h3: Long = 0,
@@ -45,6 +47,8 @@ data class AwgParams(
         if (jmax > 0) add("Jmax = $jmax")
         if (s1 > 0) add("S1 = $s1")
         if (s2 > 0) add("S2 = $s2")
+        if (s3 > 0) add("S3 = $s3")
+        if (s4 > 0) add("S4 = $s4")
         if (h1 > 0) add("H1 = $h1")
         if (h2 > 0) add("H2 = $h2")
         if (h3 > 0) add("H3 = $h3")
@@ -76,7 +80,7 @@ data class WgConfig(
         if (awg.jc !in 0..128) add("Jc: 0..128")
         if (awg.jmin !in 0..1280 || awg.jmax !in 0..1280) add("Jmin/Jmax: 0..1280")
         if (awg.jmin > 0 && awg.jmax > 0 && awg.jmin > awg.jmax) add("Jmin не может быть больше Jmax")
-        if (awg.s1 !in 0..1280 || awg.s2 !in 0..1280) add("S1/S2: 0..1280")
+        if (awg.s1 !in 0..1280 || awg.s2 !in 0..1280 || awg.s3 !in 0..1280 || awg.s4 !in 0..1280) add("S1..S4: 0..1280")
     }
 
     fun toIni(): String = buildString {

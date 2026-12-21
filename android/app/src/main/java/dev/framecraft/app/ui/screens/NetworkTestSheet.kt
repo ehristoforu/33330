@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.base.NetworkTestReport
 import dev.framecraft.app.base.NetworkTestRunner
+import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.ui.components.AppSectionCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,6 +32,7 @@ fun NetworkTestSheet(
     visible: Boolean,
     strategy: BaseStrategy?,
     onDismiss: () -> Unit,
+    onApplyMode: (String) -> Unit = {},
 ) {
     if (!visible) return
     val ctx = LocalContext.current
@@ -73,22 +75,39 @@ fun NetworkTestSheet(
                             }
                         }
                     }
-                    val verdict = when (current.recommendation) {
-                        "base" -> "Базовый канал работает. Можно подключаться."
-                        "whitelist" -> "Базовый канал не отвечает, но прямые ресурсы доступны. Возможно, сеть временно ограничена."
-                        else -> "Нет доступных каналов. Проверьте подключение к сети."
+                    if (current.modeRecommendation.isNotBlank()) {
+                        val mode = BaseModeCatalog.option(current.modeRecommendation)
+                        Text(
+                            "Рекомендация: ${mode.label}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            current.modeReason,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    Text(verdict, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 } else if (!running) {
                     Text("Тест не выполнен", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { nonce++ }, enabled = !running) { Text("Повторить") }
+            val mode = report?.modeRecommendation.orEmpty()
+            if (mode.isNotBlank()) {
+                TextButton(onClick = { onApplyMode(mode); onDismiss() }) { Text("Применить ${BaseModeCatalog.label(mode)}") }
+            } else {
+                TextButton(onClick = { nonce++ }, enabled = !running) { Text("Повторить") }
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Закрыть") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (report?.modeRecommendation?.isNotBlank() == true) {
+                    TextButton(onClick = { nonce++ }, enabled = !running) { Text("Повторить") }
+                }
+                TextButton(onClick = onDismiss) { Text("Закрыть") }
+            }
         },
     )
 }

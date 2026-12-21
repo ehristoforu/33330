@@ -1,0 +1,180 @@
+package dev.framecraft.app.connect
+
+data class ModeOption(
+    val key: String,
+    val label: String,
+    val description: String,
+)
+
+data class EndpointOption(
+    val key: String,
+    val label: String,
+    val endpoint: String,
+)
+
+data class PresetOption(
+    val key: String,
+    val label: String,
+)
+
+data class AwgJunk(
+    val jc: Int,
+    val jmin: Int,
+    val jmax: Int,
+)
+
+object BaseModeCatalog {
+    const val BASE = "base"
+    const val WARP = "warp"
+    const val AWG = "awg"
+    const val MASQUE = "masque"
+    const val HYBRID = "hybrid"
+    const val AUTO = "auto"
+
+    val options = listOf(
+        ModeOption(BASE, "Базовый", "Локальный движок со стратегиями обхода"),
+        ModeOption(WARP, "WARP", "WireGuard-туннель Cloudflare с резервным ключом"),
+        ModeOption(AWG, "AWG", "AmneziaWG: маскировка рукопожатия и трафика"),
+        ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 с переходом на HTTP/2"),
+        ModeOption(HYBRID, "Гибрид", "Базовый режим с автоматическим переходом на WARP"),
+        ModeOption(AUTO, "Авто", "Проверка каналов и выбор подходящего режима"),
+    )
+
+    fun normalize(key: String): String = when (key.trim().lowercase()) {
+        WARP -> WARP
+        AWG -> AWG
+        MASQUE -> MASQUE
+        HYBRID -> HYBRID
+        AUTO -> AUTO
+        else -> BASE
+    }
+
+    fun option(key: String): ModeOption = options.firstOrNull { it.key == normalize(key) } ?: options.first()
+
+    fun label(key: String): String = option(key).label
+
+    val verifiedEndpoints = listOf(
+        "162.159.192.2:1014",
+        "188.114.96.2:859",
+        "188.114.97.2:890",
+        "162.159.193.2:908",
+        "162.159.192.2:854",
+        "188.114.96.1:4500",
+        "188.114.97.1:4500",
+        "162.159.192.1:500",
+        "188.114.96.1:500",
+        "188.114.97.1:500",
+        "162.159.192.1:4500",
+        "162.159.193.2:1014",
+        "162.159.193.1:500",
+        "162.159.193.1:4500",
+    )
+
+    val endpoints = listOf(
+        EndpointOption("auto", "Авто · Cloudflare", ""),
+        EndpointOption("engage", "Cloudflare · 192.1:500", "162.159.192.1:500"),
+        EndpointOption("anycast-1", "Cloudflare · 192.2:1014", "162.159.192.2:1014"),
+        EndpointOption("anycast-2", "Cloudflare · 96.1:4500", "188.114.96.1:4500"),
+        EndpointOption("anycast-3", "Cloudflare · 193.2:908", "162.159.193.2:908"),
+        EndpointOption("custom", "Свой адрес", ""),
+    )
+
+    val junkPresets = listOf(
+        PresetOption("auto", "Авто"),
+        PresetOption("light", "Лёгкая"),
+        PresetOption("medium", "Средняя"),
+        PresetOption("strong", "Сильная"),
+        PresetOption("aggressive", "Максимальная"),
+        PresetOption("off", "Выкл"),
+    )
+
+    val i1Presets = listOf(
+        PresetOption("auto", "Авто"),
+        PresetOption("off", "Выкл"),
+        PresetOption("compact", "Компактный QUIC"),
+        PresetOption("full", "Полный QUIC"),
+        PresetOption("dynamic", "Динамический"),
+        PresetOption("dual-dns", "Двойной DNS/STUN"),
+        PresetOption("dual-quic", "STUN + QUIC"),
+    )
+
+    val masqueTransports = listOf(
+        PresetOption("auto", "Авто (H3 → H2)"),
+        PresetOption("http3", "HTTP/3"),
+        PresetOption("http2", "HTTP/2"),
+    )
+
+    val dnsPresets = listOf(
+        PresetOption("auto", "Авто"),
+        PresetOption("cloudflare", "Cloudflare"),
+        PresetOption("google", "Google"),
+        PresetOption("adguard", "AdGuard"),
+        PresetOption("quad9", "Quad9"),
+        PresetOption("yandex", "Яндекс"),
+        PresetOption("comss", "Comss"),
+    )
+
+    fun endpointFor(settings: dev.framecraft.app.data.AppSettings): String = when (settings.warpEndpointPreset) {
+        "custom" -> settings.customWarpEndpoint.trim()
+        "auto" -> ""
+        else -> endpoints.firstOrNull { it.key == settings.warpEndpointPreset }?.endpoint.orEmpty()
+    }
+
+    fun directEndpointFor(settings: dev.framecraft.app.data.AppSettings): String =
+        endpointFor(settings).ifBlank { verifiedEndpoints.random() }
+
+    fun junkFor(key: String): AwgJunk = when (key) {
+        "light" -> AwgJunk(4, 40, 70)
+        "medium" -> AwgJunk(5, 100, 200)
+        "strong" -> AwgJunk(6, 50, 220)
+        "aggressive" -> AwgJunk(8, 24, 88)
+        "off" -> AwgJunk(0, 0, 0)
+        else -> AwgJunk(3, 40, 90)
+    }
+
+    private const val QUIC_PAD = "43424140"
+
+    private fun compactQuic(): String =
+        "<b 0xc000000001><b 0x08><r 8><b 0x08><r 8><b 0x004046><b 0x" +
+            QUIC_PAD.repeat(17) + "4342>"
+
+    private fun dnsDecoy(): String =
+        "<b 0x5a><r 1><b 0x01000001000000000000><b 0x0a636c6f7564666c61726503636f6d00><b 0x00010001>"
+
+    private fun stunDecoy(): String =
+        "<b 0x000100082112a442><r 12><b 0x8022000446434654>"
+
+    fun i1For(key: String): String = when (key) {
+        "compact" -> compactQuic()
+        "full" -> "<b 0xc000000001><b 0x08><r 8><b 0x08><r 8><b 0x004496><r 1024><r 150>"
+        "dynamic" -> "<b 0xd06b3343cf><b 0x08><r 8><b 0x08><r 8><b 0x0040ae><r 174>"
+        "dual-dns" -> dnsDecoy()
+        "dual-quic" -> stunDecoy()
+        else -> ""
+    }
+
+    fun i2For(key: String): String = when (key) {
+        "dual-dns" -> stunDecoy()
+        "dual-quic" -> compactQuic()
+        else -> ""
+    }
+
+    fun dnsUrlFor(key: String): String = when (key) {
+        "cloudflare" -> "https://cloudflare-dns.com/dns-query"
+        "google" -> "https://dns.google/dns-query"
+        "adguard" -> "https://dns.adguard-dns.com/dns-query"
+        "quad9" -> "https://dns.quad9.net/dns-query"
+        "yandex" -> "https://dns.yandex.net/dns-query"
+        "comss" -> "https://dns.comss.one/dns-query"
+        else -> ""
+    }
+
+    fun dnsServersFor(key: String): List<String> = when (key) {
+        "google" -> listOf("8.8.8.8", "8.8.4.4")
+        "adguard" -> listOf("94.140.14.14", "94.140.15.15")
+        "quad9" -> listOf("9.9.9.9", "149.112.112.112")
+        "yandex" -> listOf("77.88.8.8", "77.88.8.1")
+        "comss" -> listOf("83.220.169.155", "212.92.54.54")
+        else -> listOf("1.1.1.1", "1.0.0.1")
+    }
+}

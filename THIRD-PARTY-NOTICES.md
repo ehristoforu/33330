@@ -69,6 +69,19 @@ FrameCraft (AGPL-3.0-or-later) для локального SOCKS5, TUN-режи�
 проектов не копировался, реализация написана заново. Каталог стратегий и
 blob-наборы описаны в разделе «Стратегии, списки и данные».
 
+### Режимы WARP, AWG и MASQUE
+
+`internal/awgmode` и `cmd/framecraft-modes` (`libframecraft_modes.so`)
+реализуют клиент WARP/AmneziaWG на основе
+[amnezia-vpn/amneziawg-go](https://github.com/amnezia-vpn/amneziawg-go) v3
+(MIT); регистрация WARP выполняется по публичному HTTP API Cloudflare.
+JNI-обёртка `com.mirrly.tgproxy.service.masque` и предсобранная библиотека
+`android/app/src/main/tglibs/arm64-v8a/libmasquevpn.so` (SHA-256
+`a608fdf3f498fa3b49a2675e4d35be6742590347c4951063c854d60a13f54ec3`)
+адаптированы из проекта VelaMirel (MIT) и используются без изменения
+бинарного файла; условия использования самой библиотеки определяются её
+исходным проектом и применимыми сторонними уведомлениями.
+
 ### hev-socks5-tunnel
 
 `android/app/src/main/cpp/third_party/hev-socks5-tunnel` — git-submodule

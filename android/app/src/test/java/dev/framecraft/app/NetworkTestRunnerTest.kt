@@ -1,6 +1,7 @@
 package dev.framecraft.app
 
 import dev.framecraft.app.base.NetworkTestRunner
+import dev.framecraft.app.connect.BaseModeCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,6 +14,30 @@ class NetworkTestRunnerTest {
         assertEquals("base", NetworkTestRunner.recommend(baseOk = true, controlOk = false))
         assertEquals("whitelist", NetworkTestRunner.recommend(baseOk = false, controlOk = true))
         assertEquals("network", NetworkTestRunner.recommend(baseOk = false, controlOk = false))
+    }
+
+    @Test
+    fun modeRecommendationCoversAvailableChannels() {
+        assertEquals(BaseModeCatalog.HYBRID, NetworkTestRunner.recommendMode(true, true, true, true).first)
+        assertEquals(BaseModeCatalog.BASE, NetworkTestRunner.recommendMode(true, false, false, false).first)
+        assertEquals(BaseModeCatalog.AWG, NetworkTestRunner.recommendMode(false, true, false, false).first)
+        assertEquals(BaseModeCatalog.MASQUE, NetworkTestRunner.recommendMode(false, false, true, false).first)
+        assertEquals(BaseModeCatalog.HYBRID, NetworkTestRunner.recommendMode(false, false, false, true).first)
+        assertEquals(BaseModeCatalog.AUTO, NetworkTestRunner.recommendMode(false, false, false, false).first)
+        assertTrue(NetworkTestRunner.recommendMode(false, true, false, false).second.isNotBlank())
+    }
+
+    @Test
+    fun validatesQuicVersionNegotiationReply() {
+        val reply = ByteArray(16)
+        reply[0] = 0xC0.toByte()
+        assertTrue(NetworkTestRunner.isValidQuicNegotiation(reply, 16))
+        reply[4] = 1
+        assertFalse(NetworkTestRunner.isValidQuicNegotiation(reply, 16))
+        reply[4] = 0
+        reply[0] = 0x40
+        assertFalse(NetworkTestRunner.isValidQuicNegotiation(reply, 16))
+        assertFalse(NetworkTestRunner.isValidQuicNegotiation(reply, 4))
     }
 
     @Test

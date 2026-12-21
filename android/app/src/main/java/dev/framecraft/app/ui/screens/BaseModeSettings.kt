@@ -1,0 +1,127 @@
+package dev.framecraft.app.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.framecraft.app.connect.BaseModeCatalog
+import dev.framecraft.app.connect.PresetOption
+import dev.framecraft.app.data.AppSettings
+import dev.framecraft.app.ui.components.HintText
+import dev.framecraft.app.ui.components.ProtocolChip
+
+@Composable
+internal fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(title, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+internal fun ModeAdvancedSettings(
+    mode: String,
+    settings: AppSettings,
+    enabled: Boolean,
+    showAwg: Boolean,
+    onSave: ((AppSettings) -> AppSettings) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (mode != BaseModeCatalog.MASQUE) {
+            Text("Точка входа", style = MaterialTheme.typography.labelMedium)
+            val endpoints = BaseModeCatalog.endpoints
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                endpoints.forEach { ep ->
+                    ProtocolChip(ep.label, settings.warpEndpointPreset == ep.key, enabled = enabled) {
+                        val endpoint = if (ep.key == "custom") "" else ep.endpoint
+                        onSave { it.copy(warpEndpointPreset = ep.key, customWarpEndpoint = endpoint) }
+                    }
+                }
+            }
+            if (settings.warpEndpointPreset == "custom") {
+                OutlinedTextField(
+                    value = settings.customWarpEndpoint,
+                    onValueChange = { v -> onSave { it.copy(customWarpEndpoint = v.trim()) } },
+                    enabled = enabled,
+                    label = { Text("host:port") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        if (mode == BaseModeCatalog.MASQUE) {
+            Text("Транспорт", style = MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                BaseModeCatalog.masqueTransports.forEach { t ->
+                    ProtocolChip(t.label, settings.masqueTransport == t.key, enabled = enabled, modifier = Modifier.weight(1f)) {
+                        onSave { it.copy(masqueTransport = t.key) }
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = settings.masqueSni,
+                onValueChange = { v -> onSave { it.copy(masqueSni = v.trim()) } },
+                enabled = enabled,
+                label = { Text("SNI (необязательно)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (showAwg && mode == BaseModeCatalog.AWG) {
+            Text("Маскировка", style = MaterialTheme.typography.labelMedium)
+            ChipRow(BaseModeCatalog.junkPresets, settings.awgJunkPreset, enabled) { key ->
+                onSave { it.copy(awgJunkPreset = key) }
+            }
+            Text("Пакет I1", style = MaterialTheme.typography.labelMedium)
+            ChipRow(BaseModeCatalog.i1Presets, settings.awgI1Preset, enabled) { key ->
+                onSave { it.copy(awgI1Preset = key) }
+            }
+        }
+        Text("DNS", style = MaterialTheme.typography.labelMedium)
+        ChipRow(BaseModeCatalog.dnsPresets, settings.warpDnsPreset, enabled) { key ->
+            onSave { it.copy(warpDnsPreset = key) }
+        }
+        SwitchRow(
+            title = "Только IPv4",
+            checked = settings.warpIpv4Only,
+            enabled = enabled,
+            onChange = { v -> onSave { it.copy(warpIpv4Only = v) } },
+        )
+        HintText("Изменения применяются при следующем подключении.", maxLines = 2)
+    }
+}
+
+@Composable
+private fun ChipRow(
+    options: List<PresetOption>,
+    selected: String,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        options.forEach { opt ->
+            ProtocolChip(opt.label, selected == opt.key, enabled = enabled) { onSelect(opt.key) }
+        }
+    }
+}

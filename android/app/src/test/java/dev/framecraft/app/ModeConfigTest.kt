@@ -1,0 +1,282 @@
+package dev.framecraft.app
+
+import dev.framecraft.app.connect.AwgJunk
+import dev.framecraft.app.connect.AwgParams
+import dev.framecraft.app.connect.BaseModeCatalog
+import dev.framecraft.app.connect.DirectModeConfigBuilder
+import dev.framecraft.app.connect.ParsedVpnConfig
+import dev.framecraft.app.connect.VpnConfigParser
+import dev.framecraft.app.connect.WarpEngine
+import dev.framecraft.app.connect.WarpIdentity
+import dev.framecraft.app.data.AppConfig
+import dev.framecraft.app.data.AppSettings
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Base64
+
+class ModeConfigTest {
+    private val key = Base64.getEncoder().encodeToString(ByteArray(32) { 3 })
+    private val peer = Base64.getEncoder().encodeToString(ByteArray(32) { 5 })
+    private val psk = Base64.getEncoder().encodeToString(ByteArray(32) { 7 })
+
+    @Test
+    fun catalogResolvesModesAndPresets() {
+        assertEquals(BaseModeCatalog.BASE, BaseModeCatalog.normalize("unknown"))
+        assertEquals(BaseModeCatalog.WARP, BaseModeCatalog.normalize(" WARP "))
+        assertEquals("Гибрид", BaseModeCatalog.label("hybrid"))
+        assertEquals("162.159.192.1:500", BaseModeCatalog.endpointFor(AppSettings(warpEndpointPreset = "engage")))
+        assertEquals("1.2.3.4:2408", BaseModeCatalog.endpointFor(AppSettings(warpEndpointPreset = "custom", customWarpEndpoint = " 1.2.3.4:2408 ")))
+        assertEquals("", BaseModeCatalog.endpointFor(AppSettings(warpEndpointPreset = "auto")))
+        assertEquals(AwgJunk(8, 24, 88), BaseModeCatalog.junkFor("aggressive"))
+        assertEquals("", BaseModeCatalog.i1For("off"))
+        assertEquals(BaseModeCatalog.i1For("compact"), BaseModeCatalog.i1For("auto"))
+        assertEquals("https://dns.google/dns-query", BaseModeCatalog.dnsUrlFor("google"))
+        assertEquals(listOf("8.8.8.8", "8.8.4.4"), BaseModeCatalog.dnsServersFor("google"))
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), BaseModeCatalog.dnsServersFor("auto"))
+    }
+
+    @Test
+    fun parserReadsAwgConfAndReserved() {
+        val conf = """
+            [Interface]
+            PrivateKey = $key
+            Address = 172.16.0.2/32, 2606:4700::2/128
+            DNS = 1.1.1.1, 1.0.0.1
+            MTU = 1280
+            Jc = 4
+            Jmin = 40
+            Jmax = 70
+            S1 = 20
+            S2 = 12
+            S3 = 7
+            S4 = 9
+            H1 = 101
+            H2 = 202
+            H3 = 303
+            H4 = 404
+            I1 = <b 0x01>
+
+            [Peer]
+            PublicKey = $peer
+            PresharedKey = $psk
+            Endpoint = engage.cloudflareclient.com:2408
+            Reserved = 108, 125, 1
+        """.trimIndent()
+        val parsed = VpnConfigParser.parse(conf, "my-awg.conf").getOrThrow()
+        assertEquals("my-awg", parsed.label)
+        assertEquals(key, parsed.privateKey)
+        assertEquals(peer, parsed.peerPublicKey)
+        assertEquals(psk, parsed.presharedKey)
+        assertEquals("172.16.0.2", parsed.addressV4)
+        assertEquals("2606:4700::2", parsed.addressV6)
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), parsed.dns)
+        assertEquals(listOf(108, 125, 1), parsed.reserved)
+        assertTrue(parsed.isWarp)
+        assertEquals(4, parsed.awg.jc)
+        assertEquals(40, parsed.awg.jmin)
+        assertEquals(70, parsed.awg.jmax)
+        assertEquals(20, parsed.awg.s1)
+        assertEquals(12, parsed.awg.s2)
+        assertEquals(7, parsed.awg.s3)
+        assertEquals(9, parsed.awg.s4)
+        assertEquals(101L, parsed.awg.h1)
+        assertEquals(404L, parsed.awg.h4)
+        assertEquals("<b 0x01>", parsed.awg.i1)
+        val ini = VpnConfigParser.toIni(parsed)
+        assertTrue(ini.contains("S3 = 7"))
+        assertTrue(ini.contains("Reserved = 108, 125, 1"))
+        assertTrue(VpnConfigParser.parse("", "x").isFailure)
+        assertTrue(VpnConfigParser.parse("[Interface]\nPrivateKey = bad\n[Peer]\nPublicKey = $peer\nEndpoint = 1.2.3.4:2408", "x").isFailure)
+    }
+
+    @Test
+    fun parserAcceptsReservedFormats() {
+        assertEquals(listOf(108, 125, 1), VpnConfigParser.parseReserved("108, 125, 1"))
+        assertEquals(listOf(108, 125, 1), VpnConfigParser.parseReserved("bH0B"))
+        assertEquals(listOf(108, 125, 1), VpnConfigParser.parseReserved("6c7d01"))
+        assertEquals(listOf(0, 0, 0), VpnConfigParser.parseReserved(""))
+        assertEquals(listOf(0, 0, 0), VpnConfigParser.parseReserved("300,1,2"))
+    }
+
+    @Test
+    fun identityAndProfileRoundTrip() {
+        val identity = WarpIdentity(
+            privateKey = key,
+            publicKey = peer,
+            peerPublicKey = peer,
+            clientId = "bH0B",
+            reserved = listOf(108, 125, 1),
+            addressV4 = "172.16.0.2",
+            addressV6 = "2606:4700::2",
+        )
+        assertTrue(identity.isValid())
+        val restored = WarpIdentity.fromJson(identity.toJson().toString())
+        assertEquals(identity, restored)
+        val raw = identity.toJson().put("addressV4", "172.16.0.2/32").put("addressV6", "2606:4700::2/128")
+        val stripped = WarpIdentity.fromJson(raw.toString())
+        assertEquals("172.16.0.2", stripped?.addressV4)
+        assertEquals("2606:4700::2", stripped?.addressV6)
+        assertNull(WarpIdentity.fromJson(JSONObject().put("ok", false).toString()))
+
+        val profile = ParsedVpnConfig(
+            label = "awg",
+            privateKey = key,
+            peerPublicKey = peer,
+            endpoint = "1.2.3.4:51820",
+            dns = listOf("9.9.9.9"),
+            reserved = listOf(1, 2, 3),
+            awg = AwgParams(jc = 3, jmin = 10, jmax = 20, s1 = 1, s2 = 2, s3 = 3, s4 = 4, h1 = 5, h2 = 6, h3 = 7, h4 = 8, i1 = "<r 4>"),
+        )
+        val back = ParsedVpnConfig.fromJson(profile.toJson().toString())
+        assertEquals(profile, back)
+    }
+
+    @Test
+    fun directBuilderCoversWarpAwgAndCustom() {
+        val identity = WarpIdentity(
+            privateKey = key,
+            publicKey = peer,
+            peerPublicKey = peer,
+            reserved = listOf(1, 2, 3),
+            addressV4 = "172.16.0.2",
+            addressV6 = "2606:4700::2",
+        )
+        val warp = DirectModeConfigBuilder.build(identity, null, AppSettings(), BaseModeCatalog.WARP)
+        assertTrue(BaseModeCatalog.verifiedEndpoints.contains(warp.getString("endpoint")))
+        assertEquals(key, warp.getString("privateKey"))
+        assertEquals("172.16.0.2", warp.getString("addressV4"))
+        assertEquals("2606:4700::2", warp.getString("addressV6"))
+        assertEquals(3, warp.getJSONArray("reserved").length())
+        assertEquals(0, warp.getJSONObject("awg").getInt("jc"))
+
+        val v4Only = DirectModeConfigBuilder.build(identity, null, AppSettings(warpIpv4Only = true), BaseModeCatalog.WARP)
+        assertEquals("", v4Only.getString("addressV6"))
+
+        val awgSettings = AppSettings(awgJunkPreset = "aggressive", awgI1Preset = "compact")
+        val awg = DirectModeConfigBuilder.build(identity, null, awgSettings, BaseModeCatalog.AWG)
+        val awgJson = awg.getJSONObject("awg")
+        assertEquals(8, awgJson.getInt("jc"))
+        assertEquals(24, awgJson.getInt("jmin"))
+        assertEquals(88, awgJson.getInt("jmax"))
+        assertEquals(16, awgJson.getInt("s1"))
+        assertEquals(BaseModeCatalog.i1For("compact"), awgJson.getString("i1"))
+        assertEquals("", awgJson.getString("i2"))
+
+        val off = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "off", awgJunkPreset = "off"), BaseModeCatalog.AWG).getJSONObject("awg")
+        assertEquals(0, off.getInt("jc"))
+        assertEquals("", off.getString("i1"))
+
+        val dual = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "dual-dns"), BaseModeCatalog.AWG).getJSONObject("awg")
+        assertTrue(dual.getString("i1").startsWith("<b 0x5a>"))
+        assertTrue(dual.getString("i2").startsWith("<b 0x0001"))
+        val dualQuic = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "dual-quic"), BaseModeCatalog.AWG).getJSONObject("awg")
+        assertTrue(dualQuic.getString("i1").startsWith("<b 0x0001"))
+        assertTrue(dualQuic.getString("i2").startsWith("<b 0xc000000001"))
+
+        val custom = ParsedVpnConfig(
+            label = "custom",
+            privateKey = key,
+            peerPublicKey = peer,
+            endpoint = "198.51.100.10:51820",
+            addressV4 = "10.0.0.2",
+            addressV6 = "fd00::2",
+            mtu = 1380,
+            reserved = listOf(4, 5, 6),
+            awg = AwgParams(jc = 3, jmin = 10, jmax = 20, s1 = 1, s2 = 2, s3 = 3, s4 = 4, h1 = 5, h2 = 6, h3 = 7, h4 = 8, i1 = "<r 4>"),
+        )
+        val customJson = DirectModeConfigBuilder.build(identity, custom, AppSettings(), BaseModeCatalog.AWG)
+        assertEquals("198.51.100.10:51820", customJson.getString("endpoint"))
+        assertEquals("10.0.0.2", customJson.getString("addressV4"))
+        assertEquals("fd00::2", customJson.getString("addressV6"))
+        assertEquals(1380, customJson.getInt("mtu"))
+        assertEquals(6, customJson.getJSONArray("reserved").getInt(2))
+        val customAwg = customJson.getJSONObject("awg")
+        assertEquals(3, customAwg.getInt("s3"))
+        assertEquals(4, customAwg.getInt("s4"))
+        assertEquals("<r 4>", customAwg.getString("i1"))
+        assertEquals(8, customAwg.getInt("h4"))
+    }
+
+    @Test
+    fun masqueConfigAndAddressHelpers() {
+        val identity = """{"ipv4":"172.16.0.2/32","ipv6":"2606:4700::2/128"}"""
+        assertEquals("172.16.0.2" to "2606:4700::2", WarpEngine.extractIdentityAddress(identity))
+        assertEquals("172.16.0.2" to null, WarpEngine.extractIdentityAddress("""{"ipv4":"172.16.0.2"}"""))
+        assertEquals("1.2.3.4" to null, WarpEngine.sanitizeMasqueEndpoint("1.2.3.4:443"))
+        assertEquals(null to null, WarpEngine.sanitizeMasqueEndpoint("1.2.3.4:2408"))
+        assertEquals(null to "2606:4700::1", WarpEngine.sanitizeMasqueEndpoint("[2606:4700::1]:443"))
+        assertEquals("162.159.198.1" to null, WarpEngine.sanitizeMasqueEndpoint("162.159.198.1"))
+
+        val config = JSONObject(WarpEngine.buildMasqueConfig(AppSettings(warpDnsPreset = "google"), identity))
+        assertEquals("http3", config.getString("transport"))
+        assertEquals("auto", config.getString("ipPolicy"))
+        assertEquals("full_custom", config.getString("dnsMode"))
+        assertEquals("https://dns.google/dns-query", config.getString("customDnsEndpoint"))
+        assertEquals("consumer-masque.cloudflareclient.com", config.getString("sni"))
+        assertFalse(config.has("customEndpointV4"))
+
+        val h2 = JSONObject(
+            WarpEngine.buildMasqueConfig(
+                AppSettings(masqueTransport = "http2", warpIpv4Only = true, masqueSni = "edge.example"),
+                identity,
+            ),
+        )
+        assertEquals("http2", h2.getString("transport"))
+        assertEquals("ipv4_only", h2.getString("ipPolicy"))
+        assertEquals("standard", h2.getString("dnsMode"))
+        assertEquals("edge.example", h2.getString("sni"))
+
+        val v4OnlyIdentity = JSONObject(WarpEngine.buildMasqueConfig(AppSettings(), """{"ipv4":"172.16.0.2"}"""))
+        assertEquals("ipv4_only", v4OnlyIdentity.getString("ipPolicy"))
+    }
+
+    @Test
+    fun appConfigKeepsModeSettings() {
+        val settings = AppSettings(
+            baseMode = "hybrid",
+            warpEndpointPreset = "custom",
+            customWarpEndpoint = "198.51.100.1:2408",
+            awgJunkPreset = "strong",
+            awgI1Preset = "full",
+            warpIpv4Only = true,
+            masqueTransport = "http2",
+            masqueSni = "example.com",
+            warpDnsPreset = "quad9",
+            hybridWarpFallback = false,
+            modeAutoResult = "awg",
+        )
+        val back = AppConfig.fromJson(JSONObject(AppConfig(settings = settings).toJson().toString())).settings
+        assertEquals("hybrid", back.baseMode)
+        assertEquals("custom", back.warpEndpointPreset)
+        assertEquals("198.51.100.1:2408", back.customWarpEndpoint)
+        assertEquals("strong", back.awgJunkPreset)
+        assertEquals("full", back.awgI1Preset)
+        assertTrue(back.warpIpv4Only)
+        assertEquals("http2", back.masqueTransport)
+        assertEquals("example.com", back.masqueSni)
+        assertEquals("quad9", back.warpDnsPreset)
+        assertFalse(back.hybridWarpFallback)
+        assertEquals("awg", back.modeAutoResult)
+
+        val sanitized = AppConfig.fromJson(
+            JSONObject()
+                .put("settings", JSONObject()
+                    .put("baseMode", "bogus")
+                    .put("warpEndpointPreset", "bogus")
+                    .put("awgJunkPreset", "bogus")
+                    .put("awgI1Preset", "bogus")
+                    .put("masqueTransport", "bogus")
+                    .put("warpDnsPreset", "bogus")),
+        ).settings
+        assertEquals("base", sanitized.baseMode)
+        assertEquals("auto", sanitized.warpEndpointPreset)
+        assertEquals("auto", sanitized.awgJunkPreset)
+        assertEquals("auto", sanitized.awgI1Preset)
+        assertEquals("auto", sanitized.masqueTransport)
+        assertEquals("auto", sanitized.warpDnsPreset)
+    }
+}

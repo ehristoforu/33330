@@ -1,0 +1,54 @@
+package dev.framecraft.app.connect
+
+import android.content.Context
+import dev.framecraft.app.data.SecureStore
+
+object ModeSecrets {
+    private const val PREFS = "base_mode_secrets"
+    private const val KEY_WARP = "warp_identity"
+    private const val KEY_AWG = "custom_awg"
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun saveWarpIdentity(context: Context, identity: WarpIdentity) {
+        prefs(context).edit().putString(KEY_WARP, SecureStore.encrypt(identity.toJson().toString())).apply()
+    }
+
+    fun loadWarpIdentity(context: Context): WarpIdentity? {
+        val raw = prefs(context).getString(KEY_WARP, null)?.takeIf { it.isNotBlank() } ?: return null
+        return WarpIdentity.fromJson(SecureStore.decrypt(raw))
+    }
+
+    fun clearWarpIdentity(context: Context) {
+        prefs(context).edit().remove(KEY_WARP).apply()
+    }
+
+    fun saveAwgConfig(context: Context, cfg: ParsedVpnConfig) {
+        prefs(context).edit().putString(KEY_AWG, SecureStore.encrypt(cfg.toJson().toString())).apply()
+    }
+
+    fun loadAwgConfig(context: Context): ParsedVpnConfig? {
+        val raw = prefs(context).getString(KEY_AWG, null)?.takeIf { it.isNotBlank() } ?: return null
+        return ParsedVpnConfig.fromJson(SecureStore.decrypt(raw))
+    }
+
+    fun clearAwgConfig(context: Context) {
+        prefs(context).edit().remove(KEY_AWG).apply()
+    }
+
+    private const val KEY_MASQUE = "masque_identity"
+
+    fun saveMasqueIdentity(context: Context, identityJson: String) {
+        prefs(context).edit().putString(KEY_MASQUE, SecureStore.encrypt(identityJson)).apply()
+    }
+
+    fun loadMasqueIdentity(context: Context): String? {
+        val raw = prefs(context).getString(KEY_MASQUE, null)?.takeIf { it.isNotBlank() } ?: return null
+        return SecureStore.decrypt(raw).takeIf { it.isNotBlank() }
+    }
+
+    fun clearMasqueIdentity(context: Context) {
+        prefs(context).edit().remove(KEY_MASQUE).apply()
+    }
+}
+

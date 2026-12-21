@@ -36,6 +36,13 @@ import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.carrier.CarrierManager
 import dev.framecraft.app.carrier.NativeCarrierRegistry
+import dev.framecraft.app.connect.BaseModeCatalog
+import dev.framecraft.app.connect.DirectModeConfigBuilder
+import dev.framecraft.app.connect.ModeSecrets
+import dev.framecraft.app.connect.WarpEngine
+import dev.framecraft.app.connect.WarpIdentity
+import com.mirrly.tgproxy.service.masque.MasqueNativeEngine
+import com.mirrly.tgproxy.service.masque.MasqueServiceCallback
 import dev.framecraft.app.carrier.TotsRunner
 import dev.framecraft.app.carrier.TotsSession
 import dev.framecraft.app.data.AppConfig
@@ -50,11 +57,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
-class FrameCraftVpnService : VpnService() {
+class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private var tun: ParcelFileDescriptor? = null
     private var bridge: TunBridge? = null
     @Volatile private var hevOn = false
     @Volatile private var baseOn = false
+    @Volatile private var modeOn = false
+    @Volatile private var masqueSession = false
     @Volatile private var stopping = false
     @Volatile private var networkDown = false
     @Volatile private var reconnecting = false
@@ -161,7 +170,7 @@ class FrameCraftVpnService : VpnService() {
             return
         }
         if (cfg.settings.netMode == "base") {
-            startBase(cfg)
+            startBaseModeDispatch(cfg)
             return
         }
         val vpnProfiles = cfg.profiles.filter { it.compatibleWithMode(cfg.settings.netMode) }
@@ -239,6 +248,300 @@ class FrameCraftVpnService : VpnService() {
         }
     }
 
+    private fun startBaseModeDispatch(cfg: dev.framecraft.app.data.AppConfig) {
+        thread(name = "framecraft-mode-dispatch", isDaemon = true) {
+            try {
+                val s = cfg.settings
+                var mode = BaseModeCatalog.normalize(s.baseMode)
+                if (mode == BaseModeCatalog.AUTO) {
+                    CoreController.markConnecting("Авто", "base", "probe")
+                    CoreController.log("[mode] авто: проверка каналов")
+                    val wifi = BaseSmartPicker.isWifi(this)
+                    val stored = BaseSmartPicker.storedId(s, wifi)
+                    val strategy = resolveBaseStrategy(stored)
+                        ?: BaseStrategies.candidates(this).firstOrNull { it.enabled && it.args.isNotEmpty() }
+                    val report = runCatching {
+                        kotlinx.coroutines.runBlocking {
+                            dev.framecraft.app.base.NetworkTestRunner.run(this@FrameCraftVpnService, strategy, s.baseProbeHost.ifBlank { "www.google.com" })
+                        }
+                    }.getOrNull()
+                    val picked = report?.modeRecommendation
+                        ?.takeIf { it.isNotBlank() && it != BaseModeCatalog.AUTO }
+                        ?: BaseModeCatalog.BASE
+                    FrameCraftStore(this).updateSettings { it.copy(modeAutoResult = picked) }
+                    CoreController.log("[mode] авто выбрал: ${BaseModeCatalog.label(picked)} · ${report?.modeReason.orEmpty()}")
+                    mode = picked
+                }
+                if (stopping || userStopped) return@thread
+                when (mode) {
+                    BaseModeCatalog.WARP, BaseModeCatalog.AWG -> startDirectMode(cfg, mode)
+                    BaseModeCatalog.MASQUE -> startMasqueMode(cfg)
+                    else -> startBase(cfg)
+                }
+            } catch (t: Throwable) {
+                if (!stopping && !userStopped) fatal("режим: ${t.message ?: t.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun hybridFallback(reason: String): Boolean {
+        val s = currentSettings()
+        if (BaseModeCatalog.normalize(s.baseMode) != BaseModeCatalog.HYBRID || !s.hybridWarpFallback) return false
+        if (stopping || userStopped) return false
+        CoreController.log("[mode] гибрид: Base не сработал ($reason) → WARP")
+        synchronized(this) {
+            baseSession += 1
+            baseWatchSession = baseSession
+        }
+        baseOn = false
+        watchdog?.interrupt()
+        watchdog = null
+        runCatching { BaseEngine.stop() }
+        runCatching { tun?.close() }
+        tun = null
+        val cfg = FrameCraftStore(this).load()
+        startDirectMode(cfg, BaseModeCatalog.WARP)
+        return true
+    }
+
+    private fun failBaseOrHybrid(reason: String) {
+        if (!hybridFallback(reason)) fatal(reason)
+    }
+
+    private fun openModeTun(sessionName: String, address: String, v6: String?, dns: List<String>, mtu: Int, cfg: dev.framecraft.app.data.AppConfig): ParcelFileDescriptor? {
+        val builder = Builder()
+            .setSession(sessionName)
+            .setMtu(mtu)
+            .addAddress(address, 32)
+        if (v6 != null && v6.isNotBlank()) {
+            runCatching {
+                builder.addAddress(v6, 128)
+                builder.addRoute("::", 0)
+            }
+        } else if (cfg.settings.blockIPv6) {
+            runCatching {
+                builder.addAddress("fd00:77::2", 128)
+                builder.addRoute("::", 0)
+            }
+        }
+        dns.filter { it.isNotBlank() }.forEach { runCatching { builder.addDnsServer(it) } }
+        runCatching { builder.addDisallowedApplication(packageName) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                builder.setMetered(false)
+                builder.allowFamily(android.system.OsConstants.AF_INET)
+                builder.allowFamily(android.system.OsConstants.AF_INET6)
+            }
+        }
+        val routing = appSettings?.routing ?: cfg.settings.routing
+        applyRouting(builder, routing)
+        applyRoutingPackages(builder, routing)
+        applyUnderlying(builder)
+        return runCatching { builder.establish() }.getOrNull()
+    }
+
+    private fun startDirectMode(cfg: dev.framecraft.app.data.AppConfig, mode: String) {
+        val session = synchronized(this) {
+            baseSession += 1
+            baseWatchSession = baseSession
+            baseSession
+        }
+        val label = if (mode == BaseModeCatalog.AWG) "AWG" else "WARP"
+        thread(name = "framecraft-$mode", isDaemon = true) {
+            try {
+                CoreController.markConnecting(label, mode, "warp")
+                CoreController.beginPipeline(
+                    cfg.settings.connectionPipelineEnabled,
+                    provider = PipelineStepState.RUNNING,
+                    carrier = PipelineStepState.RUNNING,
+                    auth = PipelineStepState.RUNNING,
+                )
+                Telemetry.reset()
+                if (baseStale(session)) return@thread
+                val s = FrameCraftStore(this).load().settings
+                val custom = if (mode == BaseModeCatalog.AWG) ModeSecrets.loadAwgConfig(this) else null
+                val identity = if (custom != null) {
+                    WarpIdentity()
+                } else {
+                    ModeSecrets.loadWarpIdentity(this)?.takeIf { it.isValid() } ?: run {
+                        CoreController.log("[mode] получение ключа WARP")
+                        val enrolled = WarpEngine.enroll(this, android.os.Build.MODEL ?: "Android")
+                            .getOrElse { error("WARP: ${it.message ?: "регистрация не удалась"}") }
+                        ModeSecrets.saveWarpIdentity(this, enrolled)
+                        enrolled
+                    }
+                }
+                if (baseStale(session)) return@thread
+                val payload = DirectModeConfigBuilder.build(identity, custom, s, mode)
+                val endpoint = payload.optString("endpoint")
+                val address = payload.optString("addressV4", "172.16.0.2").substringBefore('/').ifBlank { "172.16.0.2" }
+                val v6 = payload.optString("addressV6").takeIf { it.isNotBlank() }
+                val mtu = payload.optInt("mtu", 1280).coerceIn(576, 1500)
+                val dns = custom?.dns?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
+                    ?: BaseModeCatalog.dnsServersFor(s.warpDnsPreset)
+                val fd = openModeTun("FrameCraft $label", address, v6, dns, mtu, cfg)
+                if (fd == null) {
+                    if (!baseStale(session)) failBaseOrHybrid("$label: TUN не поднялся")
+                    return@thread
+                }
+                tun = fd
+                onTunUp()
+                if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return@thread
+                if (baseStale(session)) return@thread
+                val sock = CoreController.tunSockPath(this)
+                val started = WarpEngine.startDirect(this, payload.toString(), sock) { line ->
+                    if (line.startsWith("OK|")) CoreController.log("[mode] $label: ${line.removePrefix("OK|")}")
+                    else if (line.startsWith("LOG|")) CoreController.log("[mode] $label: ${line.removePrefix("LOG|")}")
+                    else CoreController.log("[mode] $label: $line")
+                }
+                if (started.isFailure) {
+                    if (!baseStale(session)) failBaseOrHybrid("$label: ${started.exceptionOrNull()?.message ?: "модуль не запустился"}")
+                    return@thread
+                }
+                if (!CoreController.serveTunFd(sock, fd)) {
+                    WarpEngine.stop()
+                    if (!baseStale(session)) failBaseOrHybrid("$label: TUN-fd не дошёл до модуля")
+                    return@thread
+                }
+                if (stopping || baseStale(session)) {
+                    WarpEngine.stop()
+                    return@thread
+                }
+                modeOn = true
+                CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
+                CoreController.setTunReady(address, dns.firstOrNull().orEmpty(), mtu)
+                updateNotification("$label подключён")
+                CoreController.log("[mode] $label · $endpoint · $address")
+                watchdog = thread(name = "framecraft-mode-watch", isDaemon = true) {
+                    while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
+                        if (!sleepQuietly(1500)) break
+                    }
+                    if (!stopping && !baseStale(session) && !userStopped && modeOn && !WarpEngine.isRunning()) {
+                        fatal("$label остановился")
+                    }
+                }
+            } catch (t: Throwable) {
+                val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                CoreController.log("[mode] $label ошибка: $message")
+                if (!baseStale(session)) failBaseOrHybrid("$label: $message")
+            }
+        }
+    }
+
+    private fun startMasqueMode(cfg: dev.framecraft.app.data.AppConfig) {
+        val session = synchronized(this) {
+            baseSession += 1
+            baseWatchSession = baseSession
+            baseSession
+        }
+        thread(name = "framecraft-masque", isDaemon = true) {
+            try {
+                CoreController.markConnecting("MASQUE", "masque", "masque")
+                CoreController.beginPipeline(
+                    cfg.settings.connectionPipelineEnabled,
+                    provider = PipelineStepState.RUNNING,
+                    carrier = PipelineStepState.RUNNING,
+                    auth = PipelineStepState.RUNNING,
+                )
+                Telemetry.reset()
+                if (baseStale(session)) return@thread
+                val s = FrameCraftStore(this).load().settings
+                if (!MasqueNativeEngine.ensureLoaded()) {
+                    if (!baseStale(session)) failBaseOrHybrid("MASQUE: библиотека не загружена")
+                    return@thread
+                }
+                CoreController.log("[mode] MASQUE: подготовка профиля")
+                val identity = WarpEngine.startMasque(this, android.os.Build.MODEL ?: "Android")
+                    .getOrElse { error(it.message ?: "регистрация не удалась") }
+                if (baseStale(session)) return@thread
+                val (v4Raw, v6) = WarpEngine.extractIdentityAddress(identity)
+                val v4 = v4Raw.ifBlank { "172.16.0.2" }
+                val dns = if (s.warpDnsPreset != "auto") listOf("192.0.2.3", "2001:db8:1111::3") else listOf("1.1.1.1", "1.0.0.1")
+                val fd = openModeTun("FrameCraft MASQUE", v4, if (s.warpIpv4Only) null else v6, dns, 1280, cfg)
+                if (fd == null) {
+                    if (!baseStale(session)) failBaseOrHybrid("MASQUE: TUN не поднялся")
+                    return@thread
+                }
+                tun = fd
+                onTunUp()
+                if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return@thread
+                if (baseStale(session)) return@thread
+                val masqueStarted = WarpEngine.startMasqueSession(this, fd.fd, this)
+                if (masqueStarted.isFailure) {
+                    if (!baseStale(session)) failBaseOrHybrid("MASQUE: ${masqueStarted.exceptionOrNull()?.message ?: "не запустился"}")
+                    return@thread
+                }
+                if (stopping || baseStale(session)) {
+                    WarpEngine.stopMasque()
+                    return@thread
+                }
+                masqueSession = true
+                modeOn = true
+                CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
+                CoreController.setTunReady(v4, dns.first(), 1280)
+                updateNotification("MASQUE подключён")
+                CoreController.log("[mode] MASQUE · $v4 · транспорт ${s.masqueTransport}")
+                watchdog = thread(name = "framecraft-masque-watch", isDaemon = true) {
+                    while (!stopping && modeOn && !baseStale(session)) {
+                        if (!sleepQuietly(3000)) break
+                        if (stopping || baseStale(session) || !modeOn) break
+                        val status = runCatching { org.json.JSONObject(WarpEngine.masqueStatusJson()) }.getOrNull() ?: continue
+                        val phase = status.optString("phase")
+                        if (phase == "error") {
+                            fatal("MASQUE: ${status.optString("errorMessage").ifBlank { "ошибка" }}")
+                            break
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                CoreController.log("[mode] MASQUE ошибка: $message")
+                if (!baseStale(session)) failBaseOrHybrid("MASQUE: $message")
+            }
+        }
+    }
+
+    override fun protectAndBindSocket(fd: Int, expectedGeneration: Long, requireVpnProtection: Boolean): Int {
+        if (fd < 0) return MasqueServiceCallback.BIND_REJECTED
+        if (expectedGeneration > 0L && expectedGeneration != getUnderlyingNetworkGeneration()) {
+            return MasqueServiceCallback.BIND_STALE
+        }
+        val protected = runCatching { protect(fd) }.getOrDefault(false)
+        if (requireVpnProtection && !protected) return MasqueServiceCallback.BIND_REJECTED
+        val net = defaultNetwork
+        if (net != null) {
+            val bound = runCatching {
+                ParcelFileDescriptor.fromFd(fd).use { dup -> net.bindSocket(dup.fileDescriptor) }
+                true
+            }.getOrDefault(false)
+            if (!bound) return MasqueServiceCallback.BIND_STALE
+        }
+        return MasqueServiceCallback.BIND_BOUND
+    }
+
+    override fun getUnderlyingFamilyMask(): Int =
+        MasqueServiceCallback.FAMILY_MASK_IPV4 or MasqueServiceCallback.FAMILY_MASK_IPV6
+
+    override fun getUnderlyingNetworkGeneration(): Long = maxOf(1L, netGen.toLong())
+
+    override fun resolveUnderlyingHost(host: String): Array<String> {
+        val clean = host.trim()
+        if (clean.isEmpty()) return emptyArray()
+        val net = defaultNetwork
+        return runCatching {
+            val list = if (net != null) net.getAllByName(clean) else InetAddress.getAllByName(clean)
+            list.mapNotNull { it.hostAddress }.distinct().toTypedArray()
+        }.getOrDefault(emptyArray())
+    }
+
+    override fun onIdentityRefreshed(portableJsonBytes: ByteArray): Boolean {
+        if (portableJsonBytes.isEmpty()) return false
+        return runCatching {
+            ModeSecrets.saveMasqueIdentity(this, String(portableJsonBytes, Charsets.UTF_8))
+            true
+        }.getOrDefault(false)
+    }
+
     private fun startBase(cfg: dev.framecraft.app.data.AppConfig) {
         val session = synchronized(this) {
             baseSession += 1
@@ -253,7 +556,7 @@ class FrameCraftVpnService : VpnService() {
                 if (baseStale(session)) return@thread
                 BaseEngine.stop()
                 if (!BaseEngine.available(this)) {
-                    fatal("движок Base не загружен")
+                    failBaseOrHybrid("движок Base не загружен")
                     return@thread
                 }
                 val s = cfg.settings
@@ -302,7 +605,7 @@ class FrameCraftVpnService : VpnService() {
                     }
                     val resolved = chosen
                     if (resolved == null) {
-                        if (!baseStale(session)) fatal("ни одна стратегия не прошла автоподбор")
+                        if (!baseStale(session)) failBaseOrHybrid("ни одна стратегия не прошла автоподбор")
                         return@thread
                     }
                     strategy = resolved
@@ -312,7 +615,7 @@ class FrameCraftVpnService : VpnService() {
                     val selected = preferred
                         ?: BaseStrategies.candidates(this).firstOrNull { it.enabled && it.args.isNotEmpty() }
                     if (selected == null) {
-                        fatal("нет доступных стратегий")
+                        failBaseOrHybrid("нет доступных стратегий")
                         return@thread
                     }
                     if (baseStale(session)) return@thread
@@ -346,7 +649,7 @@ class FrameCraftVpnService : VpnService() {
                 CoreController.log("[base] ошибка запуска: $message")
                 if (!baseStale(session) && !userStopped) {
                     BaseEngine.stop()
-                    fatal("Base: $message")
+                    failBaseOrHybrid("Base: $message")
                 }
             }
         }
@@ -386,10 +689,10 @@ class FrameCraftVpnService : VpnService() {
         applyRoutingPackages(builder, routing)
         applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
-            fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
+            failBaseOrHybrid("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
         } ?: run {
-            fatal("TUN: establish() вернул null")
+            failBaseOrHybrid("TUN: establish() вернул null")
             return
         }
         tun = fd
@@ -400,16 +703,16 @@ class FrameCraftVpnService : VpnService() {
         val rc = runCatching {
             BaseEngine.startWithTun(this, strategy, strategy.sni.ifBlank { host }, fd, BASE_MTU)
         }.getOrElse {
-            fatal("движок Base не запустился: ${it.message ?: it.javaClass.simpleName}")
+            failBaseOrHybrid("движок Base не запустился: ${it.message ?: it.javaClass.simpleName}")
             return
         }
         if (rc != 0) {
-            fatal("движок Base вернул код $rc")
+            failBaseOrHybrid("движок Base вернул код $rc")
             return
         }
         if (!BaseEngine.isRunning() || !BaseEngine.waitSocks(2500)) {
             BaseEngine.stop()
-            if (!stopping) fatal("движок Base не ответил")
+            if (!stopping) failBaseOrHybrid("движок Base не ответил")
             return
         }
         baseOn = true
@@ -457,7 +760,7 @@ class FrameCraftVpnService : VpnService() {
                             lastProbe = System.currentTimeMillis()
                             continue
                         }
-                        reconnectBase("Base SOCKS не отвечает")
+                        if (!hybridFallback("SOCKS не отвечает")) reconnectBase("Base SOCKS не отвечает")
                         break
                     }
                     continue
@@ -479,9 +782,9 @@ class FrameCraftVpnService : VpnService() {
                         lastProbe = System.currentTimeMillis()
                         continue
                     }
-                    reconnectBase("авто: ротация не удалась ($why)")
+                    if (!hybridFallback("ротация не удалась ($why)")) reconnectBase("авто: ротация не удалась ($why)")
                 } else {
-                    reconnectBase("проверка не прошла: $why")
+                    if (!hybridFallback("проверка не прошла: $why")) reconnectBase("проверка не прошла: $why")
                 }
                 break
             }
@@ -1239,7 +1542,15 @@ class FrameCraftVpnService : VpnService() {
             return
         }
         if (s.netMode == "base") {
-            if (baseOn || BaseEngine.isRunning()) reconnectBase("сеть: $reason")
+            if (baseOn || BaseEngine.isRunning()) {
+                reconnectBase("сеть: $reason")
+            } else if (modeOn && masqueSession) {
+                runCatching { MasqueNativeEngine.nativeNotifyNetworkChanged(netGen.toLong()) }
+                runCatching { MasqueNativeEngine.nativeRequestRecovery() }
+            } else if (modeOn && WarpEngine.isRunning()) {
+                WarpEngine.stop()
+                scheduleReconnect("сеть: $reason", fast = true)
+            }
             return
         }
         if (CoreController.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning() || hevOn || tun != null) {
@@ -1434,6 +1745,10 @@ class FrameCraftVpnService : VpnService() {
             stopDnsHttpProxy()
             if (hadHev) runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             runCatching { BaseEngine.stop() }
+            runCatching { WarpEngine.stop() }
+            runCatching { WarpEngine.stopMasque() }
+            modeOn = false
+            masqueSession = false
             baseActiveId = ""
             val currentBridge = bridge
             bridge = null

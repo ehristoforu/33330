@@ -1,15 +1,24 @@
 package dev.framecraft.app.base
 
 import android.content.Context
+import dev.framecraft.app.connect.BaseModeCatalog
+import dev.framecraft.app.connect.DirectModeConfigBuilder
+import dev.framecraft.app.connect.ModeSecrets
+import dev.framecraft.app.connect.WarpEngine
+import dev.framecraft.app.data.FrameCraftStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 data class NetworkChannelResult(
     val id: String,
@@ -23,6 +32,8 @@ data class NetworkTestReport(
     val channels: List<NetworkChannelResult>,
     val recommendation: String,
     val whitelistSuspected: Boolean,
+    val modeRecommendation: String = "",
+    val modeReason: String = "",
 )
 
 object NetworkTestRunner {
@@ -31,11 +42,22 @@ object NetworkTestRunner {
         0x02, 'y'.code.toByte(), 'a'.code.toByte(), 0x02, 'r'.code.toByte(), 'u'.code.toByte(), 0x00,
         0x00, 0x01, 0x00, 0x01,
     )
+    private val masqueProbeEndpoints = listOf("162.159.198.1" to 443, "162.159.198.2" to 443, "162.159.198.1" to 8443)
+    private val masqueQuicHosts = listOf("162.159.198.1", "162.159.198.2")
 
     fun recommend(baseOk: Boolean, controlOk: Boolean): String = when {
         baseOk -> "base"
         controlOk -> "whitelist"
         else -> "network"
+    }
+
+    fun recommendMode(baseOk: Boolean, awgOk: Boolean, masqueOk: Boolean, controlOk: Boolean): Pair<String, String> = when {
+        baseOk && awgOk -> BaseModeCatalog.HYBRID to "Базовый канал и WARP доступны одновременно"
+        baseOk -> BaseModeCatalog.BASE to "Базовый канал работает"
+        !baseOk && awgOk -> BaseModeCatalog.AWG to "WARP AWG доступен, базовый обход не сработал"
+        !baseOk && !awgOk && masqueOk -> BaseModeCatalog.MASQUE to "MASQUE доступен, остальные каналы недоступны"
+        controlOk -> BaseModeCatalog.HYBRID to "Прямые ресурсы доступны, нужен резервный туннель"
+        else -> BaseModeCatalog.AUTO to "Нет доступных каналов"
     }
 
     fun isValidDnsReply(reply: ByteArray, length: Int): Boolean {
@@ -52,13 +74,20 @@ object NetworkTestRunner {
                 val baseJob = async { probeBase(context, strategy, host) }
                 val controlJob = async { probeControl() }
                 val dnsJob = async { probeDns() }
+                val awgJob = async { probeAwg(context) }
+                val masqueJob = async { probeMasque() }
                 val base = baseJob.await()
                 val control = controlJob.await()
                 val dns = dnsJob.await()
+                val awg = awgJob.await()
+                val masque = masqueJob.await()
+                val (mode, reason) = recommendMode(base.ok, awg.ok, masque.ok, control.ok)
                 NetworkTestReport(
-                    channels = listOf(base, control, dns),
+                    channels = listOf(base, control, dns, awg, masque),
                     recommendation = recommend(base.ok, control.ok),
                     whitelistSuspected = !base.ok && control.ok,
+                    modeRecommendation = mode,
+                    modeReason = reason,
                 )
             }
         }
@@ -128,5 +157,90 @@ object NetworkTestRunner {
             }
         }
         return NetworkChannelResult("dns", "DNS", false, 0L, "нет ответа")
+    }
+
+    private fun probeAwg(context: Context): NetworkChannelResult {
+        val t0 = System.currentTimeMillis()
+        val result = runCatching {
+            val settings = FrameCraftStore(context).load().settings
+            val identity = ModeSecrets.loadWarpIdentity(context)?.takeIf { it.isValid() } ?: run {
+                val enrolled = WarpEngine.enroll(context, android.os.Build.MODEL ?: "Android", 6000L).getOrThrow()
+                ModeSecrets.saveWarpIdentity(context, enrolled)
+                enrolled
+            }
+            val baseCfg = DirectModeConfigBuilder.build(identity, null, settings, BaseModeCatalog.AWG)
+            var lastError: Throwable? = null
+            for (endpoint in BaseModeCatalog.verifiedEndpoints.shuffled().take(3)) {
+                val cfg = JSONObject(baseCfg.toString()).put("endpoint", endpoint).toString()
+                val probe = WarpEngine.probeAwg(context, cfg, 1600L)
+                if (probe.isSuccess) return@runCatching probe.getOrThrow()
+                lastError = probe.exceptionOrNull()
+            }
+            throw lastError ?: IllegalStateException("AWG не ответил")
+        }
+        val elapsed = System.currentTimeMillis() - t0
+        return result.fold(
+            onSuccess = { rtt -> NetworkChannelResult("awg", "WARP AWG · handshake", true, rtt, "OK") },
+            onFailure = { err -> NetworkChannelResult("awg", "WARP AWG · handshake", false, elapsed, err.message ?: "нет ответа") },
+        )
+    }
+
+    fun isValidQuicNegotiation(reply: ByteArray, length: Int): Boolean {
+        if (length < 7) return false
+        if ((reply[0].toInt() and 0x80) == 0) return false
+        return reply[1] == 0.toByte() && reply[2] == 0.toByte() && reply[3] == 0.toByte() && reply[4] == 0.toByte()
+    }
+
+    private fun probeMasqueQuic(host: String): NetworkChannelResult {
+        val t0 = System.currentTimeMillis()
+        val ok = runCatching {
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 2200
+                val address = InetAddress.getByName(host)
+                val pkt = ByteArray(1200)
+                pkt[0] = 0xC0.toByte()
+                pkt[1] = 0x0A
+                pkt[2] = 0x0A
+                pkt[3] = 0x0A
+                pkt[4] = 0x0A
+                pkt[5] = 8
+                pkt[14] = 8
+                socket.send(DatagramPacket(pkt, pkt.size, address, 443))
+                val rxBuf = ByteArray(2048)
+                val rx = DatagramPacket(rxBuf, rxBuf.size)
+                socket.receive(rx)
+                isValidQuicNegotiation(rxBuf, rx.length)
+            }
+        }.getOrDefault(false)
+        return if (ok) NetworkChannelResult("masque", "MASQUE · QUIC", true, System.currentTimeMillis() - t0, host)
+        else NetworkChannelResult("masque", "MASQUE · QUIC", false, System.currentTimeMillis() - t0, host)
+    }
+
+    private fun probeMasque(): NetworkChannelResult {
+        for (host in masqueQuicHosts) {
+            val res = probeMasqueQuic(host)
+            if (res.ok) return res
+        }
+        for ((host, port) in masqueProbeEndpoints) {
+            val t0 = System.currentTimeMillis()
+            val ok = runCatching {
+                val address = InetAddress.getByName(host)
+                val raw = Socket()
+                raw.tcpNoDelay = true
+                raw.soTimeout = 2200
+                raw.connect(InetSocketAddress(address, port), 2200)
+                val ssl = SSLSocketFactory.getDefault().createSocket(raw, host, port, true) as SSLSocket
+                ssl.sslParameters = ssl.sslParameters.apply {
+                    serverNames = listOf(SNIHostName("consumer-masque.cloudflareclient.com"))
+                }
+                ssl.soTimeout = 2200
+                ssl.use { it.startHandshake() }
+                true
+            }.getOrDefault(false)
+            if (ok) {
+                return NetworkChannelResult("masque", "MASQUE · TLS $port", true, System.currentTimeMillis() - t0, host)
+            }
+        }
+        return NetworkChannelResult("masque", "MASQUE · TLS", false, 0L, "нет ответа")
     }
 }

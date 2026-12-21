@@ -57,7 +57,7 @@ fun BaseStrategyCard(
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("Авто", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text("Авто-стратегия", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 Switch(checked = auto, enabled = autoEnabled, onCheckedChange = onAutoChange)
             }
         }

@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +23,7 @@ import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.base.BaseStrategyTestResult
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.AppSecondaryButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,9 +70,27 @@ fun BaseTabTestCard(
     engineBusy: Boolean,
     lastResult: BaseStrategyTestResult?,
     status: String,
+    onTest: () -> Unit,
     onImport: () -> Unit,
 ) {
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AppSecondaryButton(
+                text = "Тест сети",
+                onClick = onTest,
+                enabled = !engineBusy,
+                modifier = Modifier.weight(1f),
+            )
+            AppSecondaryButton(
+                text = "Импорт TOML/JSON",
+                onClick = onImport,
+                enabled = !engineBusy,
+                modifier = Modifier.weight(1f),
+            )
+        }
         BaseStrategyTestControl(
             vm = vm,
             strategyProvider = { strategy },
@@ -85,7 +105,6 @@ fun BaseTabTestCard(
                 maxLines = 2,
             )
         }
-        TextButton(onClick = onImport) { Text("Импорт TOML/JSON") }
         if (status.isNotBlank()) {
             Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 2)
         }

@@ -317,6 +317,17 @@ data class AppSettings(
     val baseProbeHost: String = "www.google.com",
     val baseTestProfile: String = "quick",
     val baseTestDomains: List<String> = emptyList(),
+    val baseMode: String = "base",
+    val warpEndpointPreset: String = "auto",
+    val customWarpEndpoint: String = "",
+    val awgJunkPreset: String = "auto",
+    val awgI1Preset: String = "auto",
+    val warpIpv4Only: Boolean = false,
+    val masqueTransport: String = "auto",
+    val masqueSni: String = "",
+    val warpDnsPreset: String = "auto",
+    val hybridWarpFallback: Boolean = true,
+    val modeAutoResult: String = "",
     val tgProxyEnabled: Boolean = false,
     val tgProxyPort: Int = 1443,
     val tgProxySecret: String = "",
@@ -445,6 +456,17 @@ data class AppConfig(
             put("baseProbeHost", settings.baseProbeHost)
             put("baseTestProfile", settings.baseTestProfile)
             put("baseTestDomains", JSONArray(settings.baseTestDomains))
+            put("baseMode", settings.baseMode)
+            put("warpEndpointPreset", settings.warpEndpointPreset)
+            put("customWarpEndpoint", settings.customWarpEndpoint)
+            put("awgJunkPreset", settings.awgJunkPreset)
+            put("awgI1Preset", settings.awgI1Preset)
+            put("warpIpv4Only", settings.warpIpv4Only)
+            put("masqueTransport", settings.masqueTransport)
+            put("masqueSni", settings.masqueSni)
+            put("warpDnsPreset", settings.warpDnsPreset)
+            put("hybridWarpFallback", settings.hybridWarpFallback)
+            put("modeAutoResult", settings.modeAutoResult)
             put("tgProxyEnabled", settings.tgProxyEnabled)
             put("tgProxyPort", settings.tgProxyPort)
             put("tgProxySecret", settings.tgProxySecret)
@@ -585,6 +607,29 @@ data class AppConfig(
                     baseTestDomains = s.optJSONArray("baseTestDomains")?.let { a ->
                         List(a.length()) { i -> a.optString(i) }.map { it.trim() }.filter { it.isNotEmpty() }
                     } ?: emptyList(),
+                    baseMode = s.optString("baseMode", "base").let {
+                        if (it in setOf("base", "warp", "awg", "masque", "hybrid", "auto")) it else "base"
+                    },
+                    warpEndpointPreset = s.optString("warpEndpointPreset", "auto").let {
+                        if (it in setOf("auto", "engage", "anycast-1", "anycast-2", "anycast-3", "custom")) it else "auto"
+                    },
+                    customWarpEndpoint = s.optString("customWarpEndpoint", "").trim().take(253),
+                    awgJunkPreset = s.optString("awgJunkPreset", "auto").let {
+                        if (it in setOf("auto", "light", "medium", "strong", "aggressive", "off")) it else "auto"
+                    },
+                    awgI1Preset = s.optString("awgI1Preset", "auto").let {
+                        if (it in setOf("auto", "off", "compact", "full", "dynamic", "dual-dns", "dual-quic")) it else "auto"
+                    },
+                    warpIpv4Only = s.optBoolean("warpIpv4Only", false),
+                    masqueTransport = s.optString("masqueTransport", "auto").let {
+                        if (it in setOf("auto", "http3", "http2")) it else "auto"
+                    },
+                    masqueSni = s.optString("masqueSni", "").trim().take(253),
+                    warpDnsPreset = s.optString("warpDnsPreset", "auto").let {
+                        if (it in setOf("auto", "cloudflare", "google", "adguard", "quad9", "yandex", "comss")) it else "auto"
+                    },
+                    hybridWarpFallback = s.optBoolean("hybridWarpFallback", true),
+                    modeAutoResult = s.optString("modeAutoResult", ""),
                     tgProxyEnabled = s.optBoolean("tgProxyEnabled", false),
                     tgProxyPort = s.optInt("tgProxyPort", 1443).coerceIn(1024, 65535),
                     tgProxySecret = s.optString("tgProxySecret"),
