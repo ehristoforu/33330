@@ -167,6 +167,10 @@ object StrategyValidator {
         if (hasCircular && tokens.any { it.startsWith("-L") && it.contains('s') }) {
             addWarning(warnings, "--circular конфликтует с -Ls; -Ls игнорируется")
         }
+        val firstGroupTokens = tokens.takeWhile { token -> !isGroupSeparator(token) }
+        if (firstGroupTokens.any { token -> isOobToken(token) }) {
+            addWarning(warnings, "OOB/DisOOB в первой группе может вызывать SYN-бан на Ростелеком AS12389")
+        }
         val hasAnti16kb = tokens.any { it == "--wssize" || it.startsWith("--wssize=") || it == "--anti-16kb" || it.startsWith("--anti-16kb=") || (it.startsWith("-W") && !it.contains('.')) }
         val hasFake = tokens.any { token ->
             token == "--chameleon" || token == "--hostfakesplit" || token.startsWith("--hostfakesplit=") ||
@@ -197,6 +201,15 @@ object StrategyValidator {
             hasCircular = hasCircular,
         )
     }
+
+    private fun isGroupSeparator(token: String): Boolean =
+        (token.startsWith("-") && !token.startsWith("--") && token.length >= 2 && token[1] == 'A') ||
+            token == "--auto" || token.startsWith("--auto=") ||
+            token == "--new" || token.startsWith("--new=")
+
+    private fun isOobToken(token: String): Boolean =
+        token == "--oob" || token == "--disoob" || token.startsWith("--oob=") || token.startsWith("--disoob=") ||
+            ((token.startsWith("-o") || token.startsWith("-q")) && !token.startsWith("--"))
 
     private fun addWarning(warnings: MutableList<String>, message: String) {
         if (message.isNotBlank() && message !in warnings) warnings += message

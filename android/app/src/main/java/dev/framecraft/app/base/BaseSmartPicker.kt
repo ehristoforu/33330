@@ -3,6 +3,7 @@ package dev.framecraft.app.base
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.telephony.TelephonyManager
 import dev.framecraft.app.data.AppSettings
 
 data class BaseProbeResult(
@@ -41,11 +42,34 @@ object BaseSmartPicker {
         Phase("QUIC/Discord", "discord.com", setOf("quic", "discord", "udp")),
     )
 
-    fun candidatesFor(all: List<BaseStrategy>, phase: Phase, limit: Int = 8): List<BaseStrategy> =
-        all.filter { it.enabled && it.args.isNotEmpty() }
+    fun candidatesFor(
+        all: List<BaseStrategy>,
+        phase: Phase,
+        limit: Int = 8,
+        operatorKey: String = "",
+        wifi: Boolean? = null,
+    ): List<BaseStrategy> {
+        val operator = StrategyOperatorCatalog.profile(operatorKey)
+        return all.filter { it.enabled && it.args.isNotEmpty() }
             .filter { s -> s.protocol == "any" || s.tags.any { it in phase.tags } }
-            .sortedByDescending { it.weight }
+            .sortedWith(
+                compareByDescending<BaseStrategy> { StrategyOperatorCatalog.affinity(it, operator, wifi) }
+                    .thenByDescending { it.weight },
+            )
             .take(limit)
+    }
+
+    fun operatorKey(ctx: Context): String {
+        val tm = runCatching { ctx.getSystemService(TelephonyManager::class.java) }.getOrNull() ?: return ""
+        val names = runCatching {
+            listOfNotNull(tm.networkOperatorName, tm.simOperatorName).joinToString(" ")
+        }.getOrDefault("")
+        val codes = runCatching {
+            listOfNotNull(tm.networkOperator, tm.simOperator).joinToString(",")
+        }.getOrDefault("")
+        val profile = StrategyOperatorCatalog.detect(names, codes) ?: StrategyOperatorCatalog.detect(codes, codes)
+        return profile?.key.orEmpty()
+    }
 
     fun classify(successes: Int, completed: Int): String = when {
         completed < 2 -> "cancelled"

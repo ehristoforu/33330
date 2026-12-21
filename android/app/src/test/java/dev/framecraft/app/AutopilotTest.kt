@@ -85,6 +85,61 @@ class AutopilotTest {
     }
 
     @Test
+    fun operatorProfilesGuideSynthesisForTele2RostelecomAndMts() {
+        val tele2Obs = listOf(
+            ok("fake", "-f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni"),
+            ok("disorder", "-r1+sm -d1 -s0+sm -s3+s --no-drop-sack"),
+        )
+        val tele2 = AutopilotSynthesizer.synthesize(tele2Obs, 119, isMobile = true, operatorKey = "tele2")
+        assertNotNull(tele2)
+        assertEquals("fake", tele2!!.primaryStrategyId)
+        assertEquals("tele2", tele2.profile.operatorKey)
+        assertTrue(tele2.tspuProfile.contains("op_tele2"))
+        assertTrue(tele2.tspuProfile.contains("mobile"))
+
+        val rtObs = listOf(
+            ok("flow", "-r1+s -r1+sm -s0+s -s0+sm -s0+se"),
+            ok("oob", "-q1 -t1 -r1+s"),
+        )
+        val rt = AutopilotSynthesizer.synthesize(rtObs, 54, isMobile = false, operatorKey = "rostelecom")
+        assertNotNull(rt)
+        val rtPlan = rt!!
+        assertEquals("flow", rtPlan.primaryStrategyId)
+        assertFalse(rtPlan.groups.any { AutopilotAnalyzer.isOobArgs(it) })
+        assertTrue(rtPlan.groups.any { it.contains("--hostfakesplit") })
+        assertTrue(rtPlan.tspuProfile.contains("op_rostelecom"))
+        assertTrue(rtPlan.tspuProfile.contains("wifi"))
+
+        val mtsObs = listOf(
+            fail("flow_16kb", "-r1+s -r1+sm", "timeout_body_16kb", 16_384),
+            ok("cham", "-f-1 -r1+s", pq = true),
+        )
+        val mts = AutopilotSynthesizer.synthesize(mtsObs, 119, isMobile = true, operatorKey = "mts")
+        assertNotNull(mts)
+        val mtsPlan = mts!!
+        assertTrue(mtsPlan.dslArgs.contains("--mss 216"))
+        assertTrue(mtsPlan.dslArgs.contains("--wssize 1024:2097152"))
+        assertTrue(mtsPlan.groups.size <= 4)
+        assertTrue(mtsPlan.tspuProfile.contains("op_mts"))
+    }
+
+    @Test
+    fun genomeLearnerKeepsFakeFamilyForTele2() {
+        val learner = AutopilotGenomeLearner()
+        learner.reset(
+            "-f-1 -r1+s --autottl 2:3-4 -n www.google.com",
+            operatorKey = "tele2",
+            fakePrimary = true,
+        )
+        assertFalse(learner.evaluate(0, 0, 0).changed)
+        val first = learner.evaluate(512, 0, 4_000)
+        assertTrue(first.changed)
+        assertEquals(1, first.generation)
+        assertTrue(first.dslArgs!!.contains("rndsni"))
+        assertTrue(first.dslArgs!!.contains("2:2-4"))
+    }
+
+    @Test
     fun tripletStoreRoundTripsAndExpiresFailures() {
         val store = AutopilotTripletStore()
         val rec = AutopilotTriplet(

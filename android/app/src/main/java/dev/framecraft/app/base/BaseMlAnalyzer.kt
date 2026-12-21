@@ -14,6 +14,7 @@ data class BaseNetworkFeatures(
     val mobile: Boolean = false,
     val ethernet: Boolean = false,
     val carrier: String = "",
+    val carrierCode: String = "",
     val networkType: String = "",
     val signalLevel: Int = -1,
     val signalDbm: Int = 0,
@@ -53,6 +54,12 @@ object BaseMlAnalyzer {
         val ethernet = caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
         val tm = context.getSystemService(TelephonyManager::class.java)
         val carrier = carrierFrom(tm)
+        val carrierCode = runCatching {
+            listOfNotNull(tm?.networkOperator, tm?.simOperator)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(",")
+        }.getOrDefault("")
         val netType = runCatching {
             if (mobile) networkTypeName(tm?.dataNetworkType ?: 0) else if (wifi) "wifi" else if (ethernet) "ethernet" else "other"
         }.getOrDefault("unknown")
@@ -92,6 +99,7 @@ object BaseMlAnalyzer {
             mobile = mobile,
             ethernet = ethernet,
             carrier = carrier,
+            carrierCode = carrierCode,
             networkType = netType,
             signalLevel = signal,
             validated = validated,
@@ -123,19 +131,35 @@ object BaseMlAnalyzer {
         }.sortedByDescending { it.second }
         val template = ranked.firstOrNull()?.first ?: "balanced"
         val sni = chooseSni(features)
-        val args = argsFor(template, features, sni)
+        val operator = StrategyOperatorCatalog.detect(features.carrier, features.carrierCode)
+        val args = BaseMlTemplates.argsFor(template, features, sni, operator)
         val signals = signalsSummary(features)
-        val description = "ML-анализ: $template · $signals · SNI $sni"
+        val operatorLabel = operator?.label?.let { "$it · " }.orEmpty()
+        val description = "ML-анализ: $template · $operatorLabel$signals · SNI $sni"
+        val tags = buildList {
+            addAll(
+                listOf(
+                    "ml", "dynamic", template, "tls", "universal",
+                    if (template == "balanced") "youtube" else "mobile",
+                    if (features.udpAvailable) "udp" else "quic",
+                    "template:$template", netTag(features),
+                ),
+            )
+            if (operator != null) {
+                add(operator.key)
+                add("operator")
+            }
+            val typeTag = features.networkType.lowercase(Locale.ROOT)
+            if (typeTag.isNotBlank() && typeTag != "other" && typeTag != "unknown" && typeTag != "mobile") add(typeTag)
+            if (args.contains("--wssize")) add("16kb")
+            if (args.contains("--mss")) add("mss")
+            if (args.any { it.contains("rndsni", ignoreCase = true) }) add("chameleon")
+        }
         return BaseStrategy(
             id = DYNAMIC_ID,
             name = "ML-динамика",
             description = description,
-            tags = listOf(
-                "ml", "dynamic", template, "tls", "universal",
-                if (template == "balanced") "youtube" else "mobile",
-                if (features.udpAvailable) "udp" else "quic",
-                "template:$template", netTag(features),
-            ),
+            tags = tags,
             protocol = if (template == "light") "tls" else "any",
             sni = sni,
             weight = 100,
@@ -145,7 +169,8 @@ object BaseMlAnalyzer {
 
     fun templateScores(f: BaseNetworkFeatures): Map<String, Int> {
         val carrier = f.carrier.lowercase(Locale.ROOT)
-        val strict = strictCarriers.any { carrier.contains(it) } || f.mobile
+        val operator = StrategyOperatorCatalog.detect(f.carrier, f.carrierCode)
+        val strict = strictCarriers.any { carrier.contains(it) } || f.mobile || operator != null
         val weak = f.signalLevel in 0..1 || (f.downstreamKbps in 1..1200) || (f.googleMs > 900 && f.googleMs > 0)
         val slowDns = f.dnsMs > 1500 && f.dnsMs > 0
         val googleOk = f.googleMs >= 0 || !f.validated
@@ -172,6 +197,11 @@ object BaseMlAnalyzer {
         if (youtubeOk && !googleOk) base["balanced"] = base.getValue("balanced") + 4
         if (!f.udpAvailable) base["aggressive"] = base.getValue("aggressive") + 4
         if (f.ethernet) base["balanced"] = base.getValue("balanced") + 10
+        if (operator != null) {
+            if (operator.prefersFakePrimary) base["mobile"] = base.getValue("mobile") + 8
+            if (operator.recommendsMss) base["aggressive"] = base.getValue("aggressive") + 6
+            if (operator.prefersCleanSplit && !f.mobile) base["balanced"] = base.getValue("balanced") + 8
+        }
         return base
     }
 
@@ -185,48 +215,6 @@ object BaseMlAnalyzer {
         val reachable = candidates.filter { it.second in 1..2500 }
         val best = reachable.minByOrNull { it.second } ?: candidates.first()
         return best.first
-    }
-
-    private fun argsFor(template: String, f: BaseNetworkFeatures, sni: String): List<String> {
-        val tuning = if (f.mobile) listOf("-T2:16384", "-W1.2:2:16384") else listOf("-T1.5:16384", "-W0.8:2:16384")
-        val quic = if (f.udpAvailable && f.mobile) {
-            listOf(
-                "-Kq", "--udp-ttl", "0", "--quic-rand", "-l", "{blob:quic_google2}", "-a4",
-                "--quic-upgrade", "--udp-pad", "32:1200:300", "-An",
-                "-Ku", "-V443", "--rst", "-An",
-            )
-        } else {
-            listOf("-Kq", "--drop-quic", "-An", "-Ku", "-V443", "--rst", "-An")
-        }
-        val discord = listOf("-Kd", "--udp-ttl", "0", "-l", "{blob:active_discord}", "-a6", "-An")
-        val http = listOf("-Kh", "-V80", "-Mh", "-s1+h", "-An")
-        val tls = when (template) {
-            "light" -> listOf(
-                "-Kt", "-r1+sl", "-s0+sl", "-s-1+se", "-At,s",
-                "-Kt", "-d1", "-s3+s", "-At,s",
-                "-Kt", "-o1", "-r1+sl", "-d0+sl",
-            )
-            "mobile" -> listOf(
-                "-Kt", "-r1+sl", "-s0+sd", "-s3+sd", "-s-1+se", "-At,s",
-                "-Kt", "-d1", "-s3+s", "-At,s",
-                "-Kt", "-n", sni, "-Qr,d", "-l", "{blob:tls_sochi_park}", "-f-1", "--autottl", "2:3-10",
-                "-t5", "-d1", "-d0+sl", "--disorder-ttl", "2",
-            )
-            "aggressive" -> listOf(
-                "-Kt", "-n", sni, "-Qr,d", "-l", "{blob:tls_google}", "--tls-pad", "1500", "-f-1",
-                "--autottl", "2:3-12", "-t6", "-r1+sl", "-s0+sl", "-At,r,s,c", "-Ls",
-                "-Kt", "-r1+sl", "-d1", "-d0+sl", "--disorder-ttl", "2", "-At,r,s,c", "-Ls",
-                "-Kt", "-n", sni, "-Qr,d", "-l", "{blob:tls_max}", "-f-1", "-t8", "-r1+sl", "-At,r,s,c", "-Ls",
-                "-Kt", "-o1", "-r-5+se",
-            )
-            else -> listOf(
-                "-Kt", "-o1", "-s1+s", "-d3+s", "-r1+sl", "-At,s",
-                "-Kt", "-r1+sl", "-d1", "-s3+s", "-At,s",
-                "-Kt", "-n", sni, "-Qr,d", "-l", "{blob:tls_google}", "--tls-pad", "1500",
-                "-r1+sl", "-f-1", "-t6", "-An",
-            )
-        }
-        return tuning + quic + discord + http + tls
     }
 
     fun recordResult(context: Context, strategy: BaseStrategy, result: BaseProbeResult) {
@@ -250,6 +238,7 @@ object BaseMlAnalyzer {
         add(if (f.wifi) "Wi-Fi" else if (f.mobile) "mobile" else if (f.ethernet) "ethernet" else "network")
         if (f.networkType.isNotBlank()) add(f.networkType)
         if (f.carrier.isNotBlank()) add(f.carrier)
+        if (f.carrierCode.isNotBlank()) add(f.carrierCode)
         if (f.signalLevel >= 0) add("signal=${f.signalLevel}")
         if (f.downstreamKbps > 0) add("${f.downstreamKbps}kbps")
         if (f.googleMs >= 0) add("google=${f.googleMs}ms")

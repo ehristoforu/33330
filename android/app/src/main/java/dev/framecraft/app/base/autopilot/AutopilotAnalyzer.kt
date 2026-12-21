@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.telephony.TelephonyManager
+import dev.framecraft.app.base.StrategyOperatorCatalog
+import dev.framecraft.app.base.StrategyOperatorProfile
 import java.util.Locale
 
 object AutopilotAnalyzer {
@@ -78,6 +80,7 @@ object AutopilotAnalyzer {
         observations: List<ProbeObservation>,
         measuredInTtl: Int?,
         isMobile: Boolean,
+        operatorKey: String = "",
     ): TspuProfile {
         val (blockKind, shaper) = classifyBlockKind(observations)
         val winners = observations.filter { it.ok }
@@ -104,6 +107,8 @@ object AutopilotAnalyzer {
             disorderOk = disorder,
             fakeOk = fake,
             oobOk = oob,
+            operatorKey = operatorKey,
+            networkKind = if (isMobile) "mobile" else "wifi",
         )
     }
 
@@ -113,6 +118,19 @@ object AutopilotAnalyzer {
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
             !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
+
+    fun operatorProfile(context: Context): StrategyOperatorProfile? {
+        val tm = runCatching { context.getSystemService(TelephonyManager::class.java) }.getOrNull() ?: return null
+        val names = runCatching {
+            listOfNotNull(tm.networkOperatorName, tm.simOperatorName).joinToString(" ")
+        }.getOrDefault("")
+        val codes = runCatching {
+            listOfNotNull(tm.networkOperator, tm.simOperator).joinToString(",")
+        }.getOrDefault("")
+        return StrategyOperatorCatalog.detect(names, codes) ?: StrategyOperatorCatalog.detect(codes, codes)
+    }
+
+    fun operatorKey(context: Context): String = operatorProfile(context)?.key.orEmpty()
 
     fun ispTag(context: Context, isMobile: Boolean): String {
         if (!isMobile) return "wifi"

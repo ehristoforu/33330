@@ -43,6 +43,32 @@ class BaseSmartPickerTest {
     }
 
     @Test
+    fun candidatesPreferOperatorAndNetworkAffinity() {
+        val generic = strategy("generic", listOf("tls", "universal"), weight = 100)
+        val mts = strategy("mts", listOf("tls", "mts", "operator", "mobile", "mss"), weight = 50)
+        val rostelecom = strategy("rt", listOf("tls", "rostelecom", "operator", "wifi", "clean", "no-oob"), weight = 40)
+        val picked = BaseSmartPicker.candidatesFor(
+            listOf(generic, mts, rostelecom),
+            BaseSmartPicker.phases[0],
+            operatorKey = "mts",
+            wifi = false,
+        )
+        assertEquals("mts", picked.first().id)
+        val wifiPicked = BaseSmartPicker.candidatesFor(
+            listOf(generic, mts, rostelecom),
+            BaseSmartPicker.phases[0],
+            operatorKey = "rostelecom",
+            wifi = true,
+        )
+        assertEquals("rt", wifiPicked.first().id)
+        val genericPicked = BaseSmartPicker.candidatesFor(
+            listOf(generic, mts, rostelecom),
+            BaseSmartPicker.phases[0],
+        )
+        assertEquals("generic", genericPicked.first().id)
+    }
+
+    @Test
     fun candidatesRespectLimit() {
         val all = (1..12).map { strategy("s$it", listOf("tls"), weight = it) }
         val picked = BaseSmartPicker.candidatesFor(all, BaseSmartPicker.phases[0], limit = 5)

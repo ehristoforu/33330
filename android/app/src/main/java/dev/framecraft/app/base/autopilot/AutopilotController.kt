@@ -94,8 +94,10 @@ object AutopilotController {
                 successes = result.successes,
             )
         }
-        val profile = AutopilotAnalyzer.buildProfile(observations, measuredInTtl, isMobile)
-        val plan = AutopilotSynthesizer.synthesize(observations, measuredInTtl, isMobile)
+        val operator = runCatching { AutopilotAnalyzer.operatorProfile(context) }.getOrNull()
+        val operatorKey = operator?.key.orEmpty()
+        val profile = AutopilotAnalyzer.buildProfile(observations, measuredInTtl, isMobile, operatorKey)
+        val plan = AutopilotSynthesizer.synthesize(observations, measuredInTtl, isMobile, operatorKey)
         val allFailed = results.isNotEmpty() && results.none { it.ok }
         synchronized(lock) {
             val currentStore = ensureStore(context)
@@ -103,12 +105,20 @@ object AutopilotController {
             val netKey = _state.value.networkKey
             val isp = _state.value.ispAsn
             if (plan != null) {
-                genomeLearner.reset(plan.dslArgs)
+                val fakePrimary = plan.groups.firstOrNull()?.let { AutopilotAnalyzer.hasFake(it) } == true
+                genomeLearner.reset(plan.dslArgs, operatorKey, fakePrimary)
                 val strategy = BaseStrategy(
                     id = SYNTH_ID,
                     name = "Автопилот · ${profile.compactTag()}",
-                    description = "Синтезированная каскадная стратегия · ${profile.blockKind.tag}",
-                    tags = listOf("autopilot", "tls", "universal"),
+                    description = "Синтезированная каскадная стратегия · ${profile.blockKind.tag}" +
+                        operator?.label?.let { " · $it" }.orEmpty(),
+                    tags = buildList {
+                        addAll(listOf("autopilot", "tls", "universal", profile.networkKind))
+                        if (operator != null) {
+                            add(operator.key)
+                            add("operator")
+                        }
+                    },
                     protocol = "any",
                     sni = "www.google.com",
                     weight = 250,

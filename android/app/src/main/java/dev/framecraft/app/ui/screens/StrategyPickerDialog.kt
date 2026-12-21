@@ -31,6 +31,8 @@ import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.base.BaseStrategyTester
 import dev.framecraft.app.base.BaseTestCache
 import dev.framecraft.app.base.BaseTestProfiles
+import dev.framecraft.app.base.BaseSmartPicker
+import dev.framecraft.app.base.StrategyOperatorCatalog
 
 @Composable
 fun StrategyPickerDialog(
@@ -41,10 +43,13 @@ fun StrategyPickerDialog(
 ) {
     val ctx = LocalContext.current
     var query by remember { mutableStateOf("") }
+    val wifi = remember { BaseSmartPicker.isWifi(ctx) }
+    val operatorKey = remember { BaseSmartPicker.operatorKey(ctx) }
+    val operator = remember(operatorKey) { StrategyOperatorCatalog.profile(operatorKey) }
     val cached = remember(strategies) {
         BaseTestCache.load(ctx).groupBy { it.strategyId }.mapValues { (_, list) -> list.maxByOrNull { it.atMs } }
     }
-    val filtered = remember(strategies, query, cached) {
+    val filtered = remember(strategies, query, cached, operator, wifi) {
         val q = query.trim().lowercase()
         strategies.distinctBy { it.id }.filter { s ->
             q.isEmpty() ||
@@ -55,6 +60,7 @@ fun StrategyPickerDialog(
         }.sortedWith(
             compareByDescending<BaseStrategy> { it.id == BaseMlAnalyzer.DYNAMIC_ID }
                 .thenByDescending { cached[it.id]?.ratio ?: -1.0 }
+                .thenByDescending { StrategyOperatorCatalog.affinity(it, operator, wifi) }
                 .thenBy { cached[it.id]?.avgMs?.takeIf { ms -> ms > 0 } ?: Long.MAX_VALUE }
                 .thenBy { cached[it.id]?.oob ?: false }
                 .thenByDescending { it.weight },
@@ -71,6 +77,14 @@ fun StrategyPickerDialog(
                     placeholder = { Text("Поиск") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    buildString {
+                        append(BaseSmartPicker.networkLabel(wifi))
+                        if (operator != null) append(" · ${operator.label}")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),

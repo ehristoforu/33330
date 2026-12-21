@@ -1,8 +1,12 @@
 package dev.framecraft.app.base.autopilot
 
+import dev.framecraft.app.base.StrategyOperatorCatalog
+
 object AutopilotSynthesizer {
     private const val ANTI_16KB_GROUP = "--wssize 1024:2097152 -Y -r1+sm -s0+sm -s3+s"
+    private const val MSS_ANTI_16KB_GROUP = "--mss 216 --wssize 1024:2097152 -r1+s -r1+sm -d1 -s0+sm -s3+s"
     private const val DISORDER_FALLBACK = "-r1+sm -d1 -s0+sm -s3+s"
+    private const val ROSTELECOM_FALLBACK = "-r1+s -r1+sm -s0+sm --hostfakesplit midsld,disorder -n mail.ru"
     private const val DISOOB_RESCUE = "-q1 -t1 -r1+s"
     private const val MAX_GROUPS = 4
 
@@ -10,18 +14,24 @@ object AutopilotSynthesizer {
         observations: List<ProbeObservation>,
         measuredInTtl: Int?,
         isMobile: Boolean,
+        operatorKey: String = "",
     ): AutopilotPlan? {
         val winners = observations.filter { it.ok && it.args.isNotBlank() }
         if (winners.isEmpty()) return null
-        val profile = AutopilotAnalyzer.buildProfile(observations, measuredInTtl, isMobile)
+        val operator = StrategyOperatorCatalog.profile(operatorKey)
+        val profile = AutopilotAnalyzer.buildProfile(observations, measuredInTtl, isMobile, operatorKey)
         val hasNonOobPq = winners.any { it.pqOk && !AutopilotAnalyzer.isOobArgs(it.args) }
         val hasNonOobAny = winners.any { !AutopilotAnalyzer.isOobArgs(it.args) }
-        val preferMobileDisorder = isMobile && winners.any { obs ->
+        val preferFakePrimary = operator?.prefersFakePrimary == true && winners.any { obs ->
+            obs.pqOk && AutopilotAnalyzer.hasFake(obs.args)
+        }
+        val preferMobileDisorder = isMobile && !preferFakePrimary && winners.any { obs ->
             obs.pqOk && AutopilotAnalyzer.hasDisorder(obs.args)
         }
         val best = winners.sortedWith(
             compareByDescending<ProbeObservation> { it.pqOk }
                 .thenByDescending { if (hasNonOobPq || hasNonOobAny) !AutopilotAnalyzer.isOobArgs(it.args) else true }
+                .thenByDescending { if (preferFakePrimary) AutopilotAnalyzer.hasFake(it.args) else true }
                 .thenByDescending { if (preferMobileDisorder) AutopilotAnalyzer.hasDisorder(it.args) else true }
                 .thenByDescending { it.bytes }
                 .thenBy { it.ms },
@@ -45,19 +55,26 @@ object AutopilotSynthesizer {
             addGroup(winner.args, categoryOf(winner.args))
         }
         if (profile.shaper16kbDetected && groups.none { it.contains("--wssize") && it.contains("1024:2097152") }) {
-            addGroup(ANTI_16KB_GROUP, "anti16kb")
+            val mss = operator?.recommendsMss == true && groups.none { it.contains("--mss") }
+            addGroup(if (mss) MSS_ANTI_16KB_GROUP else ANTI_16KB_GROUP, "anti16kb")
         }
         val minTtl = (if (isMobile) 2 else 3).coerceAtMost(profile.safeFakeTtlMax)
         if (!AutopilotAnalyzer.hasFake(best.args) && groups.none { AutopilotAnalyzer.hasFake(it) }) {
             val anti = if (profile.shaper16kbDetected) " --wssize 1024:2097152" else ""
+            val mods = if (isMobile || operator?.prefersFakePrimary == true) "-Q orig,rand,rndsni" else "-Q orig,rand"
             addGroup(
-                "-f-1 -r1+s --autottl 2:$minTtl-${profile.safeFakeTtlMax} -n www.google.com -Q orig,rand$anti",
+                "-f-1 -r1+s --autottl 2:$minTtl-${profile.safeFakeTtlMax} -n www.google.com $mods$anti",
                 "chameleon",
             )
         }
         if (!AutopilotAnalyzer.hasFake(best.args) && groups.none { AutopilotAnalyzer.hasDisorder(it) }) {
             val anti = if (profile.shaper16kbDetected) " --wssize 1024:2097152" else ""
-            addGroup("$DISORDER_FALLBACK$anti", "disorder")
+            val fallback = if (operator?.avoidOobFirstGroup == true || operator?.prefersCleanSplit == true) {
+                ROSTELECOM_FALLBACK
+            } else {
+                DISORDER_FALLBACK
+            }
+            addGroup("$fallback$anti", "disorder")
         }
         if (isMobile || !profile.cleanSplitOk) {
             val anti = if (profile.shaper16kbDetected) " --wssize 1024:2097152" else ""
@@ -66,8 +83,8 @@ object AutopilotSynthesizer {
         val dsl = groups.joinToString(" -At,r,s ")
         val preset = when {
             profile.shaper16kbDetected -> "aggressive16kb"
-            isMobile -> "mobile"
-            else -> "balanced"
+            isMobile -> if (operator?.prefersFakePrimary == true) "mobile_chameleon" else "mobile"
+            else -> if (operator?.prefersCleanSplit == true) "clean_isp" else "balanced"
         }
         return AutopilotPlan(
             preset = preset,

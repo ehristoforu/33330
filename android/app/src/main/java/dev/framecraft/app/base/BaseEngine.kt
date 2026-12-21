@@ -188,6 +188,7 @@ object BaseEngine {
             runCatching { BaseStrategies.dynamic(context) }.getOrNull()
         }
         val isMobile = !BaseSmartPicker.isWifi(context)
+        val operator = runCatching { StrategyOperatorCatalog.profile(BaseSmartPicker.operatorKey(context)) }.getOrNull()
         val networkKey = runCatching { AutopilotAnalyzer.networkKey(context, isMobile) }.getOrDefault("default")
         val ispAsn = runCatching { AutopilotAnalyzer.ispTag(context, isMobile) }.getOrDefault("unknown")
         val cached = runCatching { AutopilotController.cached(context, networkKey, ispAsn) }.getOrNull()
@@ -211,6 +212,7 @@ object BaseEngine {
             .sortedWith(
                 compareByDescending<BaseStrategy> { cached?.strategyId == it.id }
                     .thenByDescending { it.id == BaseMlAnalyzer.DYNAMIC_ID }
+                    .thenByDescending { StrategyOperatorCatalog.affinity(it, operator, !isMobile) }
                     .thenByDescending { it.weight },
             )
         if (all.isEmpty()) {

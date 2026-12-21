@@ -17,8 +17,10 @@ class AutopilotGenomeLearner {
     private var lastNowMs = 0L
     private var warpHint = false
     private var healthyTicks = 0
+    private var operatorKey = ""
+    private var fakePrimary = false
 
-    fun reset(dslArgs: String) {
+    fun reset(dslArgs: String, operatorKey: String = "", fakePrimary: Boolean = false) {
         baseline = dslArgs.trim()
         groups = splitGroups(baseline).toMutableList()
         generation = 0
@@ -27,6 +29,8 @@ class AutopilotGenomeLearner {
         lastNowMs = 0L
         warpHint = false
         healthyTicks = 0
+        this.operatorKey = operatorKey
+        this.fakePrimary = fakePrimary
     }
 
     fun evaluate(rxBytes: Long, failures: Int, nowMs: Long): GenomeDecision {
@@ -61,11 +65,7 @@ class AutopilotGenomeLearner {
         }
         generation++
         lastMutationAtMs = nowMs
-        val reason = when (generation) {
-            1 -> ensureGroup(ANTI_16KB_GROUP, "--wssize", "anti16kb")
-            2 -> ensureGroup(CHAMELEON_GROUP, "-f-", "chameleon")
-            else -> ensureGroup(DISOOB_GROUP, "-q", "disoob")
-        }
+        val reason = mutate(generation)
         val dsl = groups.joinToString(GROUP_SEPARATOR)
         return GenomeDecision(
             dslArgs = dsl,
@@ -74,6 +74,56 @@ class AutopilotGenomeLearner {
             warpHint = warpHint,
             changed = true,
         )
+    }
+
+    private fun mutate(step: Int): String = when {
+        fakePrimary || operatorKey == "tele2" -> when (step) {
+            1 -> replaceOrAdd(CHAMELEON_RNDSNI_GROUP, "-f-", "chameleon_rndsni")
+            2 -> if (hasDisorder()) "disorder_present" else appendGroup(DISORDER_GROUP, "disorder")
+            else -> if (hasOob()) "disoob_present" else appendGroup(DISOOB_GROUP, "disoob")
+        }
+        operatorKey == "rostelecom" -> when (step) {
+            1 -> ensureGroup(ROSTELECOM_HOSTFAKE_GROUP, "--hostfakesplit", "hostfake_disorder")
+            2 -> ensureGroup(CHAMELEON_RNDSNI_GROUP, "-f-", "chameleon_rndsni")
+            else -> ensureGroup(DISOOB_GROUP, "-q1", "disoob")
+        }
+        operatorKey == "mts" || operatorKey == "megafon" -> when (step) {
+            1 -> ensureGroup(ANTI_16KB_MSS_GROUP, "--mss", "mss_anti16kb")
+            2 -> ensureGroup(CHAMELEON_RNDSNI_GROUP, "-f-", "chameleon_rndsni")
+            else -> ensureGroup(DISOOB_GROUP, "-q1", "disoob")
+        }
+        else -> when (step) {
+            1 -> ensureGroup(ANTI_16KB_GROUP, "--wssize", "anti16kb")
+            2 -> ensureGroup(CHAMELEON_GROUP, "-f-", "chameleon")
+            else -> ensureGroup(DISOOB_GROUP, "-q", "disoob")
+        }
+    }
+
+    private fun replaceOrAdd(group: String, marker: String, reason: String): String {
+        val index = groups.indexOfFirst { it.contains(marker) }
+        if (index >= 0) {
+            if (groups[index] == group) return "${reason}_present"
+            groups[index] = group
+            return reason
+        }
+        return appendGroup(group, reason)
+    }
+
+    private fun appendGroup(group: String, reason: String): String {
+        if (groups.size >= MAX_GROUPS) groups.removeAt(groups.lastIndex)
+        groups += group
+        return reason
+    }
+
+    private fun hasDisorder(): Boolean = groups.any { group ->
+        group.split(Regex("\\s+")).any { token -> token.startsWith("-d") && !token.startsWith("--") }
+    }
+
+    private fun hasOob(): Boolean = groups.any { group ->
+        group.split(Regex("\\s+")).any { token ->
+            token == "-o" || token == "-q" ||
+                (token.startsWith("-o") || token.startsWith("-q")) && !token.startsWith("--")
+        }
     }
 
     private fun ensureGroup(group: String, marker: String, reason: String): String {
@@ -94,5 +144,9 @@ class AutopilotGenomeLearner {
         const val ANTI_16KB_GROUP = "--wssize 1024:2097152 -Y -r1+sm -s0+sm -s3+s"
         const val CHAMELEON_GROUP = "-f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand"
         const val DISOOB_GROUP = "-q1 -t1 -r1+s"
+        const val CHAMELEON_RNDSNI_GROUP = "-f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni"
+        const val DISORDER_GROUP = "-r1+sm -d1 -s0+sm -s3+s --no-drop-sack"
+        const val ROSTELECOM_HOSTFAKE_GROUP = "-r1+s -r1+sm -s0+sm --hostfakesplit midsld,disorder -n mail.ru"
+        const val ANTI_16KB_MSS_GROUP = "--mss 216 --wssize 1024:2097152 -r1+s -r1+sm -d1 -s0+sm -s3+s"
     }
 }

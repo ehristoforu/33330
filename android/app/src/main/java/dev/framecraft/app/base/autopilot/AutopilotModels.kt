@@ -35,12 +35,16 @@ data class TspuProfile(
     val disorderOk: Boolean,
     val fakeOk: Boolean,
     val oobOk: Boolean,
+    val operatorKey: String = "",
+    val networkKind: String = "",
 ) {
     fun compactTag(): String {
-        val tags = ArrayList<String>(5)
+        val tags = ArrayList<String>(7)
         if (blockKind != TspuBlockKind.NONE) tags += blockKind.tag
         if (pqTlsVerified) tags += "pq_ok"
         tags += "ttl$safeFakeTtlMax"
+        if (networkKind.isNotBlank()) tags += networkKind
+        if (operatorKey.isNotBlank()) tags += "op_$operatorKey"
         tags += when {
             cleanSplitOk -> "clean_split"
             disorderOk -> "disorder"

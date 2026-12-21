@@ -98,6 +98,66 @@ class BaseMlAnalyzerTest {
     }
 
     @Test
+    fun operatorProfilesDriveMlTemplatesAndTags() {
+        val mts = BaseMlAnalyzer.analyze(
+            BaseNetworkFeatures(
+                mobile = true,
+                carrier = "MTS",
+                carrierCode = "25001",
+                networkType = "LTE",
+                signalLevel = 3,
+                validated = true,
+                googleMs = 200,
+                youtubeMs = 150,
+                udpAvailable = true,
+            ),
+        )
+        assertEquals("mobile", BaseMlAnalyzer.templateOf(mts))
+        assertTrue(mts.tags.contains("mts"))
+        assertTrue(mts.tags.contains("operator"))
+        assertTrue(mts.tags.contains("mss"))
+        assertTrue(mts.args.contains("--mss"))
+        assertTrue(mts.args.contains("216"))
+
+        val tele2 = BaseMlAnalyzer.analyze(
+            BaseNetworkFeatures(
+                mobile = true,
+                carrier = "Tele2",
+                carrierCode = "25020",
+                networkType = "LTE",
+                signalLevel = 2,
+                validated = true,
+                googleMs = 350,
+                youtubeMs = 300,
+                udpAvailable = true,
+            ),
+        )
+        assertEquals("mobile", BaseMlAnalyzer.templateOf(tele2))
+        assertTrue(tele2.tags.contains("tele2"))
+        assertTrue(tele2.tags.contains("chameleon"))
+        assertTrue(tele2.args.any { it.contains("rndsni") })
+        assertTrue(tele2.args.contains("2:2-4"))
+
+        val rt = BaseMlAnalyzer.analyze(
+            BaseNetworkFeatures(
+                wifi = true,
+                carrier = "Ростелеком",
+                signalLevel = 4,
+                validated = true,
+                downstreamKbps = 10000,
+                googleMs = 80,
+                youtubeMs = 70,
+                udpAvailable = true,
+            ),
+        )
+        assertEquals("balanced", BaseMlAnalyzer.templateOf(rt))
+        assertTrue(rt.tags.contains("rostelecom"))
+        assertTrue(rt.tags.contains("16kb"))
+        assertTrue(rt.args.contains("--hostfakesplit"))
+        assertFalse(rt.args.any { it == "-o1" || it.startsWith("-o1") })
+    }
+
+    @Test
     fun everyTemplateArgumentsValidate() {
         val samples = listOf(
             BaseNetworkFeatures(wifi = true, signalLevel = 4, validated = true, googleMs = 80, youtubeMs = 70, udpAvailable = true),

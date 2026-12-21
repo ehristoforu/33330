@@ -23,6 +23,7 @@ import dev.framecraft.app.base.BaseEngine
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseStrategy
+import dev.framecraft.app.base.StrategyOperatorCatalog
 import dev.framecraft.app.base.autopilot.AutopilotController
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
@@ -89,6 +90,18 @@ fun AutopilotPanel(
                 "Канал нестабилен — попробуйте резервный транспорт или другой профиль",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
+            )
+        }
+        val operatorKey = state.tspuProfile.split("|")
+            .firstOrNull { it.startsWith("op_") }
+            ?.removePrefix("op_")
+            .orEmpty()
+        val operatorLabel = StrategyOperatorCatalog.profile(operatorKey)?.label
+        if (operatorLabel != null) {
+            Text(
+                "Оператор: $operatorLabel",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
         if (state.networkKey != "default") {
