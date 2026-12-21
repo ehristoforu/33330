@@ -63,11 +63,11 @@ func TestDNSQuestionAndSuppression(t *testing.T) {
 	if nodata == nil {
 		t.Fatal("nil nodata")
 	}
-	nq, ok := parseDNSQuestion(nodata)
-	if !ok || nq.qtype != 28 {
-		t.Fatalf("nodata question = %+v ok=%v", nq, ok)
+	name, off, ok := decodeDNSName(nodata, 12)
+	if !ok || name != "www.youtube.com" || binary.BigEndian.Uint16(nodata[off:off+2]) != 28 {
+		t.Fatalf("nodata question = %q off=%d ok=%v", name, off, ok)
 	}
-	if nodata[3]&0x0F != 0 || binary.BigEndian.Uint16(nodata[6:8]) != 0 {
+	if nodata[2]&0x80 == 0 || nodata[3]&0x0F != 0 || binary.BigEndian.Uint16(nodata[6:8]) != 0 {
 		t.Fatalf("nodata flags/count = %x", nodata[:12])
 	}
 	reply := synthesizeDNSReply(q, parsed, 0, []byte{142, 250, 1, 1})
