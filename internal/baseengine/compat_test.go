@@ -11,7 +11,7 @@ func TestParseVelaDslCompat(t *testing.T) {
 	cfg, err := ParseConfig([]string{
 		"-r1+s", "-r1+sm", "-s0+s", "-s0+sm", "-s0+se", "--wssize", "1:6", "-Y",
 		"-At,r", "--hostfakesplit", "midsld,disorder", "-n", "mail.ru",
-		"--new", "-f-1", "-r1+s", "--autottl", "2:3-4", "-n", "www.google.com",
+		"--new", "-f-1", "-Q", "orig,rand", "-r1+s", "--autottl", "2:3-4", "-n", "www.google.com",
 		"--circular", "--host-cache",
 		"-H", "googlevideo.com,youtube.com",
 		"-M", "h,d,r,e", "--methodeol", "--mss", "200",
@@ -169,7 +169,7 @@ func TestFakeCloneModsPreserveLength(t *testing.T) {
 }
 
 func TestHostFiltersAndWSSizeAdapt(t *testing.T) {
-	hosts := parseHosts("*.Googlevideo.com, youtube.com;bad host")
+	hosts := parseHosts("*.Googlevideo.com, youtube.com;bad!host")
 	if len(hosts) != 2 || hosts[0] != "googlevideo.com" || hosts[1] != "youtube.com" {
 		t.Fatalf("hosts = %+v", hosts)
 	}
