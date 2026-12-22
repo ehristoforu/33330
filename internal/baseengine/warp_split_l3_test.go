@@ -6,7 +6,11 @@ import (
 )
 
 func TestStaticWarpSplitUDPClassifiers(t *testing.T) {
-	stun := []byte{0x00, 0x01, 0x00, 0x08, 0x21, 0x12, 0xA4, 0x42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	stun := []byte{
+		0x00, 0x01, 0x00, 0x08, 0x21, 0x12, 0xA4, 0x42,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0x80, 0x22, 0x00, 0x04, 'F', 'C', 'R', 'A',
+	}
 	discord := make([]byte, 74)
 	discord[0], discord[1], discord[2], discord[3] = 0, 1, 0, 0x46
 	cases := []struct {
