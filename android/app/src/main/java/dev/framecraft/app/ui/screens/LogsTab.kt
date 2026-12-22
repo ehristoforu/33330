@@ -224,6 +224,8 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                 if (telemetry.base != null) {
                     BaseStatusCard(telemetry = telemetry)
                     BaseGraphsCard(telemetry = telemetry)
+                } else if (telemetry.mode != null) {
+                    ModeStatusCard(telemetry = telemetry)
                 }
                 LogGraphsCard(telemetry = telemetry, probe = probe, connected = core.connected)
             }

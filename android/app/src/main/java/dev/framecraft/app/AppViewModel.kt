@@ -407,6 +407,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             notify("Проверка отключена в настройках")
             return
         }
+        if (dev.framecraft.app.base.BaseEngine.isRunning()) {
+            dev.framecraft.app.tunnel.ProbeRunner.runTor(dev.framecraft.app.base.BaseEngine.PORT)
+            return
+        }
         val tor = c.settings.netMode == "tor" || core.value.activeCarrier == "tor"
         val nativePort = dev.framecraft.app.carrier.CarrierManager.currentSocksPort()
         val activeNative = c.profiles.firstOrNull { it.id == c.activeId }

@@ -114,6 +114,8 @@ fun BaseTabMain(
             onRunTest = onRunTest,
         )
 
+        ProbeCard(vm = vm)
+
         if (strategyRelevant) {
             BaseQuickStrategyCard(
                 netLabel = netLabel,

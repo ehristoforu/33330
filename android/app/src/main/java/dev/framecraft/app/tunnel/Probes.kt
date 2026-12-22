@@ -58,6 +58,32 @@ object ProbeRunner {
         return true
     }
 
+    fun onEngineStats(
+        healthy: Boolean,
+        pingMs: Long? = null,
+        downMbps: Double? = null,
+        upMbps: Double? = null,
+        detail: String = "",
+    ) {
+        val cur = _state.value
+        if (cur.running) return
+        if (pingMs != null) Telemetry.onProbeResult(pingMs, healthy)
+        _state.value = cur.copy(
+            internet = healthy,
+            pingMs = pingMs ?: cur.pingMs,
+            downMbps = downMbps ?: cur.downMbps,
+            upMbps = upMbps ?: cur.upMbps,
+            error = if (healthy) "" else detail,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+    }
+
+    fun onEngineOffline(detail: String = "") {
+        val cur = _state.value
+        if (cur.running) return
+        _state.value = cur.copy(error = detail, updatedAtMs = System.currentTimeMillis())
+    }
+
     fun markRunning() {
         _state.value = ProbeState(running = true)
     }

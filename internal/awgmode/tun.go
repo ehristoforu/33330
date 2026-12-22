@@ -72,7 +72,6 @@ func statsLoop(ctxDone <-chan struct{}, get func() (string, error), logf func(st
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	var last string
 	for {
 		select {
 		case <-ctxDone:
@@ -98,11 +97,6 @@ func statsLoop(ctxDone <-chan struct{}, get func() (string, error), logf func(st
 				rx = v
 			}
 		}
-		cur := "hs=" + hs + " tx=" + tx + " rx=" + rx
-		if cur == last {
-			continue
-		}
-		last = cur
-		logf("STATS|%s", cur)
+		logf("STATS|hs=%s tx=%s rx=%s", hs, tx, rx)
 	}
 }

@@ -455,10 +455,64 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (!sleepQuietly(NATIVE_FD_LISTEN_MS)) return@thread
                 if (baseStale(session)) return@thread
                 val sock = CoreController.tunSockPath(this)
+                var lastTx = 0L
+                var lastRx = 0L
+                var lastStatAt = 0L
+                var lastLogAt = 0L
+                var handshakeOk = false
+                var phaseText = "фаза 0"
+                var endpointSeen = endpoint
                 val started = WarpEngine.startDirect(this, payload.toString(), sock) { line ->
-                    if (line.startsWith("OK|")) CoreController.log("[mode] $label: ${line.removePrefix("OK|")}")
-                    else if (line.startsWith("LOG|")) CoreController.log("[mode] $label: ${line.removePrefix("LOG|")}")
-                    else CoreController.log("[mode] $label: $line")
+                    when {
+                        line.startsWith("STATS|") -> {
+                            val fields = line.removePrefix("STATS|").split(' ').mapNotNull { part ->
+                                val i = part.indexOf('=')
+                                if (i <= 0) null else part.substring(0, i) to part.substring(i + 1)
+                            }.toMap()
+                            val tx = fields["tx"]?.toLongOrNull() ?: 0L
+                            val rx = fields["rx"]?.toLongOrNull() ?: 0L
+                            val hs = fields["hs"]?.toLongOrNull() ?: 0L
+                            if (hs > 0) handshakeOk = true
+                            val now = System.currentTimeMillis()
+                            val dt = if (lastStatAt > 0) (now - lastStatAt).coerceAtLeast(1) else 0L
+                            val down = if (dt > 0) (rx - lastRx).coerceAtLeast(0) * 8000.0 / dt else 0.0
+                            val up = if (dt > 0) (tx - lastTx).coerceAtLeast(0) * 8000.0 / dt else 0.0
+                            lastTx = tx
+                            lastRx = rx
+                            lastStatAt = now
+                            Telemetry.onTorBytes(tx, rx)
+                            Telemetry.onModeStats(
+                                label, tx, rx, handshakeOk,
+                                listOf(
+                                    "endpoint $endpointSeen",
+                                    phaseText,
+                                    if (handshakeOk) "рукопожатие OK" else "ожидание рукопожатия",
+                                    "tx $tx · rx $rx",
+                                ),
+                            )
+                            if (handshakeOk) ProbeRunner.onEngineStats(true, downMbps = down, upMbps = up)
+                            if (now - lastLogAt >= 10_000L) {
+                                lastLogAt = now
+                                CoreController.log(
+                                    "[mode] $label обработка: tx=$tx rx=$rx · ${if (handshakeOk) "handshake OK" else "handshake…"} · $phaseText · $endpointSeen",
+                                )
+                            }
+                        }
+                        line.startsWith("HANDSHAKE|") -> {
+                            handshakeOk = true
+                            CoreController.log("[mode] $label: рукопожатие OK")
+                            ProbeRunner.onEngineStats(true)
+                        }
+                        line.startsWith("PHASE|") -> {
+                            val parts = line.split('|')
+                            phaseText = "фаза ${parts.getOrNull(1).orEmpty()}"
+                            endpointSeen = parts.getOrNull(2).orEmpty().ifBlank { endpointSeen }
+                            CoreController.log("[mode] $label: $phaseText · $endpointSeen")
+                        }
+                        line.startsWith("OK|") -> CoreController.log("[mode] $label: ${line.removePrefix("OK|")}")
+                        line.startsWith("LOG|") -> CoreController.log("[mode] $label: ${line.removePrefix("LOG|")}")
+                        else -> CoreController.log("[mode] $label: $line")
+                    }
                 }
                 if (started.isFailure) {
                     if (!baseStale(session)) failBaseOrHybrid("$label: ${started.exceptionOrNull()?.message ?: "модуль не запустился"}")
@@ -481,6 +535,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 CoreController.setTunReady(address, dns.firstOrNull().orEmpty(), mtu)
                 updateNotification("$label подключён")
                 CoreController.log("[mode] $label · $endpoint · $address")
+                Telemetry.onModeStats(label, 0L, 0L, true, listOf("подключено · $endpoint", "ожидание статистики"))
                 watchdog = thread(name = "framecraft-mode-watch", isDaemon = true) {
                     while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
                         if (!sleepQuietly(1500)) break
@@ -565,6 +620,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 CoreController.setTunReady(v4, dns.first(), 1280)
                 updateNotification("MASQUE подключён")
                 CoreController.log("[mode] MASQUE · $v4 · транспорт ${s.masqueTransport}")
+                startMasqueStats(session)
                 watchdog = thread(name = "framecraft-masque-watch", isDaemon = true) {
                     while (!stopping && modeOn && !baseStale(session)) {
                         if (!sleepQuietly(3000)) break
@@ -585,6 +641,62 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 CoreController.log("[mode] MASQUE ошибка: $message")
                 if (!baseStale(session)) failBaseOrHybrid("MASQUE: $message")
+            }
+        }
+    }
+
+    private fun startMasqueStats(session: Long) {
+        thread(name = "framecraft-masque-stats", isDaemon = true) {
+            var lastTx = 0L
+            var lastRx = 0L
+            var lastStatAt = 0L
+            var lastLogAt = 0L
+            var lastProbeAt = 0L
+            while (!stopping && modeOn && masqueSession && !baseStale(session)) {
+                if (!sleepQuietly(1000)) return@thread
+                val obj = runCatching { org.json.JSONObject(WarpEngine.masqueStatusJson()) }.getOrNull() ?: continue
+                val phase = obj.optString("phase").let { if (it == "null") "" else it }
+                val tx = obj.optLong("txBytes")
+                val rx = obj.optLong("rxBytes")
+                val transport = obj.optString("transport").let { if (it == "null") "" else it }
+                val dns = obj.optString("activeDnsProvider").let { if (it == "null") "" else it }
+                val dnsMs = obj.optLong("dnsLatencyMs")
+                val reconnects = obj.optLong("reconnectCount")
+                val smartDns = obj.optLong("smartDnsQueries")
+                val now = System.currentTimeMillis()
+                val dt = if (lastStatAt > 0) (now - lastStatAt).coerceAtLeast(1) else 0L
+                val down = if (dt > 0) (rx - lastRx).coerceAtLeast(0) * 8000.0 / dt else 0.0
+                val up = if (dt > 0) (tx - lastTx).coerceAtLeast(0) * 8000.0 / dt else 0.0
+                lastTx = tx
+                lastRx = rx
+                lastStatAt = now
+                val healthy = phase == "connected"
+                Telemetry.onTorBytes(tx, rx)
+                Telemetry.onModeStats(
+                    "MASQUE", tx, rx, healthy,
+                    listOf(
+                        "транспорт ${transport.ifBlank { "?" }}",
+                        "фаза ${phase.ifBlank { "?" }}",
+                        "DNS ${dns.ifBlank { "system" }} ${dnsMs} мс",
+                        "переподключений $reconnects",
+                        "tx $tx · rx $rx",
+                    ),
+                )
+                if (now - lastProbeAt >= 5000L) {
+                    lastProbeAt = now
+                    val detail = obj.optString("errorMessage").let { if (it == "null") "" else it }.ifBlank { obj.optString("errorCode").let { if (it == "null") "" else it } }
+                    if (healthy) {
+                        ProbeRunner.onEngineStats(true, pingMs = dnsMs.takeIf { it > 0 }, downMbps = down, upMbps = up)
+                    } else if (detail.isNotBlank()) {
+                        ProbeRunner.onEngineStats(false, detail = detail)
+                    }
+                }
+                if (now - lastLogAt >= 10_000L) {
+                    lastLogAt = now
+                    CoreController.log(
+                        "[mode] MASQUE обработка: tx=$tx rx=$rx · фаза $phase · транспорт $transport · DNS $dns ${dnsMs} мс · reconnects=$reconnects · smartDNS=$smartDns",
+                    )
+                }
             }
         }
     }
@@ -863,12 +975,23 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
 
     private fun startBaseStats() {
         thread(name = "framecraft-base-stats", isDaemon = true) {
+            var lastLogAt = 0L
             while (!stopping && baseOn) {
                 if (!sleepQuietly(1000)) return@thread
                 val json = BaseEngine.statsJson()
                 if (json.isBlank()) continue
                 Telemetry.onBaseStats(json)
                 runCatching { AutopilotController.observeEngineStats(this@FrameCraftVpnService, json) }
+                val now = System.currentTimeMillis()
+                if (now - lastLogAt >= 10_000L) {
+                    lastLogAt = now
+                    val o = runCatching { org.json.JSONObject(json) }.getOrNull()
+                    if (o != null) {
+                        CoreController.log(
+                            "[base] обработка: tx=${o.optLong("txBytes")} rx=${o.optLong("rxBytes")} · TCP ${o.optLong("activeTcp")}/${o.optLong("totalTcp")} · UDP ${o.optLong("totalUdp")} · DoH ${o.optLong("dohQueries")}/${o.optLong("dnsFallback")} · QUIC-drop ${o.optLong("quicDropped")} · каскад-сбои ${o.optLong("cascadeFails")}",
+                        )
+                    }
+                }
             }
         }
     }
@@ -910,9 +1033,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val now = System.currentTimeMillis()
                 if (now - lastProbe < 12_000) continue
                 lastProbe = now
+                val probeStarted = System.currentTimeMillis()
                 val download = BaseProbe.download(host, timeoutMs = 3500)
-                if (download.ok) continue
+                val probeMs = System.currentTimeMillis() - probeStarted
+                if (download.ok) {
+                    ProbeRunner.onEngineStats(true, pingMs = probeMs)
+                    continue
+                }
                 val why = BaseDiagnostics.errorLabel(download.errorKind)
+                ProbeRunner.onEngineStats(false, detail = why)
                 CoreController.log("[base] проверка не прошла · $why · ${download.bytes} Б")
                 if (activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpFallback) {
                     if (hybridFallback("проверка не прошла: $why")) break

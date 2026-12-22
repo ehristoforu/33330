@@ -36,6 +36,14 @@ data class BaseEngineStats(
     val bestGroup: BaseGroupStat? get() = groups.filter { it.calls > 0 }.maxByOrNull { it.calls }
 }
 
+data class ModeEngineStats(
+    val mode: String = "",
+    val txBytes: Long = 0L,
+    val rxBytes: Long = 0L,
+    val healthy: Boolean = true,
+    val lines: List<String> = emptyList(),
+)
+
 data class BaseSample(
     val atMs: Long,
     val activeTcp: Int,

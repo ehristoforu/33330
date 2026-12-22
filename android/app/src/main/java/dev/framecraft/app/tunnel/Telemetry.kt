@@ -28,6 +28,7 @@ data class TelemetryState(
     val base: BaseEngineStats? = null,
     val baseSamples: List<BaseSample> = emptyList(),
     val baseUpdatedAtMs: Long = 0L,
+    val mode: ModeEngineStats? = null,
 )
 
 object Telemetry {
@@ -81,6 +82,13 @@ object Telemetry {
             base = stats,
             baseSamples = (cur.baseSamples + sample).takeLast(MAX_SAMPLES),
             baseUpdatedAtMs = now,
+        )
+    }
+
+    fun onModeStats(mode: String, tx: Long, rx: Long, healthy: Boolean, lines: List<String>) {
+        onBytes(tx, rx)
+        _state.value = _state.value.copy(
+            mode = ModeEngineStats(mode = mode, txBytes = tx, rxBytes = rx, healthy = healthy, lines = lines.takeLast(8)),
         )
     }
 

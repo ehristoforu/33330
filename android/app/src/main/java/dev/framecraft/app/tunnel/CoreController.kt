@@ -268,7 +268,7 @@ object CoreController {
             tag == "probe" || trimmed.startsWith("PROBE|") -> LogCategory.PROBE
             tag == "dns" || tag in dnsTags || lower.contains("dns-профил") -> LogCategory.DNS
             tag == "tor" || lower.startsWith("[err] tor") -> LogCategory.TOR
-            tag == "base" || lower.startsWith("[err] base") -> LogCategory.BASE
+            tag == "base" || tag == "mode" || lower.startsWith("[err] base") || lower.startsWith("[err] mode") -> LogCategory.BASE
             tag == "tg" || tag == "tgproxy" || tag == "tgsource" -> LogCategory.TGPROXY
             tag == "scan" || tag == "scanner" -> LogCategory.SCAN
             tag == "speed" -> LogCategory.SPEED

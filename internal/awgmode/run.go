@@ -45,7 +45,7 @@ func RunDevice(ctx context.Context, tunFile *os.File, cfg Config, logf func(stri
 		logf("OK|tunnel up endpoint=%s awg=%t", cfg.Endpoint, cfg.Awg.Jc > 0 || cfg.Awg.S1 > 0)
 	}
 	done := make(chan struct{})
-	go statsLoop(done, dev.IpcGet, logf, 5*time.Second)
+	go statsLoop(done, dev.IpcGet, logf, 2*time.Second)
 	go endpointLoop(done, dev, cfg, bind, logf)
 	<-ctx.Done()
 	close(done)
