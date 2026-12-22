@@ -28,19 +28,12 @@ object DirectModeConfigBuilder {
                 .put("awg", awgJson(awg))
         }
         val endpoint = BaseModeCatalog.directEndpointFor(settings)
-        val awgMode = mode == BaseModeCatalog.AWG
-        val junk = if (awgMode) BaseModeCatalog.junkFor(settings.awgJunkPreset) else BaseModeCatalog.junkFor("auto")
-        val i1Key = if (awgMode) {
-            when (settings.awgI1Preset) {
-                "auto" -> "compact"
-                "off" -> "off"
-                else -> settings.awgI1Preset
-            }
-        } else {
-            "compact"
+        val junk = BaseModeCatalog.junkFor(settings.awgJunkPreset)
+        val i1Key = when (settings.awgI1Preset) {
+            "auto" -> "compact"
+            "off" -> "off"
+            else -> settings.awgI1Preset
         }
-        val i1 = if (i1Key == "off") "" else BaseModeCatalog.i1For(i1Key)
-        val i2 = if (i1Key == "off") "" else BaseModeCatalog.i2For(i1Key)
         val awg = AwgParams(
             jc = junk.jc,
             jmin = junk.jmin,
@@ -51,8 +44,6 @@ object DirectModeConfigBuilder {
             h2 = 2L,
             h3 = 3L,
             h4 = 4L,
-            i1 = i1,
-            i2 = i2,
         )
         val endpoints = endpointCandidates(settings, endpoint)
         return JSONObject()
@@ -65,6 +56,8 @@ object DirectModeConfigBuilder {
             .put("addressV4", identity.addressV4)
             .put("addressV6", if (settings.warpIpv4Only) "" else identity.addressV6)
             .put("mtu", 1280)
+            .put("awgStealth", true)
+            .put("i1Preset", i1Key)
             .put("awg", awgJson(awg))
     }
 

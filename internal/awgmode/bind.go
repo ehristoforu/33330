@@ -2,6 +2,7 @@ package awgmode
 
 import (
 	"encoding/binary"
+	"strings"
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 )
@@ -15,6 +16,11 @@ type reservedBind struct {
 	inner    *udpBind
 	reserved [3]byte
 	enabled  bool
+	stealth  bool
+	preset   string
+	jc       int
+	jmin     int
+	jmax     int
 	s1       int
 	s4       int
 	h1       uint32
@@ -26,6 +32,11 @@ func newReservedBind(cfg Config) *reservedBind {
 		inner:    newUDPBind(),
 		reserved: cfg.ReservedBytes(),
 		enabled:  cfg.HasReserved(),
+		stealth:  cfg.AwgStealth,
+		preset:   strings.ToLower(strings.TrimSpace(cfg.I1Preset)),
+		jc:       cfg.Awg.Jc,
+		jmin:     cfg.Awg.Jmin,
+		jmax:     cfg.Awg.Jmax,
 		s1:       cfg.Awg.S1,
 		s4:       cfg.Awg.S4,
 		h1:       cfg.Awg.H1,
@@ -52,14 +63,37 @@ func (b *reservedBind) Prime(endpoint string) { b.inner.Prime(endpoint) }
 func (b *reservedBind) PrimeBatch(endpoints []string) { b.inner.PrimeBatch(endpoints) }
 
 func (b *reservedBind) Send(bufs [][]byte, endpoint conn.Endpoint) error {
-	if !b.enabled || len(b.reserved) != 3 {
+	stampOn := b.enabled && len(b.reserved) == 3
+	prepend := b.stealth && b.hasInitiation(bufs)
+	if !stampOn && !prepend {
 		return b.inner.Send(bufs, endpoint)
 	}
-	out := make([][]byte, len(bufs))
-	for i, pkt := range bufs {
-		out[i] = b.stamp(pkt)
+	out := make([][]byte, 0, len(bufs)+8)
+	if prepend {
+		out = append(out, buildStealthDecoys(b.preset, b.jc, b.jmin, b.jmax, seed64())...)
+	}
+	for _, pkt := range bufs {
+		if stampOn {
+			pkt = b.stamp(pkt)
+		}
+		out = append(out, pkt)
 	}
 	return b.inner.Send(out, endpoint)
+}
+
+func (b *reservedBind) hasInitiation(bufs [][]byte) bool {
+	if b.h1 == 0 {
+		return false
+	}
+	for _, pkt := range bufs {
+		if len(pkt) < b.s1+initiationPacketSize {
+			continue
+		}
+		if binary.LittleEndian.Uint32(pkt[b.s1:b.s1+4]) == b.h1 {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *reservedBind) stamp(pkt []byte) []byte {

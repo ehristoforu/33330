@@ -156,7 +156,9 @@ class ModeConfigTest {
         val warpAwg = warp.getJSONObject("awg")
         assertEquals(3, warpAwg.getInt("jc"))
         assertEquals(0, warpAwg.getInt("s1"))
-        assertEquals(BaseModeCatalog.i1For("compact"), warpAwg.getString("i1"))
+        assertEquals("", warpAwg.getString("i1"))
+        assertTrue(warp.getBoolean("awgStealth"))
+        assertEquals("compact", warp.getString("i1Preset"))
         assertTrue(warp.getJSONArray("endpoints").length() > 1)
 
         val v4Only = DirectModeConfigBuilder.build(identity, null, AppSettings(warpIpv4Only = true), BaseModeCatalog.WARP)
@@ -170,19 +172,21 @@ class ModeConfigTest {
         assertEquals(88, awgJson.getInt("jmax"))
         assertEquals(0, awgJson.getInt("s1"))
         assertEquals(0, awgJson.getInt("s2"))
-        assertEquals(BaseModeCatalog.i1For("compact"), awgJson.getString("i1"))
+        assertEquals("", awgJson.getString("i1"))
         assertEquals("", awgJson.getString("i2"))
+        assertTrue(awg.getBoolean("awgStealth"))
+        assertEquals("compact", awg.getString("i1Preset"))
 
-        val off = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "off", awgJunkPreset = "off"), BaseModeCatalog.AWG).getJSONObject("awg")
+        val offCfg = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "off", awgJunkPreset = "off"), BaseModeCatalog.AWG)
+        val off = offCfg.getJSONObject("awg")
         assertEquals(0, off.getInt("jc"))
         assertEquals("", off.getString("i1"))
+        assertEquals("off", offCfg.getString("i1Preset"))
 
-        val dual = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "dual-dns"), BaseModeCatalog.AWG).getJSONObject("awg")
-        assertTrue(dual.getString("i1").startsWith("<b 0x5a>"))
-        assertTrue(dual.getString("i2").startsWith("<b 0x0001"))
-        val dualQuic = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "dual-quic"), BaseModeCatalog.AWG).getJSONObject("awg")
-        assertTrue(dualQuic.getString("i1").startsWith("<b 0x0001"))
-        assertTrue(dualQuic.getString("i2").startsWith("<b 0xc000000001"))
+        val dualCfg = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "dual-dns"), BaseModeCatalog.AWG)
+        assertEquals("dual-dns", dualCfg.getString("i1Preset"))
+        val dualQuicCfg = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "dual-quic"), BaseModeCatalog.AWG)
+        assertEquals("dual-quic", dualQuicCfg.getString("i1Preset"))
 
         val custom = ParsedVpnConfig(
             label = "custom",
@@ -202,6 +206,7 @@ class ModeConfigTest {
         assertEquals(1380, customJson.getInt("mtu"))
         assertEquals(6, customJson.getJSONArray("reserved").getInt(2))
         val customAwg = customJson.getJSONObject("awg")
+        assertFalse(customJson.optBoolean("awgStealth", false))
         assertEquals(3, customAwg.getInt("s3"))
         assertEquals(4, customAwg.getInt("s4"))
         assertEquals("<r 4>", customAwg.getString("i1"))
@@ -280,12 +285,14 @@ class ModeConfigTest {
             warpDnsPreset = "quad9",
             hybridWarpFallback = false,
             hybridWarpSplit = false,
+            hybridYoutubeWarp = false,
             hybridSplitDomains = "example.com",
             hybridBypassDomains = "vk.com",
             masqueSmartDns = true,
             masqueDnsCategories = "ai,games",
             masqueSmartDomains = "example.org",
             modeAutoResult = "awg",
+            modeAutoReason = "Проверка каналов",
         )
         val back = AppConfig.fromJson(JSONObject(AppConfig(settings = settings).toJson().toString())).settings
         assertEquals("hybrid", back.baseMode)
@@ -299,12 +306,14 @@ class ModeConfigTest {
         assertEquals("quad9", back.warpDnsPreset)
         assertFalse(back.hybridWarpFallback)
         assertFalse(back.hybridWarpSplit)
+        assertFalse(back.hybridYoutubeWarp)
         assertEquals("example.com", back.hybridSplitDomains)
         assertEquals("vk.com", back.hybridBypassDomains)
         assertTrue(back.masqueSmartDns)
         assertEquals("ai,games", back.masqueDnsCategories)
         assertEquals("example.org", back.masqueSmartDomains)
         assertEquals("awg", back.modeAutoResult)
+        assertEquals("Проверка каналов", back.modeAutoReason)
 
         val sanitized = AppConfig.fromJson(
             JSONObject()

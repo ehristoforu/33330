@@ -76,11 +76,13 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 	}
 	const batchSize = 4
 	const phase0Wait = 800 * time.Millisecond
-	const phaseStep = 1100 * time.Millisecond
+	const phaseStep = 1200 * time.Millisecond
 	const staleAfter = 135 * time.Second
+	const cycleCooldown = 15 * time.Second
 	idx := 0
 	phase := 0
 	connected := false
+	attempts := 0
 	lastPhaseAt := time.Now()
 	logLine := func(format string, args ...any) {
 		if logf != nil {
@@ -111,6 +113,11 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 			logLine("LOG|WARP rebind: %v", err)
 		}
 	}
+	startCandidate := func(nextIdx, nextPhase int) {
+		idx = nextIdx % len(eps)
+		phase = nextPhase
+		lastPhaseAt = time.Now()
+	}
 	primeBatch(0)
 	logPhase(0, eps[0])
 	ticker := time.NewTicker(250 * time.Millisecond)
@@ -126,51 +133,69 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 			continue
 		}
 		hsUnix, _, _ := parsePeerStats(raw)
+		now := time.Now()
 		if hsUnix > 0 && !connected {
 			connected = true
-			lastPhaseAt = time.Now()
+			attempts = 0
+			lastPhaseAt = now
 			logLine("HANDSHAKE|ok")
 			continue
 		}
 		if connected {
-			if time.Now().Unix()-hsUnix <= int64(staleAfter/time.Second) {
+			if now.Unix()-hsUnix <= int64(staleAfter/time.Second) {
 				continue
 			}
 			connected = false
-			phase = 1
-			lastPhaseAt = time.Now().Add(-phaseStep)
 			logLine("LOG|WARP: сессия устарела, переподключение")
-		}
-		now := time.Now()
-		if phase == 0 {
-			if now.Sub(lastPhaseAt) < phase0Wait {
-				continue
-			}
-			phase = 1
-			idx = 1 % len(eps)
 			rebind()
+			startCandidate(idx+1, 1)
 			primeBatch(idx)
 			bind.Prime(eps[idx])
 			setEndpoint(eps[idx])
 			logPhase(phase, eps[idx])
-			lastPhaseAt = now
+			attempts = 1
+			continue
+		}
+		if phase == 0 {
+			if now.Sub(lastPhaseAt) < phase0Wait {
+				continue
+			}
+			rebind()
+			primeBatch(1)
+			startCandidate(1, 1)
+			bind.Prime(eps[idx])
+			setEndpoint(eps[idx])
+			logPhase(phase, eps[idx])
+			attempts = 1
+			continue
+		}
+		if attempts >= len(eps) {
+			if now.Sub(lastPhaseAt) < cycleCooldown {
+				continue
+			}
+			rebind()
+			primeBatch(0)
+			startCandidate(0, 1)
+			bind.Prime(eps[idx])
+			setEndpoint(eps[idx])
+			logPhase(phase, eps[idx])
+			attempts = 1
 			continue
 		}
 		if now.Sub(lastPhaseAt) < phaseStep {
 			continue
 		}
-		idx = (idx + 1) % len(eps)
-		if idx%batchSize == 0 {
-			if phase < 2 {
-				phase = 2
-			}
+		next := (idx + 1) % len(eps)
+		if next%batchSize == 0 {
+			phase = 2
 			rebind()
-			primeBatch(idx)
+			primeBatch(next)
 		}
+		startCandidate(next, phase)
 		bind.Prime(eps[idx])
 		setEndpoint(eps[idx])
 		logPhase(phase, eps[idx])
-		lastPhaseAt = now
+		attempts++
 	}
 }
 

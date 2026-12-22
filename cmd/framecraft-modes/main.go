@@ -95,7 +95,7 @@ func runDirect(configPath, tunSock string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	logf := func(format string, args ...any) {
-		fmt.Printf("LOG|%s\n", fmt.Sprintf(format, args...))
+		fmt.Printf("%s\n", fmt.Sprintf(format, args...))
 	}
 	fd, err := wgmode.ReceiveFD(ctx, tunSock, 60*time.Second)
 	if err != nil {

@@ -30,6 +30,8 @@ type AwgParams struct {
 
 type Config struct {
 	Endpoint      string    `json:"endpoint"`
+	AwgStealth    bool      `json:"awgStealth"`
+	I1Preset      string    `json:"i1Preset"`
 	PrivateKey    string    `json:"privateKey"`
 	PeerPublicKey string    `json:"peerPublicKey"`
 	PresharedKey  string    `json:"presharedKey"`
@@ -168,7 +170,7 @@ func (c Config) ToUAPI() (string, error) {
 	write("listen_port", "0")
 	write("rekey_timeout", "1")
 	write("max_handshake_attempts", "120")
-	if c.Awg.Jc > 0 {
+	if !c.AwgStealth && c.Awg.Jc > 0 {
 		write("jc", strconv.Itoa(c.Awg.Jc))
 		write("jmin", strconv.Itoa(c.Awg.Jmin))
 		write("jmax", strconv.Itoa(c.Awg.Jmax))
@@ -193,9 +195,11 @@ func (c Config) ToUAPI() (string, error) {
 			write(pair.key, strconv.FormatUint(uint64(pair.val), 10))
 		}
 	}
-	for i, v := range []string{c.Awg.I1, c.Awg.I2, c.Awg.I3, c.Awg.I4, c.Awg.I5} {
-		if strings.TrimSpace(v) != "" {
-			write("i"+strconv.Itoa(i+1), strings.TrimSpace(v))
+	if !c.AwgStealth {
+		for i, v := range []string{c.Awg.I1, c.Awg.I2, c.Awg.I3, c.Awg.I4, c.Awg.I5} {
+			if strings.TrimSpace(v) != "" {
+				write("i"+strconv.Itoa(i+1), strings.TrimSpace(v))
+			}
 		}
 	}
 	write("public_key", pub)

@@ -90,7 +90,7 @@ object WarpEngine {
         val bin = binary(context)
         if (!bin.isFile) error("модуль режимов не установлен")
         val dir = File(context.noBackupFilesDir, "modes").apply { mkdirs() }
-        val cfg = File(dir, "probe-${System.currentTimeMillis()}.json")
+        val cfg = File(dir, "probe-${System.currentTimeMillis()}-${System.nanoTime()}.json")
         cfg.writeText(configJson, Charsets.UTF_8)
         try {
             val proc = ProcessBuilder(
