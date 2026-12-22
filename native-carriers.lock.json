@@ -1,7 +1,7 @@
 {
   "abi": "arm64-v8a",
   "sources": {
-    "qwdtt_bridge": "https://github.com/ttrroyy/qThrone.git@4470a1f1848c3b02812335d38b99ab79b8f2fde6",
+    "qwdtt_bridge": "https://github.com/ttrroyy/qThrone.git@a46feb7321a889b4fd2e389be52115ac04d1ffed",
     "wdttplus": "https://github.com/Ivan4537/WDTT-Plus.git@f706ccd373685bbde20cae33b2b7f400e8335ecc",
     "olcrtc": "https://github.com/ghostlane-project/olcrtc.git@00189effcb03c7a3ca1f5a8d0dc46b8f64283b7e",
     "openflux": "https://github.com/p1neappleXpress/OpenFlux.git@f492a1a33b7581ad8f88118f97e0b866adda3cdc",

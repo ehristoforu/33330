@@ -158,8 +158,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         _message.value = "Обновление TURN-кредов VK…"
         authFetchJob = viewModelScope.launch {
+            val prepared = withContext(Dispatchers.IO) {
+                dev.framecraft.app.carrier.VkTokenRefresh.prepare(getApplication(), eff)
+            }
+            if (prepared.vkAccessToken != eff.vkAccessToken) _cfg.value = store.load()
             val res = withContext(Dispatchers.IO) {
-                FrameCraftNetworkHelper.fetchVkTurnCreds(getApplication(), eff.vkAccessToken, hash)
+                FrameCraftNetworkHelper.fetchVkTurnCreds(getApplication(), prepared.vkAccessToken, hash)
             }
             res.onSuccess { creds ->
                 CoreController.feedLine(creds.toTurnCredsLine(hash.ifBlank { eff.invite }))
@@ -620,6 +624,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             _message.value = "Токен MAX удалён"
         } else {
+            dev.framecraft.app.carrier.VkTokenRefresh.clear(getApplication())
             _cfg.value = store.updateSettings { it.copy(vkAccountToken = "") }
             active()?.let { profile ->
                 if (profile.vkAccessToken.isNotBlank()) {
@@ -647,7 +652,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) { FrameCraftNetworkHelper.createVkCallLink(eff.vkAccessToken) }
+            val prepared = withContext(Dispatchers.IO) {
+                dev.framecraft.app.carrier.VkTokenRefresh.prepare(getApplication(), eff)
+            }
+            if (prepared.vkAccessToken != eff.vkAccessToken) _cfg.value = store.load()
+            val res = withContext(Dispatchers.IO) { FrameCraftNetworkHelper.createVkCallLink(prepared.vkAccessToken) }
             res.onSuccess { link ->
                 val nativeKey = if (NativeCarrierRegistry.isNativeProtocol(p.protocol)) NativeSchema.protocolKey(p) else ""
                 val updated = when (nativeKey) {

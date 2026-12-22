@@ -47,9 +47,10 @@ object QwdttPing {
         val dns = FrameCraftNetworkHelper.dnsServers(context).ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
         val root = File(context.cacheDir, "carriers")
         require(root.isDirectory || root.mkdirs()) { "Не удалось создать каталог ping" }
+        val prepared = VkTokenRefresh.prepare(context, profile)
         val base = JSONObject(
             NativeCarrierRegistry.buildConfig(
-                profile = profile,
+                profile = prepared,
                 socksPort = tcpPort,
                 udpPort = udpPort,
                 credentials = CarrierBridgeCredentials.fresh(),
@@ -60,8 +61,8 @@ object QwdttPing {
                 privateDir = context.noBackupFilesDir.absolutePath,
             ),
         )
-        val host = base.optString("server").trim().ifBlank { profile.server.host.trim() }
-        val port = base.optInt("server_port", profile.server.port).takeIf { it in 1..65535 } ?: profile.server.port
+        val host = base.optString("server").trim().ifBlank { prepared.server.host.trim() }
+        val port = base.optInt("server_port", prepared.server.port).takeIf { it in 1..65535 } ?: prepared.server.port
         val configJson = prepareProbeConfig(base, host, port).toString()
         val folder = File(root, "ping-" + UUID.randomUUID())
         require(folder.mkdir()) { "Не удалось создать каталог ping" }

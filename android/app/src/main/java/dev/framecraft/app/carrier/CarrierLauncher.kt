@@ -31,6 +31,7 @@ internal object CarrierLauncher {
         val tcpPort = ServerSocket(0).use { it.localPort }
         val udpPort = DatagramSocket(0).use { it.localPort }
         val creds = if (kind == CarrierKind.JOREY) CarrierBridgeCredentials("", "") else CarrierBridgeCredentials.fresh()
+        val launchProfile = VkTokenRefresh.prepare(context, profile)
         val dir = File(context.noBackupFilesDir, "carriers/${kind.protocol}-${System.nanoTime()}")
         if (!dir.mkdirs() && !dir.isDirectory) error("Не удалось создать каталог carrier")
         try {
@@ -42,7 +43,7 @@ internal object CarrierLauncher {
             }
             val speedMode = dev.framecraft.app.data.FrameCraftStore(context).load().settings.dnsSpeedMode
             val config = NativeCarrierRegistry.buildConfig(
-                profile = profile,
+                profile = launchProfile,
                 socksPort = tcpPort,
                 udpPort = udpPort,
                 credentials = creds,
@@ -66,7 +67,7 @@ internal object CarrierLauncher {
                 runCatching { dir.deleteRecursively() }
                 throw e
             }
-            return CarrierLaunch(profile, kind, cp, dir, tcpPort, creds)
+            return CarrierLaunch(launchProfile, kind, cp, dir, tcpPort, creds)
         } catch (t: Throwable) {
             runCatching { dir.deleteRecursively() }
             throw t

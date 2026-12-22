@@ -23,6 +23,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.framecraft.app.carrier.VkTokenRefresh
 
 class AuthActivity : Activity() {
     private lateinit var web: WebView
@@ -317,10 +318,8 @@ class AuthActivity : Activity() {
                 }
             }
             runOnUiThread {
-                if (token.isNotBlank() && !done) {
-                    done = true
-                    setResult(RESULT_OK, Intent().putExtra("token", token).putExtra("mode", mode))
-                    finish()
+                if (token.isNotBlank()) {
+                    deliverToken(token)
                 } else {
                     status.text = "VK: код не обменялся. ${last.take(80)}"
                 }
@@ -356,15 +355,14 @@ class AuthActivity : Activity() {
                     c.setRequestProperty("Origin", "https://$domain")
                     c.setRequestProperty("Referer", "https://$domain/")
                     c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-                    val body = "version=1&app_id=6287487"
+                    val body = "version=1&app_id=6287487&access_token="
                     c.outputStream.use { it.write(body.toByteArray()) }
                     val code = c.responseCode
                     val stream = if (code in 200..299) c.inputStream else c.errorStream
                     val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                     last = text.take(160)
                     val o = org.json.JSONObject(text.ifBlank { "{}" })
-                    token = o.optJSONObject("data")?.optString("access_token").orEmpty()
-                    if (token.isBlank()) token = o.optString("access_token")
+                    token = VkTokenRefresh.parseWebToken(text).orEmpty()
                     if (token.isBlank()) {
                         val err = o.optJSONObject("error")
                         val msg = err?.optString("error_msg").orEmpty().ifBlank { o.optString("error_msg") }
@@ -377,10 +375,8 @@ class AuthActivity : Activity() {
             }
             runOnUiThread {
                 checkingToken = false
-                if (token.isNotBlank() && !done) {
-                    done = true
-                    setResult(RESULT_OK, Intent().putExtra("token", token).putExtra("mode", mode))
-                    finish()
+                if (token.isNotBlank()) {
+                    deliverToken(token)
                 } else {
                     status.text = "Вход в VK: ${last.take(80)}"
                 }
@@ -391,8 +387,15 @@ class AuthActivity : Activity() {
     private fun checkToken(url: String) {
         if (done || mode != "vk") return
         val token = tokenFrom(url) ?: return
+        deliverToken(token)
+    }
+
+    private fun deliverToken(token: String) {
+        if (done) return
         done = true
         handler.removeCallbacksAndMessages(null)
+        if (mode == "vk") VkTokenRefresh.rememberUserAgent(this, currentUA())
+        runCatching { CookieManager.getInstance().flush() }
         setResult(RESULT_OK, Intent().putExtra("token", token).putExtra("mode", mode))
         finish()
     }
@@ -429,13 +432,13 @@ class AuthActivity : Activity() {
             "if(!r)return '';var o=JSON.parse(r);return (o&&o.token)||''}catch(e){return ''}})()"
         web.evaluateJavascript(js) { result ->
             val token = result.trim().trim('"')
-            if (token.length > 20 && !done) {
-                done = true
-                handler.removeCallbacksAndMessages(null)
-                setResult(RESULT_OK, Intent().putExtra("token", token).putExtra("mode", mode))
-                finish()
-            }
+            if (token.length > 20) deliverToken(token)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        runCatching { CookieManager.getInstance().flush() }
     }
 
     override fun onDestroy() {
