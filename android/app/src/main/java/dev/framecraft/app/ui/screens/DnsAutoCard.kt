@@ -46,8 +46,8 @@ fun DnsAutoModeCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ProtocolChip("Авто", auto, modifier = Modifier.weight(1f)) { onSelect(true) }
             ProtocolChip("Вручную", !auto, modifier = Modifier.weight(1f)) { onSelect(false) }
+            ProtocolChip("Авто", auto, modifier = Modifier.weight(1f)) { onSelect(true) }
         }
         HintText(
             if (auto) {
