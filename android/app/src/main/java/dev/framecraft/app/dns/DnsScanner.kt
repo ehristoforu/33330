@@ -237,26 +237,24 @@ object DnsScanner {
         }.getOrDefault(false)
     }
 
-    private fun buildQuery(): ByteArray {
-        val out = ByteArray(29)
+    internal fun buildQuery(): ByteArray {
+        val name = "example.com"
+        val out = ArrayList<Byte>(32)
+        repeat(12) { out.add(0) }
         out[0] = 0x12
         out[1] = 0x34
         out[2] = 0x01
-        out[3] = 0x00
-        out[4] = 0x00
         out[5] = 0x01
-        out[12] = 7
-        val name = "example.com"
-        var offset = 13
-        for (ch in name) {
-            out[offset++] = ch.code.toByte()
+        for (label in name.split('.')) {
+            out.add(label.length.toByte())
+            label.forEach { out.add(it.code.toByte()) }
         }
-        out[offset] = 0
-        out[offset + 1] = 0
-        out[offset + 2] = 1
-        out[offset + 3] = 0
-        out[offset + 4] = 1
-        return out
+        out.add(0)
+        out.add(0)
+        out.add(1)
+        out.add(0)
+        out.add(1)
+        return out.toByteArray()
     }
 
     private fun finish(phase: String, message: String, error: String = "") {
