@@ -187,11 +187,12 @@ fun BaseModeCard(
             BaseModeCatalog.HYBRID -> {
                 val split = if (settings.hybridWarpSplit) "вкл" else "выкл"
                 val fallback = if (settings.hybridWarpFallback) "вкл" else "выкл"
+                val youtube = if (settings.hybridYoutubeWarp) "вкл" else "выкл"
                 Text(
-                    "WARP для сервисов: $split · переход при сбое: $fallback",
+                    "Сервисы через WARP: $split · YouTube: $youtube · резерв WARP: $fallback",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                 )
                 AppSecondaryButton(
                     text = if (expanded) "Скрыть настройки" else "Настройки",
@@ -213,6 +214,12 @@ fun BaseModeCard(
                         onChange = { v -> save { it.copy(hybridWarpSplit = v) } },
                     )
                     if (settings.hybridWarpSplit) {
+                        SwitchRow(
+                            title = "YouTube через WARP",
+                            checked = settings.hybridYoutubeWarp,
+                            enabled = !running,
+                            onChange = { v -> save { it.copy(hybridYoutubeWarp = v) } },
+                        )
                         OutlinedTextField(
                             value = settings.hybridSplitDomains,
                             onValueChange = { v -> save { it.copy(hybridSplitDomains = v.take(1024)) } },
@@ -242,6 +249,16 @@ fun BaseModeCard(
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
                 )
+                val reason = settings.modeAutoReason.takeIf { it.isNotBlank() }
+                if (reason != null) {
+                    Text(
+                        reason,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 AppSecondaryButton(
                     text = "Проверить и выбрать",
                     onClick = onRunTest,
@@ -256,7 +273,7 @@ fun BaseModeCard(
                 mode = mode,
                 settings = settings,
                 enabled = !running,
-                showAwg = customAwg == null,
+                showAwg = if (mode == BaseModeCatalog.AWG) customAwg == null else true,
                 onSave = { save(it) },
             )
         }

@@ -30,6 +30,7 @@ type warpRouter struct {
 	defaultSplit []string
 	customSplit  []string
 	bypass       []string
+	youtube      bool
 }
 
 func newWarpRouter(e *Engine, cfg *Config) *warpRouter {
@@ -58,6 +59,7 @@ func newWarpRouter(e *Engine, cfg *Config) *warpRouter {
 		warpIPs:      make(map[netip.Addr]time.Time),
 		bypassIPs:    make(map[netip.Addr]time.Time),
 		defaultSplit: append([]string(nil), defaultWarpSplitSuffixes...),
+		youtube:      cfg.WarpYoutube,
 	}
 	for _, d := range cfg.WarpSplitDomains {
 		if n := normalizeDomainRule(d); n != "" {
@@ -74,6 +76,9 @@ func newWarpRouter(e *Engine, cfg *Config) *warpRouter {
 	}
 	if len(r.bypass) > 0 {
 		e.logf("WARP split: напрямую: %s", strings.Join(r.bypass, ", "))
+	}
+	if r.youtube {
+		e.logf("WARP split: YouTube через WARP")
 	}
 	return r
 }
@@ -124,6 +129,9 @@ func (r *warpRouter) routeHost(host string) routeDecision {
 		return routeBypass
 	}
 	if matchDomainSuffix(h, r.customSplit) {
+		return routeWarp
+	}
+	if r.youtube && !isRUDomesticDomain(h) && isYouTubeEcosystem(h) {
 		return routeWarp
 	}
 	if !isRUDomesticDomain(h) && matchDomainSuffix(h, r.defaultSplit) {

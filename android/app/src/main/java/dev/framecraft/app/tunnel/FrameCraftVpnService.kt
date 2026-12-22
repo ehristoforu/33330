@@ -81,7 +81,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     @Volatile private var underlyingGen = 1L
     @Volatile private var modeUnderlyingSystem = false
     @Volatile private var hybridFallbackUsed = false
-    @Volatile private var masqueFallbackUsed = false
+    @Volatile private var chainFallbackUsed = false
+    @Volatile private var hybridEnrollStarted = false
     @Volatile private var activeModeKey = ""
     private val reconnectGen = java.util.concurrent.atomic.AtomicLong(0L)
     private var wakeLock: PowerManager.WakeLock? = null
@@ -279,8 +280,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     val picked = report?.modeRecommendation
                         ?.takeIf { it.isNotBlank() && it != BaseModeCatalog.AUTO }
                         ?: BaseModeCatalog.BASE
-                    FrameCraftStore(this).updateSettings { it.copy(modeAutoResult = picked) }
-                    CoreController.log("[mode] авто выбрал: ${BaseModeCatalog.label(picked)} · ${report?.modeReason.orEmpty()}")
+                    val reason = report?.modeReason?.takeIf { it.isNotBlank() } ?: "базовый режим по умолчанию"
+                    FrameCraftStore(this).updateSettings { it.copy(modeAutoResult = picked, modeAutoReason = reason) }
+                    report?.channels?.forEach { ch ->
+                        CoreController.log("[mode] авто · ${ch.title}: ${if (ch.ok) "OK ${ch.rttMs} мс" else "FAIL"} ${ch.detail}")
+                    }
+                    CoreController.log("[mode] авто выбрал: ${BaseModeCatalog.label(picked)} · $reason")
                     mode = picked
                 }
                 if (stopping || userStopped) return@thread
@@ -321,12 +326,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         return true
     }
 
-    private fun masqueFallback(reason: String): Boolean {
-        val s = currentSettings()
-        if (activeMode(s) != BaseModeCatalog.MASQUE) return false
-        if (masqueFallbackUsed || stopping || userStopped) return false
-        masqueFallbackUsed = true
-        CoreController.log("[mode] MASQUE не сработал ($reason) → AWG")
+    private fun modeFallback(reason: String, from: String): Boolean {
+        if (chainFallbackUsed || stopping || userStopped) return false
+        val target = when (from) {
+            BaseModeCatalog.WARP, BaseModeCatalog.AWG -> BaseModeCatalog.MASQUE
+            BaseModeCatalog.MASQUE -> BaseModeCatalog.WARP
+            else -> return false
+        }
+        chainFallbackUsed = true
+        CoreController.log("[mode] ${BaseModeCatalog.label(from)} не сработал ($reason) → ${BaseModeCatalog.label(target)}")
         synchronized(this) {
             baseSession += 1
             baseWatchSession = baseSession
@@ -335,18 +343,33 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         masqueSession = false
         watchdog?.interrupt()
         watchdog = null
+        runCatching { WarpEngine.stop() }
         runCatching { WarpEngine.stopMasque() }
         runCatching { tun?.close() }
         tun = null
         modeUnderlyingSystem = false
         val cfg = FrameCraftStore(this).load()
-        startDirectMode(cfg, BaseModeCatalog.AWG)
+        when (target) {
+            BaseModeCatalog.MASQUE -> startMasqueMode(cfg)
+            else -> startDirectMode(cfg, target)
+        }
         return true
+    }
+
+    private fun failDirectOrHybrid(mode: String, reason: String) {
+        if (hybridFallback(reason)) return
+        if (modeFallback(reason, mode)) return
+        fatal(reason)
+    }
+
+    private fun failMasqueOrHybrid(reason: String) {
+        if (hybridFallback(reason)) return
+        if (modeFallback(reason, BaseModeCatalog.MASQUE)) return
+        fatal(reason)
     }
 
     private fun failBaseOrHybrid(reason: String) {
         if (hybridFallback(reason)) return
-        if (masqueFallback(reason)) return
         fatal(reason)
     }
 
@@ -447,7 +470,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     ?: BaseModeCatalog.dnsServersFor(s.warpDnsPreset)
                 val fd = openModeTun("FrameCraft $label", address, v6, dns, mtu, cfg)
                 if (fd == null) {
-                    if (!baseStale(session)) failBaseOrHybrid("$label: TUN не поднялся")
+                    if (!baseStale(session)) failDirectOrHybrid(mode, "$label: TUN не поднялся")
                     return@thread
                 }
                 tun = fd
@@ -462,6 +485,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 var handshakeOk = false
                 var phaseText = "фаза 0"
                 var endpointSeen = endpoint
+                val handshakeSeen = java.util.concurrent.atomic.AtomicBoolean(false)
                 val started = WarpEngine.startDirect(this, payload.toString(), sock) { line ->
                     when {
                         line.startsWith("STATS|") -> {
@@ -472,7 +496,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                             val tx = fields["tx"]?.toLongOrNull() ?: 0L
                             val rx = fields["rx"]?.toLongOrNull() ?: 0L
                             val hs = fields["hs"]?.toLongOrNull() ?: 0L
-                            if (hs > 0) handshakeOk = true
+                            if (hs > 0) {
+                                handshakeOk = true
+                                handshakeSeen.set(true)
+                            }
                             val now = System.currentTimeMillis()
                             val dt = if (lastStatAt > 0) (now - lastStatAt).coerceAtLeast(1) else 0L
                             val down = if (dt > 0) (rx - lastRx).coerceAtLeast(0) * 8000.0 / dt else 0.0
@@ -500,6 +527,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         }
                         line.startsWith("HANDSHAKE|") -> {
                             handshakeOk = true
+                            handshakeSeen.set(true)
                             CoreController.log("[mode] $label: рукопожатие OK")
                             ProbeRunner.onEngineStats(true)
                         }
@@ -515,14 +543,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     }
                 }
                 if (started.isFailure) {
-                    if (!baseStale(session)) failBaseOrHybrid("$label: ${started.exceptionOrNull()?.message ?: "модуль не запустился"}")
+                    if (!baseStale(session)) failDirectOrHybrid(mode, "$label: ${started.exceptionOrNull()?.message ?: "модуль не запустился"}")
                     return@thread
                 }
                 if (!CoreController.serveTunFd(sock, fd) { !WarpEngine.isRunning() }) {
                     val detail = WarpEngine.lastDirectOutput()
                     WarpEngine.stop()
                     if (!baseStale(session)) {
-                        failBaseOrHybrid("$label: TUN-fd не дошёл до модуля" + if (detail.isNotBlank()) " · $detail" else "")
+                        failDirectOrHybrid(mode, "$label: TUN-fd не дошёл до модуля" + if (detail.isNotBlank()) " · $detail" else "")
                     }
                     return@thread
                 }
@@ -530,12 +558,29 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     WarpEngine.stop()
                     return@thread
                 }
+                CoreController.log("[mode] $label: ожидание рукопожатия · $endpoint")
+                val handshakeDeadline = System.currentTimeMillis() + 18_000L
+                while (!handshakeSeen.get() && System.currentTimeMillis() < handshakeDeadline &&
+                    !stopping && !baseStale(session) && WarpEngine.isRunning()
+                ) {
+                    sleepQuietly(200L)
+                }
+                if (stopping || baseStale(session)) {
+                    WarpEngine.stop()
+                    return@thread
+                }
+                if (!handshakeSeen.get()) {
+                    val detail = WarpEngine.lastDirectOutput()
+                    WarpEngine.stop()
+                    failDirectOrHybrid(mode, "$label: нет рукопожатия" + if (detail.isNotBlank()) " · $detail" else "")
+                    return@thread
+                }
                 modeOn = true
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 CoreController.setTunReady(address, dns.firstOrNull().orEmpty(), mtu)
                 updateNotification("$label подключён")
-                CoreController.log("[mode] $label · $endpoint · $address")
-                Telemetry.onModeStats(label, 0L, 0L, true, listOf("подключено · $endpoint", "ожидание статистики"))
+                CoreController.log("[mode] $label подключён · $endpointSeen · $address")
+                Telemetry.onModeStats(label, 0L, 0L, true, listOf("подключено · $endpointSeen", "ожидание статистики"))
                 watchdog = thread(name = "framecraft-mode-watch", isDaemon = true) {
                     while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
                         if (!sleepQuietly(1500)) break
@@ -547,7 +592,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 CoreController.log("[mode] $label ошибка: $message")
-                if (!baseStale(session)) failBaseOrHybrid("$label: $message")
+                if (!baseStale(session)) failDirectOrHybrid(mode, "$label: $message")
             }
         }
     }
@@ -571,7 +616,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (baseStale(session)) return@thread
                 val s = FrameCraftStore(this).load().settings
                 if (!MasqueNativeEngine.ensureLoaded()) {
-                    if (!baseStale(session)) failBaseOrHybrid("MASQUE: библиотека не загружена")
+                    if (!baseStale(session)) failMasqueOrHybrid("MASQUE: библиотека не загружена")
                     return@thread
                 }
                 CoreController.log("[mode] MASQUE: подготовка профиля")
@@ -598,7 +643,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 val fd = openModeTun("FrameCraft MASQUE", v4, v6, dns, 1280, cfg, virtualDns, nonBlocking = true)
                 if (fd == null) {
-                    if (!baseStale(session)) failBaseOrHybrid("MASQUE: TUN не поднялся")
+                    if (!baseStale(session)) failMasqueOrHybrid("MASQUE: TUN не поднялся")
                     return@thread
                 }
                 tun = fd
@@ -607,7 +652,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (baseStale(session)) return@thread
                 val masqueStarted = WarpEngine.startMasqueSession(this, fd.fd, this)
                 if (masqueStarted.isFailure) {
-                    if (!baseStale(session)) failBaseOrHybrid("MASQUE: ${masqueStarted.exceptionOrNull()?.message ?: "не запустился"}")
+                    if (!baseStale(session)) failMasqueOrHybrid("MASQUE: ${masqueStarted.exceptionOrNull()?.message ?: "не запустился"}")
                     return@thread
                 }
                 if (stopping || baseStale(session)) {
@@ -632,7 +677,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         if (phase == "error" || errCode.isNotBlank()) {
                             val why = listOf(errCode, errText, "ошибка")
                                 .filter { it.isNotBlank() }.joinToString(" · ")
-                            failBaseOrHybrid("MASQUE: $why")
+                            failMasqueOrHybrid("MASQUE: $why")
                             break
                         }
                     }
@@ -640,7 +685,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 CoreController.log("[mode] MASQUE ошибка: $message")
-                if (!baseStale(session)) failBaseOrHybrid("MASQUE: $message")
+                if (!baseStale(session)) failMasqueOrHybrid("MASQUE: $message")
             }
         }
     }
@@ -843,7 +888,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     carrier = PipelineStepState.OK,
                     auth = PipelineStepState.OK,
                 )
-                val warpArgs = hybridWarpExtraArgs(cfg, session)
+                val warpArgs = hybridWarpExtraArgs(cfg, session, allowEnroll = false)
+                if (warpArgs.isEmpty()) {
+                    val needSplit = activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpSplit &&
+                        ModeSecrets.loadWarpIdentity(this)?.isValid() != true
+                    if (needSplit) scheduleHybridEnroll(session)
+                }
                 if (baseStale(session)) {
                     BaseEngine.stop()
                     return@thread
@@ -871,6 +921,29 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         return BaseStrategies.byId(this, id) ?: BaseCatalog.byId(this, id)
     }
 
+    private fun scheduleHybridEnroll(session: Int) {
+        if (hybridEnrollStarted) return
+        hybridEnrollStarted = true
+        thread(name = "framecraft-hybrid-enroll", isDaemon = true) {
+            CoreController.log("[mode] Гибрид: получение ключа WARP в фоне")
+            val enrolled = WarpEngine.enroll(this, Build.MODEL ?: "Android", 30000L).getOrNull()
+            if (enrolled == null) {
+                hybridEnrollStarted = false
+                CoreController.log("[mode] Гибрид: WARP недоступен, базовый режим без разделения")
+                return@thread
+            }
+            ModeSecrets.saveWarpIdentity(this, enrolled)
+            if (stopping || userStopped || baseStale(session)) return@thread
+            val s = FrameCraftStore(this).load().settings
+            if (activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpSplit) {
+                CoreController.log("[mode] Гибрид: ключ WARP получен, включаю разделение")
+                thread(name = "framecraft-hybrid-reconnect", isDaemon = true) {
+                    reconnectBase("гибрид: ключ WARP получен")
+                }
+            }
+        }
+    }
+
     private fun hybridWarpExtraArgs(
         cfg: dev.framecraft.app.data.AppConfig,
         session: Int,
@@ -885,7 +958,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         } else {
             if (!allowEnroll) return emptyList()
             CoreController.log("[mode] Гибрид: получение ключа WARP")
-            val enrolled = WarpEngine.enroll(this, Build.MODEL ?: "Android", 15000L)
+            val enrolled = WarpEngine.enroll(this, Build.MODEL ?: "Android", 8000L)
                 .getOrElse { err ->
                     CoreController.log("[mode] Гибрид: WARP недоступен · ${err.message ?: "ошибка"}")
                     return emptyList()
@@ -903,6 +976,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             return emptyList()
         }
         val args = mutableListOf("--warp-config", file.absolutePath)
+        if (s.hybridYoutubeWarp) args += "--warp-youtube"
         if (s.hybridSplitDomains.isNotBlank()) args += listOf("--warp-split-domains", s.hybridSplitDomains)
         if (s.hybridBypassDomains.isNotBlank()) args += listOf("--warp-bypass-domains", s.hybridBypassDomains)
         return args
@@ -2029,7 +2103,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             masqueSession = false
             modeUnderlyingSystem = false
             hybridFallbackUsed = false
-            masqueFallbackUsed = false
+            chainFallbackUsed = false
+            hybridEnrollStarted = false
             activeModeKey = ""
             baseActiveId = ""
             val currentBridge = bridge

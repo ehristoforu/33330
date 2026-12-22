@@ -88,6 +88,9 @@ func (m *udpManager) createFlow(key udpFlowKey, payload []byte, write func([]byt
 	decision := routeNone
 	if m.e.warp != nil {
 		decision = m.e.warp.routeIP(key.dst.Addr(), int(key.dst.Port()))
+		if decision != routeBypass && isStaticWarpSplitUDP(key.dst.Addr(), int(key.dst.Port()), payload) {
+			decision = routeWarp
+		}
 	}
 	if decision == routeWarp {
 		ctx, cancel := context.WithTimeout(m.ctx, 6*time.Second)

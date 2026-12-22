@@ -51,5 +51,13 @@ fun BaseTabOverlays(
         strategy = strategy,
         onDismiss = onDismissNetTest,
         onApplyMode = onApplyMode,
+        onReport = { report ->
+            vm.updateSettings {
+                it.copy(
+                    modeAutoResult = report.modeRecommendation,
+                    modeAutoReason = report.modeReason.take(200),
+                )
+            }
+        },
     )
 }

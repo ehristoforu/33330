@@ -143,6 +143,9 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 			if q, qok := parseDNSQuestion(payload); qok && q.qtype == 1 && isYouTubeEcosystem(q.name) {
 				reorderCleanIPv4(resp)
 			}
+			if d.e.warp != nil {
+				d.e.warp.noteDNSResponse(payload, resp)
+			}
 			if pkt := buildUDPPacket(dst, dstPort, src, srcPort, resp); pkt != nil {
 				write(pkt)
 			}

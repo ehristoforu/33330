@@ -75,6 +75,15 @@ func ParseConfig(args []string) (*Config, error) {
 			cfg.WarpBypassDomains = splitList(strings.TrimPrefix(tok, "--warp-bypass-domains="))
 			continue
 		}
+		if tok == "-warp-youtube" || tok == "--warp-youtube" {
+			cfg.WarpYoutube = true
+			continue
+		}
+		if strings.HasPrefix(tok, "--warp-youtube=") {
+			v := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(tok, "--warp-youtube=")))
+			cfg.WarpYoutube = v == "1" || v == "true" || v == "yes" || v == "on"
+			continue
+		}
 		if tok == "-dns-servers" || tok == "--dns-servers" {
 			if i+1 < len(args) {
 				i++

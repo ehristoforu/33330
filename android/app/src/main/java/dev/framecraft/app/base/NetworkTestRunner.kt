@@ -8,7 +8,9 @@ import dev.framecraft.app.connect.WarpEngine
 import dev.framecraft.app.data.FrameCraftStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.DatagramPacket
@@ -52,10 +54,10 @@ object NetworkTestRunner {
     }
 
     fun recommendMode(baseOk: Boolean, awgOk: Boolean, masqueOk: Boolean, controlOk: Boolean): Pair<String, String> = when {
-        baseOk && awgOk -> BaseModeCatalog.HYBRID to "Базовый канал и WARP доступны одновременно"
+        baseOk && awgOk -> BaseModeCatalog.HYBRID to "Базовый канал и WARP AWG доступны одновременно"
         baseOk -> BaseModeCatalog.BASE to "Базовый канал работает"
-        !baseOk && awgOk -> BaseModeCatalog.AWG to "WARP AWG доступен, базовый режим не сработал"
-        !baseOk && !awgOk && masqueOk -> BaseModeCatalog.MASQUE to "MASQUE доступен, остальные каналы недоступны"
+        awgOk -> BaseModeCatalog.AWG to "WARP AWG доступен, базовый режим не сработал"
+        masqueOk -> BaseModeCatalog.MASQUE to "MASQUE доступен, остальные каналы недоступны"
         controlOk -> BaseModeCatalog.HYBRID to "Прямые ресурсы доступны, нужен резервный туннель"
         else -> BaseModeCatalog.AUTO to "Нет доступных каналов"
     }
@@ -159,28 +161,43 @@ object NetworkTestRunner {
         return NetworkChannelResult("dns", "DNS", false, 0L, "нет ответа")
     }
 
-    private fun probeAwg(context: Context): NetworkChannelResult {
+    private suspend fun probeAwg(context: Context): NetworkChannelResult {
         val t0 = System.currentTimeMillis()
         val result = runCatching {
             val settings = FrameCraftStore(context).load().settings
             val identity = ModeSecrets.loadWarpIdentity(context)?.takeIf { it.isValid() } ?: run {
-                val enrolled = WarpEngine.enroll(context, android.os.Build.MODEL ?: "Android", 90000L).getOrThrow()
+                val enrolled = WarpEngine.enroll(context, android.os.Build.MODEL ?: "Android", 12000L).getOrThrow()
                 ModeSecrets.saveWarpIdentity(context, enrolled)
                 enrolled
             }
             val baseCfg = DirectModeConfigBuilder.build(identity, null, settings, BaseModeCatalog.AWG)
-            var lastError: Throwable? = null
-            for (endpoint in BaseModeCatalog.verifiedEndpoints.shuffled().take(3)) {
-                val cfg = JSONObject(baseCfg.toString()).put("endpoint", endpoint).toString()
-                val probe = WarpEngine.probeAwg(context, cfg, 2200L)
-                if (probe.isSuccess) return@runCatching probe.getOrThrow()
-                lastError = probe.exceptionOrNull()
+            val endpoints = BaseModeCatalog.verifiedEndpoints.shuffled().take(4)
+            coroutineScope {
+                val results = Channel<Result<Pair<Long, String>>>(capacity = endpoints.size)
+                val jobs = endpoints.map { endpoint ->
+                    launch {
+                        val cfg = JSONObject(baseCfg.toString()).put("endpoint", endpoint).toString()
+                        val probe = WarpEngine.probeAwg(context, cfg, 2600L)
+                        results.trySend(probe.map { it to endpoint })
+                    }
+                }
+                var lastErr: Throwable? = null
+                var winner: Pair<Long, String>? = null
+                for (i in endpoints.indices) {
+                    val res = results.receive()
+                    if (res.isSuccess) {
+                        winner = res.getOrNull()
+                        break
+                    }
+                    lastErr = res.exceptionOrNull()
+                }
+                jobs.forEach { it.cancel() }
+                winner ?: throw (lastErr ?: IllegalStateException("AWG не ответил"))
             }
-            throw lastError ?: IllegalStateException("AWG не ответил")
         }
         val elapsed = System.currentTimeMillis() - t0
         return result.fold(
-            onSuccess = { rtt -> NetworkChannelResult("awg", "WARP AWG · handshake", true, rtt, "OK") },
+            onSuccess = { (rtt, ep) -> NetworkChannelResult("awg", "WARP AWG · handshake", true, rtt, ep) },
             onFailure = { err -> NetworkChannelResult("awg", "WARP AWG · handshake", false, elapsed, err.message ?: "нет ответа") },
         )
     }

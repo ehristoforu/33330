@@ -328,12 +328,14 @@ data class AppSettings(
     val warpDnsPreset: String = "auto",
     val hybridWarpFallback: Boolean = true,
     val hybridWarpSplit: Boolean = true,
+    val hybridYoutubeWarp: Boolean = true,
     val hybridSplitDomains: String = "",
     val hybridBypassDomains: String = "",
     val masqueSmartDns: Boolean = false,
     val masqueDnsCategories: String = "ai,games",
     val masqueSmartDomains: String = "",
     val modeAutoResult: String = "",
+    val modeAutoReason: String = "",
     val tgProxyEnabled: Boolean = false,
     val tgProxyPort: Int = 1443,
     val tgProxySecret: String = "",
@@ -496,12 +498,14 @@ data class AppConfig(
             put("warpDnsPreset", settings.warpDnsPreset)
             put("hybridWarpFallback", settings.hybridWarpFallback)
             put("hybridWarpSplit", settings.hybridWarpSplit)
+            put("hybridYoutubeWarp", settings.hybridYoutubeWarp)
             put("hybridSplitDomains", settings.hybridSplitDomains)
             put("hybridBypassDomains", settings.hybridBypassDomains)
             put("masqueSmartDns", settings.masqueSmartDns)
             put("masqueDnsCategories", settings.masqueDnsCategories)
             put("masqueSmartDomains", settings.masqueSmartDomains)
             put("modeAutoResult", settings.modeAutoResult)
+            put("modeAutoReason", settings.modeAutoReason)
             put("tgProxyEnabled", settings.tgProxyEnabled)
             put("tgProxyPort", settings.tgProxyPort)
             put("tgProxySecret", settings.tgProxySecret)
@@ -688,6 +692,7 @@ data class AppConfig(
                     },
                     hybridWarpFallback = s.optBoolean("hybridWarpFallback", true),
                     hybridWarpSplit = s.optBoolean("hybridWarpSplit", true),
+                    hybridYoutubeWarp = s.optBoolean("hybridYoutubeWarp", true),
                     hybridSplitDomains = s.optString("hybridSplitDomains", "").trim().take(1024),
                     hybridBypassDomains = s.optString("hybridBypassDomains", "").trim().take(1024),
                     masqueSmartDns = s.optBoolean("masqueSmartDns", false),
@@ -699,6 +704,7 @@ data class AppConfig(
                         .joinToString(","),
                     masqueSmartDomains = s.optString("masqueSmartDomains", "").trim().take(1024),
                     modeAutoResult = s.optString("modeAutoResult", ""),
+                    modeAutoReason = s.optString("modeAutoReason", "").trim().take(200),
                     tgProxyEnabled = s.optBoolean("tgProxyEnabled", false),
                     tgProxyPort = s.optInt("tgProxyPort", 1443).coerceIn(1024, 65535),
                     tgProxySecret = s.optString("tgProxySecret"),

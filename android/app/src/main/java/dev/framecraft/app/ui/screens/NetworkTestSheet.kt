@@ -33,6 +33,7 @@ fun NetworkTestSheet(
     strategy: BaseStrategy?,
     onDismiss: () -> Unit,
     onApplyMode: (String) -> Unit = {},
+    onReport: (NetworkTestReport) -> Unit = {},
 ) {
     if (!visible) return
     val ctx = LocalContext.current
@@ -46,6 +47,7 @@ fun NetworkTestSheet(
         report = runCatching {
             withContext(Dispatchers.IO) { NetworkTestRunner.run(ctx, strategy) }
         }.getOrNull()
+        report?.let(onReport)
         running = false
     }
 
