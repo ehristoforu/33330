@@ -28,7 +28,7 @@ object MirrlyEngine {
         "1:149.154.175.50,2:149.154.167.51,3:149.154.175.100,4:149.154.167.91,5:91.108.56.130,203:91.105.192.100"
     const val DEFAULT_FAKE_TLS_DOMAIN_HEX = "7777772e676f6f676c652e636f6d"
 
-    private val profiles = listOf("chrome155", "chrome", "firefox", "safari", "randomized")
+    private val profiles = listOf("chrome", "firefox", "safari", "randomized")
 
     @Volatile var verboseLogs: Boolean = false
     @Volatile private var protectHandler: ((Int) -> Boolean)? = null
@@ -98,7 +98,7 @@ object MirrlyEngine {
         }
     }
 
-    fun configure(context: Context, s: AppSettings, net: EngineNetwork, secret: String): Int {
+    fun configure(context: Context, s: AppSettings, net: EngineNetwork): Int {
         val library = lib ?: return START_ERR_OTHER
         generation = net.generation
         screenOn = net.screenOn
@@ -124,7 +124,7 @@ object MirrlyEngine {
             library.SetTcpNoDelay(flag(s.tgProxyTcpNoDelay))
             library.SetSocks5Auth(s.tgProxySocksUser, s.tgProxySocksPass)
             library.SetTlsEnabled(flag(tlsEnabled))
-            library.SetWsHttpFallbackEnabled(if (http80) 0 else flag(s.tgProxyPort80))
+            library.SetWsHttpFallbackEnabled(flag(tlsEnabled))
             library.SetTlsRecordPaddingEnabled(flag(s.tgProxyPadding))
             library.SetTlsClientHelloSplitEnabled(flag(s.tgProxySplit))
             library.SetTlsSplitAllDomainsEnabled(flag(s.tgProxySplitAll))
@@ -144,7 +144,6 @@ object MirrlyEngine {
             library.SetDialThrottlingEnabled(flag(s.tgProxyPowerSave))
             library.SetScreenState(flag(net.screenOn), flag(net.powerSave))
             library.SetBatteryQoSLevel(MirrlyConfig.resolveBatteryQos(s.tgProxyBatteryQos, net.screenOn, net.powerSave))
-            library.SetSecret(secret)
             START_OK
         } catch (error: Throwable) {
             CoreController.log("[tg] локальный: ошибка настройки движка: ${error.message ?: error.javaClass.simpleName}")
@@ -166,11 +165,12 @@ object MirrlyEngine {
 
     fun start(context: Context, s: AppSettings, secret: String, host: String, port: Int, net: EngineNetwork): Int {
         val library = lib ?: return START_ERR_OTHER
-        val cfgRc = configure(context, s, net, secret)
+        val canonical = TgProxySecret.normalize(secret) ?: return START_ERR_OTHER
+        val cfgRc = configure(context, s, net)
         if (cfgRc != START_OK) return cfgRc
         started = false
         val rc = runCatching {
-            library.StartProxy(host, port, DC_IPS, secret, flag(s.tgProxyVerbose))
+            library.StartProxy(host, port, DC_IPS, canonical, flag(s.tgProxyVerbose))
         }.getOrElse { START_ERR_OTHER }
         if (rc == START_OK) {
             started = true
@@ -251,8 +251,21 @@ object MirrlyEngine {
             val native = readString { it.GetSecretWithPrefix() }
             if (native.isNotBlank()) return native
         }
-        return if (tls) "ee$secret$DEFAULT_FAKE_TLS_DOMAIN_HEX" else "dd$secret"
+        val clean = secret.trim().lowercase()
+        val base = when {
+            rawSecretRegex.matches(clean) -> clean
+            clean.startsWith("dd") && clean.length == 34 -> clean.substring(2)
+            else -> clean
+        }
+        return when {
+            clean.startsWith("ee") && clean.length >= 36 -> clean
+            clean.startsWith("dd") && !tls -> clean
+            tls -> "ee$base$DEFAULT_FAKE_TLS_DOMAIN_HEX"
+            else -> "dd$base"
+        }
     }
+
+    private val rawSecretRegex = Regex("^[0-9a-f]{32}$")
 
     fun lastStartError(): String = readString { it.GetLastStartError() }
 

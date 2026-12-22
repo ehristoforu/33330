@@ -28,6 +28,7 @@ import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.base.TgProxyLinks
 import dev.framecraft.app.base.TgProxyQueries
 import dev.framecraft.app.base.TgProxyBackground
+import dev.framecraft.app.base.TgProxySecret
 import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.base.TgProxyStats
 import dev.framecraft.app.base.TgStatsPoint
@@ -65,7 +66,7 @@ fun TgLocalPanel(vm: AppViewModel) {
     val displayPort = if (status.port > 0) status.port else s.tgProxyPort
     val displayHost = if (s.tgProxyLan) "0.0.0.0" else (if (status.host.isNotBlank()) status.host else "127.0.0.1")
     val secret = s.tgProxySecret
-    val link = if (secret.length == 32) TgProxyLinks.link(displayPort, secret, TgProxy.effectiveTls(s)) else ""
+    val link = if (TgProxySecret.valid(secret)) TgProxyLinks.link(displayPort, secret, TgProxy.effectiveTls(s)) else ""
     val statusMessage = statusLine.ifBlank {
         if (status.error.isNotBlank()) "Ошибка: ${status.error}" else status.message
     }
@@ -216,7 +217,7 @@ fun TgLocalPanel(vm: AppViewModel) {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            if (secret.length == 32) {
+            if (TgProxySecret.valid(secret)) {
                 Text(
                     link,
                     style = MaterialTheme.typography.labelSmall,

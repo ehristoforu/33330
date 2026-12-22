@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.security.SecureRandom
 
 object TgProxy {
     private val fallbackPorts = intArrayOf(1443, 1082, 1444, 1445, 1446, 1080, 1081, 1088, 10888)
@@ -30,7 +29,6 @@ object TgProxy {
 
     @Volatile internal var activeHost: String = "127.0.0.1"
     @Volatile private var activeVerbose: Boolean = false
-    @Volatile private var activeSecret: String = ""
     @Volatile private var lastNetwork: EngineNetwork = EngineNetwork()
 
     private fun hostFor(s: AppSettings): String = if (s.tgProxyLan) "0.0.0.0" else "127.0.0.1"
@@ -64,14 +62,16 @@ object TgProxy {
     }
 
     fun ensureSecret(settings: AppSettings, save: (String) -> Unit): String {
-        val existing = settings.tgProxySecret.trim().lowercase()
-        if (existing.length == 32 && existing.all { it in '0'..'9' || it in 'a'..'f' }) return existing
+        val existing = normalizeSecret(settings.tgProxySecret)
+        if (existing != null) {
+            if (existing != settings.tgProxySecret) save(existing)
+            return existing
+        }
         return rotateSecret(save)
     }
 
     fun rotateSecret(save: (String) -> Unit): String {
-        val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        val secret = bytes.joinToString("") { "%02x".format(it) }
+        val secret = TgProxySecret.generate()
         save(secret)
         return secret
     }
@@ -86,6 +86,12 @@ object TgProxy {
     }
 
     private fun startLocked(context: Context, s: AppSettings, secret: String, network: EngineNetwork): Int {
+        val canonical = TgProxySecret.normalize(secret)
+        if (canonical == null) {
+            _status.value = _status.value.copy(running = false, starting = false, port = 0, error = "Некорректный секрет", message = "Некорректный секрет", updatedAtMs = System.currentTimeMillis())
+            return MirrlyEngine.START_ERR_OTHER
+        }
+        val secret = canonical
         if (!MirrlyEngine.available) {
             val msg = "движок недоступен: ${MirrlyEngine.loadError.ifBlank { "библиотека не загружена" }}"
             running = false
@@ -151,7 +157,6 @@ object TgProxy {
             activePort = chosen
             activeHost = host
             activeVerbose = s.tgProxyVerbose
-            activeSecret = secret
             lastNetwork = network
             val link = TgProxyLinks.buildLink(chosen, secret, effectiveTls(s), host)
             _status.value = _status.value.copy(
@@ -210,7 +215,6 @@ object TgProxy {
         activePort = 0
         activeHost = "127.0.0.1"
         activeVerbose = false
-        activeSecret = ""
         _status.value = _status.value.copy(
             running = false,
             starting = false,
@@ -227,10 +231,8 @@ object TgProxy {
         if (!running) return true
         val desiredHost = hostFor(s)
         if (desiredHost != activeHost || s.tgProxyVerbose != activeVerbose) return false
-        val secret = activeSecret
-        if (secret.isBlank()) return true
         val net = currentNetwork(context, lastNetwork.generation)
-        val rc = MirrlyEngine.configure(context.applicationContext ?: context, s, net, secret)
+        val rc = MirrlyEngine.configure(context.applicationContext ?: context, s, net)
         if (rc == 0) {
             _status.value = _status.value.copy(
                 host = desiredHost,
@@ -251,7 +253,6 @@ object TgProxy {
     }
 
     fun stats(): String = MirrlyEngine.stats()
-
     fun pushPowerTelemetry(context: Context) {
         if (running) MirrlyEngine.pushPowerTelemetry(context.applicationContext ?: context)
     }
