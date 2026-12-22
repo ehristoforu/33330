@@ -35,7 +35,6 @@ import dev.framecraft.app.base.TgStatsPoint
 import dev.framecraft.app.base.TgStatsRaw
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.tunnel.CoreController
-import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.rememberHaptics
@@ -71,6 +70,15 @@ fun TgLocalPanel(vm: AppViewModel) {
         if (status.error.isNotBlank()) "Ошибка: ${status.error}" else status.message
     }
     val statusIsError = statusMessage.contains("Ошибка", true) || statusMessage.contains("недоступ", true)
+
+    LaunchedEffect(Unit) {
+        val current = vm.cfg.value.settings
+        if (!TgProxySecret.valid(current.tgProxySecret)) {
+            TgProxy.ensureSecret(current) { value ->
+                vm.updateSettings { it.copy(tgProxySecret = value) }
+            }
+        }
+    }
 
     LaunchedEffect(statsOpen) {
         if (!statsOpen) return@LaunchedEffect
@@ -217,44 +225,26 @@ fun TgLocalPanel(vm: AppViewModel) {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            if (TgProxySecret.valid(secret)) {
-                Text(
-                    link,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    AppPrimaryButton(
-                        text = "Ссылка",
-                        onClick = {
-                            copyToClipboard(ctx, "FrameCraft TG", link)
-                            haptics.confirm()
-                            Toast.makeText(ctx, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    AppSecondaryButton(
-                        text = "Перезапуск",
-                        onClick = {
-                            applyJob?.cancel()
-                            if (!vm.cfg.value.settings.tgProxyEnabled) {
-                                vm.updateSettings { it.copy(tgProxyEnabled = true) }
-                            }
-                            startProxy(restart = true)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    AppSecondaryButton(
-                        text = if (statsOpen) "Скрыть" else "Статистика",
-                        onClick = {
-                            haptics.tick()
-                            statsOpen = !statsOpen
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            TgLocalLinkRow(
+                link = link,
+                statsOpen = statsOpen,
+                onCopy = {
+                    copyToClipboard(ctx, "FrameCraft TG", link)
+                    haptics.confirm()
+                    Toast.makeText(ctx, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+                },
+                onRestart = {
+                    applyJob?.cancel()
+                    if (!vm.cfg.value.settings.tgProxyEnabled) {
+                        vm.updateSettings { it.copy(tgProxyEnabled = true) }
+                    }
+                    startProxy(restart = true)
+                },
+                onToggleStats = {
+                    haptics.tick()
+                    statsOpen = !statsOpen
+                },
+            )
             if (statsOpen) {
                 TgStatsPanel(samples = statsSamples, raw = statsRaw, running = running)
                 if (diagnosticsText.isNotBlank()) {
