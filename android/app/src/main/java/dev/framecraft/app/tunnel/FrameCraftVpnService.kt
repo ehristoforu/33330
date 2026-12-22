@@ -645,7 +645,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
-    private fun startMasqueStats(session: Long) {
+    private fun startMasqueStats(session: Int) {
         thread(name = "framecraft-masque-stats", isDaemon = true) {
             var lastTx = 0L
             var lastRx = 0L
@@ -653,7 +653,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             var lastLogAt = 0L
             var lastProbeAt = 0L
             while (!stopping && modeOn && masqueSession && !baseStale(session)) {
-                if (!sleepQuietly(1000)) return@thread
+                if (!sleepQuietly(1000L)) return@thread
                 val obj = runCatching { org.json.JSONObject(WarpEngine.masqueStatusJson()) }.getOrNull() ?: continue
                 val phase = obj.optString("phase").let { if (it == "null") "" else it }
                 val tx = obj.optLong("txBytes")

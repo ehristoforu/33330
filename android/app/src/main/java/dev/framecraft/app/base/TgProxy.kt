@@ -62,7 +62,7 @@ object TgProxy {
     }
 
     fun ensureSecret(settings: AppSettings, save: (String) -> Unit): String {
-        val existing = normalizeSecret(settings.tgProxySecret)
+        val existing = TgProxySecret.normalize(settings.tgProxySecret)
         if (existing != null) {
             if (existing != settings.tgProxySecret) save(existing)
             return existing
