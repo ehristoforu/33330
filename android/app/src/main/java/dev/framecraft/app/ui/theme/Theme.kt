@@ -10,14 +10,11 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -62,28 +59,22 @@ val FrameCraftTypography = Typography(
 )
 
 object FrameCraftColors {
-    val connected = Color(0xFF22C55E)
-    val warning = Color(0xFFF59E0B)
-    val terminalBg = Color(0xFF12141D)
-    val terminalBgDark = Color(0xFF090B12)
-    val terminalText = Color(0xFFE4E8F2)
-    val terminalGreen = Color(0xFF4ADE80)
-    val terminalBlue = Color(0xFF60A5FA)
-    val terminalRed = Color(0xFFF87171)
+    val connected = Color(0xFF9AA0AC)
+    val warning = Color(0xFF6E7480)
+    val terminalBg = Color(0xFF111214)
+    val terminalBgDark = Color(0xFF08090A)
+    val terminalText = Color(0xFFE6E8EC)
+    val terminalGreen = Color(0xFFD6D9DE)
+    val terminalBlue = Color(0xFFAEB3BC)
+    val terminalRed = Color(0xFF8B9098)
 }
 
-private fun getAppColorScheme(palette: String, isDark: Boolean): ColorScheme = when (palette) {
-    "espresso" -> if (isDark) EspressoDarkColorScheme else EspressoLightColorScheme
-    "forest" -> if (isDark) ForestDarkColorScheme else ForestLightColorScheme
-    "indigo" -> if (isDark) IndigoDarkColorScheme else IndigoLightColorScheme
-    else -> if (isDark) MonoDarkColorScheme else MonoLightColorScheme
-}
+private fun getAppColorScheme(isDark: Boolean): ColorScheme =
+    if (isDark) MonoDarkColorScheme else MonoLightColorScheme
 
 @Composable
 fun FrameCraftTheme(
     themeMode: String = "system",
-    dynamicColor: Boolean = false,
-    palette: String = "indigo",
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -91,13 +82,7 @@ fun FrameCraftTheme(
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        else -> getAppColorScheme(palette, darkTheme)
-    }
+    val colorScheme = getAppColorScheme(darkTheme)
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {

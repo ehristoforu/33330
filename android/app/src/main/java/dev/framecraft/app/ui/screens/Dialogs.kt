@@ -99,7 +99,6 @@ fun SettingsDialog(
         ?: cfg.profiles.firstOrNull { it.compatibleWithMode(cfg.settings.netMode) }
     val vkOk = s.vkAccountToken.isNotBlank() || active?.vkAccessToken?.isNotBlank() == true
     val maxOk = s.maxAccountToken.isNotBlank() || active?.maxToken?.isNotBlank() == true
-    val supportsDynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val categories = listOf("Основные", "Соединение", "Telegram", "Аккаунты", "О сервисе")
     var confirmReset by remember { mutableStateOf(false) }
 
@@ -151,14 +150,6 @@ fun SettingsDialog(
                             listOf("system" to "Системная", "light" to "Светлая", "dark" to "Тёмная").forEach { (k, label) ->
                                 ProtocolChip(label, s.theme == k, modifier = Modifier.weight(1f)) { vm.setTheme(k) }
                             }
-                        }
-                        if (supportsDynamic) {
-                            SettingSwitchRow(
-                                title = "Динамические цвета",
-                                subtitle = "Material You",
-                                checked = s.dynamicColor,
-                                onCheckedChange = { vm.setDynamicColor(it) },
-                            )
                         }
                         SettingSwitchRow(
                             title = "Виброотклик",

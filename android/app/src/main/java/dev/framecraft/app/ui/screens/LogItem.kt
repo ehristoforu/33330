@@ -101,18 +101,8 @@ internal fun LogRow(
 
 internal fun logCategoryColor(category: LogCategory, primary: Color): Color = when (category) {
     LogCategory.CONNECTION -> primary
-    LogCategory.NETWORK -> Color(0xFF0EA5E9)
-    LogCategory.CARRIER -> Color(0xFFF97316)
-    LogCategory.DNS -> Color(0xFF06B6D4)
-    LogCategory.TOR -> Color(0xFF8B5CF6)
-    LogCategory.BASE -> Color(0xFFEAB308)
-    LogCategory.TGPROXY -> Color(0xFF2DD4BF)
-    LogCategory.SCAN -> Color(0xFF22C55E)
-    LogCategory.SPEED -> Color(0xFFF59E0B)
-    LogCategory.ROUTING -> Color(0xFF6366F1)
     LogCategory.PROBE -> FrameCraftColors.connected
-    LogCategory.CORE -> Color(0xFF94A3B8)
-    LogCategory.SYSTEM -> Color(0xFF94A3B8)
+    else -> primary.copy(alpha = 0.65f)
 }
 
 internal fun shareLogs(context: Context, text: String) {

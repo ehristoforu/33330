@@ -75,14 +75,14 @@ fun BaseStatusCard(
                 title = "DNS",
                 value = "DoH ${stats.dohQueries} · резерв ${stats.dnsFallback}",
                 detail = "ошибок ${stats.dohFails + stats.dnsFails} · YouTube ${stats.youtubeDns}",
-                color = Color(0xFF06B6D4),
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
             StatTile(
                 title = "DPI и QUIC",
                 value = "сбои ${stats.cascadeFails} · QUIC ${stats.quicDropped}",
                 detail = "фильтр IP ${stats.dnsFiltered} · подавлено ${stats.dnsSuppressed}",
-                color = Color(0xFFEAB308),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
         }

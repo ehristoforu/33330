@@ -163,6 +163,10 @@ internal val MonoLightColorScheme = lightColorScheme(
     onSurfaceVariant = Color(0xFF494E5A),
     outline = Color(0xFF878D9B),
     outlineVariant = Color(0xFFCFD3DC),
+    error = Color(0xFF16181D),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFE5E7EC),
+    onErrorContainer = Color(0xFF0A0B0E),
 )
 
 internal val MonoDarkColorScheme = darkColorScheme(
@@ -186,4 +190,8 @@ internal val MonoDarkColorScheme = darkColorScheme(
     onSurfaceVariant = Color(0xFFC3C8D2),
     outline = Color(0xFF757B88),
     outlineVariant = Color(0xFF363B47),
+    error = Color(0xFFF0F2F6),
+    onError = Color(0xFF101216),
+    errorContainer = Color(0xFF2B2F38),
+    onErrorContainer = Color(0xFFF0F2F6),
 )

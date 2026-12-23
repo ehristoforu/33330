@@ -74,14 +74,14 @@ fun BaseGraphsCard(
                 title = "DNS DoH",
                 value = "${samples.last().dnsDoh}",
                 values = dohDelta,
-                color = Color(0xFF06B6D4),
+                color = colors.primary,
                 modifier = Modifier.weight(1f),
             )
             SparkTile(
                 title = "DNS резерв UDP",
                 value = "${samples.last().dnsFallback}",
                 values = fallbackDelta,
-                color = Color(0xFFF97316),
+                color = colors.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
         }
