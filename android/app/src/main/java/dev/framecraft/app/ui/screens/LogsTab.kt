@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,10 +20,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -174,20 +175,20 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
             subtitle = headerSubtitle,
         ) {
             IconButton(onClick = { vm.runDiagnostics(context); onOpenDiagnostics() }) {
-                Icon(Icons.Rounded.NetworkCheck, contentDescription = "Диагностика", tint = colors.primary)
+                Icon(Icons.Rounded.NetworkCheck, contentDescription = "Диагностика", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = { vm.clearLogs() }) {
-                Icon(Icons.Filled.Delete, contentDescription = "Очистить", tint = colors.primary)
+                Icon(Icons.Rounded.Delete, contentDescription = "Очистить", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("FrameCraft Logs", fullText))
                 Toast.makeText(context, "Логи скопированы", Toast.LENGTH_SHORT).show()
             }) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = "Копировать", tint = colors.primary)
+                Icon(Icons.Rounded.ContentCopy, contentDescription = "Копировать", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = { shareLogs(context, fullText) }) {
-                Icon(Icons.Filled.Share, contentDescription = "Экспорт", tint = colors.primary)
+                Icon(Icons.Rounded.Share, contentDescription = "Экспорт", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
 
@@ -206,7 +207,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 LastCommandCard(
                     commandText = commandText,
@@ -225,7 +226,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                     BaseStatusCard(telemetry = telemetry)
                     BaseGraphsCard(telemetry = telemetry)
                 } else if (telemetry.mode != null) {
-                    ModeStatusCard(telemetry = telemetry)
+                    ModeDetailsCard(telemetry = telemetry)
                 }
                 LogGraphsCard(telemetry = telemetry, probe = probe, connected = core.connected)
             }
@@ -255,7 +256,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.Top,
             ) {
                 if (filtered.isEmpty()) {
@@ -278,7 +279,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
                     ) {
                         items(filtered, key = { it.id }) { entry ->
                             LogRow(entry = entry, timeFormat = timeFormat)

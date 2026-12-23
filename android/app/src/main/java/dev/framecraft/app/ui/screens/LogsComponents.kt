@@ -47,6 +47,7 @@ import dev.framecraft.app.tunnel.LogEntry
 import dev.framecraft.app.tunnel.LogSeverity
 import dev.framecraft.app.tunnel.PipelineStatus
 import dev.framecraft.app.tunnel.PipelineStepState
+import dev.framecraft.app.tunnel.TelemetryState
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.Pill
 import dev.framecraft.app.ui.theme.FrameCraftColors
@@ -65,8 +66,8 @@ internal fun LastCommandCard(
 ) {
     AppSectionCard(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -123,8 +124,8 @@ internal fun FatalErrorCard(
         modifier = modifier,
         color = colors.errorContainer,
         border = BorderStroke(1.dp, colors.error.copy(alpha = 0.45f)),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -190,7 +191,7 @@ internal fun ConnectionPipelineCard(pipeline: PipelineStatus, modifier: Modifier
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -207,11 +208,11 @@ internal fun ConnectionPipelineCard(pipeline: PipelineStatus, modifier: Modifier
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
+                            .size(8.dp)
                             .clip(CircleShape)
                             .background(dotColor),
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
@@ -221,6 +222,34 @@ internal fun ConnectionPipelineCard(pipeline: PipelineStatus, modifier: Modifier
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ModeDetailsCard(telemetry: TelemetryState, modifier: Modifier = Modifier) {
+    val mode = telemetry.mode ?: return
+    if (mode.lines.isEmpty()) return
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surfaceVariant.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.4f)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            mode.lines.forEach { line ->
+                Text(
+                    line,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

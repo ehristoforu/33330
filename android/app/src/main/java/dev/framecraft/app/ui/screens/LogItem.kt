@@ -60,7 +60,7 @@ internal fun LogRow(
                 clipboard.setPrimaryClip(ClipData.newPlainText("FrameCraft Log", entry.message))
                 Toast.makeText(context, "Строка скопирована", Toast.LENGTH_SHORT).show()
             }
-            .padding(vertical = 2.dp),
+            .padding(vertical = 1.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Text(
@@ -83,7 +83,7 @@ internal fun LogRow(
             color = color,
             fontFamily = FontFamily.Monospace,
             fontSize = 12.sp,
-            lineHeight = 17.sp,
+            lineHeight = 16.sp,
             modifier = Modifier.weight(1f),
         )
         if (entry.count > 1) {
