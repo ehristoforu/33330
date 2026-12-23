@@ -56,14 +56,14 @@ object TgRemoteParser {
         val owner = segments[0]
         val repo = segments[1]
         val ref = if (segments[2] == "refs" && segments.size >= 6 && segments[3] in listOf("heads", "tags")) {
-            "${segments[3]}/${segments[4]}"
+            "refs/${segments[3]}/${segments[4]}"
         } else {
             segments[2]
         }
         val pathStart = if (segments[2] == "refs") 5 else 3
         if (pathStart >= segments.size) return out
         val path = segments.subList(pathStart, segments.size).joinToString("/")
-        val shortRef = ref.removePrefix("heads/")
+        val shortRef = ref.removePrefix("refs/heads/").removePrefix("refs/tags/")
         out += "https://cdn.jsdelivr.net/gh/$owner/$repo@$shortRef/$path"
         out += "https://raw.gitmirror.com/$owner/$repo/$ref/$path"
         out += "https://ghfast.top/https://raw.githubusercontent.com/$owner/$repo/$ref/$path"
