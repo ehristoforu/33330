@@ -52,7 +52,7 @@ fun BaseGraphsCard(
         ActiveChart(values = active, modifier = Modifier.fillMaxWidth().height(96.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             Readout("Активные TCP", "${last.activeTcp}", Modifier.weight(1f))
-            Readout("Сбои DPI / QUIC", "${last.cascadeFails + last.quicDropped}", Modifier.weight(1f))
+            Readout("Сетевые сбои / QUIC", "${last.cascadeFails + last.quicDropped}", Modifier.weight(1f))
             Readout("DNS DoH", "${last.dnsDoh}", Modifier.weight(1f))
             Readout("DNS UDP", "${last.dnsFallback}", Modifier.weight(1f))
         }

@@ -147,7 +147,7 @@ fun LogGraphsCard(
                 modifier = Modifier.weight(1f),
             )
             DetailTile(
-                label = if (bootstrap.isNotEmpty()) "Bootstrap" else "Поток",
+                label = if (bootstrap.isNotEmpty()) "Tor" else "Поток",
                 value = if (bootstrap.isNotEmpty()) bootstrapLabel else formatRate(telemetry.downBps),
                 detail = if (bootstrap.isNotEmpty()) "прогресс Tor" else "последние ${down.takeLast(30).size}",
                 modifier = Modifier.weight(1f),

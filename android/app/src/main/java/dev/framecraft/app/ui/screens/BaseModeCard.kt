@@ -103,7 +103,7 @@ fun BaseModeCard(
                     maxLines = 1,
                 )
                 Text(
-                    "Сам подбирает точку входа и маскировку; при недоступности UDP переходит на MASQUE",
+                    "Автоматически подбирает точку входа и обфускацию; при недоступности UDP переходит на MASQUE",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 2,

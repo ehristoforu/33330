@@ -148,13 +148,13 @@ private fun DnsSpeedCard(speedMode: String, onSelect: (String) -> Unit) {
         ) {
             ProtocolChip("Обычный", speedMode == "balanced", modifier = Modifier.weight(1f)) { onSelect("balanced") }
             ProtocolChip("Быстрый", speedMode == "fast", modifier = Modifier.weight(1f)) { onSelect("fast") }
-            ProtocolChip("Турбо", speedMode == "turbo", modifier = Modifier.weight(1f)) { onSelect("turbo") }
+            ProtocolChip("Максимум", speedMode == "turbo", modifier = Modifier.weight(1f)) { onSelect("turbo") }
         }
         HintText(
             when (speedMode) {
-                "fast" -> "Быстрый: больше окон, параллельных запросов и повторов пакетов. Применяется при следующем подключении."
-                "turbo" -> "Турбо: максимальные окна, буферы и FEC-восстановление для максимальной пропускной способности. Применяется при следующем подключении."
-                else -> "Обычный: сбалансированные параметры движка."
+                "fast" -> "Быстрый: больше параллельных запросов. Применяется при следующем подключении."
+                "turbo" -> "Максимум: повышенная пропускная способность и FEC-восстановление. Применяется при следующем подключении."
+                else -> "Обычный: сбалансированные параметры."
             },
         )
     }

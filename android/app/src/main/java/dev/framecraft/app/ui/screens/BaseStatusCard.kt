@@ -73,9 +73,9 @@ fun BaseStatusCard(
                 modifier = Modifier.weight(1f),
             )
             StatTile(
-                title = "DPI и QUIC",
+                title = "Сетевые сбои",
                 value = "сбои ${stats.cascadeFails} · QUIC ${stats.quicDropped}",
-                detail = "фильтр IP ${stats.dnsFiltered} · подавлено ${stats.dnsSuppressed}",
+                detail = "фильтр IP ${stats.dnsFiltered} · пропущено ${stats.dnsSuppressed}",
                 modifier = Modifier.weight(1f),
             )
         }

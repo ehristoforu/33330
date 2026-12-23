@@ -42,16 +42,16 @@ fun AutopilotPanel(
     val ctx = LocalContext.current
     val state by AutopilotController.state.collectAsStateWithLifecycle()
     val diagnosis = when (state.diagnosis) {
-        "regional_whitelist" -> "Вероятно, ограничение провайдера: доступны локальные ресурсы"
+        "regional_whitelist" -> "Доступны локальные ресурсы"
         "all_blocked" -> "Нет доступных каналов"
         "clean" -> "Чистая сеть"
-        "sni_blackhole" -> "Похоже на чёрную дыру по SNI"
-        "sni_rst" -> "Сброс соединения на рукопожатии"
+        "sni_blackhole" -> "Нет ответа по SNI"
+        "sni_rst" -> "Соединение прервано при рукопожатии"
         "zero_eof" -> "Пустой ответ при рукопожатии"
         "tls_alert" -> "TLS alert от промежуточного узла"
         "http_redirect" -> "Переадресация HTTP-запроса"
-        "16kb_shaper" -> "Ограничение скорости после 16 КБ"
-        "hard_block" -> "Сильное ограничение"
+        "16kb_shaper" -> "Снижение скорости после 16 КБ"
+        "hard_block" -> "Доступность ниже обычной"
         "offline" -> "Нет сети"
         "probing" -> "Сканирование…"
         else -> "Ожидание проверки"

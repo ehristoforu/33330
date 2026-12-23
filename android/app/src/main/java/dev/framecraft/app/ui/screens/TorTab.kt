@@ -315,7 +315,7 @@ fun TorTab(
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Маскировка Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text("Транспорт Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text(
                         if (s.torMasking) "Padding, IAT-мусор и строгие порты" else "Выключена",
                         style = MaterialTheme.typography.bodySmall,
@@ -346,7 +346,7 @@ fun TorTab(
                 )
                 TorSwitchRow(
                     title = "Только порты 80/443",
-                    subtitle = "FascistFirewall: строгие порты для ограниченных сетей",
+                    subtitle = "Только порты 80/443",
                     checked = s.torFirewallPorts,
                     onChange = { v -> vm.updateSettings { it.copy(torFirewallPorts = v) } },
                 )

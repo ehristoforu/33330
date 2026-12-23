@@ -100,7 +100,7 @@ internal fun TgSettingsEngineSection(
     }
 
     TgGroupLabel("Медиа и энергия")
-    TgSwitchRow("Безопасное медиа", "Аккуратный handshake для звонков и медиа", s.tgProxySafeMedia) { v ->
+    TgSwitchRow("Совместимость медиа", "Плавный handshake для звонков и медиа", s.tgProxySafeMedia) { v ->
         onApply { it.copy(tgProxySafeMedia = v) }
     }
     TgSwitchRow("CDN-полоса", "Разносить медиа по CDN-маршрутам", s.tgProxyCdnStripe) { v ->
@@ -163,7 +163,7 @@ internal fun TgSettingsEngineSection(
     )
 
     TgGroupLabel("Сервис")
-    TgSwitchRow("Синхронизация с VPN", "Запускать и останавливать сервис вместе с подключением", s.tgProxySyncVpn) { v ->
+    TgSwitchRow("Запуск вместе с соединением", "Запускать и останавливать сервис вместе с подключением", s.tgProxySyncVpn) { v ->
         onApply { it.copy(tgProxySyncVpn = v) }
     }
     TgSwitchRow("Автозапуск", "Запускать при открытии приложения и после перезагрузки", s.tgProxyAutoStart) { v ->

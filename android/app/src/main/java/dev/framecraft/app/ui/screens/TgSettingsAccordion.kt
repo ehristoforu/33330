@@ -52,7 +52,7 @@ internal fun TgSettingsAccordion(
     TgSwitchRow("TLS-обёртка", "Защищённое соединение вместо открытого (если HTTP 80 выключен)", s.tgProxyTls) { v ->
         onApply { it.copy(tgProxyTls = v) }
     }
-    TgSwitchRow("Резерв HTTP 80", "Дополнительный HTTP-канал при ограничении TLS", s.tgProxyPort80) { v ->
+    TgSwitchRow("Резерв HTTP 80", "Дополнительный HTTP-канал на случай недоступности TLS", s.tgProxyPort80) { v ->
         onApply { it.copy(tgProxyPort80 = v) }
     }
     TgSwitchRow("Cloudflare / Flowseal Anycast", "Вкл — облачный маршрут или Anycast; выкл — прямое соединение", s.tgProxyCf) { v ->

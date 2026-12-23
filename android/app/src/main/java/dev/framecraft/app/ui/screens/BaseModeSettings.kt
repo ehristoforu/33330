@@ -118,7 +118,7 @@ internal fun ModeAdvancedSettings(
             }
         }
         if (showAwg && mode == BaseModeCatalog.AUTOWARP) {
-            Text("Маскировка", style = MaterialTheme.typography.labelMedium)
+            Text("Обфускация", style = MaterialTheme.typography.labelMedium)
             ChipRow(BaseModeCatalog.junkPresets, settings.awgJunkPreset, enabled) { key ->
                 onSave { it.copy(awgJunkPreset = key) }
             }
