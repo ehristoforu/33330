@@ -25,24 +25,21 @@ data class AwgJunk(
 
 object BaseModeCatalog {
     const val BASE = "base"
-    const val WARP = "warp"
-    const val AWG = "awg"
+    const val AUTOWARP = "autowarp"
     const val MASQUE = "masque"
     const val HYBRID = "hybrid"
     const val AUTO = "auto"
 
     val options = listOf(
         ModeOption(BASE, "Базовый", "Локальный движок со стратегиями обработки трафика"),
-        ModeOption(WARP, "WARP", "WireGuard-туннель Cloudflare с резервным ключом"),
-        ModeOption(AWG, "AWG", "AmneziaWG: маскировка рукопожатия и трафика"),
+        ModeOption(AUTOWARP, "Авто WARP", "Сам получает ключ, подбирает точку входа и маскировку; при недоступности UDP переходит на MASQUE"),
         ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 с переходом на HTTP/2"),
-        ModeOption(HYBRID, "Гибрид", "Базовый режим: выбранные сервисы через WARP, переход на WARP при сбое"),
+        ModeOption(HYBRID, "Гибрид", "Base сразу: WARP/AWG подключается в фоне, выбранные сервисы через WARP, при сбое Base — Авто WARP"),
         ModeOption(AUTO, "Авто", "Проверка каналов и выбор подходящего режима"),
     )
 
     fun normalize(key: String): String = when (key.trim().lowercase()) {
-        WARP -> WARP
-        AWG -> AWG
+        AUTOWARP, "warp", "awg", "auto-warp", "warp-auto" -> AUTOWARP
         MASQUE -> MASQUE
         HYBRID -> HYBRID
         AUTO -> AUTO

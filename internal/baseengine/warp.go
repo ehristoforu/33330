@@ -1,6 +1,7 @@
 package baseengine
 
 import (
+	"bytes"
 	"context"
 	"net"
 	"net/netip"
@@ -33,6 +34,32 @@ type warpRouter struct {
 	youtube      bool
 }
 
+func (e *Engine) watchWarpConfig() {
+	path := strings.TrimSpace(e.cfg.WarpConfig)
+	if path == "" {
+		return
+	}
+	ticker := time.NewTicker(600 * time.Millisecond)
+	defer ticker.Stop()
+	var last []byte
+	for {
+		raw, err := os.ReadFile(path)
+		if err == nil && len(bytes.TrimSpace(raw)) > 0 && !bytes.Equal(raw, last) {
+			r := newWarpRouterFromRaw(e, e.cfg, raw)
+			if r != nil {
+				last = append(last[:0], raw...)
+				e.setWarpRouter(r)
+				e.logf("WARP split: подключён в фоне")
+			}
+		}
+		select {
+		case <-e.ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
 func newWarpRouter(e *Engine, cfg *Config) *warpRouter {
 	path := strings.TrimSpace(cfg.WarpConfig)
 	if path == "" {
@@ -43,14 +70,18 @@ func newWarpRouter(e *Engine, cfg *Config) *warpRouter {
 		e.logf("WARP split: конфиг: %v", err)
 		return nil
 	}
+	return newWarpRouterFromRaw(e, cfg, raw)
+}
+
+func newWarpRouterFromRaw(e *Engine, cfg *Config, raw []byte) *warpRouter {
 	awgCfg, err := awgmode.ParseConfig(raw)
 	if err != nil {
-		e.logf("WARP split: конфиг: %v", err)
+		e.logLimited("warpcfg", "WARP split: конфиг: %v", err)
 		return nil
 	}
 	dialer, err := awgmode.StartDialer(e.ctx, awgCfg, e.logf)
 	if err != nil {
-		e.logf("WARP split: запуск: %v", err)
+		e.logLimited("warpcfg", "WARP split: запуск: %v", err)
 		return nil
 	}
 	r := &warpRouter{
@@ -200,7 +231,8 @@ func (r *warpRouter) dialUDP(ctx context.Context, ip netip.Addr, port int) (net.
 }
 
 func (e *Engine) tryWarpTCP(client net.Conn, target targetAddr, initial []byte) bool {
-	if e.warp == nil {
+	warp := e.warpRouter()
+	if warp == nil {
 		return false
 	}
 	ip := target.effectiveIP()
@@ -209,7 +241,7 @@ func (e *Engine) tryWarpTCP(client net.Conn, target targetAddr, initial []byte) 
 	}
 	ctx, cancel := context.WithTimeout(e.ctx, 8*time.Second)
 	defer cancel()
-	remote, err := e.warp.dialTCP(ctx, ip, target.Port)
+	remote, err := warp.dialTCP(ctx, ip, target.Port)
 	if err != nil {
 		e.logf("WARP split: TCP %s:%d: %v", ip, target.Port, err)
 		return false

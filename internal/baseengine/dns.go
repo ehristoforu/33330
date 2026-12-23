@@ -143,8 +143,8 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 			if q, qok := parseDNSQuestion(payload); qok && q.qtype == 1 && isYouTubeEcosystem(q.name) {
 				reorderCleanIPv4(resp)
 			}
-			if d.e.warp != nil {
-				d.e.warp.noteDNSResponse(payload, resp)
+			if d.e.warpRouter() != nil {
+				d.e.warpRouter().noteDNSResponse(payload, resp)
 			}
 			if pkt := buildUDPPacket(dst, dstPort, src, srcPort, resp); pkt != nil {
 				write(pkt)
@@ -158,8 +158,8 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 		if err != nil || len(resp) < 12 {
 			resp = dnsServfail(query)
 		} else {
-			if d.e.warp != nil {
-				d.e.warp.noteDNSResponse(query, resp)
+			if d.e.warpRouter() != nil {
+				d.e.warpRouter().noteDNSResponse(query, resp)
 			}
 		}
 		if err == nil && key != "" && len(resp) >= 12 && resp[3]&0x0f == 0 && binary.BigEndian.Uint16(resp[6:8]) > 0 {

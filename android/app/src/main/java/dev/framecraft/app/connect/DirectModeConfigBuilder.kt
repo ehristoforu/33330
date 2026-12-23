@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 object DirectModeConfigBuilder {
     fun build(identity: WarpIdentity, custom: ParsedVpnConfig?, settings: AppSettings, mode: String): JSONObject {
-        if (custom != null && mode == BaseModeCatalog.AWG) {
+        if (custom != null && mode == BaseModeCatalog.AUTOWARP) {
             val awg = custom.awg
             val endpoints = if (custom.isWarp) {
                 val filtered = cloudflareCustomEndpoint(custom.endpoint)

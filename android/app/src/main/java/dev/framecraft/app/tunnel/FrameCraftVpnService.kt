@@ -41,7 +41,6 @@ import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
 import dev.framecraft.app.connect.ModeSecrets
 import dev.framecraft.app.connect.WarpEngine
-import dev.framecraft.app.connect.WarpIdentity
 import com.mirrly.tgproxy.service.masque.MasqueNativeEngine
 import com.mirrly.tgproxy.service.masque.MasqueServiceCallback
 import dev.framecraft.app.carrier.TotsRunner
@@ -291,7 +290,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (stopping || userStopped) return@thread
                 activeModeKey = mode
                 when (mode) {
-                    BaseModeCatalog.WARP, BaseModeCatalog.AWG -> startDirectMode(cfg, mode)
+                    BaseModeCatalog.AUTOWARP -> startDirectMode(cfg, BaseModeCatalog.AUTOWARP)
                     BaseModeCatalog.MASQUE -> startMasqueMode(cfg)
                     else -> startBase(cfg)
                 }
@@ -309,7 +308,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (activeMode(s) != BaseModeCatalog.HYBRID || !s.hybridWarpFallback) return false
         if (hybridFallbackUsed || stopping || userStopped) return false
         hybridFallbackUsed = true
-        CoreController.log("[mode] гибрид: Base не сработал ($reason) → WARP")
+        CoreController.log("[mode] гибрид: Base не сработал ($reason) → Авто WARP")
         synchronized(this) {
             baseSession += 1
             baseWatchSession = baseSession
@@ -322,15 +321,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         tun = null
         modeUnderlyingSystem = false
         val cfg = FrameCraftStore(this).load()
-        startDirectMode(cfg, BaseModeCatalog.WARP)
+        startDirectMode(cfg, BaseModeCatalog.AUTOWARP)
         return true
     }
 
     private fun modeFallback(reason: String, from: String): Boolean {
         if (chainFallbackUsed || stopping || userStopped) return false
         val target = when (from) {
-            BaseModeCatalog.WARP, BaseModeCatalog.AWG -> BaseModeCatalog.MASQUE
-            BaseModeCatalog.MASQUE -> BaseModeCatalog.WARP
+            BaseModeCatalog.AUTOWARP -> BaseModeCatalog.MASQUE
+            BaseModeCatalog.MASQUE -> BaseModeCatalog.AUTOWARP
             else -> return false
         }
         chainFallbackUsed = true
@@ -435,7 +434,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             baseWatchSession = baseSession
             baseSession
         }
-        val label = if (mode == BaseModeCatalog.AWG) "AWG" else "WARP"
+        val label = "Авто WARP"
         thread(name = "framecraft-$mode", isDaemon = true) {
             try {
                 CoreController.markConnecting(label, mode, "warp")
@@ -448,26 +447,20 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 Telemetry.reset()
                 if (baseStale(session)) return@thread
                 val s = FrameCraftStore(this).load().settings
-                val custom = if (mode == BaseModeCatalog.AWG) ModeSecrets.loadAwgConfig(this) else null
-                val identity = if (custom != null) {
-                    WarpIdentity()
-                } else {
-                    ModeSecrets.loadWarpIdentity(this)?.takeIf { it.isValid() } ?: run {
-                        CoreController.log("[mode] получение ключа WARP")
-                        val enrolled = WarpEngine.enroll(this, android.os.Build.MODEL ?: "Android")
-                            .getOrElse { error("WARP: ${it.message ?: "регистрация не удалась"}") }
-                        ModeSecrets.saveWarpIdentity(this, enrolled)
-                        enrolled
-                    }
+                val identity = ModeSecrets.loadWarpIdentity(this)?.takeIf { it.isValid() } ?: run {
+                    CoreController.log("[mode] получение ключа WARP")
+                    val enrolled = WarpEngine.enroll(this, android.os.Build.MODEL ?: "Android")
+                        .getOrElse { error("Авто WARP: ${it.message ?: "регистрация не удалась"}") }
+                    ModeSecrets.saveWarpIdentity(this, enrolled)
+                    enrolled
                 }
                 if (baseStale(session)) return@thread
-                val payload = DirectModeConfigBuilder.build(identity, custom, s, mode)
+                val payload = DirectModeConfigBuilder.build(identity, null, s, BaseModeCatalog.AUTOWARP)
                 val endpoint = payload.optString("endpoint")
                 val address = payload.optString("addressV4", "172.16.0.2").substringBefore('/').ifBlank { "172.16.0.2" }
                 val v6 = payload.optString("addressV6").takeIf { it.isNotBlank() }
                 val mtu = payload.optInt("mtu", 1280).coerceIn(576, 1500)
-                val dns = custom?.dns?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
-                    ?: BaseModeCatalog.dnsServersFor(s.warpDnsPreset)
+                val dns = BaseModeCatalog.dnsServersFor(s.warpDnsPreset)
                 val fd = openModeTun("FrameCraft $label", address, v6, dns, mtu, cfg)
                 if (fd == null) {
                     if (!baseStale(session)) failDirectOrHybrid(mode, "$label: TUN не поднялся")
@@ -888,11 +881,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     carrier = PipelineStepState.OK,
                     auth = PipelineStepState.OK,
                 )
+                val hybridSplit = activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpSplit
                 val warpArgs = hybridWarpExtraArgs(cfg, session, allowEnroll = false)
-                if (warpArgs.isEmpty()) {
-                    val needSplit = activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpSplit &&
-                        ModeSecrets.loadWarpIdentity(this)?.isValid() != true
-                    if (needSplit) scheduleHybridEnroll(session)
+                if (hybridSplit && ModeSecrets.loadWarpIdentity(this)?.isValid() != true) {
+                    scheduleHybridEnroll(session)
                 }
                 if (baseStale(session)) {
                     BaseEngine.stop()
@@ -936,9 +928,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             if (stopping || userStopped || baseStale(session)) return@thread
             val s = FrameCraftStore(this).load().settings
             if (activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpSplit) {
-                CoreController.log("[mode] Гибрид: ключ WARP получен, включаю разделение")
-                thread(name = "framecraft-hybrid-reconnect", isDaemon = true) {
-                    reconnectBase("гибрид: ключ WARP получен")
+                val written = dev.framecraft.app.connect.HybridWarpConfig.write(this, s, enrolled)
+                if (written) {
+                    CoreController.log("[mode] Гибрид: ключ WARP получен, туннель подключается в фоне")
                 }
             }
         }
@@ -952,34 +944,29 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         val s = cfg.settings
         if (activeMode(s) != BaseModeCatalog.HYBRID || !s.hybridWarpSplit) return emptyList()
         if (baseStale(session)) return emptyList()
+        val file = dev.framecraft.app.connect.HybridWarpConfig.file(this)
         val saved = ModeSecrets.loadWarpIdentity(this)?.takeIf { it.isValid() }
         val identity = if (saved != null) {
             saved
         } else {
-            if (!allowEnroll) return emptyList()
+            if (!allowEnroll) {
+                runCatching { file.delete() }
+                return dev.framecraft.app.connect.HybridWarpConfig.args(s, file)
+            }
             CoreController.log("[mode] Гибрид: получение ключа WARP")
             val enrolled = WarpEngine.enroll(this, Build.MODEL ?: "Android", 8000L)
                 .getOrElse { err ->
                     CoreController.log("[mode] Гибрид: WARP недоступен · ${err.message ?: "ошибка"}")
-                    return emptyList()
+                    return dev.framecraft.app.connect.HybridWarpConfig.args(s, file)
                 }
             ModeSecrets.saveWarpIdentity(this, enrolled)
             enrolled
         }
         if (baseStale(session)) return emptyList()
-        val payload = DirectModeConfigBuilder.build(identity, null, s, BaseModeCatalog.WARP)
-        val dir = File(noBackupFilesDir, "modes").apply { mkdirs() }
-        val file = File(dir, "hybrid-warp.json")
-        val written = runCatching { file.writeText(payload.toString(), Charsets.UTF_8) }.isSuccess
-        if (!written) {
+        if (!dev.framecraft.app.connect.HybridWarpConfig.write(this, s, identity)) {
             CoreController.log("[mode] Гибрид: не удалось сохранить конфиг WARP")
-            return emptyList()
         }
-        val args = mutableListOf("--warp-config", file.absolutePath)
-        if (s.hybridYoutubeWarp) args += "--warp-youtube"
-        if (s.hybridSplitDomains.isNotBlank()) args += listOf("--warp-split-domains", s.hybridSplitDomains)
-        if (s.hybridBypassDomains.isNotBlank()) args += listOf("--warp-bypass-domains", s.hybridBypassDomains)
-        return args
+        return dev.framecraft.app.connect.HybridWarpConfig.args(s, file)
     }
 
     private fun openBaseTun(

@@ -31,7 +31,7 @@ type Engine struct {
 	tun      *tunRuntime
 	dns      *dnsResolver
 	udp      *udpManager
-	warp     *warpRouter
+	warp     atomic.Pointer[warpRouter]
 	rotate   uint64
 	stopOnce sync.Once
 }
@@ -50,8 +50,8 @@ func NewEngine(cfg *Config) *Engine {
 	e.autoTTL = newAutoTTLCache(e.stats)
 	e.dns = newDNSResolver(cfg, e)
 	e.udp = newUDPManager(cfg, e)
-	e.warp = newWarpRouter(e, cfg)
 	e.stats.hostCacheSize = e.hostCacheCount
+	go e.watchWarpConfig()
 	return e
 }
 
@@ -102,12 +102,23 @@ func (e *Engine) Done() <-chan struct{} {
 	return e.ctx.Done()
 }
 
+func (e *Engine) warpRouter() *warpRouter {
+	return e.warp.Load()
+}
+
+func (e *Engine) setWarpRouter(r *warpRouter) {
+	old := e.warp.Swap(r)
+	if old != nil && old != r {
+		old.close()
+	}
+}
+
 func (e *Engine) Stop() {
 	e.stopOnce.Do(func() {
 		e.cancel()
 		e.autoTTL.close()
-		if e.warp != nil {
-			e.warp.close()
+		if r := e.warp.Swap(nil); r != nil {
+			r.close()
 		}
 		if e.tun != nil {
 			e.tun.close()

@@ -24,6 +24,7 @@ type reservedBind struct {
 	s1       int
 	s4       int
 	h1       uint32
+	h2       uint32
 	h4       uint32
 }
 
@@ -40,12 +41,43 @@ func newReservedBind(cfg Config) *reservedBind {
 		s1:       cfg.Awg.S1,
 		s4:       cfg.Awg.S4,
 		h1:       cfg.Awg.H1,
+		h2:       cfg.Awg.H2,
 		h4:       cfg.Awg.H4,
 	}
 }
 
 func (b *reservedBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
-	return b.inner.Open(port)
+	funcs, actual, err := b.inner.Open(port)
+	if err != nil {
+		return funcs, actual, err
+	}
+	normalized := make([]conn.ReceiveFunc, len(funcs))
+	for i, fn := range funcs {
+		inner := fn
+		normalized[i] = func(packets [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
+			n, rerr := inner(packets, sizes, eps)
+			if rerr != nil || !b.enabled || b.reserved == ([3]byte{}) {
+				return n, rerr
+			}
+			for j := 0; j < n && j < len(packets); j++ {
+				b.normalizeIncoming(packets[j][:sizes[j]])
+			}
+			return n, rerr
+		}
+	}
+	return normalized, actual, err
+}
+
+func (b *reservedBind) normalizeIncoming(pkt []byte) {
+	if len(pkt) < 4 {
+		return
+	}
+	if pkt[1] != b.reserved[0] || pkt[2] != b.reserved[1] || pkt[3] != b.reserved[2] {
+		return
+	}
+	if pkt[0] == byte(b.h2) || pkt[0] == byte(b.h4) {
+		pkt[1], pkt[2], pkt[3] = 0, 0, 0
+	}
 }
 
 func (b *reservedBind) Close() error { return b.inner.Close() }

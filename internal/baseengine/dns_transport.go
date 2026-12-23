@@ -160,8 +160,8 @@ func (e *Engine) proxyDNSTCP(client net.Conn) {
 		resp, err := e.dns.resolveProcessed(query)
 		if err != nil || len(resp) < 12 {
 			resp = dnsServfail(query)
-		} else if e.warp != nil {
-			e.warp.noteDNSResponse(query, resp)
+		} else if e.warpRouter() != nil {
+			e.warpRouter().noteDNSResponse(query, resp)
 		}
 		frame := make([]byte, 2+len(resp))
 		binary.BigEndian.PutUint16(frame[:2], uint16(len(resp)))

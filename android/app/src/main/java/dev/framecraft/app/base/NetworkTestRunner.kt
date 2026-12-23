@@ -54,9 +54,9 @@ object NetworkTestRunner {
     }
 
     fun recommendMode(baseOk: Boolean, awgOk: Boolean, masqueOk: Boolean, controlOk: Boolean): Pair<String, String> = when {
-        baseOk && awgOk -> BaseModeCatalog.HYBRID to "Базовый канал и WARP AWG доступны одновременно"
+        baseOk && awgOk -> BaseModeCatalog.HYBRID to "Базовый канал и Авто WARP доступны одновременно"
         baseOk -> BaseModeCatalog.BASE to "Базовый канал работает"
-        awgOk -> BaseModeCatalog.AWG to "WARP AWG доступен, базовый режим не сработал"
+        awgOk -> BaseModeCatalog.AUTOWARP to "Авто WARP доступен, базовый режим не сработал"
         masqueOk -> BaseModeCatalog.MASQUE to "MASQUE доступен, остальные каналы недоступны"
         controlOk -> BaseModeCatalog.HYBRID to "Прямые ресурсы доступны, нужен резервный туннель"
         else -> BaseModeCatalog.AUTO to "Нет доступных каналов"
@@ -170,7 +170,7 @@ object NetworkTestRunner {
                 ModeSecrets.saveWarpIdentity(context, enrolled)
                 enrolled
             }
-            val baseCfg = DirectModeConfigBuilder.build(identity, null, settings, BaseModeCatalog.AWG)
+            val baseCfg = DirectModeConfigBuilder.build(identity, null, settings, BaseModeCatalog.AUTOWARP)
             val endpoints = BaseModeCatalog.verifiedEndpoints.shuffled().take(4)
             coroutineScope {
                 val results = Channel<Result<Pair<Long, String>>>(capacity = endpoints.size)
@@ -197,8 +197,8 @@ object NetworkTestRunner {
         }
         val elapsed = System.currentTimeMillis() - t0
         return result.fold(
-            onSuccess = { (rtt, ep) -> NetworkChannelResult("awg", "WARP AWG · handshake", true, rtt, ep) },
-            onFailure = { err -> NetworkChannelResult("awg", "WARP AWG · handshake", false, elapsed, err.message ?: "нет ответа") },
+            onSuccess = { (rtt, ep) -> NetworkChannelResult("awg", "Авто WARP · handshake", true, rtt, ep) },
+            onFailure = { err -> NetworkChannelResult("awg", "Авто WARP · handshake", false, elapsed, err.message ?: "нет ответа") },
         )
     }
 

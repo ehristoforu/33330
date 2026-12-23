@@ -670,7 +670,11 @@ data class AppConfig(
                         List(a.length()) { i -> a.optString(i) }.map { it.trim() }.filter { it.isNotEmpty() }
                     } ?: emptyList(),
                     baseMode = s.optString("baseMode", "base").let {
-                        if (it in setOf("base", "warp", "awg", "masque", "hybrid", "auto")) it else "base"
+                        when (it.trim().lowercase()) {
+                            "warp", "awg", "autowarp", "auto-warp", "warp-auto" -> "autowarp"
+                            "masque", "hybrid", "auto" -> it.trim().lowercase()
+                            else -> "base"
+                        }
                     },
                     warpEndpointPreset = s.optString("warpEndpointPreset", "auto").let {
                         if (it in setOf("auto", "engage", "anycast-1", "anycast-2", "anycast-3", "custom")) it else "auto"

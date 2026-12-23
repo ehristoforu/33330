@@ -72,10 +72,6 @@ fun BaseTab(
         status = msg
         vm.notify(msg)
     }
-    val launchAwgImport = rememberAwgImportAction(ctx, scope) { msg ->
-        status = msg
-        vm.notify(msg)
-    }
     val (stateLabel, stateTone) = connectionStatus(core)
     val cooldown = rememberConnectCooldown()
     val currentMeta = baseCurrentMeta(currentStrategy, customActive, custom)
@@ -183,12 +179,6 @@ fun BaseTab(
                 ModeSecrets.saveWarpIdentity(ctx, identity)
                 "Ключ WARP получен · ${identity.addressV4}"
             }
-        },
-        onImportAwg = launchAwgImport,
-        onClearAwg = {
-            ModeSecrets.clearAwgConfig(ctx)
-            status = "Профиль AWG сброшен"
-            vm.notify(status)
         },
         onPrepareMasque = {
             runModeAction("Подготовка профиля MASQUE…") {

@@ -75,7 +75,7 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 		keepalive = 25
 	}
 	const batchSize = 4
-	const phase0Wait = 800 * time.Millisecond
+	const phase0Wait = 1200 * time.Millisecond
 	const phaseStep = 1200 * time.Millisecond
 	const staleAfter = 135 * time.Second
 	const cycleCooldown = 15 * time.Second

@@ -20,7 +20,7 @@ class NetworkTestRunnerTest {
     fun modeRecommendationCoversAvailableChannels() {
         assertEquals(BaseModeCatalog.HYBRID, NetworkTestRunner.recommendMode(true, true, true, true).first)
         assertEquals(BaseModeCatalog.BASE, NetworkTestRunner.recommendMode(true, false, false, false).first)
-        assertEquals(BaseModeCatalog.AWG, NetworkTestRunner.recommendMode(false, true, false, false).first)
+        assertEquals(BaseModeCatalog.AUTOWARP, NetworkTestRunner.recommendMode(false, true, false, false).first)
         assertEquals(BaseModeCatalog.MASQUE, NetworkTestRunner.recommendMode(false, false, true, false).first)
         assertEquals(BaseModeCatalog.HYBRID, NetworkTestRunner.recommendMode(false, false, false, true).first)
         assertEquals(BaseModeCatalog.AUTO, NetworkTestRunner.recommendMode(false, false, false, false).first)

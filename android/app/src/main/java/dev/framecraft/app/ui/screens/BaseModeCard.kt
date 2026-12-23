@@ -23,8 +23,6 @@ import androidx.compose.ui.unit.dp
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.ModeSecrets
-import dev.framecraft.app.connect.ParsedVpnConfig
-import dev.framecraft.app.connect.WarpIdentity
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
@@ -40,20 +38,19 @@ fun BaseModeCard(
     status: String,
     onStatus: (String) -> Unit,
     onEnrollWarp: () -> Unit,
-    onImportAwg: () -> Unit,
-    onClearAwg: () -> Unit,
     onPrepareMasque: () -> Unit,
     onRunTest: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val mode = BaseModeCatalog.normalize(settings.baseMode)
     var expanded by remember { mutableStateOf(false) }
-    var warpIdentity by remember { mutableStateOf<WarpIdentity?>(null) }
-    var customAwg by remember { mutableStateOf<ParsedVpnConfig?>(null) }
+    var warpReady by remember { mutableStateOf(false) }
+    var warpAddress by remember { mutableStateOf("") }
     var masqueIdentity by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(mode, status) {
-        warpIdentity = ModeSecrets.loadWarpIdentity(ctx)
-        customAwg = ModeSecrets.loadAwgConfig(ctx)
+        val identity = ModeSecrets.loadWarpIdentity(ctx)
+        warpReady = identity?.isValid() == true
+        warpAddress = identity?.addressV4.orEmpty()
         masqueIdentity = ModeSecrets.loadMasqueIdentity(ctx)
     }
     val colors = MaterialTheme.colorScheme
@@ -98,17 +95,23 @@ fun BaseModeCard(
         )
 
         when (mode) {
-            BaseModeCatalog.WARP -> {
-                val ready = warpIdentity?.isValid() == true
+            BaseModeCatalog.AUTOWARP -> {
                 Text(
-                    if (ready) "Ключ WARP: готов · ${warpIdentity?.addressV4.orEmpty()}" else "Ключ WARP: будет получен автоматически",
+                    if (warpReady) "Ключ WARP: готов · $warpAddress" else "Ключ WARP: будет получен автоматически",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (ready) colors.primary else colors.onSurfaceVariant,
+                    color = if (warpReady) colors.primary else colors.onSurfaceVariant,
                     maxLines = 1,
+                )
+                Text(
+                    "Сам подбирает точку входа и маскировку; при недоступности UDP переходит на MASQUE",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppPrimaryButton(
-                        text = if (ready) "Обновить ключ" else "Получить ключ",
+                        text = if (warpReady) "Обновить ключ" else "Получить ключ",
                         onClick = onEnrollWarp,
                         enabled = !running,
                         modifier = Modifier.weight(1f),
@@ -117,47 +120,6 @@ fun BaseModeCard(
                         text = if (expanded) "Скрыть" else "Настройки",
                         onClick = { expanded = !expanded },
                         modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            BaseModeCatalog.AWG -> {
-                val custom = customAwg
-                Text(
-                    if (custom != null) "Профиль: ${custom.label} · ${custom.endpoint}" else "Профиль: WARP-ключ и маскировка",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (custom != null) colors.primary else colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    AppPrimaryButton(
-                        text = if (custom != null) "Заменить .conf" else "Импорт .conf",
-                        onClick = onImportAwg,
-                        enabled = !running,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (custom != null) {
-                        AppSecondaryButton(
-                            text = "Сбросить",
-                            onClick = { onClearAwg(); customAwg = null },
-                            enabled = !running,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        AppSecondaryButton(
-                            text = if (warpIdentity?.isValid() == true) "Ключ готов" else "Получить ключ",
-                            onClick = onEnrollWarp,
-                            enabled = !running,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                if (custom == null) {
-                    AppSecondaryButton(
-                        text = if (expanded) "Скрыть настройки" else "Настройки маскировки",
-                        onClick = { expanded = !expanded },
-                        enabled = !running,
-                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -189,7 +151,7 @@ fun BaseModeCard(
                 val fallback = if (settings.hybridWarpFallback) "вкл" else "выкл"
                 val youtube = if (settings.hybridYoutubeWarp) "вкл" else "выкл"
                 Text(
-                    "Сервисы через WARP: $split · YouTube: $youtube · резерв WARP: $fallback",
+                    "Base сразу · WARP/AWG в фоне · сервисы: $split · YouTube: $youtube · резерв: $fallback",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 2,
@@ -202,7 +164,7 @@ fun BaseModeCard(
                 )
                 if (expanded) {
                     SwitchRow(
-                        title = "Автоматический переход на WARP",
+                        title = "Автоматический переход на Авто WARP",
                         checked = settings.hybridWarpFallback,
                         enabled = !running,
                         onChange = { v -> save { it.copy(hybridWarpFallback = v) } },
@@ -268,12 +230,12 @@ fun BaseModeCard(
             }
         }
 
-        if (expanded && mode in setOf(BaseModeCatalog.WARP, BaseModeCatalog.AWG, BaseModeCatalog.MASQUE)) {
+        if (expanded && mode in setOf(BaseModeCatalog.AUTOWARP, BaseModeCatalog.MASQUE)) {
             ModeAdvancedSettings(
                 mode = mode,
                 settings = settings,
                 enabled = !running,
-                showAwg = if (mode == BaseModeCatalog.AWG) customAwg == null else true,
+                showAwg = mode == BaseModeCatalog.AUTOWARP,
                 onSave = { save(it) },
             )
         }

@@ -141,15 +141,15 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			}
 		}
 	}
-	if e.warp != nil {
-		decision := e.warp.routeFor(target, host)
+	if warp := e.warpRouter(); warp != nil {
+		decision := warp.routeFor(target, host)
 		if decision == routeBypass {
 			e.relayPlain(client, target, initial)
 			return
 		}
 		if decision == routeWarp {
-			if host != "" && e.warp.routeHost(host) == routeWarp {
-				e.warp.rememberWarpIP(target.effectiveIP())
+			if host != "" && warp.routeHost(host) == routeWarp {
+				warp.rememberWarpIP(target.effectiveIP())
 			}
 			if e.tryWarpTCP(client, target, initial) {
 				return

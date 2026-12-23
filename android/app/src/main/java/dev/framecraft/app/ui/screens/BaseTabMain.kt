@@ -44,8 +44,6 @@ fun BaseTabMain(
     onPrimary: () -> Unit,
     onSecondary: () -> Unit,
     onEnrollWarp: () -> Unit,
-    onImportAwg: () -> Unit,
-    onClearAwg: () -> Unit,
     onPrepareMasque: () -> Unit,
     onRunTest: () -> Unit,
     strategyRelevant: Boolean,
@@ -108,8 +106,6 @@ fun BaseTabMain(
             status = status,
             onStatus = onStatus,
             onEnrollWarp = onEnrollWarp,
-            onImportAwg = onImportAwg,
-            onClearAwg = onClearAwg,
             onPrepareMasque = onPrepareMasque,
             onRunTest = onRunTest,
         )

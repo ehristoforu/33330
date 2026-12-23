@@ -27,7 +27,9 @@ class ModeConfigTest {
     @Test
     fun catalogResolvesModesAndPresets() {
         assertEquals(BaseModeCatalog.BASE, BaseModeCatalog.normalize("unknown"))
-        assertEquals(BaseModeCatalog.WARP, BaseModeCatalog.normalize(" WARP "))
+        assertEquals(BaseModeCatalog.AUTOWARP, BaseModeCatalog.normalize(" WARP "))
+        assertEquals(BaseModeCatalog.AUTOWARP, BaseModeCatalog.normalize("awg"))
+        assertEquals(BaseModeCatalog.AUTOWARP, BaseModeCatalog.normalize("autowarp"))
         assertEquals("Гибрид", BaseModeCatalog.label("hybrid"))
         assertEquals("162.159.192.1:500", BaseModeCatalog.endpointFor(AppSettings(warpEndpointPreset = "engage")))
         assertEquals("1.2.3.4:2408", BaseModeCatalog.endpointFor(AppSettings(warpEndpointPreset = "custom", customWarpEndpoint = " 1.2.3.4:2408 ")))
@@ -147,7 +149,7 @@ class ModeConfigTest {
             addressV4 = "172.16.0.2",
             addressV6 = "2606:4700::2",
         )
-        val warp = DirectModeConfigBuilder.build(identity, null, AppSettings(), BaseModeCatalog.WARP)
+        val warp = DirectModeConfigBuilder.build(identity, null, AppSettings(), BaseModeCatalog.AUTOWARP)
         assertTrue(BaseModeCatalog.verifiedEndpoints.contains(warp.getString("endpoint")))
         assertEquals(key, warp.getString("privateKey"))
         assertEquals("172.16.0.2", warp.getString("addressV4"))
@@ -161,11 +163,11 @@ class ModeConfigTest {
         assertEquals("compact", warp.getString("i1Preset"))
         assertTrue(warp.getJSONArray("endpoints").length() > 1)
 
-        val v4Only = DirectModeConfigBuilder.build(identity, null, AppSettings(warpIpv4Only = true), BaseModeCatalog.WARP)
+        val v4Only = DirectModeConfigBuilder.build(identity, null, AppSettings(warpIpv4Only = true), BaseModeCatalog.AUTOWARP)
         assertEquals("", v4Only.getString("addressV6"))
 
         val awgSettings = AppSettings(awgJunkPreset = "aggressive", awgI1Preset = "compact")
-        val awg = DirectModeConfigBuilder.build(identity, null, awgSettings, BaseModeCatalog.AWG)
+        val awg = DirectModeConfigBuilder.build(identity, null, awgSettings, BaseModeCatalog.AUTOWARP)
         val awgJson = awg.getJSONObject("awg")
         assertEquals(8, awgJson.getInt("jc"))
         assertEquals(24, awgJson.getInt("jmin"))
@@ -177,15 +179,15 @@ class ModeConfigTest {
         assertTrue(awg.getBoolean("awgStealth"))
         assertEquals("compact", awg.getString("i1Preset"))
 
-        val offCfg = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "off", awgJunkPreset = "off"), BaseModeCatalog.AWG)
+        val offCfg = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "off", awgJunkPreset = "off"), BaseModeCatalog.AUTOWARP)
         val off = offCfg.getJSONObject("awg")
         assertEquals(0, off.getInt("jc"))
         assertEquals("", off.getString("i1"))
         assertEquals("off", offCfg.getString("i1Preset"))
 
-        val dualCfg = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "dual-dns"), BaseModeCatalog.AWG)
+        val dualCfg = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "dual-dns"), BaseModeCatalog.AUTOWARP)
         assertEquals("dual-dns", dualCfg.getString("i1Preset"))
-        val dualQuicCfg = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "dual-quic"), BaseModeCatalog.AWG)
+        val dualQuicCfg = DirectModeConfigBuilder.build(identity, null, AppSettings(awgI1Preset = "dual-quic"), BaseModeCatalog.AUTOWARP)
         assertEquals("dual-quic", dualQuicCfg.getString("i1Preset"))
 
         val custom = ParsedVpnConfig(
@@ -199,7 +201,7 @@ class ModeConfigTest {
             reserved = listOf(4, 5, 6),
             awg = AwgParams(jc = 3, jmin = 10, jmax = 20, s1 = 1, s2 = 2, s3 = 3, s4 = 4, h1 = 5, h2 = 6, h3 = 7, h4 = 8, i1 = "<r 4>"),
         )
-        val customJson = DirectModeConfigBuilder.build(identity, custom, AppSettings(), BaseModeCatalog.AWG)
+        val customJson = DirectModeConfigBuilder.build(identity, custom, AppSettings(), BaseModeCatalog.AUTOWARP)
         assertEquals("198.51.100.10:51820", customJson.getString("endpoint"))
         assertEquals("10.0.0.2", customJson.getString("addressV4"))
         assertEquals("fd00::2", customJson.getString("addressV6"))
@@ -333,5 +335,15 @@ class ModeConfigTest {
         assertEquals("auto", sanitized.masqueTransport)
         assertEquals("auto", sanitized.warpDnsPreset)
         assertEquals("ai,games", sanitized.masqueDnsCategories)
+        listOf("warp", "awg", "autowarp").forEach { legacy ->
+            val migrated = AppConfig.fromJson(
+                JSONObject().put("settings", JSONObject().put("baseMode", legacy)),
+            ).settings
+            assertEquals("autowarp", migrated.baseMode)
+        }
+        val masqueMode = AppConfig.fromJson(
+            JSONObject().put("settings", JSONObject().put("baseMode", "masque")),
+        ).settings
+        assertEquals("masque", masqueMode.baseMode)
     }
 }
