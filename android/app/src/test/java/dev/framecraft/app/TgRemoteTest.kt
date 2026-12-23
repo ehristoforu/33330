@@ -168,7 +168,7 @@ class TgRemoteTest {
             tgRemoteAutoRefresh = false,
             tgRemoteIntervalMin = 60,
             tgRemoteTimeoutSec = 8,
-            tgRemoteConcurrency = 12,
+            tgRemoteConcurrency = 50,
             tgRemoteAutoCheck = false,
             tgRemoteHideDead = true,
         )
@@ -189,10 +189,20 @@ class TgRemoteTest {
         assertEquals(false, back.settings.tgRemoteAutoRefresh)
         assertEquals(60, back.settings.tgRemoteIntervalMin)
         assertEquals(8, back.settings.tgRemoteTimeoutSec)
-        assertEquals(12, back.settings.tgRemoteConcurrency)
+        assertEquals(50, back.settings.tgRemoteConcurrency)
         assertEquals(false, back.settings.tgRemoteAutoCheck)
         assertEquals(true, back.settings.tgRemoteHideDead)
         assertEquals(cache, back.tgRemote)
+    }
+
+    @Test
+    fun tgRemoteConcurrencyClampsAtFifty() {
+        val raw = JSONObject().apply {
+            put("version", 8)
+            put("settings", JSONObject().apply { put("tgRemoteConcurrency", 99) })
+        }
+        val cfg = AppConfig.fromJson(raw)
+        assertEquals(50, cfg.settings.tgRemoteConcurrency)
     }
 
     @Test

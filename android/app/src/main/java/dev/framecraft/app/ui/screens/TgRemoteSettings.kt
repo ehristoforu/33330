@@ -48,7 +48,7 @@ internal fun TgRemoteSettingsAccordion(
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
     )
-    HintText("Нужна ссылка вида https://t.me/… с публичным MTProto-списком. Служебные webproxy-ссылки не используются.")
+    HintText("Нужна ссылка вида https://t.me/… с публичным MTProto-списком.")
 
     TgGroupLabel("Дополнительные источники")
     OutlinedTextField(
@@ -103,13 +103,14 @@ internal fun TgRemoteSettingsAccordion(
     }
     Text("Одновременных проверок", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        listOf(2, 4, 8, 12).forEach { n ->
+        listOf(8, 16, 32, 50).forEach { n ->
             ProtocolChip("$n", s.tgRemoteConcurrency == n, modifier = Modifier.weight(1f)) {
                 onTick()
                 onApply { it.copy(tgRemoteConcurrency = n) }
             }
         }
     }
+    HintText("Больше потоков — быстрее проверка, выше нагрузка на сеть.")
     TgSwitchRow(
         title = "Скрывать мёртвые",
         subtitle = "Показывать только живые и ещё не проверенные прокси",
@@ -118,7 +119,7 @@ internal fun TgRemoteSettingsAccordion(
         onTick()
         onApply { it.copy(tgRemoteHideDead = value) }
     }
-    HintText("Проверка идёт реальным MTProto-обменом с Telegram, а не TCP-пингом.")
+    HintText("Проверка выполняется MTProto-подключением к Telegram.")
 }
 
 private fun validSourceUrl(url: String): Boolean =

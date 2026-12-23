@@ -29,14 +29,14 @@ const (
 	testAppID   = 6
 	testAppHash = "eb06d4abfb49dc3eeb1aeb98ae0f581e"
 
-	defaultConcurrency = 8
+	defaultConcurrency = 16
 	minConcurrency     = 1
-	maxConcurrency     = 32
+	maxConcurrency     = 50
 	defaultTimeoutSec  = 5
 	minTimeoutSec      = 3
 	maxTimeoutSec      = 30
 
-	dialTimeout        = 3 * time.Second
+	dialTimeout        = 2 * time.Second
 	maxJobs            = 10_000
 	maxLineBytes       = 1 << 20
 	maxErrorChars      = 240

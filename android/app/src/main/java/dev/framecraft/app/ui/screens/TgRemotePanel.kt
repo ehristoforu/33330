@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.Pill
 import dev.framecraft.app.ui.rememberHaptics
 import dev.framecraft.app.ui.theme.FrameCraftColors
+import kotlin.math.min
 
 @Composable
 fun TgRemotePanel(vm: AppViewModel) {
@@ -45,14 +47,18 @@ fun TgRemotePanel(vm: AppViewModel) {
     val cache = cfg.tgRemote
     val haptics = rememberHaptics(s.hapticsEnabled)
     var settingsExpanded by remember { mutableStateOf(false) }
+    var visibleCount by rememberSaveable { mutableStateOf(PROXY_PAGE_SIZE) }
     val sorted = remember(cache.proxies, s.tgRemoteHideDead) {
         TgRemoteParser.sort(cache.proxies, s.tgRemoteHideDead)
     }
+    LaunchedEffect(cache.fetchedAtMs, s.tgRemoteHideDead) {
+        visibleCount = PROXY_PAGE_SIZE
+    }
+    val shown = sorted.take(visibleCount)
     val alive = cache.proxies.count { it.alive }
     val checked = cache.proxies.count { it.checked }
     val total = cache.proxies.size
     val errorLine = cache.lastError.ifBlank { state.error }
-
     LaunchedEffect(s.tgProxyMode, s.tgRemoteSourceUrl, s.tgRemoteExtraSources, s.tgRemoteAutoRefresh) {
         if (s.tgProxyMode == "remote" && s.tgRemoteAutoRefresh) vm.autoRefreshTgRemote(ctx)
     }
@@ -159,9 +165,8 @@ fun TgRemotePanel(vm: AppViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            HintText("Сообщение, встроенные GitHub-списки и свои источники перечитываются вместе; при блокировке GitHub используется зеркало. Найденные MTProto-ссылки проверяются реальным хендшейком и сортируются по ping. Web-Proxy не используются.")
+            HintText("Открытые источники проверяются вместе; если GitHub недоступен, используется зеркало. Прокси проверяются подключением к Telegram и сортируются по ping.")
         }
-
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 "Источник",
@@ -221,7 +226,6 @@ fun TgRemotePanel(vm: AppViewModel) {
                 )
             }
         }
-
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -231,7 +235,11 @@ fun TgRemotePanel(vm: AppViewModel) {
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        if (total == 0) "Пока пусто" else "Живые сверху, по возрастанию ping",
+                        when {
+                            total == 0 -> "Пока пусто"
+                            sorted.isEmpty() -> "Живых нет"
+                            else -> "Показано ${shown.size} из ${sorted.size} · живые сверху"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -246,12 +254,35 @@ fun TgRemotePanel(vm: AppViewModel) {
             when {
                 total == 0 -> HintText("Нажмите «Обновить и проверить», чтобы получить список из сообщения.")
                 sorted.isEmpty() -> HintText("Живых прокси пока нет. Проверьте список позже или отключите скрытие мёртвых.")
-                else -> sorted.forEach { proxy ->
-                    TgRemoteProxyRow(proxy = proxy, haptics = haptics)
+                else -> {
+                    shown.forEach { proxy ->
+                        TgRemoteProxyRow(proxy = proxy, haptics = haptics)
+                    }
+                    if (sorted.size > visibleCount) {
+                        AppSecondaryButton(
+                            text = "Показать ещё ${min(PROXY_PAGE_SIZE, sorted.size - visibleCount)}",
+                            onClick = {
+                                haptics.tick()
+                                visibleCount += PROXY_PAGE_SIZE
+                            },
+                            height = 40.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (visibleCount > PROXY_PAGE_SIZE) {
+                        AppSecondaryButton(
+                            text = "Свернуть",
+                            onClick = {
+                                haptics.tick()
+                                visibleCount = PROXY_PAGE_SIZE
+                            },
+                            height = 40.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
-
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TgRemoteSettingsAccordion(
                 s = s,
@@ -266,3 +297,4 @@ fun TgRemotePanel(vm: AppViewModel) {
         }
     }
 }
+private const val PROXY_PAGE_SIZE = 12

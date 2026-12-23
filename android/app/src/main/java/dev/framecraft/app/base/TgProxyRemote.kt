@@ -284,7 +284,7 @@ object TgProxyRemote {
         val proxies = cache.proxies
         val total = proxies.size
         val timeout = settings.tgRemoteTimeoutSec.coerceIn(3, 12)
-        val concurrency = settings.tgRemoteConcurrency.coerceIn(1, 12)
+        val concurrency = settings.tgRemoteConcurrency.coerceIn(1, 50)
         _state.value = State(
             busy = true,
             stage = "check",
