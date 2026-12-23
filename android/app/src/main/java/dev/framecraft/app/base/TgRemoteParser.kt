@@ -46,6 +46,31 @@ object TgRemoteParser {
         return TgParsedMessage(parseProxies(decoded), updatedText)
     }
 
+    fun mirrorUrls(rawUrl: String): List<String> {
+        val url = rawUrl.trim()
+        val out = mutableListOf(url)
+        val parsed = runCatching { URL(url) }.getOrNull() ?: return out
+        if (!parsed.host.equals("raw.githubusercontent.com", ignoreCase = true)) return out
+        val segments = parsed.path.split('/').filter { it.isNotBlank() }
+        if (segments.size < 4) return out
+        val owner = segments[0]
+        val repo = segments[1]
+        val ref = if (segments[2] == "refs" && segments.size >= 6 && segments[3] in listOf("heads", "tags")) {
+            "${segments[3]}/${segments[4]}"
+        } else {
+            segments[2]
+        }
+        val pathStart = if (segments[2] == "refs") 5 else 3
+        if (pathStart >= segments.size) return out
+        val path = segments.subList(pathStart, segments.size).joinToString("/")
+        val shortRef = ref.removePrefix("heads/")
+        out += "https://cdn.jsdelivr.net/gh/$owner/$repo@$shortRef/$path"
+        out += "https://raw.gitmirror.com/$owner/$repo/$ref/$path"
+        out += "https://ghfast.top/https://raw.githubusercontent.com/$owner/$repo/$ref/$path"
+        out += "https://ghproxy.net/https://raw.githubusercontent.com/$owner/$repo/$ref/$path"
+        return out.distinct()
+    }
+
     fun embedUrl(rawUrl: String): String {
         val url = runCatching { URL(rawUrl) }.getOrNull() ?: return rawUrl
         val parts = url.path.split('/').filter { it.isNotBlank() }

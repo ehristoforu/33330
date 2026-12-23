@@ -159,7 +159,7 @@ fun TgRemotePanel(vm: AppViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            HintText("Сообщение и встроенные публичные списки перечитываются вместе; при сбое источник пропускается. Найденные MTProto-ссылки проверяются реальным хендшейком и сортируются по ping. Web-Proxy не используются.")
+            HintText("Сообщение, встроенные GitHub-списки и свои источники перечитываются вместе; при блокировке GitHub используется зеркало. Найденные MTProto-ссылки проверяются реальным хендшейком и сортируются по ping. Web-Proxy не используются.")
         }
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -182,6 +182,22 @@ fun TgRemotePanel(vm: AppViewModel) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Text(
+                "Встроенные GitHub-источники (${TgRemoteParser.defaultExtraUrls().size})",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TgRemoteParser.defaultExtraUrls().forEach { url ->
+                Text(
+                    url,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppSecondaryButton(
                     text = "Открыть источник",

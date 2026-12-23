@@ -3,6 +3,8 @@ package dev.framecraft.app
 import dev.framecraft.app.base.TgRemoteParser
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.AppSettings
+import dev.framecraft.app.data.TG_REMOTE_EXTRA_URL_1
+import dev.framecraft.app.data.TG_REMOTE_EXTRA_URL_2
 import dev.framecraft.app.data.TG_REMOTE_SOURCE_URL
 import dev.framecraft.app.data.TgRemoteCache
 import dev.framecraft.app.data.TgRemoteProxy
@@ -219,6 +221,17 @@ class TgRemoteTest {
         """.trimIndent()
         val parsed = TgRemoteParser.parseHtml(raw)
         assertEquals(2, parsed.proxies.size)
+    }
+
+    @Test
+    fun expandsGithubRawMirrors() {
+        val refs = TgRemoteParser.mirrorUrls(TG_REMOTE_EXTRA_URL_2)
+        assertEquals(TG_REMOTE_EXTRA_URL_2, refs.first())
+        assertTrue(refs.any { it == "https://cdn.jsdelivr.net/gh/Therealwh/MTPproxyLIST@main/verified/proxy_all_verified.txt" })
+        assertTrue(refs.any { it == "https://raw.gitmirror.com/Therealwh/MTPproxyLIST/refs/heads/main/verified/proxy_all_verified.txt" })
+        val simple = TgRemoteParser.mirrorUrls(TG_REMOTE_EXTRA_URL_1)
+        assertTrue(simple.any { it == "https://cdn.jsdelivr.net/gh/Argh94/Proxy-List@main/MTProto.txt" })
+        assertEquals(listOf("https://example.com/a.txt"), TgRemoteParser.mirrorUrls("https://example.com/a.txt"))
     }
 
     @Test

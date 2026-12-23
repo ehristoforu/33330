@@ -148,9 +148,26 @@ object TgProxyRemote {
                                 }
                                 results[index] = SourceOutcome(emptyList(), "", firstError.ifBlank { "Сообщение недоступно" })
                             } else {
-                                val text = io.fetchHtml(source, connectMs = 3_500, readMs = 6_000)
-                                val parsed = TgRemoteParser.parseProxies(text)
-                                results[index] = SourceOutcome(parsed, "", if (parsed.isEmpty()) "прокси не найдены" else "")
+                                var firstError = ""
+                                var found: List<dev.framecraft.app.data.TgRemoteProxy> = emptyList()
+                                for (candidate in TgRemoteParser.mirrorUrls(source)) {
+                                    io.checkCancelled()
+                                    try {
+                                        val text = io.fetchHtml(candidate, connectMs = 3_500, readMs = 6_000)
+                                        val parsed = TgRemoteParser.parseProxies(text)
+                                        if (parsed.isNotEmpty()) {
+                                            found = parsed
+                                            break
+                                        }
+                                        if (firstError.isBlank()) firstError = "прокси не найдены"
+                                    } catch (cancel: TgRemoteCancelled) {
+                                        throw cancel
+                                    } catch (t: Throwable) {
+                                        if (io.isCancelled()) throw TgRemoteCancelled()
+                                        if (firstError.isBlank()) firstError = t.message ?: t.javaClass.simpleName
+                                    }
+                                }
+                                results[index] = SourceOutcome(found, "", if (found.isEmpty()) firstError.ifBlank { "прокси не найдены" } else "")
                             }
                         } catch (_: TgRemoteCancelled) {
                         } catch (t: Throwable) {
