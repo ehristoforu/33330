@@ -309,69 +309,6 @@ fun SegmentedModeSwitch(
     }
 }
 
-data class SwitchOption(val value: String, val label: String)
-
-@Composable
-fun SegmentedModeSwitch(
-    options: List<SwitchOption>,
-    selected: String,
-    enabled: Boolean = true,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            options.forEach { opt ->
-                val active = opt.value == selected
-                val bg by animateColorAsState(
-                    targetValue = if (active) colors.onSurface.copy(alpha = 0.08f) else Color.Transparent,
-                    animationSpec = tween(200),
-                    label = "seg_bg",
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (active) colors.onPrimary else colors.onSurfaceVariant,
-                    animationSpec = tween(200),
-                    label = "seg_fg",
-                )
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = bg,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = enabled) { onSelect(opt.value) },
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = opt.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (active) FontWeight.Medium else FontWeight.Medium,
-                            color = if (enabled) fg else fg.copy(alpha = 0.5f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun ProtocolChip(
     label: String,
