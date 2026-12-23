@@ -259,3 +259,8 @@ private fun SpeedAreaChart(
         }
     }
 }
+
+private fun pingMsLabel(ms: Long?): String = when {
+    ms == null || ms <= 0 -> "—"
+    else -> "$ms мс"
+}
