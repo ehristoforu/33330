@@ -48,7 +48,7 @@ internal fun ModeAdvancedSettings(
             val endpoints = BaseModeCatalog.endpoints
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 endpoints.forEach { ep ->
                     ProtocolChip(ep.label, settings.warpEndpointPreset == ep.key, enabled = enabled) {
@@ -70,7 +70,7 @@ internal fun ModeAdvancedSettings(
         }
         if (mode == BaseModeCatalog.MASQUE) {
             Text("Транспорт", style = MaterialTheme.typography.labelMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 BaseModeCatalog.masqueTransports.forEach { t ->
                     ProtocolChip(t.label, settings.masqueTransport == t.key, enabled = enabled, modifier = Modifier.weight(1f)) {
                         onSave { it.copy(masqueTransport = t.key) }
@@ -95,7 +95,7 @@ internal fun ModeAdvancedSettings(
                 Text("Категории Smart DNS", style = MaterialTheme.typography.labelMedium)
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val selected = MasqueSmartDns.selectedCategories(settings)
                     MasqueSmartDns.categories.forEach { cat ->
@@ -150,7 +150,7 @@ private fun ChipRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         options.forEach { opt ->
             ProtocolChip(opt.label, selected == opt.key, enabled = enabled) { onSelect(opt.key) }

@@ -40,7 +40,7 @@ fun DnsAutoModeCard(
         Text(
             "Режим DNS",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -80,7 +80,7 @@ fun DnsAutoCard(
             Text(
                 "Авто-ключи",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
             Text(

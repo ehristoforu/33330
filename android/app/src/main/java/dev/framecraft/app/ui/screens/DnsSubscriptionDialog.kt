@@ -35,7 +35,7 @@ fun DnsSubscriptionDialog(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Новая DNS-подписка", fontWeight = FontWeight.Bold) },
+        title = { Text("Новая DNS-подписка", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -92,7 +92,7 @@ fun DnsSubscriptionDialog(
                 if (busy) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Добавить", fontWeight = FontWeight.Bold)
+                    Text("Добавить", fontWeight = FontWeight.Medium)
                 }
             }
         },

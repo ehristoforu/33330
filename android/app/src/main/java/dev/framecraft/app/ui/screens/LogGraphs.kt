@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -64,16 +63,16 @@ fun LogGraphsCard(
 
     AppSectionCard(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Графики", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Графики", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .size(8.dp)
@@ -83,10 +82,10 @@ fun LogGraphsCard(
                         ),
                 )
                 Text(
-                    if (connected) "LIVE" else "ОЖИДАНИЕ",
+                    if (connected) "Live" else "Ожидание",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (connected) FrameCraftColors.connected else colors.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.onSurfaceVariant,
                 )
             }
         }
@@ -95,17 +94,17 @@ fun LogGraphsCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            MetricPill("↓", formatRate(telemetry.downBps), colors.primary, Modifier.weight(1f))
-            MetricPill("↑", formatRate(telemetry.upBps), colors.secondary, Modifier.weight(1f))
-            MetricPill("пинг", lastPing, colors.tertiary, Modifier.weight(1f))
+            MetricReadout("↓", formatRate(telemetry.downBps), Modifier.weight(1f))
+            MetricReadout("↑", formatRate(telemetry.upBps), Modifier.weight(1f))
+            MetricReadout("пинг", lastPing, Modifier.weight(1f))
         }
 
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = colors.surface.copy(alpha = 0.65f),
+            color = colors.surfaceVariant.copy(alpha = 0.35f),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -129,9 +128,9 @@ fun LogGraphsCard(
                     SpeedAreaChart(
                         down = down,
                         up = up,
-                        downColor = colors.primary,
-                        upColor = colors.secondary,
-                        modifier = Modifier.fillMaxWidth().height(70.dp),
+                        downColor = colors.onSurface,
+                        upColor = colors.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().height(80.dp),
                     )
                 }
             }
@@ -141,90 +140,69 @@ fun LogGraphsCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = colors.surface.copy(alpha = 0.65f),
+            DetailTile(
+                label = "Задержка",
+                value = lastPing,
+                detail = "среднее $avgPing",
                 modifier = Modifier.weight(1f),
-            ) {
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("Задержка", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                        Text(lastPing, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.tertiary)
-                    }
-                    MiniTrend(
-                        values = pings.map { it.toFloat() },
-                        color = colors.tertiary,
-                        modifier = Modifier.fillMaxWidth().height(32.dp),
-                    )
-                    Text(
-                        "среднее $avgPing",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = colors.surface.copy(alpha = 0.65f),
+            )
+            DetailTile(
+                label = if (bootstrap.isNotEmpty()) "Bootstrap" else "Поток",
+                value = if (bootstrap.isNotEmpty()) bootstrapLabel else formatRate(telemetry.downBps),
+                detail = if (bootstrap.isNotEmpty()) "прогресс Tor" else "последние ${down.takeLast(30).size}",
                 modifier = Modifier.weight(1f),
-            ) {
-                Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            if (bootstrap.isNotEmpty()) "Bootstrap" else "Поток",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                        Text(
-                            if (bootstrap.isNotEmpty()) bootstrapLabel else formatRate(telemetry.downBps),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = FrameCraftColors.connected,
-                        )
-                    }
-                    MiniTrend(
-                        values = if (bootstrap.isNotEmpty()) bootstrap.map { it.toFloat() } else down.takeLast(30),
-                        color = FrameCraftColors.connected,
-                        modifier = Modifier.fillMaxWidth().height(32.dp),
-                    )
-                    Text(
-                        if (bootstrap.isNotEmpty()) "прогресс Tor" else "↓ последние ${down.takeLast(30).size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-            }
+            )
         }
     }
 }
 
 @Composable
-private fun MetricPill(prefix: String, value: String, color: Color, modifier: Modifier = Modifier) {
+private fun DetailTile(label: String, value: String, detail: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = color.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surfaceVariant.copy(alpha = 0.35f),
         modifier = modifier,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(prefix, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = color)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             Text(
                 value,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    fontFeatureSettings = "tnum",
+                ),
+                fontWeight = FontWeight.Medium,
+                color = colors.onSurface,
                 maxLines = 1,
             )
+            Text(detail, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
         }
+    }
+}
+
+@Composable
+private fun MetricReadout(prefix: String, value: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Text(prefix, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        Text(
+            value,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                fontFeatureSettings = "tnum",
+            ),
+            fontWeight = FontWeight.Medium,
+            color = colors.onSurface,
+            maxLines = 1,
+        )
     }
 }
 
@@ -265,61 +243,19 @@ private fun SpeedAreaChart(
                 lineTo(0f, size.height)
                 close()
             }
-            drawPath(
-                area,
-                brush = Brush.verticalGradient(
-                    listOf(downColor.copy(alpha = 0.38f), downColor.copy(alpha = 0.02f)),
-                ),
-            )
+            drawPath(area, color = downColor.copy(alpha = 0.06f))
             drawPath(
                 downPath,
                 color = downColor,
-                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
         }
         if (up.isNotEmpty()) {
             drawPath(
                 buildPath(up),
                 color = upColor,
-                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
         }
     }
-}
-
-@Composable
-private fun MiniTrend(
-    values: List<Float>,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    val emptyColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-    Canvas(modifier) {
-        if (values.size < 2) {
-            drawLine(emptyColor, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), strokeWidth = 1.5f)
-            return@Canvas
-        }
-        val maxValue = values.maxOrNull()?.coerceAtLeast(1f) ?: 1f
-        val minValue = values.minOrNull()?.coerceAtMost(0f) ?: 0f
-        val span = (maxValue - minValue).coerceAtLeast(1f)
-        val path = Path()
-        values.forEachIndexed { i, v ->
-            val x = size.width * i / (values.size - 1)
-            val y = size.height - ((v - minValue) / span).coerceIn(0f, 1f) * (size.height - 4f) - 2f
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        val area = Path().apply {
-            addPath(path)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        drawPath(area, color.copy(alpha = 0.18f))
-        drawPath(path, color = color, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-}
-
-private fun pingMsLabel(ms: Long?): String = when {
-    ms == null || ms <= 0 -> "—"
-    else -> "$ms мс"
 }

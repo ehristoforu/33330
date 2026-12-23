@@ -47,7 +47,7 @@ fun BaseStrategyCard(
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Стратегия · $netLabel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Стратегия · $netLabel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(
                     currentLabel ?: if (customActive) "Своя команда" else "Не выбрана",
                     style = MaterialTheme.typography.bodyMedium,

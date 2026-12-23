@@ -61,14 +61,14 @@ fun BaseModeCard(
             Text(
                 "Режим",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
             Text(BaseModeCatalog.label(mode), style = MaterialTheme.typography.labelMedium, color = colors.primary)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BaseModeCatalog.options.chunked(3).forEach { row ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { opt ->
                         ProtocolChip(
                             label = opt.label,

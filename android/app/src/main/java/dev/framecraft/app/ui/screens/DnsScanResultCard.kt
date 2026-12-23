@@ -41,7 +41,7 @@ internal fun DnsScanResultCard(
                 Text(
                     "Результат сканирования",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 val phaseLabel = when (scan.phase) {
                     "completed" -> "Готово"

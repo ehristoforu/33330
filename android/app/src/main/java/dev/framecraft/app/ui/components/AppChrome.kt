@@ -3,7 +3,6 @@ package dev.framecraft.app.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,11 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.BuildConfig
@@ -43,7 +36,6 @@ import dev.framecraft.app.tor.TorRouter
 import dev.framecraft.app.tunnel.CoreState
 import dev.framecraft.app.ui.screens.formatUptime
 import dev.framecraft.app.ui.theme.FrameCraftColors
-import kotlin.math.max
 
 @Composable
 fun AppTopBar(
@@ -63,55 +55,45 @@ fun AppTopBar(
     onOpenLogs: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val headerShape = RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
-    val headerBrush = Brush.verticalGradient(
-        listOf(
-            lerp(colors.surface, colors.primaryContainer, 0.34f),
-            colors.surface,
-        ),
-    )
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(headerShape)
-            .background(headerBrush)
-            .border(1.dp, colors.primary.copy(alpha = 0.18f), headerShape),
+    Surface(
+        color = colors.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.08f)),
+        shape = RoundedCornerShape(0.dp),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Brush.linearGradient(listOf(colors.primary, colors.secondary))),
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.surfaceVariant),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("F", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = colors.onPrimary)
+                    Text("F", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
                 }
                 Text(
                     "FrameCraft",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     "v" + BuildConfig.VERSION_NAME,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(colors.primary.copy(alpha = 0.12f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                    color = colors.onSurfaceVariant,
                 )
                 IconButton(onClick = onOpenSettings) {
                     Icon(
-                        Icons.Filled.Settings,
+                        Icons.Outlined.Settings,
                         contentDescription = "Настройки",
                         tint = colors.onSurfaceVariant,
                     )
@@ -177,7 +159,7 @@ fun StatusStrip(
         isBase -> "Base · локальный профиль"
         isDns -> "DNS · туннель"
         else -> {
-            val carrier = core.activeCarrier.ifBlank { "turn" }.uppercase()
+            val carrier = core.activeCarrier.ifBlank { "turn" }
             "Turn · $carrier"
         }
     }
@@ -195,21 +177,17 @@ fun StatusStrip(
     }
 
     val colors = MaterialTheme.colorScheme
-    val stripColor = when {
-        failed -> colors.errorContainer
-        connected -> lerp(colors.primaryContainer, colors.surface, 0.25f)
-        connecting -> lerp(colors.secondaryContainer, colors.surface, 0.25f)
-        else -> colors.surfaceVariant.copy(alpha = 0.85f)
-    }
+    val stripColor = if (failed) colors.surfaceVariant else colors.background
     Surface(
         color = stripColor,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.08f)),
+        tonalElevation = 0.dp,
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp),
+            .fillMaxWidth(),
         onClick = onOpenLogs,
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier
@@ -219,24 +197,18 @@ fun StatusStrip(
                 Text(
                     stateText,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (failed) colors.onErrorContainer else colors.onSurface,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.onSurface,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
                 if (uptime.isNotBlank()) {
                     Text(
                         uptime,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceVariant,
                     )
                 }
-                Sparkline(
-                    values = FloatArray(1) { speedBps },
-                    modifier = Modifier
-                        .width(64.dp)
-                        .height(18.dp),
-                )
             }
             Text(
                 modeText,
@@ -245,10 +217,9 @@ fun StatusStrip(
                 maxLines = 1,
             )
             if (probe.hasResult || probe.running) {
-                val flag = countryFlag(probe.exitCountry)
                 val parts = listOfNotNull(
                     probe.exitIp.takeIf { it.isNotBlank() },
-                    probe.exitCountry.takeIf { it.isNotBlank() }?.let { c -> "$flag $c".trim() },
+                    probe.exitCountry.takeIf { it.isNotBlank() },
                     probe.pingMs?.let { "$it мс" },
                     probe.downMbps?.let { "↓ %.1f Мбит/с".format(it) },
                 )
@@ -265,32 +236,10 @@ fun StatusStrip(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp)
-                        .height(3.dp),
+                        .height(2.dp),
                     strokeCap = StrokeCap.Round,
                 )
             }
-        }
-    }
-}
-
-@Composable
-fun Sparkline(
-    values: FloatArray,
-    modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary,
-) {
-    Canvas(modifier) {
-        if (values.isEmpty()) return@Canvas
-        val maxV = max(values.maxOrNull() ?: 0f, 1f)
-        val step = if (values.size > 1) size.width / (values.size - 1) else size.width
-        var prev = Offset(0f, size.height - values[0] / maxV * size.height)
-        for (i in 1 until values.size) {
-            val p = Offset(step * i, size.height - values[i] / maxV * size.height)
-            drawLine(color, prev, p, strokeWidth = 2.2f, cap = StrokeCap.Round)
-            prev = p
-        }
-        if (values.size == 1) {
-            drawCircle(color, radius = 2.5f, center = Offset(size.width, size.height / 2))
         }
     }
 }

@@ -56,7 +56,7 @@ fun DnsResolverDialog(
                     return@TextButton
                 }
                 onSave(DnsResolverPreset(initial?.id ?: UUID.randomUUID().toString(), name.trim(), list))
-            }) { Text("Сохранить", fontWeight = FontWeight.Bold) }
+            }) { Text("Сохранить", fontWeight = FontWeight.Medium) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )

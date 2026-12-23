@@ -64,7 +64,7 @@ fun TgRemotePanel(vm: AppViewModel) {
                     Text(
                         "Удалённый список MTProto",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                     )
                     Text(
                         when {
@@ -166,7 +166,7 @@ fun TgRemotePanel(vm: AppViewModel) {
             Text(
                 "Источник",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
             )
             Text(
                 cache.sourceUrl.ifBlank { s.tgRemoteSourceUrl },
@@ -228,7 +228,7 @@ fun TgRemotePanel(vm: AppViewModel) {
                     Text(
                         "Прокси MTProto",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                     )
                     Text(
                         if (total == 0) "Пока пусто" else "Живые сверху, по возрастанию ping",

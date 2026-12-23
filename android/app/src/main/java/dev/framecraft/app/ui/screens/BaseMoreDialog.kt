@@ -65,7 +65,7 @@ fun BaseMoreDialog(
                 Text(
                     currentLabel ?: if (auto) "Авто-подбор" else "Стратегия не выбрана",
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 if (currentMeta.isNotBlank()) {
                     Text(

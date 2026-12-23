@@ -187,7 +187,7 @@ fun ProfilesTab(
                     Text(
                         if (dnsMode) "DNS-профилей пока нет" else "Профилей пока нет",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                     )
                     Text(
                         if (dnsMode) "Импортируйте DNS-ключ" else "Импортируйте ссылку или создайте профиль",

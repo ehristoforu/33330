@@ -11,14 +11,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.tunnel.BaseEngineStats
 import dev.framecraft.app.tunnel.TelemetryState
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.theme.FrameCraftColors
 import java.util.Locale
 
 internal fun formatBaseBytes(bytes: Long): String {
@@ -39,50 +37,45 @@ fun BaseStatusCard(
     val stats = telemetry.base ?: return
     AppSectionCard(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(
                 "Движок Base",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 if (stats.version.isNotBlank()) "v${stats.version}" else "активен",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             StatTile(
                 title = "Соединения",
                 value = "${stats.activeTcp} акт. · ${stats.totalTcp} TCP",
                 detail = "UDP пакетов ${stats.totalUdp}",
-                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
             StatTile(
                 title = "Трафик",
                 value = "↓ ${formatBaseBytes(stats.rxBytes)} ↑ ${formatBaseBytes(stats.txBytes)}",
                 detail = "↓ ${formatRate(telemetry.downBps)} ↑ ${formatRate(telemetry.upBps)}",
-                color = FrameCraftColors.connected,
                 modifier = Modifier.weight(1f),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             StatTile(
                 title = "DNS",
                 value = "DoH ${stats.dohQueries} · резерв ${stats.dnsFallback}",
                 detail = "ошибок ${stats.dohFails + stats.dnsFails} · YouTube ${stats.youtubeDns}",
-                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
             StatTile(
                 title = "DPI и QUIC",
                 value = "сбои ${stats.cascadeFails} · QUIC ${stats.quicDropped}",
                 detail = "фильтр IP ${stats.dnsFiltered} · подавлено ${stats.dnsSuppressed}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -118,30 +111,31 @@ private fun StatTile(
     title: String,
     value: String,
     detail: String,
-    color: Color,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.labelSmall, color = color)
+            Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 value,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    fontFeatureSettings = "tnum",
+                ),
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 detail,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

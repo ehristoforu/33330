@@ -74,42 +74,31 @@ data class NavItem(
 )
 
 @Composable
-private fun appSectionCardColor(): Color {
-    val colors = MaterialTheme.colorScheme
-    val isDark = colors.background.luminance() < 0.22f
-    return if (isDark) {
-        lerp(colors.surface, colors.primaryContainer, 0.10f)
-    } else {
-        lerp(colors.surface, colors.primaryContainer, 0.16f)
-    }
-}
+private fun appSectionCardColor(): Color = MaterialTheme.colorScheme.surface
 
 @Composable
-private fun appSectionCardBorderColor(): Color {
-    val colors = MaterialTheme.colorScheme
-    return colors.primary.copy(alpha = if (colors.background.luminance() < 0.22f) 0.18f else 0.14f)
-}
+private fun appSectionCardBorderColor(): Color =
+    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
 @Composable
 fun AppSectionCard(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(12.dp),
     border: BorderStroke? = null,
     color: Color? = null,
     shadowElevation: Dp? = null,
     tonalElevation: Dp? = null,
-    shape: Shape = RoundedCornerShape(20.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.22f
     Surface(
         shape = shape,
         color = color ?: appSectionCardColor(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = border ?: BorderStroke(1.dp, appSectionCardBorderColor()),
-        shadowElevation = shadowElevation ?: if (isDark) 3.dp else 6.dp,
-        tonalElevation = tonalElevation ?: if (isDark) 0.dp else 1.dp,
+        shadowElevation = shadowElevation ?: 0.dp,
+        tonalElevation = tonalElevation ?: 0.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -124,75 +113,11 @@ fun AppSectionCard(
 
 @Composable
 fun AppBackdrop(modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val isDark = colors.background.luminance() < 0.22f
-    val baseBrush = remember(colors.background, colors.surface, colors.surfaceVariant) {
-        Brush.verticalGradient(
-            colors = if (isDark) {
-                listOf(
-                    lerp(colors.background, colors.surface, 0.18f),
-                    colors.background,
-                    lerp(colors.surfaceVariant, colors.background, 0.72f),
-                )
-            } else {
-                listOf(
-                    lerp(colors.background, colors.surface, 0.78f),
-                    colors.background,
-                    lerp(colors.surfaceVariant, colors.background, 0.30f),
-                )
-            },
-        )
-    }
-    val topOrbGlow = if (isDark) {
-        colors.primary.copy(alpha = 0.045f)
-    } else {
-        lerp(colors.primary, colors.primaryContainer, 0.72f).copy(alpha = 0.22f)
-    }
-    val leftGlow = if (isDark) {
-        colors.tertiary.copy(alpha = 0.03f)
-    } else {
-        lerp(colors.tertiary, colors.secondaryContainer, 0.74f).copy(alpha = 0.16f)
-    }
-    val bottomGlow = if (isDark) {
-        colors.primary.copy(alpha = 0.03f)
-    } else {
-        lerp(colors.secondary, colors.primaryContainer, 0.70f).copy(alpha = 0.14f)
-    }
-    val lightOrbOutline = colors.outlineVariant.copy(alpha = 0.18f)
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(baseBrush),
-    ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .offset(x = (-86).dp, y = (-126).dp)
-                .size(258.dp)
-                .clip(CircleShape)
-                .background(topOrbGlow)
-                .then(if (isDark) Modifier else Modifier.border(1.dp, lightOrbOutline, CircleShape)),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = (-44).dp, y = 28.dp)
-                .size(146.dp)
-                .clip(CircleShape)
-                .background(leftGlow)
-                .then(if (isDark) Modifier else Modifier.border(1.dp, lightOrbOutline.copy(alpha = 0.22f), CircleShape)),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 62.dp, y = (-208).dp)
-                .size(198.dp)
-                .clip(CircleShape)
-                .background(bottomGlow)
-                .then(if (isDark) Modifier else Modifier.border(1.dp, lightOrbOutline.copy(alpha = 0.20f), CircleShape)),
-        )
-    }
+            .background(MaterialTheme.colorScheme.background),
+    )
 }
 
 @SuppressLint("UnusedBoxWithConstraintsScope")
@@ -209,23 +134,11 @@ fun ProxyNavigationBar(
 ) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.background.luminance() < 0.22f
-    val selectedColor = colors.primary
-    val unselectedColor = colors.onSurfaceVariant.copy(alpha = 0.55f)
-    val shellColor = if (isDark) {
-        colors.surface.copy(alpha = 0.85f)
-    } else {
-        lerp(colors.surface, colors.surfaceVariant, 0.48f).copy(alpha = 0.96f)
-    }
-    val shellBorder = if (isDark) {
-        colors.outlineVariant.copy(alpha = 0.42f)
-    } else {
-        colors.outline.copy(alpha = 0.16f)
-    }
-    val indicatorColor = if (isDark) {
-        colors.primary.copy(alpha = 0.18f)
-    } else {
-        lerp(colors.primaryContainer, colors.surface, 0.18f).copy(alpha = 0.94f)
-    }
+    val selectedColor = colors.onSurface
+    val unselectedColor = colors.onSurfaceVariant
+    val shellColor = colors.surface
+    val shellBorder = colors.onSurface.copy(alpha = 0.08f)
+    val indicatorColor = colors.onSurface.copy(alpha = 0.08f)
     val indicatorIndex = remember { Animatable(0f) }
     val selectedVisualIndex = navItems.indexOfFirst { it.id == selectedTab }.coerceAtLeast(0)
     val dragVisualIndex = indicatorIndex.value
@@ -234,7 +147,7 @@ fun ProxyNavigationBar(
         if (dragTargetIndex !in navItems.indices) {
             indicatorIndex.animateTo(
                 targetValue = selectedVisualIndex.toFloat(),
-                animationSpec = tween(durationMillis = 480, easing = CubicBezierEasing(0.2f, 0.9f, 0.24f, 1f)),
+                animationSpec = tween(durationMillis = 220, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)),
             )
         }
     }
@@ -250,31 +163,31 @@ fun ProxyNavigationBar(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        val trackPadding = 8.dp
+        val trackPadding = 4.dp
         val itemWidth = (maxWidth - trackPadding * 2) / navItems.size.coerceAtLeast(1)
         val indicatorOffset = trackPadding + itemWidth * dragVisualIndex
 
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(16.dp),
             color = shellColor,
             border = BorderStroke(1.dp, shellBorder),
             tonalElevation = 0.dp,
-            shadowElevation = if (isDark) 10.dp else 8.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp),
+                    .height(56.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = indicatorColor,
                     modifier = Modifier
                         .offset { IntOffset(x = indicatorOffset.roundToPx(), y = 0) }
-                        .padding(vertical = 8.dp)
+                        .padding(vertical = 4.dp)
                         .width(itemWidth)
                         .fillMaxHeight(),
                 ) {}
@@ -301,7 +214,7 @@ fun ProxyNavigationBar(
                                 Icon(
                                     imageVector = item.icon,
                                     contentDescription = item.label,
-                                    modifier = Modifier.size(23.dp),
+                                    modifier = Modifier.size(20.dp),
                                     tint = iconColor,
                                 )
                                 if (item.id == 4 && unreadErrors > 0) {
@@ -317,8 +230,8 @@ fun ProxyNavigationBar(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = item.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.1.sp),
-                                fontWeight = if (emphasis > 0.55f) FontWeight.SemiBold else FontWeight.Normal,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                fontWeight = if (emphasis > 0.55f) FontWeight.Medium else FontWeight.Normal,
                                 color = iconColor.copy(alpha = if (emphasis > 0.4f) 1f else 0.55f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -357,7 +270,7 @@ fun SegmentedModeSwitch(
             options.forEach { opt ->
                 val active = opt.value == selected
                 val bg by animateColorAsState(
-                    targetValue = if (active) colors.primary else Color.Transparent,
+                    targetValue = if (active) colors.onSurface.copy(alpha = 0.08f) else Color.Transparent,
                     animationSpec = tween(200),
                     label = "seg_bg",
                 )
@@ -382,7 +295,7 @@ fun SegmentedModeSwitch(
                         Text(
                             text = opt.label,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (active) FontWeight.Medium else FontWeight.Medium,
                             color = if (enabled) fg else fg.copy(alpha = 0.5f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -405,37 +318,37 @@ fun ProtocolChip(
 ) {
     val colors = MaterialTheme.colorScheme
     val bg = when {
-        isError -> colors.errorContainer
-        selected -> colors.primary
-        else -> colors.surfaceVariant.copy(alpha = 0.65f)
+        isError -> colors.surfaceVariant
+        selected -> colors.onSurface
+        else -> colors.surface
     }
     val fg = when {
-        isError -> colors.onErrorContainer
-        selected -> colors.onPrimary
+        isError -> colors.onSurface
+        selected -> colors.surface
         else -> colors.onSurfaceVariant
     }
     val borderColor = when {
         isError -> colors.error.copy(alpha = 0.7f)
-        selected -> colors.primary
-        else -> colors.outlineVariant.copy(alpha = 0.65f)
+        selected -> colors.onSurface
+        else -> colors.onSurface.copy(alpha = 0.12f)
     }
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = bg,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 11.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (enabled) fg else fg.copy(alpha = 0.5f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -454,7 +367,7 @@ fun QrCodeDialog(
     val bitmap = remember(payload) { generateQrBitmap(payload, 512) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.Bold) },
+        title = { Text(title, fontWeight = FontWeight.Medium) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),

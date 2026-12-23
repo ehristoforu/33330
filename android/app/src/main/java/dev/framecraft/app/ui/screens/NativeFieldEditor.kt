@@ -51,7 +51,7 @@ fun NativeSchemaFields(
             Text(
                 field.section,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.primary,
             )
         }

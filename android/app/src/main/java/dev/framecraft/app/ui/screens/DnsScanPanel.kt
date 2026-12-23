@@ -80,7 +80,7 @@ fun DnsScanPanel(
         Text(
             "Сканер резолверов",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
         )
         HintText("Проверяет, какие DNS-резолверы реально работают с выбранным движком. Для CottenDNS и StormDNS используется родной сканер путей, для остальных — UDP-запрос.")
         Text(
@@ -203,7 +203,7 @@ fun DnsScanPanel(
                         vm.notify("Список «${preset.name}» сохранён")
                         saveOpen = false
                     },
-                ) { Text("Сохранить", fontWeight = FontWeight.Bold) }
+                ) { Text("Сохранить", fontWeight = FontWeight.Medium) }
             },
             dismissButton = { TextButton(onClick = { saveOpen = false }) { Text("Отмена") } },
         )

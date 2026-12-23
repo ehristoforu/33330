@@ -191,7 +191,7 @@ fun TorTab(
         ProbeCard(vm = vm)
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Транспорт", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Транспорт", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(TorTransport.AUTO, TorTransport.CUSTOM).forEach { t ->
                     ProtocolChip(
@@ -235,7 +235,7 @@ fun TorTab(
                     Text(
                         "Авто-мосты",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
@@ -282,7 +282,7 @@ fun TorTab(
 
         if (transport == TorTransport.CUSTOM) {
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Свои мосты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Свои мосты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(
                     if (activeGroup.isNotBlank()) "Группа: $activeGroup" else "Группа не выбрана",
                     style = MaterialTheme.typography.bodySmall,
@@ -293,7 +293,7 @@ fun TorTab(
                 } else {
                     bridgeGroups.forEach { (group, list) ->
                         ProtocolChip(
-                            label = (if (group == activeGroup) "✓ " else "") + "$group · ${list.size}",
+                            label = "$group · ${list.size}",
                             selected = group == activeGroup,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -315,7 +315,7 @@ fun TorTab(
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Маскировка Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Маскировка Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text(
                         if (s.torMasking) "Padding, IAT-мусор и строгие порты" else "Выключена",
                         style = MaterialTheme.typography.bodySmall,

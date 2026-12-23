@@ -107,7 +107,7 @@ fun DnsHeroCard(
                         append("Активных резолверов: ")
                         append(if (runtime.activeResolverCount > 0) runtime.activeResolverCount else runtime.activeResolvers.size)
                         if (runtime.standbyResolvers.isNotEmpty()) append(" · в запасе: ${runtime.standbyResolvers.size}")
-                        if (runtime.transportSummary.isNotBlank()) append(" · ${runtime.transportSummary.uppercase()}")
+                        if (runtime.transportSummary.isNotBlank()) append(" · ${runtime.transportSummary.lowercase()}")
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,

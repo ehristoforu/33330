@@ -1,9 +1,6 @@
 package dev.framecraft.app.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import dev.framecraft.app.ui.theme.FrameCraftColors
 import java.util.Locale
 
@@ -24,14 +20,15 @@ fun Pill(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            fontFeatureSettings = "tnum",
+        ),
+        fontWeight = FontWeight.Medium,
         color = tone,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-            .background(tone.copy(alpha = 0.12f), RoundedCornerShape(50))
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+        modifier = modifier,
     )
 }
 
@@ -49,22 +46,15 @@ fun CountryBadge(code: String, modifier: Modifier = Modifier) {
     val c = code.trim().uppercase()
     if (c.isBlank()) return
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
-        Text(countryFlag(c), style = MaterialTheme.typography.labelMedium)
         Text(
-            " $c",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
+            c,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            ),
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-fun countryFlag(code: String): String {
-    val c = code.trim().uppercase()
-    if (c.length != 2 || c.any { it !in 'A'..'Z' }) return ""
-    val first = Character.toChars(0x1F1E6 + (c[0] - 'A'))
-    val second = Character.toChars(0x1F1E6 + (c[1] - 'A'))
-    return String(first) + String(second)
 }
 
 fun countryName(code: String): String =

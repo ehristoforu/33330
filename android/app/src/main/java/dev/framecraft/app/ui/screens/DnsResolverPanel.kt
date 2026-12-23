@@ -46,7 +46,7 @@ fun DnsResolverPanel(
                 Text(
                     "Списки DNS-резолверов",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 Text(
                     selectedProfile?.let { "Профиль: ${it.name.ifBlank { it.protocol }}" } ?: "Профиль не выбран",

@@ -1,9 +1,6 @@
 package dev.framecraft.app.ui.screens
 
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,7 +11,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.framecraft.app.ui.theme.FrameCraftColors
 import kotlinx.coroutines.delay
 
 @Composable
@@ -27,19 +23,16 @@ fun UptimeBadge(connectedSinceMs: Long, modifier: Modifier = Modifier) {
             delay(1000)
         }
     }
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = FrameCraftColors.connected.copy(alpha = 0.18f),
+    Text(
+        text = formatUptime(nowMs - connectedSinceMs),
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            fontFeatureSettings = "tnum",
+        ),
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
-    ) {
-        Text(
-            text = formatUptime(nowMs - connectedSinceMs),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = FrameCraftColors.connected,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
-    }
+    )
 }
 
 fun providerLabel(p: String): String = when (p) {

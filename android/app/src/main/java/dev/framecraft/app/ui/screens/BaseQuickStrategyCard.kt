@@ -47,7 +47,7 @@ fun BaseQuickStrategyCard(
                 Text(
                     "Стратегия · $netLabel",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 Text(
                     if (auto) "$currentLabel · авто" else currentLabel,

@@ -39,7 +39,7 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Проверка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Проверка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(
                     when {
                         running -> "Идёт проверка…"

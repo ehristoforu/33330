@@ -195,7 +195,7 @@ fun TgLocalPanel(vm: AppViewModel) {
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Локальный Telegram-прокси", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Локальный Telegram-прокси", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text(
                         "$displayHost:$displayPort · " +
                             when {

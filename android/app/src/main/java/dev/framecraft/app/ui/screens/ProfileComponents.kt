@@ -47,7 +47,7 @@ internal fun SectionHeader(title: String, count: Int) {
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
         Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -76,7 +76,7 @@ internal fun GroupHeader(
             )
             Spacer(Modifier.width(6.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("$count мост(ов)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             onRename?.let {
@@ -182,7 +182,7 @@ internal fun ProfileCard(
                     text = if (isBridge) profile.name.substringAfterLast(" · ").ifBlank { bridgeLabel(profile.torBridges) }
                     else profile.name.ifBlank { profile.server.host.ifBlank { "Без имени" } },
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -230,7 +230,7 @@ internal fun ProfileCard(
                 )
                 Pill(carrierLabel(profile.carrier), tone = colors.onSurfaceVariant)
                 if (profile.carrier == "turn" || profile.carrier == "direct") {
-                    Pill("${profile.transport.uppercase()} · ${profile.obfs}", tone = colors.onSurfaceVariant)
+                    Pill("${profile.transport.lowercase()} · ${profile.obfs}", tone = colors.onSurfaceVariant)
                 }
             }
         }

@@ -39,7 +39,7 @@ fun MandatoryEmptyState(
     modifier: Modifier = Modifier,
 ) {
     AppSectionCard(modifier = modifier) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         Text(
             text,
             style = MaterialTheme.typography.bodySmall,

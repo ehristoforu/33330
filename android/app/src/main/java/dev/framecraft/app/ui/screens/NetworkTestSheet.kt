@@ -82,7 +82,7 @@ fun NetworkTestSheet(
                         Text(
                             "Рекомендация: ${mode.label}",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                         )
                         Text(
                             current.modeReason,

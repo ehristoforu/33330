@@ -275,7 +275,7 @@ fun NativeDetailsCard(profile: Profile, onEdit: () -> Unit) {
                 Text(
                     nativeProtocolTitle(profile.protocol),
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 Text(
                     "Параметры профиля",
@@ -352,7 +352,7 @@ fun NativeProfileEditorDialog(
                         Text(
                             "Редактор профиля",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                         )
                         Text(
                             nativeProtocolTitle(initial.protocol),
@@ -411,7 +411,7 @@ fun NativeProfileEditorDialog(
                         },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f).height(50.dp),
-                    ) { Text("Активировать", fontWeight = FontWeight.Bold) }
+                    ) { Text("Активировать", fontWeight = FontWeight.Medium) }
                 }
             }
         }

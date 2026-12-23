@@ -33,7 +33,7 @@ fun ModeStatusCard(
             Text(
                 "Движок ${mode.mode}",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
             Text(

@@ -190,7 +190,7 @@ private fun ServerListScreen(
 
             if (hosts.isEmpty()) {
                 AppSectionCard {
-                    Text("Свой VPS для FrameCraft", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Свой VPS для FrameCraft", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text(
                         "SSH-установка серверной части",
                         style = MaterialTheme.typography.bodySmall,
@@ -226,7 +226,7 @@ private fun ServerListScreen(
                                     Text(
                                         text = h.name.ifBlank { h.host },
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -305,7 +305,7 @@ private fun ServerOverviewScreen(
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text("Статус сервера", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Статус сервера", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 if (adminBusy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
             }
             if (!adminError.isNullOrBlank()) {
@@ -500,7 +500,7 @@ private fun AccessListScreen(
                             Text(
                                 text = item.label.ifBlank { item.id },
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                             )
                             Text(
                                 text = "Устройства: ${item.deviceCount}${if (item.maxDevices > 0) "/${item.maxDevices}" else ""} · ↑${formatBytes(item.upBytes)} ↓${formatBytes(item.downBytes)}",
@@ -774,7 +774,7 @@ private fun ServerDeployScreen(
 
         if (deployLog.isNotBlank()) {
             AppSectionCard {
-                Text("Вывод установщика", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Вывод установщика", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Text(
                     text = deployLog.takeLast(3000),
                     fontFamily = FontFamily.Monospace,

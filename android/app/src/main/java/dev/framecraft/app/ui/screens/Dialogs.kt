@@ -118,7 +118,7 @@ fun SettingsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Настройки", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Настройки", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Закрыть") }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -142,10 +142,10 @@ fun SettingsDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (category == 0) {
-                        Text("Обновления", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Обновления", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         UpdateSection()
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        Text("Оформление", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Оформление", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("system" to "Системная", "light" to "Светлая", "dark" to "Тёмная").forEach { (k, label) ->
                                 ProtocolChip(label, s.theme == k, modifier = Modifier.weight(1f)) { vm.setTheme(k) }
@@ -167,7 +167,7 @@ fun SettingsDialog(
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        Text("Резервная копия", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Резервная копия", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         HintText("Экспорт и восстановление настроек, профилей, подписок и мостов через буфер обмена. Поддерживается импорт совместимых резервных копий.")
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
@@ -191,7 +191,7 @@ fun SettingsDialog(
                             ) { Text("Импорт", fontWeight = FontWeight.SemiBold) }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        Text("Сброс", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Сброс", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         HintText("Вернуть тему, сеть, Base, Telegram и остальные параметры к значениям по умолчанию. Профили и входы в аккаунты сохранятся.")
                         OutlinedButton(
                             onClick = { confirmReset = true },
@@ -200,7 +200,7 @@ fun SettingsDialog(
                         ) { Text("Сбросить настройки", fontWeight = FontWeight.SemiBold) }
                     }
                     if (category == 1) {
-                        Text("Сеть и соединение", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Сеть и соединение", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         SettingSwitchRow(
                             title = "Отключать IPv6",
                             subtitle = "Исключить утечки IPv6",
@@ -290,7 +290,7 @@ fun SettingsDialog(
                     }
                     if (category == 3) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        Text("Аккаунты (VK / MAX)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Аккаунты (VK / MAX)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         HintText("Токены хранятся в Android Keystore.")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedButton(onClick = onVkLogin, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).height(46.dp)) {
@@ -315,7 +315,7 @@ fun SettingsDialog(
                     }
                     if (category == 4) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        Text("О сервисе", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("О сервисе", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         Text("FrameCraft v${BuildConfig.VERSION_NAME} · AGPL-3.0-or-later", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         OutlinedButton(
                             onClick = {
@@ -337,14 +337,14 @@ fun SettingsDialog(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(14.dp),
-                ) { Text("Готово", fontWeight = FontWeight.Bold) }
+                ) { Text("Готово", fontWeight = FontWeight.Medium) }
             }
         }
     }
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text("Сбросить настройки?", fontWeight = FontWeight.Bold) },
+            title = { Text("Сбросить настройки?", fontWeight = FontWeight.Medium) },
             text = { Text("Все параметры приложения вернутся к значениям по умолчанию. Профили, серверы и входы в аккаунты сохранятся.") },
             confirmButton = {
                 Button(onClick = {
@@ -383,38 +383,13 @@ private fun SettingSwitchRow(
 }
 
 @Composable
-private fun PaletteCircle(id: String, name: String, hex: Long, current: String, onClick: () -> Unit) {
-    val selected = id == current
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color(hex))
-                .border(
-                    width = if (selected) 3.dp else 1.dp,
-                    color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                    shape = CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(name, style = MaterialTheme.typography.labelSmall)
-    }
-}
-
-@Composable
 fun DiagnosticsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val diag by vm.diag.collectAsStateWithLifecycle()
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Проверка соединения", fontWeight = FontWeight.Bold) },
+        title = { Text("Проверка соединения", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -446,7 +421,7 @@ fun DiagnosticsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                                 modifier = Modifier.size(20.dp),
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("${step.name} (${step.durationMs} мс)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text("${step.name} (${step.durationMs} мс)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
                                 Text(step.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -480,7 +455,7 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Импорт профилей", fontWeight = FontWeight.Bold) },
+        title = { Text("Импорт профилей", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -545,7 +520,7 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Экспорт профиля", fontWeight = FontWeight.Bold) },
+        title = { Text("Экспорт профиля", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -604,7 +579,7 @@ private fun TorProfileEditor(vm: AppViewModel, initial: Profile, onDismiss: () -
     var name by remember { mutableStateOf(initial.name) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Профиль-мост", fontWeight = FontWeight.Bold) },
+        title = { Text("Профиль-мост", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -680,7 +655,7 @@ fun ProfileEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Редактор профиля", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Редактор профиля", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Filled.Close, contentDescription = "Закрыть")
                     }
@@ -702,7 +677,7 @@ fun ProfileEditorDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (p.carrier != "tor") {
-                    Text("Сервер", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text("Сервер", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                     OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(p.server.host, { p = p.copy(server = p.server.copy(host = it.trim())) }, label = { Text("IP / домен") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -735,7 +710,7 @@ fun ProfileEditorDialog(
                     )
                     }
 
-                    Text("Транспорт до сервера", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text("Транспорт до сервера", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                     Box {
                         OutlinedButton(onClick = { carrierMenu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                             Text(carrierLabel(p.carrier))
@@ -756,7 +731,7 @@ fun ProfileEditorDialog(
                     }
 
                     if (p.carrier != "tor") {
-                    Text("Режим ядра", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text("Режим ядра", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                     if (p.carrier == "turn" || p.carrier == "direct") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             ProtocolChip("Сырой IP (raw)", p.mode == "raw", modifier = Modifier.weight(1f)) { p = p.copy(mode = "raw") }
@@ -772,7 +747,7 @@ fun ProfileEditorDialog(
                     }
 
                     if (p.carrier == "turn") {
-                        Text("Провайдер TURN", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Провайдер TURN", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         Box {
                             OutlinedButton(onClick = { providerMenu = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                                 Text(providerLabel(p.provider))
@@ -831,7 +806,7 @@ fun ProfileEditorDialog(
                     }
 
                     if (p.carrier == "turn" || p.carrier == "direct") {
-                        Text("Обфускация", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Обфускация", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             ProtocolChip("ChaCha20", p.obfs == "rtp-chacha", modifier = Modifier.weight(1f)) { p = p.copy(obfs = "rtp-chacha") }
                             ProtocolChip("Голос + видео", p.obfs == "rtp-unified", modifier = Modifier.weight(1f)) { p = p.copy(obfs = "rtp-unified") }
@@ -854,7 +829,7 @@ fun ProfileEditorDialog(
                     }
 
                     if (p.carrier == "s3") {
-                        Text("S3 параметры", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("S3 параметры", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         OutlinedTextField(p.s3.endpoint, { p = p.copy(s3 = p.s3.copy(endpoint = it.trim())) }, label = { Text("Endpoint (https://storage.yandexcloud.net)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(p.s3.region, { p = p.copy(s3 = p.s3.copy(region = it.trim())) }, label = { Text("Region") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -866,7 +841,7 @@ fun ProfileEditorDialog(
                     }
 
                     if (p.carrier.startsWith("room-") || p.carrier == "telemost") {
-                        Text("Room / WebSocket канал", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Room / WebSocket канал", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         OutlinedTextField(p.room.url, { p = p.copy(room = p.room.copy(url = it.trim())) }, label = { Text("Room / WebSocket URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(p.room.token, { p = p.copy(room = p.room.copy(token = it.trim())) }, label = { Text("Room token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
@@ -909,7 +884,7 @@ fun ProfileEditorDialog(
                         onClick = { vm.saveProfile(p); vm.setActive(p.id); onDismiss() },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f).height(50.dp),
-                    ) { Text("Активировать", fontWeight = FontWeight.Bold) }
+                    ) { Text("Активировать", fontWeight = FontWeight.Medium) }
                 }
             }
         }

@@ -31,13 +31,12 @@ import androidx.compose.ui.unit.dp
 import dev.framecraft.app.tor.EXIT_COUNTRIES
 import dev.framecraft.app.tor.exitCountryByCode
 import dev.framecraft.app.tor.normalizeExitCode
-import dev.framecraft.app.ui.components.countryFlag
 import dev.framecraft.app.ui.components.countryName
 
 fun exitCountryLabel(code: String): String {
     val c = normalizeExitCode(code) ?: return "Мир / авто"
     val name = exitCountryByCode(c)?.name ?: countryName(c)
-    return "${countryFlag(c)} $name ($c)"
+    return "$name ($c)"
 }
 
 @Composable
@@ -67,7 +66,7 @@ internal fun ExitCountryDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 CountryRow(
-                    flag = "🌍",
+                    flag = "ALL",
                     title = "Мир / авто",
                     subtitle = "Без ограничения страны выхода",
                     selected = selected == null,
@@ -76,7 +75,7 @@ internal fun ExitCountryDialog(
                 LazyColumn(Modifier.fillMaxWidth()) {
                     items(list, key = { it.code }) { c ->
                         CountryRow(
-                            flag = countryFlag(c.code),
+                            flag = c.code,
                             title = c.name,
                             subtitle = c.code,
                             selected = selected == c.code,
@@ -102,16 +101,23 @@ private fun CountryRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(flag, style = MaterialTheme.typography.titleMedium)
-        androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+        Text(
+            flag,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(32.dp),
+        )
+        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -230,7 +230,7 @@ fun TunnelTab(
                                 text = {
                                     Text(
                                         text = p.name.ifBlank { p.server.host },
-                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                                        fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal,
                                         color = if (sel) colors.primary else colors.onSurface,
                                     )
                                 },
@@ -261,7 +261,7 @@ fun TunnelTab(
                     Text(
                         "Параметры TURN",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
                     )
                     Box {
@@ -323,7 +323,7 @@ fun TunnelTab(
                 Text(
                     "Параметры ${nativeProtocolTitle(protocol)}",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (showTeamsChoice || protocol == "mrtt") {

@@ -57,7 +57,7 @@ fun DnsSubscriptionsPanel(vm: AppViewModel) {
                 Text(
                     "DNS-подписки",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 Text(
                     if (subscriptions.isEmpty()) "Нет добавленных подписок"
@@ -121,7 +121,7 @@ private fun DnsSubscriptionCard(
                 Text(
                     sub.name.ifBlank { "DNS-подписка" },
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

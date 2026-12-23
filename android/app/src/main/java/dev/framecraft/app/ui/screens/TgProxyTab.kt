@@ -83,7 +83,7 @@ fun TgProxyTab(vm: AppViewModel) {
             Text(
                 "Режим работы",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

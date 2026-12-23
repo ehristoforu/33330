@@ -67,7 +67,7 @@ internal fun LogRow(
             text = if (timestamp > 0) timeFormat.format(Date(timestamp)) else "--:--:--",
             color = colors.onSurfaceVariant,
             fontFamily = FontFamily.Monospace,
-            fontSize = 9.5.sp,
+            fontSize = 11.sp,
             modifier = Modifier.width(56.dp).padding(top = 2.dp),
         )
         Box(
@@ -93,7 +93,7 @@ internal fun LogRow(
                 color = colors.onSurfaceVariant,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
             )
         }
     }

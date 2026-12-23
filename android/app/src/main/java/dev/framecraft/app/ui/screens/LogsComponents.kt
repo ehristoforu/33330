@@ -76,7 +76,7 @@ internal fun LastCommandCard(
             Text(
                 "Последняя команда",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
             Pill(statusLabel, tone = statusTone)
@@ -134,7 +134,7 @@ internal fun FatalErrorCard(
             Text(
                 "Ошибка",
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 color = colors.onErrorContainer,
                 modifier = Modifier.weight(1f),
             )

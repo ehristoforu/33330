@@ -60,7 +60,7 @@ fun DnsMainPanel(
                 Text(
                     "DNS-профиль",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -100,7 +100,7 @@ fun DnsMainPanel(
             Text(
                 "Резолверы",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
             )
             Text(
                 resolver?.let { "${it.name} · ${it.servers.size} серверов" } ?: "Список не выбран",
@@ -140,7 +140,7 @@ private fun DnsSpeedCard(speedMode: String, onSelect: (String) -> Unit) {
         Text(
             "Скорость DNS",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -174,7 +174,7 @@ private fun DnsProxyCard(vm: AppViewModel, cfg: AppConfig) {
                 Text(
                     "HTTP-прокси",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 Text(
                     when {
