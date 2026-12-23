@@ -3,9 +3,11 @@ package dev.framecraft.app.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.theme.FrameCraftColors
 
 @Composable
 fun NetModeSwitch(
@@ -33,14 +35,12 @@ fun NetModeSwitch(
         ProtocolChip("Turn", mode != "tor" && mode != "base" && mode != "dns", modifier = Modifier.weight(1f)) {
             if (enabled) onChange("tunnel")
         }
-        val tgLabel = buildString {
-            append("TG")
-            when {
-                tgBusy -> append("…")
-                tgRunning -> append(" •")
-            }
+        val tgDot = when {
+            tgBusy -> MaterialTheme.colorScheme.primary
+            tgRunning -> FrameCraftColors.connected
+            else -> null
         }
-        ProtocolChip(tgLabel, tgOpen, modifier = Modifier.weight(1f)) {
+        ProtocolChip("TG", tgOpen, dotColor = tgDot, modifier = Modifier.weight(1f)) {
             onTgClick()
         }
     }

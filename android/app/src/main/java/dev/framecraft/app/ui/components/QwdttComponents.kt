@@ -138,7 +138,7 @@ fun ProxyNavigationBar(
     val unselectedColor = colors.onSurfaceVariant
     val shellColor = colors.surface
     val shellBorder = colors.onSurface.copy(alpha = 0.08f)
-    val indicatorColor = colors.onSurface.copy(alpha = 0.08f)
+    val indicatorColor = colors.onSurface.copy(alpha = 0.14f)
     val indicatorIndex = remember { Animatable(0f) }
     val selectedVisualIndex = navItems.indexOfFirst { it.id == selectedTab }.coerceAtLeast(0)
     val dragVisualIndex = indicatorIndex.value
@@ -185,6 +185,7 @@ fun ProxyNavigationBar(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = indicatorColor,
+                    border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.18f)),
                     modifier = Modifier
                         .offset { IntOffset(x = indicatorOffset.roundToPx(), y = 0) }
                         .padding(vertical = 4.dp)
@@ -237,6 +238,70 @@ fun ProxyNavigationBar(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+data class SwitchOption(val value: String, val label: String)
+
+@Composable
+fun SegmentedModeSwitch(
+    options: List<SwitchOption>,
+    selected: String,
+    enabled: Boolean = true,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceVariant.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            options.forEach { opt ->
+                val active = opt.value == selected
+                val bg by animateColorAsState(
+                    targetValue = if (active) colors.onSurface.copy(alpha = 0.14f) else Color.Transparent,
+                    animationSpec = tween(200),
+                    label = "seg_bg",
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (active) colors.onSurface else colors.onSurfaceVariant,
+                    animationSpec = tween(200),
+                    label = "seg_fg",
+                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = bg,
+                    border = if (active) BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.28f)) else null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = enabled) { onSelect(opt.value) },
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = opt.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (enabled) fg else fg.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -313,23 +378,24 @@ fun ProtocolChip(
     selected: Boolean,
     enabled: Boolean = true,
     isError: Boolean = false,
+    dotColor: Color? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val bg = when {
         isError -> colors.surfaceVariant
-        selected -> colors.onSurface
+        selected -> colors.onSurface.copy(alpha = 0.14f)
         else -> colors.surface
     }
     val fg = when {
         isError -> colors.onSurface
-        selected -> colors.surface
+        selected -> colors.onSurface
         else -> colors.onSurfaceVariant
     }
     val borderColor = when {
         isError -> colors.error.copy(alpha = 0.7f)
-        selected -> colors.onSurface
+        selected -> colors.onSurface.copy(alpha = 0.28f)
         else -> colors.onSurface.copy(alpha = 0.12f)
     }
     Surface(
@@ -353,6 +419,15 @@ fun ProtocolChip(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+            }
         }
     }
 }
