@@ -196,7 +196,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 	failure := 0
 	usedDirect := false
 	validate := isTLSClientHello(initial) || isHTTPRequest(initial)
-	if target.Port == 443 && e.deadCDNIP(target.effectiveIP()) {
+	if target.Port == 443 && e.isDeadCDNIP(target.effectiveIP()) {
 		e.recordFlow(host, target, "tcp", "deadcdn", -1)
 		_ = client.Close()
 		return

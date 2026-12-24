@@ -133,7 +133,7 @@ func (e *Engine) noteDeadCDNFailure(host string, ip netip.Addr) bool {
 	return false
 }
 
-func (e *Engine) deadCDNIP(ip netip.Addr) bool {
+func (e *Engine) isDeadCDNIP(ip netip.Addr) bool {
 	if e == nil || e.deadCDNIP == nil {
 		return false
 	}
