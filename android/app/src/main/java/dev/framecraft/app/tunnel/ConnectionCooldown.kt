@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 object ConnectionCooldown {
-    const val DELAY_MS = 3000L
+    const val DELAY_MS = 2000L
 
     private val _untilMs = MutableStateFlow(0L)
     val untilMs: StateFlow<Long> = _untilMs
