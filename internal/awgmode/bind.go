@@ -26,6 +26,7 @@ type reservedBind struct {
 	h1       uint32
 	h2       uint32
 	h4       uint32
+	custom   []string
 }
 
 func newReservedBind(cfg Config) *reservedBind {
@@ -43,6 +44,7 @@ func newReservedBind(cfg Config) *reservedBind {
 		h1:       cfg.Awg.H1,
 		h2:       cfg.Awg.H2,
 		h4:       cfg.Awg.H4,
+		custom:   []string{cfg.Awg.I1, cfg.Awg.I2, cfg.Awg.I3, cfg.Awg.I4, cfg.Awg.I5},
 	}
 }
 
@@ -102,7 +104,9 @@ func (b *reservedBind) Send(bufs [][]byte, endpoint conn.Endpoint) error {
 	}
 	out := make([][]byte, 0, len(bufs)+8)
 	if prepend {
-		out = append(out, buildStealthDecoys(b.preset, b.jc, b.jmin, b.jmax, seed64())...)
+		seed := seed64()
+		out = append(out, buildCustomDecoys(b.custom, seed)...)
+		out = append(out, buildStealthDecoys(b.preset, b.jc, b.jmin, b.jmax, seed)...)
 	}
 	for _, pkt := range bufs {
 		if stampOn {

@@ -131,6 +131,16 @@ func (c Config) Validate() error {
 	if c.MTU != 0 && (c.MTU < 576 || c.MTU > 1500) {
 		return fmt.Errorf("mtu: 576..1500")
 	}
+	for name, spec := range map[string]string{
+		"i1": c.Awg.I1, "i2": c.Awg.I2, "i3": c.Awg.I3, "i4": c.Awg.I4, "i5": c.Awg.I5,
+	} {
+		if strings.TrimSpace(spec) == "" {
+			continue
+		}
+		if err := ValidateCPS(spec); err != nil {
+			return fmt.Errorf("awg.%s: %w", name, err)
+		}
+	}
 	return nil
 }
 
