@@ -122,3 +122,13 @@
 ## Проверка результата
 
 Каждый этап: статическая проверка локально (`gofmt`, `git diff --check`), затем GitHub CI (`go test -race ./...`, Android unit tests + debug APK) и отдельные новые тесты. Этап считается закрытым только при зелёном CI и наличии тестов/бенчмарков на новое поведение. Финальный чек-лист паритета: все split-режимы и anti-shaping, Smart-DNS приоритеты и синтез, 3-фазный WARP, L3-маршрутизация, TSPU-автопилот и triplet-память, плюс эксклюзивные мульти-транспорт и серверные протоколы FrameCraft.
+
+## Статус реализации
+
+- Этап 1 DPI: PQ-TLS/классификатор ответов, MSS clamp, SYN/TLS blackhole tracker, dead video CDN failover по SNI-кластерам, Happy Eyeballs (`--race-groups`), DPI-симулятор в тестах, fuzz/bench — реализовано.
+- Этап 2 Smart-DNS: 0-мс синтез (YouTube/AI/Game), degraded media filter, pinning, DoT fallback, no-fallback режим, кэш TTL, счётчики в телеметрии — реализовано.
+- Этап 3 WARP/AWG: 3-фазный селектор, phase cache/network key wired в Android, STUN burst, кастомные CPS-пакеты I1..I5, валидация `.conf`, HTTP/2-слот Phase2 реализован в MASQUE-движке и Auto WARP fallback — реализовано.
+- Этап 4 TUN/L3: MSS clamp, ICMP port unreachable, IPv6 guard (`--no-ipv6` из Android), единый L3-dispatcher с DNS-выученными IP-правилами, статический WARP split — реализовано.
+- Этап 5 Автопилот: TSPU-классификатор, синтезатор каскада, genome learner, triplet store, Android-интеграция — реализовано.
+- Этап 6 Эксклюзив: per-domain правила direct/warp/block/dpi, flow inspector + Android UI с закреплением правила в один тап, диагностика Base — реализовано; MASQUE/AWG остаются на своих нативных движках.
+- Этап 7 Инженерия: fuzz smoke и 16 КБ ELF проверка в CI, APK/размер библиотек, race-тесты, бенчмарки, DPI-симулятор — реализовано.
