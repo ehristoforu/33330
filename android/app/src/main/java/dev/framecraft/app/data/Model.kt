@@ -335,6 +335,7 @@ data class AppSettings(
     val masqueDnsCategories: String = "ai,games",
     val masqueSmartDomains: String = "",
     val engineRaceGroups: Boolean = true,
+    val engineHrr: Boolean = false,
     val engineDnsNoFallback: Boolean = false,
     val engineAiDnsIp: String = "",
     val engineGameDnsIp: String = "",
@@ -511,6 +512,7 @@ data class AppConfig(
             put("masqueDnsCategories", settings.masqueDnsCategories)
             put("masqueSmartDomains", settings.masqueSmartDomains)
             put("engineRaceGroups", settings.engineRaceGroups)
+            put("engineHrr", settings.engineHrr)
             put("engineDnsNoFallback", settings.engineDnsNoFallback)
             put("engineAiDnsIp", settings.engineAiDnsIp)
             put("engineGameDnsIp", settings.engineGameDnsIp)
@@ -720,6 +722,7 @@ data class AppConfig(
                         .joinToString(","),
                     masqueSmartDomains = s.optString("masqueSmartDomains", "").trim().take(1024),
                     engineRaceGroups = s.optBoolean("engineRaceGroups", true),
+                    engineHrr = s.optBoolean("engineHrr", false),
                     engineDnsNoFallback = s.optBoolean("engineDnsNoFallback", false),
                     engineAiDnsIp = s.optString("engineAiDnsIp", "").trim().take(64),
                     engineGameDnsIp = s.optString("engineGameDnsIp", "").trim().take(64),

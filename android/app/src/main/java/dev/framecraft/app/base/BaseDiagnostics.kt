@@ -28,6 +28,10 @@ data class DesyncStats(
     val dnsFiltered: Long = 0L,
     val youtubeDns: Long = 0L,
     val smartSynths: Long = 0L,
+    val aiProxyDead: Long = 0L,
+    val diverseDns: Long = 0L,
+    val fullTunnelDnsCache: Long = 0L,
+    val observedGgc: Long = 0L,
     val quicDropped: Long = 0L,
     val cascadeFails: Long = 0L,
     val groups: List<DesyncGroupStat>,
@@ -78,6 +82,10 @@ object BaseDiagnostics {
             dnsFiltered = root.optLong("dnsFiltered"),
             youtubeDns = root.optLong("youtubeDns"),
             smartSynths = root.optLong("smartSynths"),
+            aiProxyDead = root.optLong("aiProxyDead"),
+            diverseDns = root.optLong("diverseDns"),
+            fullTunnelDnsCache = root.optLong("fullTunnelDnsCache"),
+            observedGgc = root.optLong("observedGgc"),
             quicDropped = root.optLong("quicDropped"),
             cascadeFails = root.optLong("cascadeFails"),
             groups = groups,
@@ -94,6 +102,9 @@ object BaseDiagnostics {
             add("DNS-резерв=${stats.dnsFallback}")
             add("YouTube-DNS=${stats.youtubeDns}")
             add("Smart-DNS=${stats.smartSynths}")
+            add("AI-dead=${stats.aiProxyDead}")
+            add("Diverse-DNS=${stats.diverseDns}")
+            add("GGC=${stats.observedGgc}")
             add("QUIC-drop=${stats.quicDropped}")
             add("каскад-сбои=${stats.cascadeFails}")
         }.joinToString(" · ")

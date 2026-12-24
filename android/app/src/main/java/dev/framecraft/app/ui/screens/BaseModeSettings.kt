@@ -126,6 +126,12 @@ internal fun ModeAdvancedSettings(
                 onChange = { v -> onSave { it.copy(engineRaceGroups = v) } },
             )
             SwitchRow(
+                title = "HRR multi-record split",
+                checked = settings.engineHrr,
+                enabled = enabled,
+                onChange = { v -> onSave { it.copy(engineHrr = v) } },
+            )
+            SwitchRow(
                 title = "DNS без plaintext fallback",
                 checked = settings.engineDnsNoFallback,
                 enabled = enabled,

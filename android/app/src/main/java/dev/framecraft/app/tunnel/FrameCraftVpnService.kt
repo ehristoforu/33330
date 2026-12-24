@@ -945,6 +945,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun engineFeatureArgs(settings: dev.framecraft.app.data.AppSettings): List<String> {
         val args = mutableListOf<String>()
         if (settings.engineRaceGroups) args += "--race-groups"
+        if (settings.engineHrr) args += "--hrr"
         if (settings.engineDnsNoFallback) args += "--dns-no-fallback"
         if (settings.blockIPv6) args += "--no-ipv6"
         if (settings.engineAiDnsIp.isNotBlank()) args += listOf("--ai-dns-ip", settings.engineAiDnsIp)
@@ -1041,7 +1042,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     val o = runCatching { org.json.JSONObject(json) }.getOrNull()
                     if (o != null) {
                         CoreController.log(
-                            "[base] обработка: tx=${o.optLong("txBytes")} rx=${o.optLong("rxBytes")} · TCP ${o.optLong("activeTcp")}/${o.optLong("totalTcp")} · UDP ${o.optLong("totalUdp")} · DoH ${o.optLong("dohQueries")}/${o.optLong("dnsFallback")} · QUIC-drop ${o.optLong("quicDropped")} · каскад-сбои ${o.optLong("cascadeFails")}",
+                            "[base] обработка: tx=${o.optLong("txBytes")} rx=${o.optLong("rxBytes")} · TCP ${o.optLong("activeTcp")}/${o.optLong("totalTcp")} · UDP ${o.optLong("totalUdp")} · DoH ${o.optLong("dohQueries")}/${o.optLong("dnsFallback")} · Smart-DNS ${o.optLong("smartSynths")} · AI-dead ${o.optLong("aiProxyDead")} · GGC ${o.optLong("observedGgc")} · QUIC-drop ${o.optLong("quicDropped")} · каскад-сбои ${o.optLong("cascadeFails")}",
                         )
                     }
                 }
