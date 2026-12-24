@@ -946,6 +946,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         val args = mutableListOf<String>()
         if (settings.engineRaceGroups) args += "--race-groups"
         if (settings.engineDnsNoFallback) args += "--dns-no-fallback"
+        if (settings.blockIPv6) args += "--no-ipv6"
         if (settings.engineAiDnsIp.isNotBlank()) args += listOf("--ai-dns-ip", settings.engineAiDnsIp)
         if (settings.engineGameDnsIp.isNotBlank()) args += listOf("--game-dns-ip", settings.engineGameDnsIp)
         if (settings.engineYoutubeProxyIp.isNotBlank()) args += listOf("--youtube-proxy-ip", settings.engineYoutubeProxyIp)
