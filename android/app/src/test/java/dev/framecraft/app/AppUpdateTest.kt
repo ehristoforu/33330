@@ -32,6 +32,26 @@ class AppUpdateTest {
     }
 
     @Test
+    fun releasesListParsing() {
+        val json = """
+            [
+              {"tag_name":"v1.9.11","body":"- fix","prerelease":false,"published_at":"2026-12-24T20:00:00Z",
+               "assets":[{"name":"framecraft-1.9.11.apk","browser_download_url":"https://x/a.apk"},
+                         {"name":"SHA256SUMS","browser_download_url":"https://x/s"}]},
+              {"tag_name":"v1.9.10","body":"old","prerelease":true,"draft":false,
+               "assets":[{"name":"framecraft-1.9.10.apk","browser_download_url":"https://x/b.apk"}]},
+              {"tag_name":"v1.9.9","draft":true,
+               "assets":[{"name":"framecraft-1.9.9.apk","browser_download_url":"https://x/c.apk"}]},
+              {"tag_name":"v1.9.8","body":"no apk","assets":[]}
+            ]
+        """.trimIndent()
+        val list = AppUpdate.parseReleases(json)
+        assertEquals(listOf("1.9.11", "1.9.10"), list.map { it.version })
+        assertEquals("2026-12-24T20:00:00Z", list[0].publishedAt)
+        assertTrue(list[1].prerelease)
+    }
+
+    @Test
     fun checksumLookup() {
         val sums = "abc  framecraft.apk\ndef  other.apk\n"
         assertEquals("abc", AppUpdate.parseChecksums(sums))

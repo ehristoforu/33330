@@ -19,11 +19,13 @@ data class ReleaseInfo(
     val apkName: String,
     val apkUrl: String,
     val shaUrl: String,
+    val publishedAt: String = "",
 )
 
 object AppUpdate {
     const val REPO = "ehristoforu/33330"
     const val API = "https://api.github.com/repos/$REPO/releases/latest"
+    const val RELEASES_API = "https://api.github.com/repos/$REPO/releases?per_page=50"
     const val APK_NAME = "framecraft.apk"
 
     fun isNewerVersion(candidate: String, current: String): Boolean {
@@ -72,7 +74,19 @@ object AppUpdate {
             apkName = apkName.ifBlank { APK_NAME },
             apkUrl = apk,
             shaUrl = sha,
+            publishedAt = o.optString("published_at"),
         )
+    }
+
+    fun parseReleases(json: String): List<ReleaseInfo> {
+        val arr = runCatching { org.json.JSONArray(json) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<ReleaseInfo>(arr.length())
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            if (item.optBoolean("draft", false)) continue
+            parseRelease(item.toString())?.let { out += it }
+        }
+        return out
     }
 
     fun parseChecksums(text: String, name: String = APK_NAME): String? =
@@ -82,65 +96,18 @@ object AppUpdate {
             ?.get(0)
 
     fun fetchLatest(timeoutMs: Int = 15_000): Result<ReleaseInfo> = runCatching {
-        val conn = URL(API).openConnection() as HttpURLConnection
-        conn.setRequestProperty("User-Agent", "FrameCraft-Android")
-        conn.setRequestProperty("Accept", "application/vnd.github+json")
-        conn.connectTimeout = timeoutMs
-        conn.readTimeout = timeoutMs
-        val body = try {
-            if (conn.responseCode !in 200..299) throw IllegalStateException("GitHub HTTP ${conn.responseCode}")
-            conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        } finally {
-            conn.disconnect()
-        }
+        val body = readText(API, timeoutMs)
         parseRelease(body) ?: throw IllegalStateException("в релизе нет APK")
     }
 
-    fun download(
-        ctx: Context,
-        info: ReleaseInfo,
-        timeoutMs: Int = 60_000,
-        onProgress: (Int) -> Unit = {},
-    ): Result<File> = runCatching {
-        val expected = if (info.shaUrl.isNotBlank()) {
-            runCatching { readText(info.shaUrl, timeoutMs) }.getOrNull()?.let { parseChecksums(it, info.apkName) }
-        } else {
-            null
-        }
-        val dir = File(ctx.cacheDir, "update").apply { mkdirs() }
-        val out = File(dir, APK_NAME)
-        val conn = URL(info.apkUrl).openConnection() as HttpURLConnection
-        conn.setRequestProperty("User-Agent", "FrameCraft-Android")
-        conn.connectTimeout = timeoutMs
-        conn.readTimeout = timeoutMs
-        try {
-            if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
-            val total = conn.contentLengthLong
-            var done = 0L
-            conn.inputStream.use { input ->
-                out.outputStream().use { output ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        output.write(buf, 0, n)
-                        done += n
-                        if (total > 0) onProgress(((done * 100) / total).toInt().coerceIn(0, 100))
-                    }
-                }
-            }
-            onProgress(100)
-        } finally {
-            conn.disconnect()
-        }
-        if (expected != null) {
-            val actual = sha256(out)
-            if (!actual.equals(expected, ignoreCase = true)) {
-                out.delete()
-                throw IllegalStateException("SHA-256 не совпал")
-            }
-        }
-        out
+    fun fetchReleases(timeoutMs: Int = 15_000): Result<List<ReleaseInfo>> = runCatching {
+        val body = readText(RELEASES_API, timeoutMs)
+        parseReleases(body).ifEmpty { throw IllegalStateException("в релизах нет APK") }
+    }
+
+    fun fetchChecksum(info: ReleaseInfo, timeoutMs: Int = 8_000): String? {
+        if (info.shaUrl.isBlank()) return null
+        return runCatching { parseChecksums(readText(info.shaUrl, timeoutMs), info.apkName) }.getOrNull()
     }
 
     fun install(ctx: Context, apk: File) {
@@ -163,9 +130,13 @@ object AppUpdate {
         if (a.isEmpty() || a != b) throw IllegalStateException("Подпись APK не совпадает с установленной")
     }
 
-    private fun readText(url: String, timeoutMs: Int): String {
+    internal fun readText(url: String, timeoutMs: Int): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.setRequestProperty("User-Agent", "FrameCraft-Android")
+        conn.setRequestProperty(
+            "Accept",
+            if (url.contains("api.github.com")) "application/vnd.github+json" else "*/*",
+        )
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
         return try {
@@ -176,7 +147,7 @@ object AppUpdate {
         }
     }
 
-    private fun sha256(file: File): String {
+    internal fun sha256(file: File): String {
         val md = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buf = ByteArray(8192)

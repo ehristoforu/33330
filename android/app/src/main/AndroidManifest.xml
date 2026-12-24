@@ -99,6 +99,15 @@
         </service>
 
         <service
+            android:name=".update.UpdateService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="application update download" />
+        </service>
+
+        <service
             android:name=".tunnel.FrameCraftVpnService"
             android:exported="false"
             android:stopWithTask="false"
