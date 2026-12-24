@@ -57,6 +57,9 @@ fun BaseStatusCard(
         val dns = buildList {
             if (stats.dohQueries > 0) add("DoH ${stats.dohQueries}")
             if (stats.dnsFallback > 0) add("резерв ${stats.dnsFallback}")
+            if (stats.smartSynths > 0) add("Smart ${stats.smartSynths}")
+            if (stats.diverseDns > 0) add("diverse ${stats.diverseDns}")
+            if (stats.aiProxyDead > 0) add("AI-dead ${stats.aiProxyDead}")
             if (stats.dohFails + stats.dnsFails > 0) add("ошибок ${stats.dohFails + stats.dnsFails}")
         }
         if (dns.isNotEmpty()) StatusLine("DNS", dns.joinToString(" · "))
@@ -64,6 +67,7 @@ fun BaseStatusCard(
             if (stats.quicDropped > 0) add("QUIC ${stats.quicDropped}")
             if (stats.cascadeFails > 0) add("сбои ${stats.cascadeFails}")
             if (stats.dnsFiltered > 0) add("IP-фильтр ${stats.dnsFiltered}")
+            if (stats.observedGgc > 0) add("GGC ${stats.observedGgc}")
         }
         if (network.isNotEmpty()) StatusLine("Сеть", network.joinToString(" · "))
         BaseGroupsLine(stats)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/binary"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -151,9 +152,7 @@ func TestCustomDoHPortFlagsAndExchange(t *testing.T) {
 		t.Fatalf("dot addr = %s", got)
 	}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var buf [2048]byte
-		n, _ := r.Body.Read(buf[:])
-		body := buf[:n]
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
 		resp := buildDNSResponse("example.com", [4]byte{93, 184, 216, 34})
 		if len(body) >= 2 {
 			resp[0], resp[1] = body[0], body[1]

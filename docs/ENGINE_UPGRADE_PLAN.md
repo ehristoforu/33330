@@ -132,3 +132,10 @@
 - Этап 5 Автопилот: TSPU-классификатор, синтезатор каскада, genome learner, triplet store, Android-интеграция — реализовано.
 - Этап 6 Эксклюзив: per-domain правила direct/warp/block/dpi, flow inspector + Android UI с закреплением правила в один тап, диагностика Base — реализовано; MASQUE/AWG остаются на своих нативных движках.
 - Этап 7 Инженерия: fuzz smoke и 16 КБ ELF проверка в CI, APK/размер библиотек, race-тесты, бенчмарки, DPI-симулятор — реализовано.
+
+## Догон VelaMirel (v1.10.0)
+
+- DPI: promoted-группа после 2 побед, кэш по родительскому домену, кольцо наблюдённых GGC-хостов, HRR multi-record split (`--hrr`).
+- Smart-DNS: health-check AI SNI-прокси (300 с) с фильтрацией мёртвых IP, diverse IPv4 через чистые DoH-пулы, discovery YouTube SNI-прокси, кастомные порты DoH/DoT (`--doh-port`, `--dot-port`), изолированный full-tunnel DNS-кэш.
+- AWG: low-TTL STUN burst (TTL 3–4 через setsockopt), soft rekey каждые 120 с, быстрый сброс stale-сессии.
+- Android: счётчики AI-dead/diverse/GGC/Smart-DNS в телеметрии, статус-карточке, диагностике и логах; переключатель HRR в настройках движка.

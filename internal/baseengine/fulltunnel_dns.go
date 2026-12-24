@@ -1,6 +1,7 @@
 package baseengine
 
 import (
+	"strconv"
 	"time"
 )
 
@@ -71,7 +72,7 @@ func (d *dnsResolver) lookupFullTunnelCache(qname string, qtype uint16) ([]byte,
 }
 
 func fullTunnelCacheKey(qname string, qtype uint16) string {
-	return normalizeHostASCII(qname) + "|" + itoaSmall(int(qtype))
+	return normalizeHostASCII(qname) + "|" + strconv.Itoa(int(qtype))
 }
 
 func (d *dnsResolver) recordFullTunnelReply(reply []byte) {

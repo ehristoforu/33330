@@ -35,7 +35,7 @@ func TestSendPhase1DecoyBurstWithTTL(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("no decoy arrived")
 	}
-	if err := SendPhase1DecoyBurst("127.0.0.1:1", 6, 7); err != nil {
+	if err := SendPhase1DecoyBurst(addr, 6, 7); err != nil {
 		t.Fatalf("udp send error: %v", err)
 	}
 }
