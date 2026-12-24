@@ -2515,7 +2515,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .addAction(Notification.Action.Builder(null, "Стоп", stop).build())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setAutoCancel(false)
             .setShowWhen(false)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
