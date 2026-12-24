@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="${FRAMECRAFT_VERSION:-$(tr -d '[:space:]' < VERSION)}"
-if ! [[ "$VERSION" =~ ^[0-9]\.[0-9]\.[0-9]$ ]]; then
+if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "invalid version: $VERSION" >&2
   exit 1
 fi
