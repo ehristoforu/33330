@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"net/netip"
 	"strings"
+	"time"
 )
 
 const (
@@ -248,4 +249,54 @@ func tcpChecksum(src, dst, tcp []byte) uint16 {
 		sum = (sum & 0xffff) + (sum >> 16)
 	}
 	return ^uint16(sum)
+}
+
+func (d *dnsResolver) smartSynth(query []byte) ([]byte, bool) {
+	return d.synthOrForward(query)
+}
+
+func (d *dnsResolver) pinMediaHost(host string, resp []byte) {
+	name := normalizeHostASCII(host)
+	if !isYouTubeEcosystem(name) || !isSpecificGooglevideoNode(name) {
+		return
+	}
+	for _, raw := range extractIPv4Answers(resp) {
+		if isRUThrottledGFE(raw) {
+			continue
+		}
+		ip := netip.AddrFrom4(raw)
+		d.pinMu.Lock()
+		if len(d.pinnedMedia) > 256 {
+			d.pinnedMedia = make(map[string]dnsPinEntry)
+		}
+		d.pinnedMedia[name] = dnsPinEntry{ip: ip, expire: time.Now().Add(300 * time.Second)}
+		d.pinMu.Unlock()
+		return
+	}
+}
+
+func (d *dnsResolver) pinnedMediaReply(query []byte, q dnsQuestion) []byte {
+	name := normalizeHostASCII(q.name)
+	now := time.Now()
+	d.pinMu.Lock()
+	entry, ok := d.pinnedMedia[name]
+	if ok && !now.Before(entry.expire) {
+		delete(d.pinnedMedia, name)
+		ok = false
+	}
+	degraded := false
+	if ok {
+		if until, marked := d.degradedMedia[entry.ip]; marked {
+			degraded = now.Before(until)
+			if !degraded {
+				delete(d.degradedMedia, entry.ip)
+			}
+		}
+	}
+	d.pinMu.Unlock()
+	if !ok || degraded || !entry.ip.Is4() {
+		return nil
+	}
+	ip := entry.ip.As4()
+	return synthesizeDNSReply(query, q, 0, ip[:])
 }
