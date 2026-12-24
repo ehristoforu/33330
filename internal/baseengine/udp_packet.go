@@ -72,6 +72,12 @@ func parseUDPPacket(pkt []byte) (src netip.Addr, srcPort uint16, dst netip.Addr,
 }
 
 func (t *tunRuntime) handleUDP(pkt []byte) {
+	if !t.e.cfg.UDP {
+		if reply := buildICMPPortUnreachable(pkt); reply != nil {
+			t.writePacket(reply)
+		}
+		return
+	}
 	src, srcPort, dst, dstPort, payload, ok := parseUDPPacket(pkt)
 	if !ok {
 		return

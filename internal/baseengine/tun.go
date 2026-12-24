@@ -165,6 +165,9 @@ func (t *tunRuntime) readLoop() {
 		if version != 4 && version != 6 {
 			continue
 		}
+		if version == 6 && !t.e.cfg.IPv6 {
+			continue
+		}
 		data := append([]byte(nil), pkt...)
 		pb := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: buffer.MakeWithData(data)})
 		switch version {
