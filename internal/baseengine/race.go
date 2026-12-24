@@ -141,6 +141,8 @@ func (e *Engine) raceConnect(client net.Conn, target targetAddr, initial []byte,
 		e.deadIPs.markOK(dst, time.Now())
 	}
 	e.recordFlow(host, target, "tcp", "race", winner.g.ID)
+	e.recordGroupWin(winner.g.ID)
+	e.recordGGCHost(host)
 	e.hostCachePut(host, winner.g.ID)
 	e.relay(client, winner.remote, winner.prefix, winner.g)
 	return true

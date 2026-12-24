@@ -26,6 +26,26 @@ func hostCacheKeys(host string) []string {
 	return keys
 }
 
+func parentHostKeys(host string) []string {
+	h := normalizeHost(host)
+	if h == "" {
+		return nil
+	}
+	var out []string
+	for i := 0; i < 3; i++ {
+		dot := strings.IndexByte(h, '.')
+		if dot <= 0 {
+			break
+		}
+		h = h[dot+1:]
+		if !strings.Contains(h, ".") {
+			break
+		}
+		out = append(out, h)
+	}
+	return out
+}
+
 func (e *Engine) hostCacheGet(host string) (int, bool) {
 	if !e.cfg.HostCache || host == "" {
 		return 0, false
@@ -36,6 +56,13 @@ func (e *Engine) hostCacheGet(host string) (int, bool) {
 	now := time.Now()
 	for _, key := range keys {
 		entry, ok := e.hosts[key]
+		if !ok || now.After(entry.expire) {
+			continue
+		}
+		return entry.groupID, true
+	}
+	for _, parent := range parentHostKeys(host) {
+		entry, ok := e.hosts[parent]
 		if !ok || now.After(entry.expire) {
 			continue
 		}

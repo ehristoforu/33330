@@ -238,6 +238,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			e.markMediaFailure(host, target)
 			e.stats.groupFail(g.ID)
 			e.stats.cascadeFail()
+			e.demoteGroup(g.ID)
 			e.logLimited("gconn", "DPI: группа #%d не соединилась · %s:%d · %v", g.ID, host, target.Port, derr)
 			failure = DetectConn
 			continue
@@ -247,6 +248,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			_ = remote.Close()
 			e.stats.groupFail(g.ID)
 			e.stats.cascadeFail()
+			e.demoteGroup(g.ID)
 			e.logLimited("gsend", "DPI: группа #%d ошибка отправки · %s:%d · %v", g.ID, host, target.Port, serr)
 			failure = DetectConn
 			continue
@@ -271,6 +273,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 				_ = remote.Close()
 				e.stats.groupFail(g.ID)
 				e.stats.cascadeFail()
+				e.demoteGroup(g.ID)
 				e.logLimited("gdetect", "DPI: группа #%d отклонена (%s) · %s:%d", g.ID, detectLabel(detect), hostOrIP(host, target), target.Port)
 				failure = detect
 				continue
@@ -284,6 +287,8 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 		}
 		e.clearDeadCDN(host)
 		e.recordFlow(host, target, "tcp", "dpi", g.ID)
+		e.recordGroupWin(g.ID)
+		e.recordGGCHost(host)
 		e.hostCachePut(host, g.ID)
 		e.relay(client, remote, prefix, g)
 		return

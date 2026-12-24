@@ -191,6 +191,9 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 		if err == nil {
 			if q, qok := parseDNSQuestion(query); qok && q.qtype == 1 {
 				d.e.rememberDomainRuleIPs(q.name, resp)
+				if isSpecificGooglevideoNode(q.name) {
+					d.e.recordGGCHost(q.name)
+				}
 			}
 		}
 		if err == nil && key != "" && len(resp) >= 12 && resp[3]&0x0f == 0 && binary.BigEndian.Uint16(resp[6:8]) > 0 {

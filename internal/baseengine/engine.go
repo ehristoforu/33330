@@ -18,27 +18,29 @@ type hostCacheEntry struct {
 }
 
 type Engine struct {
-	cfg      *Config
-	stats    *Stats
-	ctx      context.Context
-	cancel   context.CancelFunc
-	autoTTL  *autoTTLCache
-	sem      chan struct{}
-	hostMu   sync.Mutex
-	hosts    map[string]hostCacheEntry
-	logMu    sync.Mutex
-	lastLogs map[string]time.Time
-	tun      *tunRuntime
-	dns      *dnsResolver
-	udp      *udpManager
-	deadIPs  *deadIPTracker
-	deadCDN  *deadCDNTracker
-	flows    *flowInspector
-	ruleMu   sync.Mutex
-	ruleIPs  map[netip.Addr]domainRuleIP
-	warp     atomic.Pointer[warpRouter]
-	rotate   uint64
-	stopOnce sync.Once
+	cfg       *Config
+	stats     *Stats
+	ctx       context.Context
+	cancel    context.CancelFunc
+	autoTTL   *autoTTLCache
+	sem       chan struct{}
+	hostMu    sync.Mutex
+	hosts     map[string]hostCacheEntry
+	logMu     sync.Mutex
+	lastLogs  map[string]time.Time
+	tun       *tunRuntime
+	dns       *dnsResolver
+	udp       *udpManager
+	deadIPs   *deadIPTracker
+	deadCDN   *deadCDNTracker
+	flows     *flowInspector
+	ruleMu    sync.Mutex
+	ruleIPs   map[netip.Addr]domainRuleIP
+	preferred *preferredTracker
+	ggc       *ggcTracker
+	warp      atomic.Pointer[warpRouter]
+	rotate    uint64
+	stopOnce  sync.Once
 }
 
 func NewEngine(cfg *Config) *Engine {
@@ -56,6 +58,8 @@ func NewEngine(cfg *Config) *Engine {
 	e.dns = newDNSResolver(cfg, e)
 	e.deadCDN = newDeadCDNTracker()
 	e.ruleIPs = make(map[netip.Addr]domainRuleIP)
+	e.preferred = newPreferredTracker()
+	e.ggc = newGGCTracker()
 	e.udp = newUDPManager(cfg, e)
 	e.stats.hostCacheSize = e.hostCacheCount
 	if cfg.WarpConfig == "" && (len(cfg.DirectDomains) > 0 || cfg.DirectRUDomains) {
@@ -195,6 +199,16 @@ func (e *Engine) matchTCPFilters(g *Group, dst netip.Addr, port int, buf []byte,
 }
 
 func (e *Engine) selectTCPGroup(dst netip.Addr, port int, buf []byte, host string, tried map[int]bool, failure int) *Group {
+	if failure == 0 {
+		if promoted := e.preferredGroup(); promoted >= 0 && !tried[promoted] {
+			for _, g := range e.cfg.Groups {
+				if g.ID == promoted && g.Detect == 0 && e.matchTCPFilters(g, dst, port, buf, host) {
+					e.stats.hostCacheHit()
+					return g
+				}
+			}
+		}
+	}
 	if cached, ok := e.hostCacheGet(host); ok {
 		for _, g := range e.cfg.Groups {
 			if g.ID == cached && !tried[g.ID] && (g.Detect == 0 || failure != 0) {
