@@ -10,6 +10,16 @@ data class BaseGroupStat(
     val comment: String,
 )
 
+data class BaseFlow(
+    val host: String = "",
+    val ip: String = "",
+    val port: Int = 0,
+    val transport: String = "",
+    val action: String = "",
+    val groupId: Int = -1,
+    val timeMs: Long = 0L,
+)
+
 data class BaseEngineStats(
     val version: String = "",
     val totalTcp: Long = 0L,
@@ -31,6 +41,7 @@ data class BaseEngineStats(
     val quicDropped: Long = 0L,
     val cascadeFails: Long = 0L,
     val groups: List<BaseGroupStat> = emptyList(),
+    val flows: List<BaseFlow> = emptyList(),
 ) {
     val totalGroupCalls: Long get() = groups.sumOf { it.calls }
     val totalGroupFails: Long get() = groups.sumOf { it.fails }
@@ -63,6 +74,22 @@ fun parseBaseStats(json: String): BaseEngineStats? {
             )
         }
     }
+    val flowsArray = root.optJSONArray("flows")
+    val flows = ArrayList<BaseFlow>()
+    if (flowsArray != null) {
+        for (i in 0 until flowsArray.length()) {
+            val o = flowsArray.optJSONObject(i) ?: continue
+            flows += BaseFlow(
+                host = o.optString("host"),
+                ip = o.optString("ip"),
+                port = o.optInt("port"),
+                transport = o.optString("transport"),
+                action = o.optString("action"),
+                groupId = o.optInt("groupId", -1),
+                timeMs = o.optLong("timeMs"),
+            )
+        }
+    }
     return BaseEngineStats(
         version = root.optString("version"),
         totalTcp = root.optLong("totalTcp"),
@@ -84,5 +111,6 @@ fun parseBaseStats(json: String): BaseEngineStats? {
         quicDropped = root.optLong("quicDropped"),
         cascadeFails = root.optLong("cascadeFails"),
         groups = groups,
+        flows = flows,
     )
 }

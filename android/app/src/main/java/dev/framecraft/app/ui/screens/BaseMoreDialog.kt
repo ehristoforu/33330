@@ -49,6 +49,7 @@ fun BaseMoreDialog(
     onCreate: () -> Unit,
     onImport: () -> Unit,
     onDiagnostics: () -> Unit,
+    onFlows: () -> Unit,
     onStrategies: (List<BaseStrategy>) -> Unit,
     onStatus: (String) -> Unit,
 ) {
@@ -139,6 +140,13 @@ fun BaseMoreDialog(
                         height = 42.dp,
                     )
                 }
+                AppSecondaryButton(
+                    text = "Инспектор потоков",
+                    onClick = onFlows,
+                    enabled = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 42.dp,
+                )
                 Text("Проверка стратегии", style = MaterialTheme.typography.labelMedium)
                 BaseStrategyTestControl(
                     vm = vm,

@@ -50,6 +50,7 @@ fun BaseTab(
     var showCreate by remember { mutableStateOf(false) }
     var showNetTest by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    var showFlows by remember { mutableStateOf(false) }
     var diagReport by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { runCatching { AutopilotController.refreshCacheCount(ctx) } }
     val wifi = BaseSmartPicker.isWifi(ctx)
@@ -235,6 +236,8 @@ fun BaseTab(
             showCreate = showCreate,
             existingCount = BaseStrategies.userStrategies(ctx).size,
             showNetTest = showNetTest,
+            showFlows = showFlows,
+            flows = telemetry.base?.flows.orEmpty(),
         ),
         onDismissMore = { showMore = false },
         onAutoChange = { setAuto(it) },
@@ -252,6 +255,21 @@ fun BaseTab(
             launchImport()
         },
         onDiagnostics = { runDiagnostics() },
+        onFlows = {
+            showMore = false
+            showFlows = true
+        },
+        onPinFlow = { host, action ->
+            val rule = "$host=$action"
+            vm.updateSettings { st ->
+                val existing = st.engineDomainRules.split(',', '\n', ';').map { it.trim() }.filter { it.isNotEmpty() }
+                val kept = existing.filterNot { it.substringBeforeLast('=', "").trim().equals(host, ignoreCase = true) }
+                st.copy(engineDomainRules = (kept + rule).joinToString("\n"))
+            }
+            status = "Правило: $host → $action"
+            vm.notify(status)
+        },
+        onDismissFlows = { showFlows = false },
         onStrategies = { strategies = it },
         onStatus = { msg ->
             status = msg

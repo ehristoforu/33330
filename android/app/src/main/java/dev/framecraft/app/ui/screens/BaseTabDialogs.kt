@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.base.BaseStrategy
+import dev.framecraft.app.tunnel.BaseFlow
 
 data class BaseTabDialogState(
     val showMore: Boolean,
@@ -26,6 +27,8 @@ data class BaseTabDialogState(
     val showCreate: Boolean,
     val existingCount: Int,
     val showNetTest: Boolean,
+    val showFlows: Boolean,
+    val flows: List<BaseFlow>,
 )
 
 @Composable
@@ -51,6 +54,9 @@ fun BaseTabDialogs(
     onDismissNetTest: () -> Unit,
     onApplyMode: (String) -> Unit,
     onDismissDiagnostics: () -> Unit,
+    onFlows: () -> Unit,
+    onPinFlow: (String, String) -> Unit,
+    onDismissFlows: () -> Unit,
 ) {
     BaseMoreDialog(
         visible = state.showMore,
@@ -74,10 +80,17 @@ fun BaseTabDialogs(
         onCreate = onCreateFromMore,
         onImport = onImportFromMore,
         onDiagnostics = onDiagnostics,
+        onFlows = onFlows,
         onStrategies = onStrategies,
         onStatus = onStatus,
     )
     BaseDiagnosticsOverlay(report = state.diagReport, onDismiss = onDismissDiagnostics)
+    FlowInspectorDialog(
+        visible = state.showFlows,
+        flows = state.flows,
+        onPin = onPinFlow,
+        onDismiss = onDismissFlows,
+    )
     BaseTabOverlays(
         vm = vm,
         showPicker = state.showPicker,
