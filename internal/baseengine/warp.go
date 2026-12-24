@@ -32,6 +32,7 @@ type warpRouter struct {
 	customSplit  []string
 	bypass       []string
 	youtube      bool
+	directOnly   bool
 }
 
 func (e *Engine) watchWarpConfig() {
@@ -80,9 +81,10 @@ func newDirectRouter(e *Engine, cfg *Config) *warpRouter {
 	}
 	e.logf("Маршрутизация: домены напрямую · %d", len(rules))
 	return &warpRouter{
-		e:         e,
-		bypassIPs: make(map[netip.Addr]time.Time),
-		bypass:    rules,
+		e:          e,
+		bypassIPs:  make(map[netip.Addr]time.Time),
+		bypass:     rules,
+		directOnly: true,
 	}
 }
 
@@ -207,7 +209,7 @@ func (r *warpRouter) routeHost(host string) routeDecision {
 	if matchDomainSuffix(h, r.bypass) {
 		return routeBypass
 	}
-	if r.dialer == nil {
+	if r.directOnly {
 		return routeNone
 	}
 	if matchDomainSuffix(h, r.customSplit) {
@@ -236,7 +238,7 @@ func (r *warpRouter) routeIP(ip netip.Addr, port int) routeDecision {
 	if exp, ok := r.bypassIPs[ip]; ok && now.Before(exp) {
 		return routeBypass
 	}
-	if r.dialer == nil {
+	if r.directOnly {
 		return routeNone
 	}
 	if exp, ok := r.warpIPs[ip]; ok && now.Before(exp) {

@@ -67,7 +67,7 @@ func TestDirectRouterWarpRouterStillWorks(t *testing.T) {
 	if got := r.routeHost("site.ru"); got != routeBypass {
 		t.Fatalf("site.ru bypass = %v", got)
 	}
-	if got := r.routeHost("discord.com"); got != routeNone {
-		t.Fatalf("discord without dialer = %v", got)
+	if got := r.routeHost("discord.com"); got != routeWarp {
+		t.Fatalf("discord split route = %v", got)
 	}
 }
