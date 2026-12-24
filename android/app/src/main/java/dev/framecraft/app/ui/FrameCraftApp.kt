@@ -187,6 +187,7 @@ fun FrameCraftApp(
                     tor = torRouter,
                     torProgress = torProgress,
                     speedBps = telemetry.downBps.toFloat(),
+                    upSpeedBps = telemetry.upBps.toFloat(),
                     probe = probe,
                     tgOpen = tgOpen,
                     tgRunning = cfg.settings.tgProxyEnabled && (tgStatus.running || TgProxy.running),

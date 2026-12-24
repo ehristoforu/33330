@@ -415,6 +415,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             dev.framecraft.app.tunnel.ProbeRunner.runTor(dev.framecraft.app.base.BaseEngine.PORT)
             return
         }
+        if (c.settings.netMode == "base" && core.value.activeCarrier == "masque") {
+            dev.framecraft.app.tunnel.ProbeRunner.runDirect()
+            return
+        }
         val tor = c.settings.netMode == "tor" || core.value.activeCarrier == "tor"
         val nativePort = dev.framecraft.app.carrier.CarrierManager.currentSocksPort()
         val activeNative = c.profiles.firstOrNull { it.id == c.activeId }

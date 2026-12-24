@@ -203,6 +203,91 @@ object ProbeRunner {
         }, "framecraft-probe-socks").apply { isDaemon = true }.start()
     }
 
+    fun runDirect() {
+        val attempt = probeAttempt.incrementAndGet()
+        _state.value = ProbeState(running = true)
+        Thread({
+            val deadline = System.currentTimeMillis() + 45_000L
+            var error = ""
+            try {
+                val start = System.currentTimeMillis()
+                var ping: Long? = null
+                var fallbackPing: Long? = null
+                var lastError: Throwable? = null
+                for (url in ProbePolicy.connectivityUrls) {
+                    val result = runCatching {
+                        DirectWire.request(url, maxBody = 64, connectTimeoutMs = 8_000, readTimeoutMs = 12_000)
+                    }
+                    val response = result.getOrNull()
+                    if (response != null) {
+                        val elapsed = System.currentTimeMillis() - start
+                        if (ProbePolicy.isPreferred(response.code)) {
+                            ping = elapsed
+                            break
+                        }
+                        if (ProbePolicy.isReachableResponse(response.code) && fallbackPing == null) {
+                            fallbackPing = elapsed
+                        }
+                    } else {
+                        lastError = result.exceptionOrNull()
+                    }
+                }
+                val pingMs = ping ?: fallbackPing ?: throw (lastError ?: IOException("HTTP недоступен"))
+                val trace = runCatching {
+                    DirectWire.request(ProbePolicy.traceUrl, maxBody = 8192, connectTimeoutMs = 8_000, readTimeoutMs = 12_000)
+                }.getOrNull()
+                val traceInfo = if (trace != null && trace.code in 200..299) {
+                    ProbePolicy.parseTrace(String(trace.body, Charsets.UTF_8))
+                } else {
+                    "" to ""
+                }
+                if (attempt == probeAttempt.get()) {
+                    CoreController.log("[probe] интернет OK · ping $pingMs мс")
+                    Telemetry.onProbeResult(pingMs, true)
+                    val cur = _state.value
+                    _state.value = cur.copy(
+                        running = true,
+                        internet = true,
+                        pingMs = pingMs,
+                        exitIp = traceInfo.first.ifBlank { cur.exitIp },
+                        exitCountry = traceInfo.second.ifBlank { cur.exitCountry },
+                        updatedAtMs = System.currentTimeMillis(),
+                    )
+                }
+                if (System.currentTimeMillis() < deadline) {
+                    val speedStart = System.currentTimeMillis()
+                    val bytes = runCatching {
+                        DirectWire.request(
+                            "https://speed.cloudflare.com/__down?bytes=2000000",
+                            maxBody = 4 shl 20,
+                            connectTimeoutMs = 8_000,
+                            readTimeoutMs = 12_000,
+                        ).body.size.toLong()
+                    }.getOrDefault(0L)
+                    val sec = (System.currentTimeMillis() - speedStart).coerceAtLeast(1) / 1000.0
+                    if (attempt == probeAttempt.get() && bytes > 0) {
+                        _state.value = _state.value.copy(
+                            downMbps = bytes * 8 / sec / 1e6,
+                            updatedAtMs = System.currentTimeMillis(),
+                        )
+                    }
+                }
+            } catch (e: Throwable) {
+                error = e.message ?: e.javaClass.simpleName
+                CoreController.log("[probe] ошибка: $error")
+                Telemetry.onProbeResult(null, false)
+            } finally {
+                if (attempt == probeAttempt.get()) {
+                    _state.value = _state.value.copy(
+                        running = false,
+                        error = if (error.isNotBlank()) error else _state.value.error,
+                        updatedAtMs = System.currentTimeMillis(),
+                    )
+                }
+            }
+        }, "framecraft-probe-direct").apply { isDaemon = true }.start()
+    }
+
     private fun fields(s: String): Map<String, String> =
         s.split('|', '&')
             .mapNotNull {

@@ -28,7 +28,8 @@ data class TelemetryState(
     val base: BaseEngineStats? = null,
     val baseSamples: List<BaseSample> = emptyList(),
     val baseUpdatedAtMs: Long = 0L,
-    val mode: ModeEngineStats? = null,
+    val sessionTxBytes: Long = 0L,
+    val sessionRxBytes: Long = 0L,
 )
 
 object Telemetry {
@@ -62,6 +63,7 @@ object Telemetry {
     }
 
     fun onTorBytes(tx: Long, rx: Long) {
+        _state.value = _state.value.copy(sessionTxBytes = tx.coerceAtLeast(0), sessionRxBytes = rx.coerceAtLeast(0))
         onBytes(tx, rx)
     }
 
@@ -82,13 +84,8 @@ object Telemetry {
             base = stats,
             baseSamples = (cur.baseSamples + sample).takeLast(MAX_SAMPLES),
             baseUpdatedAtMs = now,
-        )
-    }
-
-    fun onModeStats(mode: String, tx: Long, rx: Long, healthy: Boolean, lines: List<String>) {
-        onBytes(tx, rx)
-        _state.value = _state.value.copy(
-            mode = ModeEngineStats(mode = mode, txBytes = tx, rxBytes = rx, healthy = healthy, lines = lines.takeLast(8)),
+            sessionTxBytes = stats.txBytes,
+            sessionRxBytes = stats.rxBytes,
         )
     }
 

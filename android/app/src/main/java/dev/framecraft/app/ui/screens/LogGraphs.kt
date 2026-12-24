@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import dev.framecraft.app.tunnel.ProbeState
 import dev.framecraft.app.tunnel.TelemetryState
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.countryName
 import dev.framecraft.app.ui.theme.FrameCraftColors
 import java.util.Locale
 import kotlin.math.max
@@ -55,11 +56,17 @@ fun LogGraphsCard(
         telemetry.samples.maxOfOrNull { max(it.downBps, it.upBps) } ?: 0L,
         max(telemetry.downBps, telemetry.upBps),
     ).coerceAtLeast(1L)
+    val positive = (down + up).filter { it > 0f }.sorted()
+    val p90 = positive.getOrNull(((positive.size - 1) * 9) / 10) ?: 0f
+    val currentMax = max(telemetry.downBps, telemetry.upBps).toFloat()
+    val chartMax = max(p90, currentMax * 1.2f).coerceAtLeast(1f)
     val pings = telemetry.pingHistory.mapNotNull { it.pingMs }
     val lastPing = pingMsLabel(probe.pingMs ?: pings.lastOrNull())
     val avgPing = if (pings.isEmpty()) "—" else "${pings.average().toLong()} мс"
     val bootstrap = telemetry.bootstrap
     val bootstrapLabel = bootstrap.lastOrNull()?.let { "$it%" } ?: "—"
+    val totalRx = max(telemetry.base?.rxBytes ?: 0L, telemetry.sessionRxBytes)
+    val totalTx = max(telemetry.base?.txBytes ?: 0L, telemetry.sessionTxBytes)
 
     AppSectionCard(
         modifier = modifier,
@@ -88,6 +95,19 @@ fun LogGraphsCard(
                     color = colors.onSurfaceVariant,
                 )
             }
+        }
+
+        if (probe.exitIp.isNotBlank() || probe.exitCountry.isNotBlank()) {
+            val location = listOfNotNull(
+                probe.exitIp.takeIf { it.isNotBlank() },
+                probe.exitCountry.takeIf { it.isNotBlank() }?.let { code -> "$code · ${countryName(code)}" },
+            ).joinToString(" · ")
+            Text(
+                location,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
 
         Row(
@@ -128,9 +148,10 @@ fun LogGraphsCard(
                     SpeedAreaChart(
                         down = down,
                         up = up,
+                        maxValue = chartMax,
                         downColor = colors.onSurface,
                         upColor = colors.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().height(80.dp),
+                        modifier = Modifier.fillMaxWidth().height(84.dp),
                     )
                 }
             }
@@ -146,12 +167,21 @@ fun LogGraphsCard(
                 detail = "среднее $avgPing",
                 modifier = Modifier.weight(1f),
             )
-            DetailTile(
-                label = if (bootstrap.isNotEmpty()) "Tor" else "Поток",
-                value = if (bootstrap.isNotEmpty()) bootstrapLabel else formatRate(telemetry.downBps),
-                detail = if (bootstrap.isNotEmpty()) "прогресс Tor" else "последние ${down.takeLast(30).size}",
-                modifier = Modifier.weight(1f),
-            )
+            if (bootstrap.isNotEmpty()) {
+                DetailTile(
+                    label = "Tor",
+                    value = bootstrapLabel,
+                    detail = "прогресс подключения",
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                DetailTile(
+                    label = "Трафик",
+                    value = "↓ ${formatBaseBytes(totalRx)}",
+                    detail = "↑ ${formatBaseBytes(totalTx)}",
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
@@ -210,16 +240,13 @@ private fun MetricReadout(prefix: String, value: String, modifier: Modifier = Mo
 private fun SpeedAreaChart(
     down: List<Float>,
     up: List<Float>,
+    maxValue: Float,
     downColor: Color,
     upColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     Canvas(modifier) {
-        val maxValue = max(
-            down.maxOrNull() ?: 0f,
-            up.maxOrNull() ?: 0f,
-        ).coerceAtLeast(1f)
         repeat(3) { i ->
             val y = size.height * i / 2f
             drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
@@ -235,8 +262,13 @@ private fun SpeedAreaChart(
             }
             return path
         }
+        if (down.size == 1) {
+            val x = size.width / 2f
+            val y = size.height - (down[0].coerceAtLeast(0f) / maxValue).coerceIn(0f, 1f) * (size.height - 2f) - 1f
+            drawCircle(downColor, radius = 3.dp.toPx(), center = Offset(x, y))
+        }
         val downPath = buildPath(down)
-        if (down.isNotEmpty()) {
+        if (down.size > 1) {
             val area = Path().apply {
                 addPath(downPath)
                 lineTo(size.width, size.height)
@@ -250,7 +282,7 @@ private fun SpeedAreaChart(
                 style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
         }
-        if (up.isNotEmpty()) {
+        if (up.size > 1) {
             drawPath(
                 buildPath(up),
                 color = upColor,

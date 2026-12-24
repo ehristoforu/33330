@@ -2,14 +2,13 @@ package dev.framecraft.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,11 +36,12 @@ fun BaseStatusCard(
     val stats = telemetry.base ?: return
     AppSectionCard(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Движок Base",
+                "Base",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
@@ -49,49 +49,57 @@ fun BaseStatusCard(
             Text(
                 if (stats.version.isNotBlank()) "v${stats.version}" else "активен",
                 style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            StatTile(
-                title = "Соединения",
-                value = "${stats.activeTcp} акт. · ${stats.totalTcp} TCP",
-                detail = "UDP пакетов ${stats.totalUdp}",
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                title = "Трафик",
-                value = "↓ ${formatBaseBytes(stats.rxBytes)} ↑ ${formatBaseBytes(stats.txBytes)}",
-                detail = "↓ ${formatRate(telemetry.downBps)} ↑ ${formatRate(telemetry.upBps)}",
-                modifier = Modifier.weight(1f),
-            )
+        StatusLine("Соединения", "${stats.activeTcp} акт. · ${stats.totalTcp} TCP · UDP ${stats.totalUdp}")
+        StatusLine("Трафик", "↓ ${formatBaseBytes(stats.rxBytes)} · ↑ ${formatBaseBytes(stats.txBytes)}")
+        val dns = buildList {
+            if (stats.dohQueries > 0) add("DoH ${stats.dohQueries}")
+            if (stats.dnsFallback > 0) add("резерв ${stats.dnsFallback}")
+            if (stats.dohFails + stats.dnsFails > 0) add("ошибок ${stats.dohFails + stats.dnsFails}")
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            StatTile(
-                title = "DNS",
-                value = "DoH ${stats.dohQueries} · резерв ${stats.dnsFallback}",
-                detail = "ошибок ${stats.dohFails + stats.dnsFails} · YouTube ${stats.youtubeDns}",
-                modifier = Modifier.weight(1f),
-            )
-            StatTile(
-                title = "Сетевые сбои",
-                value = "сбои ${stats.cascadeFails} · QUIC ${stats.quicDropped}",
-                detail = "фильтр IP ${stats.dnsFiltered} · пропущено ${stats.dnsSuppressed}",
-                modifier = Modifier.weight(1f),
-            )
+        if (dns.isNotEmpty()) StatusLine("DNS", dns.joinToString(" · "))
+        val network = buildList {
+            if (stats.quicDropped > 0) add("QUIC ${stats.quicDropped}")
+            if (stats.cascadeFails > 0) add("сбои ${stats.cascadeFails}")
+            if (stats.dnsFiltered > 0) add("IP-фильтр ${stats.dnsFiltered}")
         }
+        if (network.isNotEmpty()) StatusLine("Сеть", network.joinToString(" · "))
         BaseGroupsLine(stats)
+    }
+}
+
+@Composable
+private fun StatusLine(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(0.32f),
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(0.68f),
+        )
     }
 }
 
 @Composable
 private fun BaseGroupsLine(stats: BaseEngineStats) {
     val top = stats.groups.filter { it.calls > 0 }.sortedByDescending { it.calls }.take(3)
-    val cacheLine = "кэш хостов ${stats.hostCacheHits}/${stats.hostCacheCount} · AutoTTL ${stats.autoTtlHits}"
-    Text(
-        cacheLine,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    if (stats.hostCacheHits > 0 || stats.autoTtlHits > 0) {
+        Text(
+            "кэш хостов ${stats.hostCacheHits}/${stats.hostCacheCount} · AutoTTL ${stats.autoTtlHits}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     if (top.isNotEmpty()) {
         Text(
             top.joinToString(" · ") { g ->
@@ -103,42 +111,5 @@ private fun BaseGroupsLine(stats: BaseEngineStats) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-@Composable
-private fun StatTile(
-    title: String,
-    value: String,
-    detail: String,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                value,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                    fontFeatureSettings = "tnum",
-                ),
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                detail,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }

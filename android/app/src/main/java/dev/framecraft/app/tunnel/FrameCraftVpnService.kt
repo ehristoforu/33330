@@ -381,6 +381,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         cfg: dev.framecraft.app.data.AppConfig,
         virtualDns: Boolean = false,
         nonBlocking: Boolean = false,
+        allowSelf: Boolean = false,
     ): ParcelFileDescriptor? {
         val builder = Builder()
             .setSession(sessionName)
@@ -416,12 +417,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             emptyList()
         }
         if (includeTargets.isEmpty()) {
-            runCatching { builder.addDisallowedApplication(packageName) }
+            if (!allowSelf) runCatching { builder.addDisallowedApplication(packageName) }
             runCatching { builder.addDisallowedApplication("com.android.vending") }
             runCatching { builder.addDisallowedApplication("com.android.captiveportallogin") }
             runCatching { builder.addDisallowedApplication("com.google.android.captiveportallogin") }
         }
-        applyRoutingPackages(builder, routing)
+        applyRoutingPackages(builder, routing, allowSelf)
         runCatching { builder.setUnderlyingNetworks(null) }
         val fd = runCatching { builder.establish() }.getOrNull()
         if (fd != null) modeUnderlyingSystem = true
@@ -495,21 +496,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                             }
                             val now = System.currentTimeMillis()
                             val dt = if (lastStatAt > 0) (now - lastStatAt).coerceAtLeast(1) else 0L
-                            val down = if (dt > 0) (rx - lastRx).coerceAtLeast(0) * 8000.0 / dt else 0.0
-                            val up = if (dt > 0) (tx - lastTx).coerceAtLeast(0) * 8000.0 / dt else 0.0
+                            val down = if (dt > 0) (rx - lastRx).coerceAtLeast(0) * 8.0 / dt / 1000.0 else 0.0
+                            val up = if (dt > 0) (tx - lastTx).coerceAtLeast(0) * 8.0 / dt / 1000.0 else 0.0
                             lastTx = tx
                             lastRx = rx
                             lastStatAt = now
                             Telemetry.onTorBytes(tx, rx)
-                            Telemetry.onModeStats(
-                                label, tx, rx, handshakeOk,
-                                listOf(
-                                    "endpoint $endpointSeen",
-                                    phaseText,
-                                    if (handshakeOk) "рукопожатие OK" else "ожидание рукопожатия",
-                                    "tx $tx · rx $rx",
-                                ),
-                            )
                             if (handshakeOk) ProbeRunner.onEngineStats(true, downMbps = down, upMbps = up)
                             if (now - lastLogAt >= 10_000L) {
                                 lastLogAt = now
@@ -573,7 +565,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 CoreController.setTunReady(address, dns.firstOrNull().orEmpty(), mtu)
                 updateNotification("$label подключён")
                 CoreController.log("[mode] $label подключён · $endpointSeen · $address")
-                Telemetry.onModeStats(label, 0L, 0L, true, listOf("подключено · $endpointSeen", "ожидание статистики"))
                 watchdog = thread(name = "framecraft-mode-watch", isDaemon = true) {
                     while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
                         if (!sleepQuietly(1500)) break
@@ -634,7 +625,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         }
                     }
                 }
-                val fd = openModeTun("FrameCraft MASQUE", v4, v6, dns, 1280, cfg, virtualDns, nonBlocking = true)
+                val fd = openModeTun("FrameCraft MASQUE", v4, v6, dns, 1280, cfg, virtualDns, nonBlocking = true, allowSelf = true)
                 if (fd == null) {
                     if (!baseStale(session)) failMasqueOrHybrid("MASQUE: TUN не поднялся")
                     return@thread
@@ -659,6 +650,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 updateNotification("MASQUE подключён")
                 CoreController.log("[mode] MASQUE · $v4 · транспорт ${s.masqueTransport}")
                 startMasqueStats(session)
+                if (s.probeEnabled && s.autoProbeAfterConnect) scheduleDirectProbe()
                 watchdog = thread(name = "framecraft-masque-watch", isDaemon = true) {
                     while (!stopping && modeOn && !baseStale(session)) {
                         if (!sleepQuietly(3000)) break
@@ -683,6 +675,13 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
+    private fun scheduleDirectProbe() {
+        thread(name = "framecraft-probe-direct-delay", isDaemon = true) {
+            if (!sleepQuietly(1800)) return@thread
+            if (!stopping && modeOn) ProbeRunner.runDirect()
+        }
+    }
+
     private fun startMasqueStats(session: Int) {
         thread(name = "framecraft-masque-stats", isDaemon = true) {
             var lastTx = 0L
@@ -703,23 +702,13 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val smartDns = obj.optLong("smartDnsQueries")
                 val now = System.currentTimeMillis()
                 val dt = if (lastStatAt > 0) (now - lastStatAt).coerceAtLeast(1) else 0L
-                val down = if (dt > 0) (rx - lastRx).coerceAtLeast(0) * 8000.0 / dt else 0.0
-                val up = if (dt > 0) (tx - lastTx).coerceAtLeast(0) * 8000.0 / dt else 0.0
+                val down = if (dt > 0) (rx - lastRx).coerceAtLeast(0) * 8.0 / dt / 1000.0 else 0.0
+                val up = if (dt > 0) (tx - lastTx).coerceAtLeast(0) * 8.0 / dt / 1000.0 else 0.0
                 lastTx = tx
                 lastRx = rx
                 lastStatAt = now
                 val healthy = phase == "connected"
                 Telemetry.onTorBytes(tx, rx)
-                Telemetry.onModeStats(
-                    "MASQUE", tx, rx, healthy,
-                    listOf(
-                        "транспорт ${transport.ifBlank { "?" }}",
-                        "фаза ${phase.ifBlank { "?" }}",
-                        "DNS ${dns.ifBlank { "system" }} ${dnsMs} мс",
-                        "переподключений $reconnects",
-                        "tx $tx · rx $rx",
-                    ),
-                )
                 if (now - lastProbeAt >= 5000L) {
                     lastProbeAt = now
                     val detail = obj.optString("errorMessage").let { if (it == "null") "" else it }.ifBlank { obj.optString("errorCode").let { if (it == "null") "" else it } }
@@ -1929,7 +1918,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
-    private fun applyRoutingPackages(builder: Builder, split: dev.framecraft.app.data.SplitTunnel) {
+    private fun applyRoutingPackages(
+        builder: Builder,
+        split: dev.framecraft.app.data.SplitTunnel,
+        allowSelf: Boolean = false,
+    ) {
         when (split.mode) {
             "include" -> {
                 val targets = split.packages.filter { it != packageName }.distinct()
@@ -1940,15 +1933,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         runCatching { builder.addAllowedApplication(pkg) }
                             .onFailure { CoreController.log("[routing] приложение не найдено: $pkg") }
                     }
+                    if (allowSelf) runCatching { builder.addAllowedApplication(packageName) }
                 }
             }
             "exclude" -> {
-                runCatching { builder.addDisallowedApplication(packageName) }
+                if (!allowSelf) runCatching { builder.addDisallowedApplication(packageName) }
                 split.packages.filter { it != packageName }.distinct().forEach { pkg ->
                     runCatching { builder.addDisallowedApplication(pkg) }
                 }
             }
-            else -> runCatching { builder.addDisallowedApplication(packageName) }
+            else -> if (!allowSelf) runCatching { builder.addDisallowedApplication(packageName) }
         }
     }
 

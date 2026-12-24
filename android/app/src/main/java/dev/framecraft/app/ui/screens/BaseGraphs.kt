@@ -3,6 +3,7 @@ package dev.framecraft.app.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,13 +33,16 @@ fun BaseGraphsCard(
     val active = samples.map { it.activeTcp.toFloat() }
     val colors = MaterialTheme.colorScheme
     val last = samples.last()
+    val dnsTotal = last.dnsDoh + last.dnsFallback
+    val failures = last.cascadeFails + last.quicDropped
     AppSectionCard(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Base · активность",
+                "Активность TCP",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
@@ -49,12 +53,11 @@ fun BaseGraphsCard(
                 color = colors.onSurfaceVariant,
             )
         }
-        ActiveChart(values = active, modifier = Modifier.fillMaxWidth().height(96.dp))
+        ActiveChart(values = active, modifier = Modifier.fillMaxWidth().height(72.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             Readout("Активные TCP", "${last.activeTcp}", Modifier.weight(1f))
-            Readout("Сетевые сбои / QUIC", "${last.cascadeFails + last.quicDropped}", Modifier.weight(1f))
-            Readout("DNS DoH", "${last.dnsDoh}", Modifier.weight(1f))
-            Readout("DNS UDP", "${last.dnsFallback}", Modifier.weight(1f))
+            Readout("DNS-запросы", if (dnsTotal > 0) "$dnsTotal" else "—", Modifier.weight(1f))
+            if (failures > 0) Readout("Сбои", "$failures", Modifier.weight(1f))
         }
     }
 }
@@ -62,11 +65,11 @@ fun BaseGraphsCard(
 @Composable
 private fun Readout(title: String, value: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
         Text(
             value,
-            style = MaterialTheme.typography.titleMedium.copy(
+            style = MaterialTheme.typography.titleSmall.copy(
                 fontFamily = FontFamily.Monospace,
                 fontFeatureSettings = "tnum",
             ),
@@ -79,7 +82,7 @@ private fun Readout(title: String, value: String, modifier: Modifier = Modifier)
 @Composable
 private fun ActiveChart(values: List<Float>, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val gridColor = colors.outlineVariant.copy(alpha = 0.45f)
+    val gridColor = colors.outlineVariant.copy(alpha = 0.35f)
     Canvas(modifier) {
         if (values.isEmpty()) return@Canvas
         val maxValue = (values.maxOrNull() ?: 0f).coerceAtLeast(1f)
@@ -87,13 +90,27 @@ private fun ActiveChart(values: List<Float>, modifier: Modifier = Modifier) {
             val y = size.height * i / 2f
             drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
         }
-        if (values.size < 2) return@Canvas
+        fun point(i: Int, raw: Float): Offset {
+            val x = if (values.size > 1) size.width * i / (values.size - 1) else size.width / 2f
+            val y = size.height - (raw.coerceAtLeast(0f) / maxValue).coerceIn(0f, 1f) * (size.height - 8f) - 4f
+            return Offset(x, y)
+        }
+        if (values.size == 1) {
+            drawCircle(colors.onSurface, radius = 3.dp.toPx(), center = point(0, values[0]))
+            return@Canvas
+        }
         val path = Path()
         values.forEachIndexed { i, raw ->
-            val x = size.width * i / (values.size - 1)
-            val y = size.height - (raw.coerceAtLeast(0f) / maxValue).coerceIn(0f, 1f) * (size.height - 8f) - 4f
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val p = point(i, raw)
+            if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
         }
+        val area = Path().apply {
+            addPath(path)
+            lineTo(size.width, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+        drawPath(area, color = colors.onSurface.copy(alpha = 0.06f))
         drawPath(path, color = colors.onSurface, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }

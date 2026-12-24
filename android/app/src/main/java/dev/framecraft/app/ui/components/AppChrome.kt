@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import dev.framecraft.app.BuildConfig
 import dev.framecraft.app.tor.TorRouter
 import dev.framecraft.app.tunnel.CoreState
+import dev.framecraft.app.ui.screens.formatRate
 import dev.framecraft.app.ui.screens.formatUptime
 import dev.framecraft.app.ui.theme.FrameCraftColors
 
@@ -46,6 +47,7 @@ fun AppTopBar(
     tor: TorRouter.State,
     torProgress: Int,
     speedBps: Float,
+    upSpeedBps: Float,
     probe: dev.framecraft.app.tunnel.ProbeState,
     tgOpen: Boolean,
     tgRunning: Boolean,
@@ -111,7 +113,7 @@ fun AppTopBar(
                 onTgClick = onTgClick,
             )
 
-            StatusStrip(core, netMode, tor, torProgress, speedBps, probe, onOpenLogs)
+            StatusStrip(core, netMode, tor, torProgress, speedBps, upSpeedBps, probe, onOpenLogs)
         }
     }
 }
@@ -123,6 +125,7 @@ fun StatusStrip(
     tor: TorRouter.State,
     torProgress: Int,
     speedBps: Float,
+    upSpeedBps: Float,
     probe: dev.framecraft.app.tunnel.ProbeState,
     onOpenLogs: () -> Unit,
 ) {
@@ -217,13 +220,18 @@ fun StatusStrip(
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
             )
-            if (probe.hasResult || probe.running) {
-                val parts = listOfNotNull(
-                    probe.exitIp.takeIf { it.isNotBlank() },
-                    probe.exitCountry.takeIf { it.isNotBlank() },
-                    probe.pingMs?.let { "$it мс" },
-                    probe.downMbps?.let { "↓ %.1f Мбит/с".format(it) },
-                )
+            val speedText = if (connected && (speedBps > 0f || upSpeedBps > 0f)) {
+                "↓ ${formatRate(speedBps.toLong())} · ↑ ${formatRate(upSpeedBps.toLong())}"
+            } else {
+                null
+            }
+            val parts = listOfNotNull(
+                probe.exitIp.takeIf { it.isNotBlank() },
+                probe.exitCountry.takeIf { it.isNotBlank() },
+                probe.pingMs?.let { "$it мс" },
+                speedText,
+            )
+            if (probe.running || parts.isNotEmpty()) {
                 Text(
                     if (parts.isEmpty()) "Проверка соединения…" else parts.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,

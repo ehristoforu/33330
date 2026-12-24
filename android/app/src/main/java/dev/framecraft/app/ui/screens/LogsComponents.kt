@@ -47,7 +47,6 @@ import dev.framecraft.app.tunnel.LogEntry
 import dev.framecraft.app.tunnel.LogSeverity
 import dev.framecraft.app.tunnel.PipelineStatus
 import dev.framecraft.app.tunnel.PipelineStepState
-import dev.framecraft.app.tunnel.TelemetryState
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.Pill
 import dev.framecraft.app.ui.theme.FrameCraftColors
@@ -75,7 +74,7 @@ internal fun LastCommandCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Последняя команда",
+                "Последнее событие",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
@@ -222,34 +221,6 @@ internal fun ConnectionPipelineCard(pipeline: PipelineStatus, modifier: Modifier
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ModeDetailsCard(telemetry: TelemetryState, modifier: Modifier = Modifier) {
-    val mode = telemetry.mode ?: return
-    if (mode.lines.isEmpty()) return
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = colors.surfaceVariant.copy(alpha = 0.35f),
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.4f)),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            mode.lines.forEach { line ->
-                Text(
-                    line,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

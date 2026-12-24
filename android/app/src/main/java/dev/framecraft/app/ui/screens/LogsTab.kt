@@ -123,6 +123,10 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                     "[STATUS] IP=${core.ip} MTU=${core.mtu} ${core.activeCarrier}/${core.activeProvider} " +
                         "down=${telemetry.downBps}B/s up=${telemetry.upBps}B/s ping=${probe.pingMs ?: "-"}ms",
                 )
+                appendLine(
+                    "[EXIT] ip=${probe.exitIp.ifBlank { "-" }} country=${probe.exitCountry.ifBlank { "-" }} " +
+                        "speed=${probe.downMbps?.let { "%.1f".format(it) } ?: "-"}Mbps",
+                )
             }
             logs.forEach { e ->
                 val suffix = if (e.count > 1) " (x${e.count})" else ""
@@ -225,8 +229,6 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                 if (telemetry.base != null) {
                     BaseStatusCard(telemetry = telemetry)
                     BaseGraphsCard(telemetry = telemetry)
-                } else if (telemetry.mode != null) {
-                    ModeDetailsCard(telemetry = telemetry)
                 }
                 LogGraphsCard(telemetry = telemetry, probe = probe, connected = core.connected)
             }
