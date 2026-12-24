@@ -49,6 +49,7 @@ import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.FrameCraftStore
+import dev.framecraft.app.data.RoutingPresets
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.dns.DnsRouter
 import dev.framecraft.app.proxy.LocalHttpProxy
@@ -934,6 +935,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         return dev.framecraft.app.connect.HybridWarpConfig.args(s, file)
     }
 
+    private fun directRoutingArgs(routing: dev.framecraft.app.data.SplitTunnel): List<String> {
+        if (routing.domains.isEmpty()) return emptyList()
+        val (rules, ruDomestic) = RoutingPresets.engineDomainRules(routing.domains)
+        if (rules.isEmpty() && !ruDomestic) return emptyList()
+        val args = mutableListOf<String>()
+        if (rules.isNotEmpty()) args += listOf("--direct-domains", rules.joinToString(","))
+        if (ruDomestic) args += "--direct-ru-domains"
+        return args
+    }
+
     private fun openBaseTun(
         cfg: dev.framecraft.app.data.AppConfig,
         strategy: BaseStrategy,
@@ -973,8 +984,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return
         if (stopping) return
         if (baseStale(baseWatchSession)) return
+        val engineArgs = warpArgs + directRoutingArgs(routing)
+        if (routing.domains.isNotEmpty()) {
+            CoreController.log("[routing] Base: домены напрямую · ${routing.domains.size}")
+        }
         val rc = runCatching {
-            BaseEngine.startWithTun(this, strategy, strategy.sni.ifBlank { host }, fd, BASE_MTU, warpArgs)
+            BaseEngine.startWithTun(this, strategy, strategy.sni.ifBlank { host }, fd, BASE_MTU, engineArgs)
         }.getOrElse {
             failBaseOrHybrid("движок Base не запустился: ${it.message ?: it.javaClass.simpleName}")
             return

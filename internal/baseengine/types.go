@@ -193,6 +193,8 @@ type Config struct {
 	WarpSplitDomains  []string
 	WarpBypassDomains []string
 	WarpYoutube       bool
+	DirectDomains     []string
+	DirectRUDomains   bool
 }
 
 func defaultConfig() *Config {

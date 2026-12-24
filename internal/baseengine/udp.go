@@ -89,7 +89,7 @@ func (m *udpManager) createFlow(key udpFlowKey, payload []byte, write func([]byt
 	warp := m.e.warpRouter()
 	if warp != nil {
 		decision = warp.routeIP(key.dst.Addr(), int(key.dst.Port()))
-		if decision != routeBypass && isStaticWarpSplitUDP(key.dst.Addr(), int(key.dst.Port()), payload) {
+		if warp.dialer != nil && decision != routeBypass && isStaticWarpSplitUDP(key.dst.Addr(), int(key.dst.Port()), payload) {
 			decision = routeWarp
 		}
 	}

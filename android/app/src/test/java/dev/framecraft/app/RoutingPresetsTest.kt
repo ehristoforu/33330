@@ -80,4 +80,25 @@ class RoutingPresetsTest {
         assertTrue(RoutingPresets.ruCidrs.all { dev.framecraft.app.connect.Cidr.isValid(it) })
         assertTrue(RoutingPresets.bankPackages.all { it.contains('.') && !it.contains(' ') })
     }
+
+    @Test
+    fun engineRulesHandleRuTldsAndPunycode() {
+        val (rules, ruDomestic) = RoutingPresets.engineDomainRules(listOf(".ru", ".рф", "example.com"))
+        assertTrue(ruDomestic)
+        assertTrue(".ru" in rules)
+        assertTrue(".xn--p1ai" in rules)
+        assertTrue("example.com" in rules)
+        val (onlyExplicit, noWildcard) = RoutingPresets.engineDomainRules(listOf("example.com"))
+        assertEquals(listOf("example.com"), onlyExplicit)
+        assertFalse(noWildcard)
+    }
+
+    @Test
+    fun matchesDomainHandlesCyrillicAndPunycode() {
+        val puny = RoutingPresets.asciiDomain("почта.рф")
+        assertNotNull(puny)
+        assertTrue(RoutingPresets.matchesDomain(puny!!, listOf(".рф")))
+        assertTrue(RoutingPresets.matchesDomain("почта.рф", listOf(".xn--p1ai")))
+        assertFalse(RoutingPresets.matchesDomain("example.com", listOf(".рф")))
+    }
 }

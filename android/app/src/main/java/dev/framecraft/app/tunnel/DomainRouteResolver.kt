@@ -5,6 +5,7 @@ import dev.framecraft.app.data.RoutingPresets
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.IDN
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -54,19 +55,28 @@ object DomainRouteResolver {
 
     fun expandRules(domains: List<String>): List<String> {
         val hosts = LinkedHashSet<String>()
+        val ruTlds = setOf(".ru", ".рф", ".su", ".xn--p1ai")
         domains.forEach { raw ->
-            val rule = RoutingPresets.normalizeDomain(raw) ?: return@forEach
+            val rule = RoutingPresets.asciiDomain(raw) ?: return@forEach
             if (rule.startsWith(".")) {
-                if (rule in setOf(".ru", ".рф", ".su")) {
-                    RoutingPresets.ruDomains.filterNot { it.startsWith(".") }.forEach { hosts += it }
+                if (rule in ruTlds) {
+                    RoutingPresets.ruDomains.filterNot { it.startsWith(".") }.forEach { item ->
+                        asciiHost(item)?.let { hosts += it }
+                    }
                 } else {
-                    hosts += rule.removePrefix(".")
+                    asciiHost(rule)?.let { hosts += it }
                 }
             } else {
-                hosts += rule
+                asciiHost(rule)?.let { hosts += it }
             }
         }
-        return hosts.filter { it.isNotBlank() && it != "рф" }.toList()
+        return hosts.filter { it.isNotBlank() && it != "рф" && it != "xn--p1ai" }.toList()
+    }
+
+    private fun asciiHost(raw: String): String? {
+        val clean = raw.trim().lowercase().removePrefix("*.").trimEnd('.').removePrefix(".")
+        if (clean.isEmpty() || clean.contains(' ') || clean.contains('/') || clean.contains(':')) return null
+        return runCatching { IDN.toASCII(clean, IDN.ALLOW_UNASSIGNED).lowercase() }.getOrElse { clean }
     }
 
     private fun resolveHosts(hosts: List<String>, timeoutMs: Long): Map<String, List<String>> {

@@ -51,6 +51,9 @@ func NewEngine(cfg *Config) *Engine {
 	e.dns = newDNSResolver(cfg, e)
 	e.udp = newUDPManager(cfg, e)
 	e.stats.hostCacheSize = e.hostCacheCount
+	if cfg.WarpConfig == "" && (len(cfg.DirectDomains) > 0 || cfg.DirectRUDomains) {
+		e.setWarpRouter(newDirectRouter(e, cfg))
+	}
 	go e.watchWarpConfig()
 	return e
 }

@@ -1,5 +1,7 @@
 package dev.framecraft.app.data
 
+import java.net.IDN
+
 data class RoutingPreset(
     val id: String,
     val name: String,
@@ -10,298 +12,11 @@ data class RoutingPreset(
 )
 
 object RoutingPresets {
-    val bankPackages = listOf(
-        "ru.sberbankmobile",
-        "ru.sberbank.sberbankir",
-        "com.idamob.tinkoff.android",
-        "com.idamob.tinkoff.invest",
-        "ru.tinkoff.mb",
-        "ru.tbank.mobile",
-        "ru.vtb24.mobilebanking.android",
-        "com.alfa.bank.android",
-        "ru.alfabank.mobile.android",
-        "ru.gazprombank.android.mobilebank",
-        "ru.gazprombank.android.mobilebank.app",
-        "ru.raiffeisennews",
-        "ru.rosbank.android",
-        "ru.sovcombank.mobilebank",
-        "ru.pochta.bank",
-        "com.openbank",
-        "ru.mkb.mobilebank",
-        "ru.uralsib.mobilebank",
-        "com.bankuralsib",
-        "com.bsx.android.p2ptransfer",
-        "com.bspb.android",
-        "com.qiwi.wallet",
-        "com.yoomoney.app",
-        "com.yamoney.app",
-        "ru.nspk.mirpay",
-        "ru.nspk.sbpay",
-        "ru.mts.bank",
-        "ru.mts.mymts",
-        "ru.beeline.services",
-        "com.megafon.megafon",
-        "ru.megafon.mlk",
-        "ru.t2.mobile",
-        "ru.tele2.mytele2",
+    private val ruTlds = setOf(".ru", ".su", ".xn--p1ai")
 
-        "ru.rostel",
-        "ru.gosuslugi.goskey",
-        "ru.gosuslugi.app",
-        "com.octopod.russianpost.client.android",
-        "ru.crptech.mark",
-
-        "com.vkontakte.android",
-        "com.vk.calls",
-        "com.vk.im",
-        "com.vk.vkvideo",
-        "ru.vk.video",
-        "ru.vk.vkvideo",
-        "ru.vk.music",
-        "ru.vk.store",
-        "ru.oneme.app",
-        "com.oneme.app",
-        "com.my.mail",
-        "ru.mail.mailapp",
-        "ru.mail.cloud",
-        "com.mail.ru",
-        "ru.ok.android",
-        "com.odnoklassniki.android",
-
-        "ru.ozon.app.android",
-        "com.ozon.app.android",
-        "com.wildberries.ru",
-        "ru.wildberries.buyer",
-        "ru.beru.android",
-        "ru.megamarket",
-        "ru.sbermarket",
-        "ru.sbermegamarket.app",
-        "ru.instamart",
-        "ru.samokat.android",
-        "ru.samokat.app",
-        "com.samokat.app",
-        "com.avito.android",
-        "ru.hh.android",
-        "ru.cian.main",
-        "ru.domclick.mortgage",
-        "ru.domclick.ru",
-
-        "ru.yandex.searchplugin",
-        "ru.yandex.yandexmaps",
-        "ru.yandex.music",
-        "ru.kinopoisk",
-        "com.kinopoisk",
-        "com.yandex.browser",
-        "ru.yandex.taxi",
-        "ru.yandex.market",
-        "ru.yandex.eda",
-        "ru.dublgis.dgismobile",
-        "com.dublgis.",
-        "ru.mts",
-
-        "ru.vkusvill",
-        "com.icemobile.lenta.prod",
-        "ru.reksoft.okey",
-        "ru.myauchan.droid",
-        "www.metro.com",
-        "ru.tander.magnit",
-        "ru.pyaterochka.app.browser",
-        "ru.perekrestok.app",
-        "club.chizhik",
-        "com.logistic.sdek",
-        "ru.dodopizza.app",
-        "ru.burgerking",
-        "com.apegroup.mcdonaldsrussia",
-        "ru.lamoda.lite",
-        "com.flowwow",
-        "com.deliveryclub",
-
-        "ru.rzd.pass",
-        "ru.tutu.tutu_emp",
-        "com.carshering",
-        "youdrive.today",
-        "com.belkacar",
-        "ru.aeroflot",
-        "com.taxsee.taxsee",
-        "ru.maximoff.max",
-        "com.whoosh.app",
-        "com.urentbike.app",
-        "com.delimobil",
-        "com.sunlight.app",
-
-        "ru.rutube.app",
-        "ru.ivi.client",
-        "com.ivi.client",
-        "ru.more.play",
-        "ru.zen.android",
-        "gpm.tnt_premier",
-        "ru.mts.mtstv",
-        "ru.radioplayer",
-        "com.gismeteo.client",
-        "com.drweb",
-        "com.dns.shop",
-        "com.sportmaster.",
-        "com.s7.android",
-        "ru.max",
-    )
-
-    val ruDomains = listOf(
-        ".ru",
-        ".рф",
-        ".su",
-        "gosuslugi.ru",
-        "gu-st.ru",
-        "nalog.gov.ru",
-        "mos.ru",
-        "gov.ru",
-        "kremlin.ru",
-        "government.ru",
-        "yandex.ru",
-        "ya.ru",
-        "yandex.net",
-        "yandex.com",
-        "yastatic.net",
-        "mail.ru",
-        "imgsmail.ru",
-        "vk.com",
-        "vk.ru",
-        "vk-portal.net",
-        "userapi.com",
-        "ok.ru",
-        "okcdn.ru",
-        "max.ru",
-        "oneme.ru",
-        "avito.ru",
-        "avito.st",
-        "ozon.ru",
-        "ozone.ru",
-        "wildberries.ru",
-        "wb.ru",
-        "sberbank.ru",
-        "sber.ru",
-        "tinkoff.ru",
-        "tbank.ru",
-        "vtb.ru",
-        "alfabank.ru",
-        "gazprombank.ru",
-        "pochta.ru",
-        "russianpost.ru",
-        "rzd.ru",
-        "tutu.ru",
-        "2gis.ru",
-        "2gis.com",
-        "kinopoisk.ru",
-        "dzen.ru",
-        "auto.ru",
-        "rutube.ru",
-        "rambler.ru",
-        "ria.ru",
-        "lenta.ru",
-        "rbc.ru",
-        "tass.ru",
-        "kp.ru",
-        "gazeta.ru",
-        "iz.ru",
-        "kommersant.ru",
-        "mts.ru",
-        "megafon.ru",
-        "beeline.ru",
-        "t2.ru",
-        "rt.ru",
-        "rostelecom.ru",
-        "motivtelecom.ru",
-        "cdek.ru",
-        "dellin.ru",
-        "dns-shop.ru",
-        "lemangpro.ru",
-        "magnit.ru",
-        "x5.ru",
-        "lenta.com",
-        "dixy.ru",
-        "fix-price.com",
-        "samokat.ru",
-        "kuper.ru",
-        "vkusvill.ru",
-        "dodopizza.ru",
-        "aeroflot.ru",
-        "taximaxim.ru",
-        "whoosh-bike.ru",
-        "citydrive.ru",
-        "cian.ru",
-        "drom.ru",
-        "domclick.ru",
-        "hh.ru",
-        "rutubelist.ru",
-        "mvd.ru",
-        "cikrf.ru",
-        "izbirkom.ru",
-        "dobro.ru",
-        "onf.ru",
-        "sirius.online",
-        "sochisirius.ru",
-        "spb.ru",
-        "ivi.ru",
-        "more.tv",
-        "wink.ru",
-        "sberbank.com",
-        "tbank.com",
-        "vkvideo.ru",
-    ).distinct()
-
-    val ruCidrs = listOf(
-        "5.8.0.0/16",
-        "5.16.0.0/16",
-        "31.8.0.0/16",
-        "37.9.0.0/16",
-        "37.140.128.0/18",
-        "46.29.0.0/16",
-        "62.76.0.0/16",
-        "77.88.0.0/18",
-        "78.140.0.0/16",
-        "81.19.0.0/16",
-        "82.200.0.0/16",
-        "85.140.0.0/16",
-        "87.240.0.0/18",
-        "88.212.0.0/16",
-        "90.150.0.0/16",
-        "93.80.0.0/16",
-        "95.24.0.0/16",
-        "128.68.0.0/16",
-        "178.176.0.0/16",
-        "185.32.248.0/22",
-        "213.180.192.0/19",
-        "217.20.144.0/20",
-        "5.16.0.0/16",
-        "5.61.0.0/16",
-        "5.101.128.0/17",
-        "31.13.144.0/20",
-        "31.31.192.0/19",
-        "37.110.0.0/16",
-        "46.61.0.0/16",
-        "62.105.0.0/16",
-        "78.25.0.0/16",
-        "78.108.0.0/16",
-        "79.133.0.0/16",
-        "80.68.0.0/16",
-        "81.30.0.0/16",
-        "85.113.0.0/16",
-        "87.250.0.0/16",
-        "89.109.0.0/16",
-        "90.150.0.0/16",
-        "91.194.0.0/15",
-        "92.50.0.0/16",
-        "93.158.128.0/18",
-        "94.100.176.0/20",
-        "95.108.128.0/17",
-        "109.207.0.0/16",
-        "176.59.0.0/16",
-        "178.248.232.0/21",
-        "188.93.0.0/16",
-        "193.232.0.0/16",
-        "194.54.0.0/16",
-        "195.208.0.0/16",
-        "212.113.0.0/16",
-    )
+    val bankPackages = RoutingPresetPackages.items
+    val ruDomains = RoutingPresetDomains.ru
+    val ruCidrs = RoutingPresetCidrs.ru
 
     val forumsDomains = listOf("4pda.to", "ntc.party", "rutracker.org")
     val socialDomains = listOf(
@@ -320,14 +35,14 @@ object RoutingPresets {
     val presets = listOf(
         RoutingPreset(
             id = "banks",
-            name = "Банки РФ",
-            description = "Приложения банков и платежей идут напрямую, остальное — через защищённый канал.",
+            name = "Приложения РФ",
+            description = "Банки, Госуслуги, маркетплейсы и сервисы РФ идут напрямую.",
             packages = bankPackages,
         ),
         RoutingPreset(
             id = "domains",
             name = "Домены РФ",
-            description = "Российские домены и сервисы исключаются из туннеля при разрешении имён.",
+            description = "Российские домены и сервисы идут напрямую.",
             domains = ruDomains,
         ),
         RoutingPreset(
@@ -339,7 +54,7 @@ object RoutingPresets {
         RoutingPreset(
             id = "full",
             name = "Всё РФ",
-            description = "Банки, домены и IP-подсети РФ напрямую; весь остальной трафик — через туннель.",
+            description = "Приложения, домены и IP-подсети РФ напрямую; остальное — через туннель.",
             packages = bankPackages,
             domains = ruDomains,
             cidrs = ruCidrs,
@@ -373,12 +88,35 @@ object RoutingPresets {
     fun byId(id: String): RoutingPreset? = presets.firstOrNull { it.id == id }
 
     fun normalizeDomain(raw: String): String? {
-        val trimmed = raw.trim().lowercase().removePrefix("*.")
+        val trimmed = raw.trim().lowercase().removePrefix("*.").trimEnd('.')
         val suffix = trimmed.startsWith(".")
         val s = trimmed.removePrefix(".")
         if (s.isEmpty() || s.contains(' ') || s.contains('/') || s.contains(':')) return null
-        if (!s.contains('.') && s != "рф" && !suffix) return null
+        if (!s.contains('.') && s != "рф" && s != "xn--p1ai" && !suffix) return null
         return if (suffix) ".$s" else s
+    }
+
+    fun asciiDomain(raw: String): String? {
+        val normalized = normalizeDomain(raw) ?: return null
+        val suffix = normalized.startsWith(".")
+        val clean = normalized.removePrefix(".")
+        if (clean.isEmpty()) return null
+        val ascii = runCatching { IDN.toASCII(clean, IDN.ALLOW_UNASSIGNED) }.getOrNull()
+            ?.lowercase()
+            ?.takeIf { it.isNotBlank() }
+            ?: clean
+        return if (suffix) ".$ascii" else ascii
+    }
+
+    fun engineDomainRules(domains: List<String>): Pair<List<String>, Boolean> {
+        val out = LinkedHashSet<String>()
+        var ruDomestic = false
+        domains.forEach { raw ->
+            val rule = asciiDomain(normalizeDomain(raw) ?: return@forEach) ?: return@forEach
+            if (rule in ruTlds) ruDomestic = true
+            out += rule
+        }
+        return out.toList() to ruDomestic
     }
 
     fun apply(split: SplitTunnel, preset: RoutingPreset): SplitTunnel =
@@ -409,10 +147,10 @@ object RoutingPresets {
             preset.domains.all { it in split.domains }
 
     fun matchesDomain(host: String, domains: List<String>): Boolean {
-        val h = host.trim().lowercase().removeSuffix(".")
-        if (h.isEmpty()) return false
+        val h = asciiDomain(host) ?: return false
+        if (h.isEmpty() || h.startsWith(".")) return false
         return domains.any { rule ->
-            val r = normalizeDomain(rule) ?: return@any false
+            val r = asciiDomain(normalizeDomain(rule) ?: return@any false) ?: return@any false
             if (r.startsWith(".")) h.endsWith(r) || h == r.removePrefix(".")
             else h == r || h.endsWith(".$r")
         }

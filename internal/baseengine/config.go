@@ -75,6 +75,26 @@ func ParseConfig(args []string) (*Config, error) {
 			cfg.WarpBypassDomains = splitList(strings.TrimPrefix(tok, "--warp-bypass-domains="))
 			continue
 		}
+		if tok == "-direct-domains" || tok == "--direct-domains" {
+			if i+1 < len(args) {
+				i++
+				cfg.DirectDomains = splitList(args[i])
+			}
+			continue
+		}
+		if strings.HasPrefix(tok, "--direct-domains=") {
+			cfg.DirectDomains = splitList(strings.TrimPrefix(tok, "--direct-domains="))
+			continue
+		}
+		if tok == "-direct-ru-domains" || tok == "--direct-ru-domains" {
+			cfg.DirectRUDomains = true
+			continue
+		}
+		if strings.HasPrefix(tok, "--direct-ru-domains=") {
+			v := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(tok, "--direct-ru-domains=")))
+			cfg.DirectRUDomains = v == "1" || v == "true" || v == "yes" || v == "on"
+			continue
+		}
 		if tok == "-warp-youtube" || tok == "--warp-youtube" {
 			cfg.WarpYoutube = true
 			continue

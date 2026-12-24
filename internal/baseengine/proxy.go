@@ -144,6 +144,9 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 	if warp := e.warpRouter(); warp != nil {
 		decision := warp.routeFor(target, host)
 		if decision == routeBypass {
+			if host != "" {
+				e.logLimited("directbypass", "маршрутизация: напрямую · %s", host)
+			}
 			e.relayPlain(client, target, initial)
 			return
 		}

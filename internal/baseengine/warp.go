@@ -73,6 +73,44 @@ func newWarpRouter(e *Engine, cfg *Config) *warpRouter {
 	return newWarpRouterFromRaw(e, cfg, raw)
 }
 
+func newDirectRouter(e *Engine, cfg *Config) *warpRouter {
+	rules := directBypassRules(cfg)
+	if len(rules) == 0 {
+		return nil
+	}
+	e.logf("Маршрутизация: домены напрямую · %d", len(rules))
+	return &warpRouter{
+		e:         e,
+		bypassIPs: make(map[netip.Addr]time.Time),
+		bypass:    rules,
+	}
+}
+
+func directBypassRules(cfg *Config) []string {
+	out := make([]string, 0, len(cfg.DirectDomains)+len(ruDomesticSuffixes)+3)
+	seen := make(map[string]bool)
+	add := func(raw string) {
+		n := normalizeDomainRule(raw)
+		if n == "" || seen[n] {
+			return
+		}
+		seen[n] = true
+		out = append(out, n)
+	}
+	for _, d := range cfg.DirectDomains {
+		add(d)
+	}
+	if cfg.DirectRUDomains {
+		add("ru")
+		add("su")
+		add("xn--p1ai")
+		for _, d := range ruDomesticSuffixes {
+			add(d)
+		}
+	}
+	return out
+}
+
 func newWarpRouterFromRaw(e *Engine, cfg *Config, raw []byte) *warpRouter {
 	awgCfg, err := awgmode.ParseConfig(raw)
 	if err != nil {
@@ -97,9 +135,19 @@ func newWarpRouterFromRaw(e *Engine, cfg *Config, raw []byte) *warpRouter {
 			r.customSplit = append(r.customSplit, n)
 		}
 	}
+	bypassSeen := make(map[string]bool, len(r.bypass))
 	for _, d := range cfg.WarpBypassDomains {
 		if n := normalizeDomainRule(d); n != "" {
-			r.bypass = append(r.bypass, n)
+			if !bypassSeen[n] {
+				bypassSeen[n] = true
+				r.bypass = append(r.bypass, n)
+			}
+		}
+	}
+	for _, d := range directBypassRules(cfg) {
+		if !bypassSeen[d] {
+			bypassSeen[d] = true
+			r.bypass = append(r.bypass, d)
 		}
 	}
 	if len(r.customSplit) > 0 {
@@ -159,6 +207,9 @@ func (r *warpRouter) routeHost(host string) routeDecision {
 	if matchDomainSuffix(h, r.bypass) {
 		return routeBypass
 	}
+	if r.dialer == nil {
+		return routeNone
+	}
 	if matchDomainSuffix(h, r.customSplit) {
 		return routeWarp
 	}
@@ -184,6 +235,9 @@ func (r *warpRouter) routeIP(ip netip.Addr, port int) routeDecision {
 	defer r.mu.Unlock()
 	if exp, ok := r.bypassIPs[ip]; ok && now.Before(exp) {
 		return routeBypass
+	}
+	if r.dialer == nil {
+		return routeNone
 	}
 	if exp, ok := r.warpIPs[ip]; ok && now.Before(exp) {
 		return routeWarp
@@ -232,7 +286,7 @@ func (r *warpRouter) dialUDP(ctx context.Context, ip netip.Addr, port int) (net.
 
 func (e *Engine) tryWarpTCP(client net.Conn, target targetAddr, initial []byte) bool {
 	warp := e.warpRouter()
-	if warp == nil {
+	if warp == nil || warp.dialer == nil {
 		return false
 	}
 	ip := target.effectiveIP()
