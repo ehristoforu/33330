@@ -202,6 +202,7 @@ type Config struct {
 	GameDNSIP         netip.Addr
 	DNSNoFallback     bool
 	RaceGroups        bool
+	DomainRules       []DomainRule
 }
 
 func defaultConfig() *Config {

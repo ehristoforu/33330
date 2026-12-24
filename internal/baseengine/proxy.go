@@ -154,6 +154,23 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			}
 		}
 	}
+	if action, ok := e.domainRuleAction(host); ok {
+		switch action {
+		case "block":
+			e.recordFlow(host, target, "tcp", "block", -1)
+			_ = client.Close()
+			return
+		case "direct":
+			e.recordFlow(host, target, "tcp", "direct-rule", -1)
+			e.relayPlain(client, target, initial)
+			return
+		case "warp":
+			if e.tryWarpTCP(client, target, initial) {
+				e.recordFlow(host, target, "tcp", "warp-rule", -1)
+				return
+			}
+		}
+	}
 	if warp := e.warpRouter(); warp != nil {
 		decision := warp.routeFor(target, host)
 		if decision == routeBypass {

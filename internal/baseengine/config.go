@@ -98,6 +98,26 @@ func ParseConfig(args []string) (*Config, error) {
 			cfg.GameDNSIP = takeIPFlag(args, &i, tok, "--game-dns-ip")
 			continue
 		}
+		if tok == "--domain-rule" || tok == "-domain-rule" || tok == "--rule" || tok == "-rule" {
+			if i+1 < len(args) {
+				i++
+				if rule, ok := ParseDomainRule(args[i]); ok {
+					cfg.DomainRules = append(cfg.DomainRules, rule)
+				} else {
+					cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("некорректное правило домена: %q", args[i]))
+				}
+			}
+			continue
+		}
+		if strings.HasPrefix(tok, "--domain-rule=") || strings.HasPrefix(tok, "--rule=") {
+			raw := tok[strings.Index(tok, "=")+1:]
+			if rule, ok := ParseDomainRule(raw); ok {
+				cfg.DomainRules = append(cfg.DomainRules, rule)
+			} else {
+				cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("некорректное правило домена: %q", raw))
+			}
+			continue
+		}
 		if tok == "--race-groups" || tok == "-race-groups" {
 			cfg.RaceGroups = true
 			continue
