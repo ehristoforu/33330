@@ -48,6 +48,7 @@ object BaseProbe {
     private val htmlMarker = Regex("<!doctype\\s+html|<html\\b")
     private val captchaForm = Regex("<(?:form|div)[^>]*(?:id|class)\\s*=\\s*['\" ][^>]*\\b(?:g-recaptcha|captcha-form)\\b|<form[^>]*action\\s*=\\s*['\"][^'\"]*(?:/sorry/|consent\\.google\\.)", RegexOption.DOT_MATCHES_ALL)
     private val webChallenge = Regex("<title[^>]*>[^<]*(?:just a moment|attention required|access denied|security check|login checkpoint)|(?:id|class)\\s*=\\s*['\"][^'\"]*(?:cf-challenge|challenge-form|hcaptcha)")
+    private val youtubeConsent = Regex("consent\\.youtube\\.com|consent\\.google\\.com|before you continue to youtube|continue to youtube|consent\\.youtube")
     private val youtubeTitle = Regex("<title[^>]*>[^<]*youtube")
     private val discordTitle = Regex("<title[^>]*>[^<]*discord")
     private const val EXT_SERVER_NAME = 0x0000
@@ -216,6 +217,7 @@ object BaseProbe {
     }
 
     private fun youtubeSignatureError(text: String): String? {
+        if (youtubeConsent.containsMatchIn(text)) return null
         if (captchaForm.containsMatchIn(text) || webChallenge.containsMatchIn(text)) return "captcha_or_consent"
         val html = htmlMarker.containsMatchIn(text)
         val bootstrap = text.contains("ytcfg.set") || text.contains("ytinitialdata") || text.contains("<ytd-app")

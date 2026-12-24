@@ -1166,6 +1166,21 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 CoreController.log("[base] авто: пропуск ${alt.label} · ${BaseDiagnostics.errorLabel(download.errorKind)}")
                 BaseEngine.stop()
             }
+            val prev = if (currentId.isNotBlank()) resolveBaseStrategy(currentId) else null
+            if (prev != null && !baseStale(session)) {
+                val started = if (baseOn && tunFd != null) {
+                    runCatching {
+                        BaseEngine.startWithTun(this, prev, prev.sni.ifBlank { host }, tunFd, BASE_MTU, featureArgs + warpArgs)
+                    }.getOrDefault(-1) == 0
+                } else {
+                    BaseEngine.start(this, prev, prev.sni.ifBlank { host }) == 0
+                }
+                if (started && BaseEngine.waitSocks(2500) && !baseStale(session)) {
+                    CoreController.log("[base] авто: оставлена ${prev.label}")
+                    return true
+                }
+                BaseEngine.stop()
+            }
             BaseEngine.stop()
             return false
         } finally {
