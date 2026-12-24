@@ -41,6 +41,7 @@ class QuickTileService : TileService() {
         syncTile()
         handler.removeCallbacks(ticker)
         handler.postDelayed(ticker, 1000L)
+        handler.postDelayed({ if (listening) syncTile() }, 300L)
     }
 
     override fun onStopListening() {
@@ -100,6 +101,7 @@ class QuickTileService : TileService() {
 
     private data class Status(
         val active: Boolean,
+        val title: String,
         val subtitle: String,
         val state: Int,
     )
@@ -128,12 +130,14 @@ class QuickTileService : TileService() {
             else -> "Отключено"
         }
         val label = if (!vpnRunning && tgRunning) "TG" else mode
+        val title = if (active) label else getString(R.string.app_name)
+        val subtitle = if (active) stateText else "$label · $stateText"
         val state = when {
             error -> Tile.STATE_UNAVAILABLE
             active -> Tile.STATE_ACTIVE
             else -> Tile.STATE_INACTIVE
         }
-        return Status(active = active, subtitle = "$label · $stateText", state = state)
+        return Status(active = active, title = title, subtitle = subtitle, state = state)
     }
 
     private fun modeLabel(settings: dev.framecraft.app.data.AppSettings?): String {
@@ -161,7 +165,7 @@ class QuickTileService : TileService() {
     private fun updateTile(status: Status) {
         val tile = qsTile ?: return
         tile.state = status.state
-        tile.label = getString(R.string.app_name)
+        tile.label = status.title
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = status.subtitle
         }
@@ -189,16 +193,19 @@ class QuickTileService : TileService() {
         @Volatile private var activeTile: WeakReference<QuickTileService>? = null
         private val mainHandler = Handler(Looper.getMainLooper())
 
+        private val syncRetryDelays = longArrayOf(0L, 350L, 1000L, 2200L, 4000L)
+
         fun requestSync(context: Context) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                runCatching {
-                    TileService.requestListeningState(
-                        context.applicationContext,
-                        ComponentName(context.applicationContext, QuickTileService::class.java),
-                    )
-                }
+            val appCtx = context.applicationContext
+            val component = ComponentName(appCtx, QuickTileService::class.java)
+            for (delay in syncRetryDelays) {
+                mainHandler.postDelayed({
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        runCatching { TileService.requestListeningState(appCtx, component) }
+                    }
+                    activeTile?.get()?.syncTile()
+                }, delay)
             }
-            mainHandler.post { activeTile?.get()?.syncTile() }
         }
     }
 }

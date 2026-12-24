@@ -44,7 +44,7 @@ class KeepAliveReceiver : BroadcastReceiver() {
             cancelProxyHeartbeat(appCtx)
             return
         }
-        if (!TgProxyService.isServiceActive() || !TgProxy.running || !TgProxy.isHealthy(900)) {
+        if (!TgProxyService.isServiceActive() || !TgProxy.running || !TgProxy.isHealthyStable()) {
             if (!TgProxyService.tryRevive(appCtx)) {
                 TgProxyService.fallbackStart(appCtx)
             }

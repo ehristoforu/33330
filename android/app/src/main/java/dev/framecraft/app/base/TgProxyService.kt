@@ -125,7 +125,7 @@ class TgProxyService : Service() {
                         break
                     }
                     TgProxy.pushPowerTelemetry(this@TgProxyService)
-                    if (!TgProxy.isHealthy()) {
+                    if (!TgProxy.isHealthyStable()) {
                         CoreController.log("[tg] локальный: нет ответа, восстановление")
                         runner.requestEnsure(false, "watchdog")
                     } else if (runner.maybeAutoStopIdle()) {
@@ -144,7 +144,7 @@ class TgProxyService : Service() {
                         break
                     }
                     if (!lifecycle.screenOn) continue
-                    if (TgProxy.isHealthy()) continue
+                    if (TgProxy.isHealthyStable()) continue
                     runner.requestEnsure(false, "keep-alive")
                 }
             }
@@ -230,8 +230,8 @@ class TgProxyService : Service() {
         const val ACTION_RESTART = "dev.framecraft.app.tg.RESTART"
         const val ACTION_SYNC = "dev.framecraft.app.tg.SYNC"
         private const val WATCHDOG_MS = 60_000L
-        private const val KEEPALIVE_MOBILE_MS = 45_000L
-        private const val KEEPALIVE_WIFI_MS = 75_000L
+        private const val KEEPALIVE_MOBILE_MS = 35_000L
+        private const val KEEPALIVE_WIFI_MS = 60_000L
 
         @Volatile private var instance: TgProxyService? = null
 

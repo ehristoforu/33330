@@ -32,6 +32,12 @@ class TgProxyLifecycle(
     private var lastNetworkAt = 0L
     private var tracker: PhysicalNetworkTracker? = null
     private var screenReceiver: BroadcastReceiver? = null
+    private val networkRecheck = Runnable {
+        if (isActive() && isEnabled() && !TgProxy.isHealthy()) {
+            CoreController.log("[tg] локальный: сеть изменилась, восстановление")
+            onEnsure(false, "смена сети")
+        }
+    }
 
     @Volatile var screenOn = true
         private set
@@ -104,8 +110,8 @@ class TgProxyLifecycle(
             if (snapshot?.network != null) TgProxy.onNetworkHandover(context, s, snapshot)
         }
         if (!TgProxy.isHealthy()) {
-            CoreController.log("[tg] локальный: сеть изменилась, восстановление")
-            onEnsure(false, "смена сети")
+            handler.removeCallbacks(networkRecheck)
+            handler.postDelayed(networkRecheck, NETWORK_RECHECK_MS)
         }
     }
 
@@ -146,5 +152,9 @@ class TgProxyLifecycle(
             ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         }
         screenReceiver = receiver
+    }
+
+    companion object {
+        private const val NETWORK_RECHECK_MS = 1800L
     }
 }

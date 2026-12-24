@@ -3,6 +3,7 @@ package dev.framecraft.app.base
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.tunnel.CoreController
+import dev.framecraft.app.tunnel.QuickTileService
 import java.util.concurrent.Executors
 
 class TgProxyRunner(
@@ -85,11 +86,21 @@ class TgProxyRunner(
             TgProxyNotify.update(context, "Движок Telegram-сервиса недоступен: $why")
             return
         }
-        if (!forceRestart && TgProxy.isHealthy()) {
+        if (!forceRestart && TgProxy.isHealthyStable()) {
             failCount = 0
             val endpoint = "${TgProxy.status.value.host}:${TgProxy.activePort}"
             TgProxyNotify.update(context, "Telegram-сервис работает · $endpoint")
             return
+        }
+        if (!forceRestart) {
+            runCatching { Thread.sleep(700L) }
+            if (!isActive()) return
+            if (TgProxy.isHealthyStable()) {
+                failCount = 0
+                val endpoint = "${TgProxy.status.value.host}:${TgProxy.activePort}"
+                TgProxyNotify.update(context, "Telegram-сервис работает · $endpoint")
+                return
+            }
         }
         val now = System.currentTimeMillis()
         if (!forceRestart) {
@@ -119,6 +130,7 @@ class TgProxyRunner(
             CoreController.log("[tg] локальный: сервис запущен · $endpoint · $reason")
             TgProxyNotify.update(context, "Telegram-сервис работает · $endpoint")
             TgProxy.pushPowerTelemetry(context)
+            QuickTileService.requestSync(context)
         } else {
             failCount++
             val err = TgProxy.status.value.error.ifBlank { "код $rc" }

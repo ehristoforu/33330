@@ -124,6 +124,7 @@ object TgProxy {
             )
             return 0
         }
+        val previousPort = activePort
         if (running || activePort > 0 || MirrlyEngine.isStarted) stopLocked()
         _status.value = _status.value.copy(
             running = false,
@@ -139,7 +140,8 @@ object TgProxy {
         )
         var chosen = 0
         var lastCode = MirrlyEngine.START_ERR_OTHER
-        for (port in candidatePorts(s.tgProxyPort)) {
+        val preferredPort = if (previousPort in 1024..65535) previousPort else s.tgProxyPort
+        for (port in candidatePorts(preferredPort)) {
             if (!portIsFree(host, port)) continue
             val rc = runCatching {
                 MirrlyEngine.start(context, s, secret, host, port, network)
@@ -246,10 +248,16 @@ object TgProxy {
 
     fun isHealthy(timeoutMs: Int = 1000): Boolean {
         if (!running || activePort <= 0) return false
-        val (mtPort, _) = MirrlyQueries.listenPorts()
-        if (mtPort <= 0) return false
+        val (mtPort, socksPort) = MirrlyQueries.listenPorts()
+        if (mtPort <= 0 && socksPort <= 0) return false
         val stats = MirrlyQueries.statsJson()
-        return stats.isNotBlank() && stats != "{}"
+        return stats.isNotBlank()
+    }
+
+    fun isHealthyStable(): Boolean {
+        if (isHealthy()) return true
+        runCatching { Thread.sleep(320L) }
+        return isHealthy()
     }
 
     fun stats(): String = MirrlyEngine.stats()
