@@ -157,6 +157,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 	if warp := e.warpRouter(); warp != nil {
 		decision := warp.routeFor(target, host)
 		if decision == routeBypass {
+			e.recordFlow(host, target, "tcp", "direct-bypass", -1)
 			if host != "" {
 				e.logLimited("directbypass", "маршрутизация: напрямую · %s", host)
 			}
@@ -168,6 +169,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 				warp.rememberWarpIP(target.effectiveIP())
 			}
 			if e.tryWarpTCP(client, target, initial) {
+				e.recordFlow(host, target, "tcp", "warp", -1)
 				return
 			}
 		}
@@ -184,6 +186,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 				return
 			}
 			usedDirect = true
+			e.recordFlow(host, target, "tcp", "direct", -1)
 			if failure != 0 {
 				e.logLimited("direct", "DPI: группы исчерпаны, прямое соединение · %s:%d", host, target.Port)
 			}
@@ -254,6 +257,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 		if e.deadIPs != nil {
 			e.deadIPs.markOK(target.effectiveIP(), time.Now())
 		}
+		e.recordFlow(host, target, "tcp", "dpi", g.ID)
 		e.hostCachePut(host, g.ID)
 		e.relay(client, remote, prefix, g)
 		return
