@@ -405,15 +405,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             builder.addAddress(v6Addr, 128)
             builder.addRoute("::", 0)
         }
-        dns.filter { it.isNotBlank() }.forEach { server ->
-            runCatching { builder.addDnsServer(server) }
-            if (virtualDns) {
-                when {
-                    server.contains(':') -> runCatching { builder.addRoute(server, 128) }
-                    server.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}")) -> runCatching { builder.addRoute(server, 32) }
-                }
-            }
-        }
+        addTunDnsServers(builder, dns, addRoutes = virtualDns)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
@@ -956,7 +948,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .setSession("FrameCraft Base")
             .setMtu(BASE_MTU)
             .addAddress("198.18.0.1", 32)
-            .addDnsServer("198.18.0.2")
+        addTunDnsServers(builder, listOf("198.18.0.2"))
         runCatching {
             builder.addAddress("fc00::1", 128)
             builder.addRoute("::", 0)
@@ -1197,7 +1189,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .setSession("FrameCraft Tor")
             .setMtu(TOR_MTU)
             .addAddress("198.18.0.1", 32)
-            .addDnsServer("198.18.0.2")
+        addTunDnsServers(builder, listOf("198.18.0.2"))
         runCatching {
             builder.addAddress("fc00::1", 128)
             builder.addRoute("::", 0)
@@ -1275,7 +1267,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 .addAddress(launch.virtualIp, 32)
             applyRouting(builder, cfg.settings.routing)
             val dns = p.dns.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
-            dns.forEach { runCatching { builder.addDnsServer(it) } }
+            addTunDnsServers(builder, dns)
             applyRoutingPackages(builder, cfg.settings.routing)
             applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { error ->
@@ -1592,7 +1584,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .setSession("FrameCraft ${p.protocol}")
             .setMtu(mtu)
             .addAddress("198.18.0.1", 32)
-            .addDnsServer("198.18.0.2")
+        addTunDnsServers(builder, listOf("198.18.0.2"))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
@@ -1889,11 +1881,34 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
+    private fun systemPrivateDnsActive(): Boolean =
+        runCatching { SystemPrivateDns.isActive(this) }.getOrDefault(false)
+
+    private fun addTunDnsServers(builder: Builder, servers: List<String>, addRoutes: Boolean = false) {
+        if (systemPrivateDnsActive()) {
+            CoreController.log("[dns] системный Private DNS: DNS туннеля отключён")
+            return
+        }
+        servers.filter { it.isNotBlank() }.forEach { server ->
+            runCatching { builder.addDnsServer(server) }
+            if (addRoutes) {
+                when {
+                    server.contains(':') -> runCatching { builder.addRoute(server, 128) }
+                    server.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}")) -> runCatching { builder.addRoute(server, 32) }
+                }
+            }
+        }
+    }
+
     private fun applyRouting(builder: Builder, split: dev.framecraft.app.data.SplitTunnel) {
         val resolved = runCatching { DomainRouteResolver.resolve(this, split.domains) }.getOrDefault(emptyList())
-        val all = BypassRoutes.parseCidrs(split.cidrs + resolved)
+        val privateDns = runCatching { SystemPrivateDns.bypassCidrs(this) }.getOrDefault(emptyList())
+        val all = BypassRoutes.parseCidrs(split.cidrs + resolved + privateDns)
         val v4 = all.filter { it.family == 4 }
         val v6 = all.filter { it.family == 6 }
+        if (privateDns.isNotEmpty()) {
+            CoreController.log("[dns] системный Private DNS напрямую · ${privateDns.size}")
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             builder.addRoute("0.0.0.0", 0)
             all.forEach { c ->
@@ -1977,7 +1992,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
 
         val dnsList = dns.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             .ifEmpty { listOf("1.1.1.1", "1.0.0.1") }
-        dnsList.forEach { runCatching { builder.addDnsServer(it) } }
+        addTunDnsServers(builder, dnsList)
 
         applyRoutingPackages(builder, split)
 
@@ -2031,7 +2046,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         val routing = FrameCraftStore(this).load().settings.routing
         applyRouting(builder, routing)
         val dnsList = wg.dns.ifEmpty { p.dns.ifEmpty { listOf("1.1.1.1", "1.0.0.1") } }
-        dnsList.forEach { runCatching { builder.addDnsServer(it) } }
+        addTunDnsServers(builder, dnsList)
         applyRoutingPackages(builder, routing)
 
         applyUnderlying(builder)
