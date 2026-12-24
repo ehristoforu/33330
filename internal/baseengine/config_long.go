@@ -242,6 +242,10 @@ func applyLongOption(cfg *Config, g *Group, name string, next func() (string, bo
 	case "hostfakesplit":
 		v, _ := next()
 		parseHostFakeSplit(g, v)
+	case "hrr":
+		g.HRR = true
+	case "no-hrr":
+		g.HRR = false
 	case "tlsminor":
 		if v, ok := next(); ok {
 			n, err := strconv.Atoi(strings.TrimSpace(v))

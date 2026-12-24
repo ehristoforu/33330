@@ -19,6 +19,14 @@ func (e *Engine) sendInitial(c *net.TCPConn, original []byte, g *Group, info *Pr
 			return err
 		}
 	}
+	if g.HRR && isTLSClientHello(buf) {
+		if handled, err := sendHRRDesync(c, buf); handled {
+			if g.DropSack && !g.WSSize {
+				detachDropSack(c)
+			}
+			return err
+		}
+	}
 	cursor := 0
 	partsDone := false
 	for _, p := range g.Parts {

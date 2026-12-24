@@ -140,6 +140,7 @@ type Group struct {
 	CircularFails  int
 	CircularCdSecs int
 	Promote        bool
+	HRR            bool
 	TimeoutMS      int
 	HandshakeCap   int
 	Ports          []uint16
