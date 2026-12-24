@@ -135,6 +135,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             runCatching { DnsRouter.stop() }
             syncTgProxyOnVpnStop()
             val gen = lifecycleSeq.incrementAndGet()
+            QuickTileService.requestSync(this)
             dispatchStop(gen, preserveError = false, allowKillSwitch = true)
             return START_NOT_STICKY
         }
@@ -148,6 +149,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             @Suppress("DEPRECATION")
             startForeground(NOTIF_ID, notif)
         }
+        QuickTileService.requestSync(this)
         if (!control.isShutdown) {
             control.execute {
                 if (userStopped || gen != lifecycleSeq.get()) return@execute
@@ -2144,6 +2146,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     override fun onDestroy() {
         if (activeInstance === this) activeInstance = null
         serviceRunning = false
+        QuickTileService.requestSync(this)
         lifecycleSeq.incrementAndGet()
         stopping = true
         cancelReconnect()
@@ -2416,6 +2419,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun updateNotification(text: String) {
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(NOTIF_ID, notification(text))
+        QuickTileService.requestSync(this)
     }
 
     private fun syncTgProxyOnVpnStart() {
