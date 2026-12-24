@@ -201,6 +201,7 @@ type Config struct {
 	AIDNSIP           netip.Addr
 	GameDNSIP         netip.Addr
 	DNSNoFallback     bool
+	RaceGroups        bool
 }
 
 func defaultConfig() *Config {

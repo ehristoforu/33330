@@ -98,6 +98,15 @@ func ParseConfig(args []string) (*Config, error) {
 			cfg.GameDNSIP = takeIPFlag(args, &i, tok, "--game-dns-ip")
 			continue
 		}
+		if tok == "--race-groups" || tok == "-race-groups" {
+			cfg.RaceGroups = true
+			continue
+		}
+		if strings.HasPrefix(tok, "--race-groups=") {
+			v := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(tok, "--race-groups=")))
+			cfg.RaceGroups = v == "1" || v == "true" || v == "yes" || v == "on"
+			continue
+		}
 		if tok == "--dns-no-fallback" || tok == "-dns-no-fallback" {
 			cfg.DNSNoFallback = true
 			continue

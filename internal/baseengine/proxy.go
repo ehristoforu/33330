@@ -178,6 +178,9 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 	failure := 0
 	usedDirect := false
 	validate := isTLSClientHello(initial) || isHTTPRequest(initial)
+	if validate && e.raceConnect(client, target, initial, host) {
+		return
+	}
 	for {
 		g := e.selectTCPGroup(target.effectiveIP(), target.Port, initial, host, tried, failure)
 		if g == nil {
