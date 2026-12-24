@@ -18,6 +18,18 @@ type dohEndpoint struct {
 	host string
 	path string
 	ip   string
+	port int
+}
+
+func dohEndpointAddr(ep dohEndpoint, overridePort int) string {
+	port := overridePort
+	if port <= 0 {
+		port = ep.port
+	}
+	if port <= 0 {
+		port = 443
+	}
+	return net.JoinHostPort(ep.ip, strconv.Itoa(port))
 }
 
 var dohYoutubeCleanEU = []dohEndpoint{
@@ -158,7 +170,7 @@ func (d *dnsResolver) raceDoH(parent context.Context, query []byte, pool []dohEn
 						return
 					}
 				}
-				resp, err := exchangeDoH(ctx, target, query, timeout)
+				resp, err := exchangeDoHWithPort(ctx, target, query, timeout, d.cfg.DoHPort)
 				results <- outcome{ep: target, resp: resp, err: err}
 			}(i, ep)
 		}
@@ -192,19 +204,36 @@ func (d *dnsResolver) raceDoH(parent context.Context, query []byte, pool []dohEn
 }
 
 func exchangeDoH(parent context.Context, ep dohEndpoint, query []byte, timeout time.Duration) ([]byte, error) {
+	return exchangeDoHWithPort(parent, ep, query, timeout, 0)
+}
+
+func exchangeDoHWithPort(parent context.Context, ep dohEndpoint, query []byte, timeout time.Duration, overridePort int) ([]byte, error) {
+	return exchangeDoHTLS(parent, ep, query, timeout, overridePort, nil)
+}
+
+func exchangeDoHTLS(parent context.Context, ep dohEndpoint, query []byte, timeout time.Duration, overridePort int, baseTLS *tls.Config) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	dialer := net.Dialer{Timeout: timeout}
-	addr := net.JoinHostPort(ep.ip, "443")
+	addr := dohEndpointAddr(ep, overridePort)
 	raw, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err
 	}
-	conn := tls.Client(raw, &tls.Config{
+	tlsCfg := &tls.Config{
 		ServerName: ep.host,
 		MinVersion: tls.VersionTLS12,
 		NextProtos: []string{"http/1.1"},
-	})
+	}
+	if baseTLS != nil {
+		cp := baseTLS.Clone()
+		if cp.ServerName == "" {
+			cp.ServerName = ep.host
+		}
+		cp.NextProtos = []string{"http/1.1"}
+		tlsCfg = cp
+	}
+	conn := tls.Client(raw, tlsCfg)
 	stopWatch := make(chan struct{})
 	defer close(stopWatch)
 	go func() {
@@ -219,7 +248,15 @@ func exchangeDoH(parent context.Context, ep dohEndpoint, query []byte, timeout t
 	if err := conn.HandshakeContext(ctx); err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+ep.host+ep.path, bytes.NewReader(query))
+	port := overridePort
+	if port <= 0 {
+		port = ep.port
+	}
+	urlHost := ep.host
+	if port > 0 && port != 443 {
+		urlHost = net.JoinHostPort(ep.host, strconv.Itoa(port))
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+urlHost+ep.path, bytes.NewReader(query))
 	if err != nil {
 		return nil, err
 	}

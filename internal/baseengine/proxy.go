@@ -236,6 +236,9 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 		remote, derr := e.dialTCP(nil, g, target)
 		if derr != nil {
 			e.markMediaFailure(host, target)
+			if isAISmartDNSDomain(host) {
+				e.markAIProxyDead(target.effectiveIP())
+			}
 			e.stats.groupFail(g.ID)
 			e.stats.cascadeFail()
 			e.demoteGroup(g.ID)
@@ -260,6 +263,9 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			if detect != 0 {
 				e.markMediaFailure(host, target)
 				e.markDeadCDN(host)
+				if isAISmartDNSDomain(host) {
+					e.markAIProxyDead(target.effectiveIP())
+				}
 				if e.deadIPs != nil {
 					ip := target.effectiveIP()
 					if detect == DetectTO {
@@ -286,6 +292,9 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			e.deadIPs.markOK(target.effectiveIP(), time.Now())
 		}
 		e.clearDeadCDN(host)
+		if isAISmartDNSDomain(host) {
+			e.markAIProxyHealthy(target.effectiveIP())
+		}
 		e.recordFlow(host, target, "tcp", "dpi", g.ID)
 		e.recordGroupWin(g.ID)
 		e.recordGGCHost(host)

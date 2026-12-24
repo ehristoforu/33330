@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -55,11 +57,22 @@ func BuildPhase1DecoyBurst(decoyCount int, seed uint64) [][]byte {
 }
 
 func SendPhase1DecoyBurst(endpoint string, decoyCount int, seed uint64) error {
+	return SendPhase1DecoyBurstWithTTL(endpoint, decoyCount, 3, seed)
+}
+
+func SendPhase1DecoyBurstWithTTL(endpoint string, decoyCount, ttl int, seed uint64) error {
 	conn, err := net.DialTimeout("udp", endpoint, 500*time.Millisecond)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
+	if uc, ok := conn.(*net.UDPConn); ok && ttl >= 1 && ttl <= 16 {
+		if rc, rerr := uc.SyscallConn(); rerr == nil {
+			_ = rc.Control(func(fd uintptr) {
+				_ = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_TTL, ttl)
+			})
+		}
+	}
 	_ = conn.SetWriteDeadline(time.Now().Add(500 * time.Millisecond))
 	for _, pkt := range BuildPhase1DecoyBurst(decoyCount, seed) {
 		if _, err := conn.Write(pkt); err != nil {

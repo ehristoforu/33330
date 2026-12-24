@@ -127,6 +127,32 @@ func ParseConfig(args []string) (*Config, error) {
 			cfg.RaceGroups = v == "1" || v == "true" || v == "yes" || v == "on"
 			continue
 		}
+		if tok == "--doh-port" || tok == "-doh-port" || tok == "--dot-port" || tok == "-dot-port" {
+			if i+1 < len(args) {
+				i++
+				port := atoiDefault(strings.TrimSpace(args[i]), 0)
+				if port < 1 || port > 65535 {
+					cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("некорректный порт DNS: %q", args[i]))
+				} else if strings.Contains(tok, "dot") {
+					cfg.DoTPort = port
+				} else {
+					cfg.DoHPort = port
+				}
+			}
+			continue
+		}
+		if strings.HasPrefix(tok, "--doh-port=") || strings.HasPrefix(tok, "--dot-port=") {
+			rawPort := strings.TrimSpace(tok[strings.Index(tok, "=")+1:])
+			port := atoiDefault(rawPort, 0)
+			if port < 1 || port > 65535 {
+				cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("некорректный порт DNS: %q", rawPort))
+			} else if strings.HasPrefix(tok, "--dot-port") {
+				cfg.DoTPort = port
+			} else {
+				cfg.DoHPort = port
+			}
+			continue
+		}
 		if tok == "--dns-no-fallback" || tok == "-dns-no-fallback" {
 			cfg.DNSNoFallback = true
 			continue

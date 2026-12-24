@@ -38,6 +38,7 @@ type Engine struct {
 	ruleIPs   map[netip.Addr]domainRuleIP
 	preferred *preferredTracker
 	ggc       *ggcTracker
+	aiHealth  *aiProxyHealth
 	warp      atomic.Pointer[warpRouter]
 	rotate    uint64
 	stopOnce  sync.Once
@@ -60,6 +61,8 @@ func NewEngine(cfg *Config) *Engine {
 	e.ruleIPs = make(map[netip.Addr]domainRuleIP)
 	e.preferred = newPreferredTracker()
 	e.ggc = newGGCTracker()
+	e.aiHealth = newAIProxyHealth()
+	e.stats.ggcCount = func() uint64 { return uint64(e.ggc.size()) }
 	e.udp = newUDPManager(cfg, e)
 	e.stats.hostCacheSize = e.hostCacheCount
 	if cfg.WarpConfig == "" && (len(cfg.DirectDomains) > 0 || cfg.DirectRUDomains) {

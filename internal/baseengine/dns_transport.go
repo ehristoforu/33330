@@ -50,6 +50,11 @@ func (d *dnsResolver) resolveHostIPv4(host string) []netip.Addr {
 	if len(out) == 0 {
 		return nil
 	}
+	if isYouTubeEcosystem(name) && allAddrsThrottled(out) {
+		if extra := d.resolveDiverseIPv4(name); len(extra) > 0 {
+			out = mergeDiverseIPv4(out, extra)
+		}
+	}
 	d.hostMu.Lock()
 	if len(d.hostIPs) >= 32 {
 		d.hostIPs = make(map[string]hostIPEntry)

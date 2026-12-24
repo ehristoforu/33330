@@ -129,6 +129,9 @@ func (d *dnsResolver) smartSynthesize(query []byte, q dnsQuestion) ([]byte, bool
 	case d.cfg.YouTubeProxyIP.IsValid() && isYouTubeEcosystem(name) && !isSpecificGooglevideoNode(name):
 		target = d.cfg.YouTubeProxyIP
 	case d.cfg.AIDNSIP.IsValid() && isAISmartDNSDomain(name):
+		if d.e != nil && d.e.aiProxyDead(d.cfg.AIDNSIP) {
+			return nil, false
+		}
 		target = d.cfg.AIDNSIP
 	case d.cfg.GameDNSIP.IsValid() && isGameSmartDNSDomain(name):
 		target = d.cfg.GameDNSIP

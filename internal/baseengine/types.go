@@ -202,6 +202,8 @@ type Config struct {
 	AIDNSIP           netip.Addr
 	GameDNSIP         netip.Addr
 	DNSNoFallback     bool
+	DoHPort           int
+	DoTPort           int
 	RaceGroups        bool
 	DomainRules       []DomainRule
 }

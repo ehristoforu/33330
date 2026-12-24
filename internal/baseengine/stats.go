@@ -32,6 +32,10 @@ type StatsSnapshot struct {
 	DnsFiltered    uint64      `json:"dnsFiltered"`
 	YoutubeDns     uint64      `json:"youtubeDns"`
 	SmartSynths    uint64      `json:"smartSynths"`
+	AIProxyDead    uint64      `json:"aiProxyDead"`
+	DiverseDNS     uint64      `json:"diverseDns"`
+	FullTunnelHits uint64      `json:"fullTunnelDnsCache"`
+	ObservedGGC    uint64      `json:"observedGgc"`
 	QuicDropped    uint64      `json:"quicDropped"`
 	CascadeFails   uint64      `json:"cascadeFails"`
 	Groups         []GroupStat `json:"groups"`
@@ -56,6 +60,10 @@ type Stats struct {
 	dnsFiltered   uint64
 	youtubeDns    uint64
 	smartSynths   uint64
+	aiProxyDead   uint64
+	diverseDns    uint64
+	fullTunnelHit uint64
+	ggcCount      func() uint64
 	quicDropped   uint64
 	cascadeFails  uint64
 	calls         []uint64
@@ -135,6 +143,24 @@ func (s *Stats) youtubeDNS() {
 func (s *Stats) smartSynth() {
 	s.mu.Lock()
 	s.smartSynths++
+	s.mu.Unlock()
+}
+
+func (s *Stats) aiProxyDeadDrop() {
+	s.mu.Lock()
+	s.aiProxyDead++
+	s.mu.Unlock()
+}
+
+func (s *Stats) diverseDNS() {
+	s.mu.Lock()
+	s.diverseDns++
+	s.mu.Unlock()
+}
+
+func (s *Stats) fullTunnelDNSCacheHit() {
+	s.mu.Lock()
+	s.fullTunnelHit++
 	s.mu.Unlock()
 }
 
@@ -223,6 +249,10 @@ func (s *Stats) snapshot() StatsSnapshot {
 	if s.hostCacheSize != nil {
 		cacheCount = s.hostCacheSize()
 	}
+	var ggcCount uint64
+	if s.ggcCount != nil {
+		ggcCount = s.ggcCount()
+	}
 	return StatsSnapshot{
 		Running:        true,
 		Version:        s.version,
@@ -242,6 +272,10 @@ func (s *Stats) snapshot() StatsSnapshot {
 		DnsFiltered:    s.dnsFiltered,
 		YoutubeDns:     s.youtubeDns,
 		SmartSynths:    s.smartSynths,
+		AIProxyDead:    s.aiProxyDead,
+		DiverseDNS:     s.diverseDns,
+		FullTunnelHits: s.fullTunnelHit,
+		ObservedGGC:    ggcCount,
 		QuicDropped:    s.quicDropped,
 		CascadeFails:   s.cascadeFails,
 		Groups:         groups,

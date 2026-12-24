@@ -22,7 +22,7 @@ func RunDevice(ctx context.Context, tunFile *os.File, cfg Config, logf func(stri
 		if cached := phaseCache.Get(cfg.NetworkKey); cached >= Phase1STUNBurst && cfg.Endpoint != "" {
 			seed := seed64()
 			decision := SelectWarpPhase(0, cached, seed)
-			if err := SendPhase1DecoyBurst(cfg.Endpoint, decision.DecoyCount, seed); err == nil && logf != nil {
+			if err := SendPhase1DecoyBurstWithTTL(cfg.Endpoint, decision.DecoyCount, decision.DecoyTTL, seed); err == nil && logf != nil {
 				logf("LOG|WARP phase1 burst: %d пакетов · TTL %d", decision.DecoyCount, decision.DecoyTTL)
 			}
 		}
@@ -100,12 +100,14 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 	const phase0Wait = 1200 * time.Millisecond
 	const phaseStep = 1200 * time.Millisecond
 	const staleAfter = 135 * time.Second
+	const softRekeyAfter = 120 * time.Second
 	const cycleCooldown = 15 * time.Second
 	idx := 0
 	phase := 0
 	connected := false
 	attempts := 0
 	lastPhaseAt := time.Now()
+	lastRebindAt := time.Now()
 	logLine := func(format string, args ...any) {
 		if logf != nil {
 			logf(format, args...)
@@ -167,6 +169,7 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 			connected = true
 			attempts = 0
 			lastPhaseAt = now
+			lastRebindAt = now
 			if cache != nil && cfg.NetworkKey != "" {
 				cache.Record(cfg.NetworkKey, Phase0Standard)
 			}
@@ -175,6 +178,11 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 		}
 		if connected {
 			if now.Unix()-hsUnix <= int64(staleAfter/time.Second) {
+				if now.Sub(lastRebindAt) >= softRekeyAfter {
+					rebind()
+					lastRebindAt = now
+					logLine("LOG|WARP soft rekey")
+				}
 				continue
 			}
 			connected = false

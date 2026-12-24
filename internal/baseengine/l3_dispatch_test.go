@@ -4,6 +4,8 @@ import (
 	"net/netip"
 	"testing"
 	"time"
+
+	"github.com/framecraft/framecraft/internal/awgmode"
 )
 
 func TestDomainRuleIPMemory(t *testing.T) {
@@ -54,5 +56,49 @@ func TestDecideL3Actions(t *testing.T) {
 	e.setWarpRouter(newDirectRouter(e, e.cfg))
 	if got := e.decideL3("sub.direct.example", netip.MustParseAddr("8.8.8.8"), 443, nil, false); got != L3Direct {
 		t.Fatalf("direct router = %v", got)
+	}
+}
+
+func TestDecideL3StaticWarpSplitUDP(t *testing.T) {
+	e := NewEngine(&Config{WarpSplitDomains: []string{"discord.com"}, WarpYoutube: true})
+	r := &warpRouter{
+		e:            e,
+		dialer:       &awgmode.WarpDialer{},
+		warpIPs:      make(map[netip.Addr]time.Time),
+		bypassIPs:    make(map[netip.Addr]time.Time),
+		defaultSplit: append([]string(nil), defaultWarpSplitSuffixes...),
+		bypass:       []string{"bypass.example"},
+		youtube:      true,
+	}
+	e.setWarpRouter(r)
+	stun := []byte{
+		0x00, 0x01, 0x00, 0x08, 0x21, 0x12, 0xA4, 0x42,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0x80, 0x22, 0x00, 0x04, 'F', 'C', 'R', 'A',
+	}
+	discord := make([]byte, 74)
+	discord[0], discord[1], discord[2], discord[3] = 0, 1, 0, 0x46
+	cases := []struct {
+		host    string
+		ip      string
+		port    int
+		payload []byte
+		udp     bool
+		want    L3Action
+	}{
+		{"", "149.154.167.50", 443, nil, true, L3Warp},
+		{"", "8.8.8.8", 3478, nil, true, L3Warp},
+		{"", "8.8.8.8", 443, stun, true, L3Warp},
+		{"", "66.22.195.1", 40000, discord, true, L3Warp},
+		{"", "8.8.8.8", 53, stun, true, L3DPI},
+		{"bypass.example", "8.8.8.8", 443, nil, true, L3Direct},
+		{"discord.com", "8.8.8.8", 443, nil, false, L3Warp},
+		{"rr1---sn-abc.googlevideo.com", "8.8.8.8", 443, nil, false, L3Warp},
+	}
+	for _, tc := range cases {
+		ip := netip.MustParseAddr(tc.ip)
+		if got := e.decideL3(tc.host, ip, tc.port, tc.payload, tc.udp); got != tc.want {
+			t.Fatalf("decideL3(%s %s:%d udp=%v) = %v, want %v", tc.host, tc.ip, tc.port, tc.udp, got, tc.want)
+		}
 	}
 }

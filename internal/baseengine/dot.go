@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -14,6 +15,18 @@ import (
 type dotEndpoint struct {
 	host string
 	ip   string
+	port int
+}
+
+func dotEndpointAddr(ep dotEndpoint, overridePort int) string {
+	port := overridePort
+	if port <= 0 {
+		port = ep.port
+	}
+	if port <= 0 {
+		port = 853
+	}
+	return net.JoinHostPort(ep.ip, strconv.Itoa(port))
 }
 
 var dotGeneralPool = []dotEndpoint{
@@ -34,13 +47,17 @@ const (
 )
 
 func exchangeDoT(parent context.Context, ep dotEndpoint, query []byte, timeout time.Duration) ([]byte, error) {
+	return exchangeDoTWithPort(parent, ep, query, timeout, 0)
+}
+
+func exchangeDoTWithPort(parent context.Context, ep dotEndpoint, query []byte, timeout time.Duration, overridePort int) ([]byte, error) {
 	if len(query) < 12 || len(query) > 65535 {
 		return nil, errors.New("dot: bad query")
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	dialer := net.Dialer{Timeout: timeout}
-	raw, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(ep.ip, dotPort))
+	raw, err := dialer.DialContext(ctx, "tcp", dotEndpointAddr(ep, overridePort))
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +139,7 @@ func (d *dnsResolver) raceDoT(parent context.Context, query []byte) ([]byte, err
 						return
 					}
 				}
-				resp, err := exchangeDoT(ctx, target, query, dotPerUpstream)
+				resp, err := exchangeDoTWithPort(ctx, target, query, dotPerUpstream, d.cfg.DoTPort)
 				results <- outcome{resp: resp, err: err}
 			}(i, ep)
 		}

@@ -32,6 +32,8 @@ type dnsResolver struct {
 	pinMu          sync.Mutex
 	pinnedMedia    map[string]dnsPinEntry
 	degradedMedia  map[netip.Addr]time.Time
+	ftMu           sync.Mutex
+	ftCache        map[string]dnsCacheEntry
 }
 
 type dnsPinEntry struct {
@@ -75,6 +77,7 @@ func newDNSResolver(cfg *Config, e *Engine) *dnsResolver {
 		hostIPs:       make(map[string]hostIPEntry),
 		pinnedMedia:   make(map[string]dnsPinEntry),
 		degradedMedia: make(map[netip.Addr]time.Time),
+		ftCache:       make(map[string]dnsCacheEntry),
 	}
 }
 
@@ -266,6 +269,12 @@ func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 	if ok && isYouTubeEcosystem(q.name) {
 		if filtered, changed := d.filterDegradedMedia(resp); changed {
 			resp = filtered
+		}
+	}
+	if ok && q.qtype == 1 && isAISmartDNSDomain(q.name) && d.e != nil && d.e.aiHealth != nil {
+		if filtered, changed := d.e.filterDeadAIAnswers(resp); changed {
+			resp = filtered
+			d.e.stats.aiProxyDeadDrop()
 		}
 	}
 	return resp, nil
