@@ -18,7 +18,12 @@ object HybridWarpConfig {
 
     fun write(context: Context, settings: AppSettings, identity: WarpIdentity): Boolean {
         val target = file(context)
-        val payload = DirectModeConfigBuilder.build(identity, null, settings, BaseModeCatalog.AUTOWARP).toString()
+        val payload = DirectModeConfigBuilder.build(identity, null, settings, BaseModeCatalog.AUTOWARP)
+            .put("networkKey", runCatching {
+                dev.framecraft.app.base.autopilot.AutopilotAnalyzer.networkKey(context, !dev.framecraft.app.base.BaseSmartPicker.isWifi(context))
+            }.getOrDefault("default"))
+            .put("phaseCachePath", File(context.filesDir, "warp_phase_cache.json").absolutePath)
+            .toString()
         val tmp = File(target.parentFile, target.name + ".tmp")
         return runCatching {
             tmp.writeText(payload, Charsets.UTF_8)

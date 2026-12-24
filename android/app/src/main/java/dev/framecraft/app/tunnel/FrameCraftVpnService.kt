@@ -461,6 +461,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 if (baseStale(session)) return@thread
                 val payload = DirectModeConfigBuilder.build(identity, null, s, BaseModeCatalog.AUTOWARP)
+                val netKey = runCatching {
+                    dev.framecraft.app.base.autopilot.AutopilotAnalyzer.networkKey(this, !dev.framecraft.app.base.BaseSmartPicker.isWifi(this))
+                }.getOrDefault("default")
+                payload.put("networkKey", netKey)
+                payload.put("phaseCachePath", java.io.File(filesDir, "warp_phase_cache.json").absolutePath)
                 val endpoint = payload.optString("endpoint")
                 val address = payload.optString("addressV4", "172.16.0.2").substringBefore('/').ifBlank { "172.16.0.2" }
                 val v6 = payload.optString("addressV6").takeIf { it.isNotBlank() }
