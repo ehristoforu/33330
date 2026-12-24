@@ -107,23 +107,23 @@ func SynthesizeCascade(p TSPUProfile) string {
 	if ttl <= 0 {
 		ttl = SafeTTLCap(p.MeasuredTTL, p.IsMobile)
 	}
-	prefix := "--split 1+s --disorder 1 --auto t,r,s"
+	prefix := "--split 1+s --disorder 1"
 	if p.BlockKind == BlockSNIReset || p.BlockKind == BlockSNIZeroEOF {
-		prefix = "--split 1+s --disorder 1 --fake -1 --ttl " + itoaSmall(ttl) + " --auto t,r,s"
+		prefix = "--split 1+s --disorder 1 --fake -1 --ttl " + itoaSmall(ttl)
 	} else if p.BlockKind == BlockTLSAlert {
-		prefix = "--split 2+s --disorder 1 --tlsrec 1+s --auto t,r,s"
+		prefix = "--split 2+s --disorder 1 --tlsrec 1+s"
 	}
 	if p.CleanSplit && p.BlockKind == BlockNone {
-		prefix = "--split 1+s --auto r,s"
+		prefix = "--split 1+s"
 	}
 	if p.DisorderOK && !p.CleanSplit {
-		prefix = "--disorder 1 --auto t,r,s"
+		prefix = "--disorder 1"
 	}
 	if p.FakeOK && !p.DisorderOK && !p.CleanSplit {
-		prefix = "--fake -1 --ttl " + itoaSmall(ttl) + " --auto t,r,s"
+		prefix = "--fake -1 --ttl " + itoaSmall(ttl)
 	}
 	if p.OobOK && !p.DisorderOK && !p.CleanSplit && !p.FakeOK {
-		prefix = "--oob 1 --disorder 1 --auto t,r,s"
+		prefix = "--oob 1 --disorder 1"
 	}
 	if p.Shaper16KB {
 		prefix += " --wssize 1:1200 --drop-sack"
@@ -131,7 +131,11 @@ func SynthesizeCascade(p TSPUProfile) string {
 	if p.PQTLSOk {
 		prefix += " --tls-minor 3"
 	}
-	return prefix
+	trigger := "t,r,s"
+	if p.CleanSplit && p.BlockKind == BlockNone {
+		trigger = "r,s"
+	}
+	return prefix + " --auto " + trigger
 }
 
 func itoaSmall(n int) string {
