@@ -26,7 +26,6 @@ import dev.framecraft.app.update.AppUpdate
 import dev.framecraft.app.update.ReleaseInfo
 import dev.framecraft.app.update.UpdateDownloadState
 import dev.framecraft.app.update.UpdatePhase
-import java.util.Locale
 
 @Composable
 internal fun UpdateVersionDialog(
@@ -114,9 +113,6 @@ internal fun downloadStatusText(state: UpdateDownloadState): String = when (stat
         if (state.total > 0L) append(" из ${formatBytes(state.total)}")
     }
 }
-
-internal fun formatBytes(bytes: Long): String =
-    String.format(Locale.US, "%.1f МБ", bytes.coerceAtLeast(0L) / 1048576.0)
 
 internal fun formatReleaseNotes(raw: String): String =
     raw.trim().replace("\r\n", "\n").lines().map { line ->
