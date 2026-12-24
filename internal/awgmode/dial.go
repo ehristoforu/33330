@@ -114,7 +114,7 @@ func StartDialer(parent context.Context, cfg Config, logf func(string, ...any)) 
 		logf("WARP split: туннель запущен · %s", cfg.Endpoint)
 	}
 	done := make(chan struct{})
-	go endpointLoop(done, dev, cfg, bind, logf)
+	go endpointLoop(done, dev, cfg, bind, logf, nil)
 	go dialerHandshakeLog(done, dev, cfg, logf)
 	d := &WarpDialer{cfg: cfg, dev: dev, ep: ep, stack: s, tun: mt, ctx: ctx, cancel: cancel, hasV6: hasV6, logf: logf}
 	go func() {

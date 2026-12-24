@@ -12,6 +12,28 @@ import (
 )
 
 func RunDevice(ctx context.Context, tunFile *os.File, cfg Config, logf func(string, ...any)) error {
+	phaseCache := NewPhaseCache()
+	if cfg.PhaseCachePath != "" {
+		if err := phaseCache.LoadFile(cfg.PhaseCachePath); err != nil && logf != nil {
+			logf("LOG|WARP phase cache: %v", err)
+		}
+	}
+	if cfg.NetworkKey != "" {
+		if cached := phaseCache.Get(cfg.NetworkKey); cached >= Phase1STUNBurst && cfg.Endpoint != "" {
+			seed := seed64()
+			decision := SelectWarpPhase(0, cached, seed)
+			if err := SendPhase1DecoyBurst(cfg.Endpoint, decision.DecoyCount, seed); err == nil && logf != nil {
+				logf("LOG|WARP phase1 burst: %d пакетов · TTL %d", decision.DecoyCount, decision.DecoyTTL)
+			}
+		}
+	}
+	if cfg.PhaseCachePath != "" {
+		defer func() {
+			if err := phaseCache.SaveFile(cfg.PhaseCachePath); err != nil && logf != nil {
+				logf("LOG|WARP phase cache save: %v", err)
+			}
+		}()
+	}
 	if eps := cfg.endpointList(); len(eps) > 1 {
 		if winner := raceEndpoints(ctx, cfg, eps); winner != "" {
 			cfg.Endpoint = winner
@@ -46,7 +68,7 @@ func RunDevice(ctx context.Context, tunFile *os.File, cfg Config, logf func(stri
 	}
 	done := make(chan struct{})
 	go statsLoop(done, dev.IpcGet, logf, 2*time.Second)
-	go endpointLoop(done, dev, cfg, bind, logf)
+	go endpointLoop(done, dev, cfg, bind, logf, phaseCache)
 	<-ctx.Done()
 	close(done)
 	closed := make(chan struct{})
@@ -61,7 +83,7 @@ func RunDevice(ctx context.Context, tunFile *os.File, cfg Config, logf func(stri
 	return nil
 }
 
-func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *reservedBind, logf func(string, ...any)) {
+func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *reservedBind, logf func(string, ...any), cache *PhaseCache) {
 	eps := cfg.endpointList()
 	if len(eps) <= 1 {
 		return
@@ -90,6 +112,13 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 		}
 	}
 	logPhase := func(p int, ep string) {
+		if cache != nil && cfg.NetworkKey != "" {
+			if p == 2 {
+				cache.Record(cfg.NetworkKey, Phase2HTTP2TCPSlot)
+			} else if p == 1 {
+				cache.Record(cfg.NetworkKey, Phase1STUNBurst)
+			}
+		}
 		logLine("PHASE|%d|%s", p, ep)
 	}
 	primeBatch := func(start int) {
@@ -138,6 +167,9 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 			connected = true
 			attempts = 0
 			lastPhaseAt = now
+			if cache != nil && cfg.NetworkKey != "" {
+				cache.Record(cfg.NetworkKey, Phase0Standard)
+			}
 			logLine("HANDSHAKE|ok")
 			continue
 		}

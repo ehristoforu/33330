@@ -29,19 +29,21 @@ type AwgParams struct {
 }
 
 type Config struct {
-	Endpoint      string    `json:"endpoint"`
-	AwgStealth    bool      `json:"awgStealth"`
-	I1Preset      string    `json:"i1Preset"`
-	PrivateKey    string    `json:"privateKey"`
-	PeerPublicKey string    `json:"peerPublicKey"`
-	PresharedKey  string    `json:"presharedKey"`
-	Reserved      []int     `json:"reserved"`
-	AddressV4     string    `json:"addressV4"`
-	AddressV6     string    `json:"addressV6"`
-	MTU           int       `json:"mtu"`
-	Keepalive     int       `json:"keepalive"`
-	Awg           AwgParams `json:"awg"`
-	Endpoints     []string  `json:"endpoints"`
+	Endpoint       string    `json:"endpoint"`
+	AwgStealth     bool      `json:"awgStealth"`
+	I1Preset       string    `json:"i1Preset"`
+	PrivateKey     string    `json:"privateKey"`
+	PeerPublicKey  string    `json:"peerPublicKey"`
+	PresharedKey   string    `json:"presharedKey"`
+	Reserved       []int     `json:"reserved"`
+	AddressV4      string    `json:"addressV4"`
+	AddressV6      string    `json:"addressV6"`
+	MTU            int       `json:"mtu"`
+	Keepalive      int       `json:"keepalive"`
+	Awg            AwgParams `json:"awg"`
+	Endpoints      []string  `json:"endpoints"`
+	NetworkKey     string    `json:"networkKey,omitempty"`
+	PhaseCachePath string    `json:"phaseCachePath,omitempty"`
 }
 
 func ParseConfig(raw []byte) (Config, error) {

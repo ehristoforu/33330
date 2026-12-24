@@ -2,9 +2,11 @@ package awgmode
 
 import (
 	"encoding/json"
+	"net"
 	"os"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -50,6 +52,21 @@ func BuildPhase1DecoyBurst(decoyCount int, seed uint64) [][]byte {
 		out = append(out, buildStunDecoy(step, ragged))
 	}
 	return out
+}
+
+func SendPhase1DecoyBurst(endpoint string, decoyCount int, seed uint64) error {
+	conn, err := net.DialTimeout("udp", endpoint, 500*time.Millisecond)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	_ = conn.SetWriteDeadline(time.Now().Add(500 * time.Millisecond))
+	for _, pkt := range BuildPhase1DecoyBurst(decoyCount, seed) {
+		if _, err := conn.Write(pkt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type PhaseCache struct {
