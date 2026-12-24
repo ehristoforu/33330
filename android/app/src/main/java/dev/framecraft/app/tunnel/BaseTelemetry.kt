@@ -44,6 +44,8 @@ data class BaseEngineStats(
     val observedGgc: Long = 0L,
     val quicDropped: Long = 0L,
     val cascadeFails: Long = 0L,
+    val throttled16Kb: Long = 0L,
+    val zeroEof: Long = 0L,
     val groups: List<BaseGroupStat> = emptyList(),
     val flows: List<BaseFlow> = emptyList(),
 ) {
@@ -118,6 +120,8 @@ fun parseBaseStats(json: String): BaseEngineStats? {
         observedGgc = root.optLong("observedGgc"),
         quicDropped = root.optLong("quicDropped"),
         cascadeFails = root.optLong("cascadeFails"),
+        throttled16Kb = root.optLong("throttled16Kb"),
+        zeroEof = root.optLong("zeroEof"),
         groups = groups,
         flows = flows,
     )

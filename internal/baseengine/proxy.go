@@ -196,6 +196,11 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 	failure := 0
 	usedDirect := false
 	validate := isTLSClientHello(initial) || isHTTPRequest(initial)
+	if target.Port == 443 && e.deadCDNIP(target.effectiveIP()) {
+		e.recordFlow(host, target, "tcp", "deadcdn", -1)
+		_ = client.Close()
+		return
+	}
 	if validate && e.raceConnect(client, target, initial, host) {
 		return
 	}
@@ -293,6 +298,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			e.deadIPs.markOK(target.effectiveIP(), time.Now())
 		}
 		e.clearDeadCDN(host)
+		e.clearDeadCDNIP(target.effectiveIP())
 		e.clearMediaDegraded(target.effectiveIP())
 		if isAISmartDNSDomain(host) {
 			e.markAIProxyHealthy(target.effectiveIP())

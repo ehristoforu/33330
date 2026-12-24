@@ -35,7 +35,7 @@ func (d *dnsResolver) classifyFullTunnelDNS(query []byte) (FullTunnelDNSDecision
 	if isDDRorDoHCanary(q.name) {
 		return FTSynthesize, synthesizeDNSReply(query, q, 3, nil)
 	}
-	if suppressQType(q.qtype) {
+	if d.suppressQType(q.qtype) {
 		return FTSynthesize, synthesizeDNSReply(query, q, 0, nil)
 	}
 	if isAISmartDNSDomain(q.name) || isGameSmartDNSDomain(q.name) {

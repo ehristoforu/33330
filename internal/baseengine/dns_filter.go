@@ -170,11 +170,78 @@ func filterDNSAnswersIPv4(resp []byte, drop func(netip.Addr) bool) ([]byte, bool
 	return out, true
 }
 
+func appendIPv4Answers(resp []byte, ips []netip.Addr) ([]byte, bool) {
+	if len(resp) < 12 || binary.BigEndian.Uint16(resp[4:6]) == 0 {
+		return resp, false
+	}
+	qd := int(binary.BigEndian.Uint16(resp[4:6]))
+	an := int(binary.BigEndian.Uint16(resp[6:8]))
+	off := 12
+	for i := 0; i < qd; i++ {
+		next := skipDNSName(resp, off)
+		if next < 0 || next+4 > len(resp) {
+			return resp, false
+		}
+		off = next + 4
+	}
+	var have [][4]byte
+	for i := 0; i < an; i++ {
+		next := skipDNSName(resp, off)
+		if next < 0 || next+10 > len(resp) {
+			return resp, false
+		}
+		rtype := binary.BigEndian.Uint16(resp[next : next+2])
+		rclass := binary.BigEndian.Uint16(resp[next+2 : next+4])
+		rdlen := int(binary.BigEndian.Uint16(resp[next+8 : next+10]))
+		rdata := next + 10
+		end := rdata + rdlen
+		if end > len(resp) {
+			return resp, false
+		}
+		if rtype == 1 && rclass == 1 && rdlen == 4 {
+			have = append(have, [4]byte{resp[rdata], resp[rdata+1], resp[rdata+2], resp[rdata+3]})
+		}
+		off = end
+	}
+	var records []byte
+	added := 0
+	for _, ip := range ips {
+		if !isUsablePublicIPv4(ip) {
+			continue
+		}
+		raw := ip.Unmap().As4()
+		dup := false
+		for _, h := range have {
+			if h == raw {
+				dup = true
+				break
+			}
+		}
+		if dup {
+			continue
+		}
+		have = append(have, raw)
+		records = append(records, 0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 1, 44, 0, 4)
+		records = append(records, raw[:]...)
+		added++
+	}
+	if added == 0 {
+		return resp, false
+	}
+	out := make([]byte, 0, len(resp)+len(records))
+	out = append(out, resp[:off]...)
+	out = append(out, records...)
+	out = append(out, resp[off:]...)
+	binary.BigEndian.PutUint16(out[6:8], uint16(an+added))
+	return out, true
+}
+
 func (e *Engine) markMediaFailure(host string, target targetAddr) {
 	if e.dns == nil || !isYouTubeEcosystem(normalizeHostASCII(host)) {
 		return
 	}
 	e.dns.markMediaDegraded(target.effectiveIP())
+	e.noteDeadCDNFailure(host, target.effectiveIP())
 }
 
 func (e *Engine) clearMediaDegraded(ip netip.Addr) {

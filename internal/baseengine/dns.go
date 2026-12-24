@@ -128,8 +128,31 @@ func (d *dnsResolver) cacheKey(query []byte) string {
 	return string(query[2:])
 }
 
-func suppressQType(qtype uint16) bool {
-	return qtype == 28 || qtype == 64 || qtype == 65
+func suppressQTypeFor(cfg *Config, qtype uint16) bool {
+	suppressAAAA := cfg == nil || !cfg.IPv6
+	switch qtype {
+	case 28:
+		return suppressAAAA
+	case 64, 65:
+		return suppressAAAA || cfgHasDropQuic(cfg)
+	}
+	return false
+}
+
+func cfgHasDropQuic(cfg *Config) bool {
+	if cfg == nil {
+		return false
+	}
+	for _, g := range cfg.Groups {
+		if g != nil && g.DropQuic {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *dnsResolver) suppressQType(qtype uint16) bool {
+	return suppressQTypeFor(d.cfg, qtype)
 }
 
 func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr, dstPort uint16, payload []byte, write func([]byte)) {
@@ -149,7 +172,7 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 		}
 		return
 	}
-	if q, ok := parseDNSQuestion(payload); ok && suppressQType(q.qtype) {
+	if q, ok := parseDNSQuestion(payload); ok && d.suppressQType(q.qtype) {
 		d.e.stats.dnsSuppress()
 		if resp := synthesizeDNSReply(payload, q, 0, nil); resp != nil {
 			if pkt := buildUDPPacket(dst, dstPort, src, srcPort, resp); pkt != nil {
@@ -228,7 +251,7 @@ func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 		d.e.stats.smartSynth()
 		return resp, nil
 	}
-	if ok && suppressQType(q.qtype) {
+	if ok && d.suppressQType(q.qtype) {
 		if resp := synthesizeDNSReply(query, q, 0, nil); resp != nil {
 			return resp, nil
 		}
@@ -258,6 +281,14 @@ func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 	}
 	if ok && q.qtype == 1 && isYouTubeEcosystem(q.name) {
 		d.e.stats.youtubeDNS()
+		if isSpecificGooglevideoNode(q.name) && allAddrsThrottled(ipv4AddrsFromResp(resp)) {
+			if extra := d.resolveDiverseIPv4(q.name); len(extra) > 0 {
+				if merged, ok := appendIPv4Answers(resp, extra); ok {
+					resp = merged
+					d.e.stats.dnsFilterIP()
+				}
+			}
+		}
 		if _, changed := d.filterDegradedMedia(resp); changed {
 			d.e.stats.dnsFilterIP()
 		}

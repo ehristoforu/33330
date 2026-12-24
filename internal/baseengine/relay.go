@@ -107,10 +107,16 @@ func (e *Engine) relay(client net.Conn, remote *net.TCPConn, prefix []byte, g *G
 		})
 	}
 	var wg sync.WaitGroup
+	var txTotal, rxTotal int64
+	var txErr, rxErr error
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		if err := copyStream(remote, client, e.stats.addTx); err != nil {
+		txErr = copyStream(remote, client, func(n int) {
+			txTotal += int64(n)
+			e.stats.addTx(n)
+		})
+		if txErr != nil {
 			closeBoth()
 			return
 		}
@@ -118,7 +124,11 @@ func (e *Engine) relay(client net.Conn, remote *net.TCPConn, prefix []byte, g *G
 	}()
 	go func() {
 		defer wg.Done()
-		if err := copyRemoteToClient(client, remote, g, e.stats.addRx, restore); err != nil {
+		rxErr = copyRemoteToClient(client, remote, g, func(n int) {
+			rxTotal += int64(n)
+			e.stats.addRx(n)
+		}, restore)
+		if rxErr != nil {
 			closeBoth()
 			return
 		}
@@ -127,6 +137,12 @@ func (e *Engine) relay(client net.Conn, remote *net.TCPConn, prefix []byte, g *G
 		}
 	}()
 	wg.Wait()
+	if rxTotal == 0 && txTotal > 0 {
+		e.stats.zeroEOFCounter()
+	}
+	if rxErr != nil && rxTotal >= 15000 && rxTotal <= 17600 {
+		e.stats.throttled16KB()
+	}
 	closeBoth()
 }
 

@@ -27,7 +27,7 @@ jobs:
       - name: Format, vet, version
         run: |
           v=$(tr -d '[:space:]' < VERSION)
-          [[ "$v" =~ ^[0-9]\.[0-9]\.[0-9]$ ]] || { echo "bad VERSION: $v"; exit 1; }
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad VERSION: $v"; exit 1; }
           out=$(gofmt -l .)
           if [[ -n "$out" ]]; then echo "$out"; exit 1; fi
           go vet ./...

@@ -33,6 +33,7 @@ type Engine struct {
 	udp       *udpManager
 	deadIPs   *deadIPTracker
 	deadCDN   *deadCDNTracker
+	deadCDNIP *deadCDNIPTracker
 	flows     *flowInspector
 	ruleMu    sync.Mutex
 	ruleIPs   map[netip.Addr]domainRuleIP
@@ -58,6 +59,7 @@ func NewEngine(cfg *Config) *Engine {
 	e.autoTTL = newAutoTTLCache(e.stats)
 	e.dns = newDNSResolver(cfg, e)
 	e.deadCDN = newDeadCDNTracker()
+	e.deadCDNIP = newDeadCDNIPTracker()
 	e.ruleIPs = make(map[netip.Addr]domainRuleIP)
 	e.preferred = newPreferredTracker()
 	e.ggc = newGGCTracker()

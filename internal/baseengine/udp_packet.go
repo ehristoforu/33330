@@ -86,7 +86,11 @@ func (t *tunRuntime) handleUDP(pkt []byte) {
 		t.e.dns.handleQuery(src, srcPort, dst, dstPort, payload, t.writePacket)
 		return
 	}
-	t.e.udp.handlePacket(src, srcPort, dst, dstPort, payload, t.writePacket)
+	if t.e.udp.handlePacket(src, srcPort, dst, dstPort, payload, t.writePacket) {
+		if reply := buildICMPPortUnreachable(pkt); reply != nil {
+			t.writePacket(reply)
+		}
+	}
 }
 
 func tcpipToNetip(a tcpip.Address) netip.Addr {

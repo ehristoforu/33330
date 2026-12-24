@@ -68,6 +68,19 @@ func TestFilterDeadAIAnswersAndSynth(t *testing.T) {
 	if resp2, synth := e.dns.smartSynth(query); synth || resp2 != nil {
 		t.Fatal("dead AI proxy must fall through")
 	}
+	zero := buildDNSResponse("chatgpt.com", [4]byte{0, 0, 0, 0})
+	if filteredZero, changed := e.filterDeadAIAnswers(zero); !changed || len(extractIPv4Answers(filteredZero)) != 0 {
+		t.Fatal("zero sinkhole answer must be filtered")
+	}
+	e.dns.cache["chatgpt"] = dnsCacheEntry{resp: buildDNSResponse("chatgpt.com", [4]byte{1, 2, 3, 4}), expires: time.Now().Add(time.Minute)}
+	e.dns.cache["example"] = dnsCacheEntry{resp: buildDNSResponse("example.com", [4]byte{93, 184, 216, 34}), expires: time.Now().Add(time.Minute)}
+	e.markAIProxyDead(netip.MustParseAddr("203.0.113.9"))
+	if _, ok := e.dns.cache["chatgpt"]; ok {
+		t.Fatal("AI cache entry must be purged when proxy dies")
+	}
+	if _, ok := e.dns.cache["example"]; !ok {
+		t.Fatal("unrelated cache entry must survive")
+	}
 }
 
 func TestFullTunnelDNSCacheAndClassify(t *testing.T) {

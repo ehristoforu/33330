@@ -154,6 +154,23 @@ func (e *Engine) markAIProxyDead(ip netip.Addr) {
 		return
 	}
 	e.aiHealth.markDead(ip)
+	if e.dns != nil {
+		e.dns.purgeAICache()
+	}
+}
+
+func (d *dnsResolver) purgeAICache() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for key, entry := range d.cache {
+		if len(entry.resp) < 12 {
+			continue
+		}
+		name, _, ok := decodeDNSName(entry.resp, 12)
+		if ok && isAISmartDNSDomain(name) {
+			delete(d.cache, key)
+		}
+	}
 }
 
 func (e *Engine) markAIProxyHealthy(ip netip.Addr) {
@@ -175,6 +192,30 @@ func (e *Engine) filterDeadAIAnswers(resp []byte) ([]byte, bool) {
 		return resp, false
 	}
 	return filterDNSAnswersIPv4(resp, func(ip netip.Addr) bool {
-		return e.aiHealth.isDead(ip)
+		return !isUsablePublicIPv4(ip) || e.aiHealth.isDead(ip)
 	})
+}
+
+func isUsablePublicIPv4(ip netip.Addr) bool {
+	if !ip.IsValid() {
+		return false
+	}
+	ip = ip.Unmap()
+	if !ip.Is4() {
+		return false
+	}
+	if ip.IsUnspecified() || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsMulticast() {
+		return false
+	}
+	b := ip.As4()
+	if b == [4]byte{255, 255, 255, 255} {
+		return false
+	}
+	if b[0] == 100 && b[1] >= 64 && b[1] <= 127 {
+		return false
+	}
+	if b[0] == 198 && (b[1] == 18 || b[1] == 19) {
+		return false
+	}
+	return !(b[0] == 192 && b[1] == 0 && b[2] == 2)
 }

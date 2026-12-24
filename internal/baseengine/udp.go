@@ -59,9 +59,9 @@ func (m *udpManager) close() {
 	m.mu.Unlock()
 }
 
-func (m *udpManager) handlePacket(src netip.Addr, srcPort uint16, dst netip.Addr, dstPort uint16, payload []byte, write func([]byte)) {
+func (m *udpManager) handlePacket(src netip.Addr, srcPort uint16, dst netip.Addr, dstPort uint16, payload []byte, write func([]byte)) bool {
 	if !m.cfg.UDP || len(payload) == 0 {
-		return
+		return false
 	}
 	m.e.stats.udpPacket()
 	srcAP := netip.AddrPortFrom(src.Unmap(), srcPort)
@@ -77,9 +77,14 @@ func (m *udpManager) handlePacket(src netip.Addr, srcPort uint16, dst netip.Addr
 	}
 	m.mu.Unlock()
 	if flow == nil {
-		return
+		return false
+	}
+	if flow.group != nil && (flow.group.RST || flow.group.DropQuic) {
+		m.sendFlow(flow, payload)
+		return true
 	}
 	m.sendFlow(flow, payload)
+	return false
 }
 
 func (m *udpManager) createFlow(key udpFlowKey, payload []byte, write func([]byte)) *udpFlow {
@@ -111,6 +116,11 @@ func (m *udpManager) createFlow(key udpFlowKey, payload []byte, write func([]byt
 		if decision != routeBypass {
 			g = m.e.selectUDPGroup(int(key.dst.Port()), key.dst.Addr(), payload)
 			if g != nil && (g.RST || g.DropQuic) {
+				action := "quic-drop"
+				if g.RST {
+					action = "rst"
+				}
+				m.e.recordFlow("", targetAddr{IP: key.dst.Addr(), Port: int(key.dst.Port())}, "udp", action, groupID(g))
 				return &udpFlow{key: key, group: g, last: time.Now()}
 			}
 		}

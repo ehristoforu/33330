@@ -38,6 +38,8 @@ type StatsSnapshot struct {
 	ObservedGGC    uint64      `json:"observedGgc"`
 	QuicDropped    uint64      `json:"quicDropped"`
 	CascadeFails   uint64      `json:"cascadeFails"`
+	Throttled16KB  uint64      `json:"throttled16Kb"`
+	ZeroEOF        uint64      `json:"zeroEof"`
 	Groups         []GroupStat `json:"groups"`
 }
 
@@ -66,6 +68,8 @@ type Stats struct {
 	ggcCount      func() uint64
 	quicDropped   uint64
 	cascadeFails  uint64
+	throttled16k  uint64
+	zeroEof       uint64
 	calls         []uint64
 	fails         []uint64
 	pri           []int
@@ -176,6 +180,18 @@ func (s *Stats) cascadeFail() {
 	s.mu.Unlock()
 }
 
+func (s *Stats) throttled16KB() {
+	s.mu.Lock()
+	s.throttled16k++
+	s.mu.Unlock()
+}
+
+func (s *Stats) zeroEOFCounter() {
+	s.mu.Lock()
+	s.zeroEof++
+	s.mu.Unlock()
+}
+
 func (s *Stats) udpPacket() {
 	s.mu.Lock()
 	s.totalUDP++
@@ -278,6 +294,8 @@ func (s *Stats) snapshot() StatsSnapshot {
 		ObservedGGC:    ggcCount,
 		QuicDropped:    s.quicDropped,
 		CascadeFails:   s.cascadeFails,
+		Throttled16KB:  s.throttled16k,
+		ZeroEOF:        s.zeroEof,
 		Groups:         groups,
 	}
 }

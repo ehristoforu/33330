@@ -34,6 +34,8 @@ data class DesyncStats(
     val observedGgc: Long = 0L,
     val quicDropped: Long = 0L,
     val cascadeFails: Long = 0L,
+    val throttled16Kb: Long = 0L,
+    val zeroEof: Long = 0L,
     val groups: List<DesyncGroupStat>,
 )
 
@@ -88,6 +90,8 @@ object BaseDiagnostics {
             observedGgc = root.optLong("observedGgc"),
             quicDropped = root.optLong("quicDropped"),
             cascadeFails = root.optLong("cascadeFails"),
+            throttled16Kb = root.optLong("throttled16Kb"),
+            zeroEof = root.optLong("zeroEof"),
             groups = groups,
         )
     }
@@ -106,6 +110,8 @@ object BaseDiagnostics {
             add("Diverse-DNS=${stats.diverseDns}")
             add("GGC=${stats.observedGgc}")
             add("QUIC-drop=${stats.quicDropped}")
+            add("16KB-stall=${stats.throttled16Kb}")
+            add("zero-EOF=${stats.zeroEof}")
             add("каскад-сбои=${stats.cascadeFails}")
         }.joinToString(" · ")
         return "TCP=${stats.totalTcp} UDP=${stats.totalUdp} · host-cache ${stats.hostCacheHits}/${stats.hostCacheCount} · autoTTL ${stats.autoTtlHits} · $extra$topText"

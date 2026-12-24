@@ -198,6 +198,13 @@ func TestFilterDegradedMediaNeverDropsAll(t *testing.T) {
 	if d.isMediaDegraded(ip) {
 		t.Fatal("cleared media ip still degraded")
 	}
+	merged, ok := appendIPv4Answers(buildDNSResponse("rr1---sn-abc.googlevideo.com", [4]byte{142, 251, 150, 1}), []netip.Addr{netip.MustParseAddr("93.184.216.34")})
+	if !ok || len(extractIPv4Answers(merged)) != 2 {
+		t.Fatal("diverse answers must be appended")
+	}
+	if _, ok := appendIPv4Answers(buildDNSResponse("rr1---sn-abc.googlevideo.com", [4]byte{93, 184, 216, 34}), []netip.Addr{netip.MustParseAddr("93.184.216.34")}); ok {
+		t.Fatal("duplicate answer must not be appended")
+	}
 	host := "rr1---sn-abc.googlevideo.com"
 	two := buildDNSResponse(host, [4]byte{203, 0, 113, 11})
 	binary.BigEndian.PutUint16(two[6:8], 2)

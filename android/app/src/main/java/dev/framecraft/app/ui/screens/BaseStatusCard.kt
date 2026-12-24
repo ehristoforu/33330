@@ -66,6 +66,8 @@ fun BaseStatusCard(
         val network = buildList {
             if (stats.quicDropped > 0) add("QUIC ${stats.quicDropped}")
             if (stats.cascadeFails > 0) add("сбои ${stats.cascadeFails}")
+            if (stats.throttled16Kb > 0) add("16KB ${stats.throttled16Kb}")
+            if (stats.zeroEof > 0) add("zero-EOF ${stats.zeroEof}")
             if (stats.dnsFiltered > 0) add("IP-фильтр ${stats.dnsFiltered}")
             if (stats.observedGgc > 0) add("GGC ${stats.observedGgc}")
         }

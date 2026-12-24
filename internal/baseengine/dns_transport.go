@@ -56,10 +56,10 @@ func (d *dnsResolver) resolveHostIPv4(host string) []netip.Addr {
 		}
 	}
 	d.hostMu.Lock()
-	if len(d.hostIPs) >= 32 {
+	if len(d.hostIPs) >= 256 {
 		d.hostIPs = make(map[string]hostIPEntry)
 	}
-	d.hostIPs[name] = hostIPEntry{ips: append([]netip.Addr(nil), out...), expire: time.Now().Add(600 * time.Second)}
+	d.hostIPs[name] = hostIPEntry{ips: append([]netip.Addr(nil), out...), expire: time.Now().Add(90 * time.Second)}
 	d.hostMu.Unlock()
 	return out
 }

@@ -52,11 +52,16 @@ func TestDNSQuestionAndSuppression(t *testing.T) {
 		t.Fatalf("parsed = %+v ok=%v", parsed, ok)
 	}
 	aaaa := testDNSQuery("www.youtube.com", 28)
-	if qa, ok := parseDNSQuestion(aaaa); !ok || !suppressQType(qa.qtype) {
+	cfg4 := defaultConfig()
+	cfg4.IPv6 = false
+	if qa, ok := parseDNSQuestion(aaaa); !ok || !suppressQTypeFor(cfg4, qa.qtype) {
 		t.Fatalf("aaaa suppression: %+v %v", qa, ok)
 	}
+	if qa, ok := parseDNSQuestion(aaaa); !ok || suppressQTypeFor(defaultConfig(), qa.qtype) {
+		t.Fatalf("aaaa must stay enabled without --no-ipv6: %v", ok)
+	}
 	https := testDNSQuery("www.youtube.com", 65)
-	if qh, ok := parseDNSQuestion(https); !ok || !suppressQType(qh.qtype) {
+	if qh, ok := parseDNSQuestion(https); !ok || !suppressQTypeFor(cfg4, qh.qtype) {
 		t.Fatalf("https suppression: %+v %v", qh, ok)
 	}
 	nodata := synthesizeDNSReply(aaaa, parsed, 0, nil)

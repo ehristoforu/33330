@@ -144,6 +144,7 @@ func (e *Engine) raceConnect(client net.Conn, target targetAddr, initial []byte,
 		e.deadIPs.markOK(dst, time.Now())
 	}
 	e.clearDeadCDN(host)
+	e.clearDeadCDNIP(dst)
 	e.clearMediaDegraded(dst)
 	e.recordFlow(host, target, "tcp", "race", winner.g.ID)
 	e.recordGroupWin(winner.g.ID)
