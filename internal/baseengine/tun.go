@@ -156,16 +156,22 @@ func (t *tunRuntime) readLoop() {
 			continue
 		}
 		pkt := buf[:n]
+		if len(pkt) < 1 {
+			continue
+		}
+		version := pkt[0] >> 4
+		if version == 6 && !t.e.cfg.IPv6 {
+			if reply := buildICMPv6PortUnreachable(pkt); reply != nil {
+				t.writePacket(reply)
+			}
+			continue
+		}
 		if isUDPIPv4OrV6(pkt) {
 			t.handleUDP(pkt)
 			continue
 		}
 		clampMSSInTCPPacket(pkt, maxTunMSS)
-		version := pkt[0] >> 4
 		if version != 4 && version != 6 {
-			continue
-		}
-		if version == 6 && !t.e.cfg.IPv6 {
 			continue
 		}
 		data := append([]byte(nil), pkt...)

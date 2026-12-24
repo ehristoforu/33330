@@ -1,6 +1,7 @@
 package baseengine
 
 import (
+	"encoding/binary"
 	"net/netip"
 	"testing"
 	"time"
@@ -106,11 +107,23 @@ func TestSmartDNSSynthesis(t *testing.T) {
 	}
 	qq := parseMustDNSQuestion(t, q)
 	resp3 := synthesizeDNSReply(q, qq, 0, []byte{203, 0, 113, 11})
-	d.pinMediaHost("rr1---sn-abc.googlevideo.com", resp3)
-	pq := buildDNSQuery("rr1---sn-abc.googlevideo.com")
-	pq2 := parseMustDNSQuestion(t, pq)
-	if pinned := d.pinnedMediaReply(pq, pq2); pinned == nil {
-		t.Fatal("pinned media reply missing")
+	host := "rr1---sn-abc.googlevideo.com"
+	d.pinMediaHost(host, resp3)
+	respTwo := buildDNSResponse(host, [4]byte{198, 51, 100, 7})
+	binary.BigEndian.PutUint16(respTwo[6:8], 2)
+	respTwo = append(respTwo, 0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 203, 0, 113, 11)
+	if !d.applyMediaPin(host, respTwo) {
+		t.Fatal("pinned media ip must be moved first")
+	}
+	if got := extractIPv4Answers(respTwo)[0]; got != [4]byte{203, 0, 113, 11} {
+		t.Fatalf("pinned answer first = %v", got)
+	}
+	d.markMediaDegraded(netip.MustParseAddr("203.0.113.11"))
+	respThree := buildDNSResponse(host, [4]byte{198, 51, 100, 7})
+	binary.BigEndian.PutUint16(respThree[6:8], 2)
+	respThree = append(respThree, 0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 203, 0, 113, 11)
+	if d.applyMediaPin(host, respThree) {
+		t.Fatal("degraded media ip must be unpinned")
 	}
 }
 
@@ -184,6 +197,17 @@ func TestFilterDegradedMediaNeverDropsAll(t *testing.T) {
 	d.clearMediaDegraded(ip)
 	if d.isMediaDegraded(ip) {
 		t.Fatal("cleared media ip still degraded")
+	}
+	host := "rr1---sn-abc.googlevideo.com"
+	two := buildDNSResponse(host, [4]byte{203, 0, 113, 11})
+	binary.BigEndian.PutUint16(two[6:8], 2)
+	two = append(two, 0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 93, 184, 216, 34)
+	d.markMediaDegraded(ip)
+	if filtered, changed := d.filterDegradedMedia(two); !changed || extractIPv4Answers(filtered)[0] != [4]byte{93, 184, 216, 34} {
+		t.Fatal("healthy media ip must be promoted ahead of degraded")
+	}
+	if len(extractIPv4Answers(two)) != 2 {
+		t.Fatal("degraded answer must not be dropped")
 	}
 }
 

@@ -226,7 +226,19 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 				_ = client.Close()
 				return
 			}
-			e.relay(client, remote, nil, nil)
+			var directPrefix []byte
+			if validate {
+				var detect int
+				directPrefix, detect, _ = e.readServerPrefix(remote, initial, nil)
+				if detect != 0 {
+					e.markMediaFailure(host, target)
+					e.markDeadCDN(host)
+					_ = remote.Close()
+					_ = client.Close()
+					return
+				}
+			}
+			e.relay(client, remote, directPrefix, nil)
 			return
 		}
 		if g.RST {

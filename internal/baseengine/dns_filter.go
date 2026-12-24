@@ -21,7 +21,35 @@ func (d *dnsResolver) markMediaDegraded(ip netip.Addr) {
 		d.degradedMedia = make(map[netip.Addr]time.Time)
 	}
 	d.degradedMedia[ip] = time.Now().Add(degradedMediaTTL)
+	for name, pin := range d.pinnedMedia {
+		if pin.ip == ip {
+			delete(d.pinnedMedia, name)
+		}
+	}
 	d.pinMu.Unlock()
+	d.purgeMediaCacheForIP(ip)
+}
+
+func (d *dnsResolver) purgeMediaCacheForIP(ip netip.Addr) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for key, entry := range d.cache {
+		if len(entry.resp) < 12 {
+			continue
+		}
+		name, next, ok := decodeDNSName(entry.resp, 12)
+		if !ok || next+4 > len(entry.resp) {
+			continue
+		}
+		qtype := binary.BigEndian.Uint16(entry.resp[next : next+2])
+		if qtype != 1 || !isYouTubeEcosystem(normalizeHostASCII(name)) {
+			continue
+		}
+		answers := extractIPv4Answers(entry.resp)
+		if len(answers) > 0 && netip.AddrFrom4(answers[0]) == ip {
+			delete(d.cache, key)
+		}
+	}
 }
 
 func (d *dnsResolver) clearMediaDegraded(ip netip.Addr) {
@@ -49,11 +77,38 @@ func (d *dnsResolver) isMediaDegraded(ip netip.Addr) bool {
 }
 
 func (d *dnsResolver) filterDegradedMedia(resp []byte) ([]byte, bool) {
-	filtered, changed := filterDNSAnswersIPv4(resp, d.isMediaDegraded)
-	if !changed || len(extractIPv4Answers(filtered)) == 0 {
+	offsets := ipv4RDATAOffsets(resp)
+	if len(offsets) < 2 {
 		return resp, false
 	}
-	return filtered, true
+	ipAt := func(off int) netip.Addr {
+		return netip.AddrFrom4([4]byte{resp[off], resp[off+1], resp[off+2], resp[off+3]})
+	}
+	first := ipAt(offsets[0])
+	if !d.isMediaDegraded(first) && !isRUThrottledGFE(first.As4()) {
+		return resp, false
+	}
+	preferred := -1
+	for _, off := range offsets[1:] {
+		ip := ipAt(off)
+		if !d.isMediaDegraded(ip) && !isRUThrottledGFE(ip.As4()) {
+			preferred = off
+			break
+		}
+	}
+	if preferred < 0 {
+		for _, off := range offsets[1:] {
+			if !d.isMediaDegraded(ipAt(off)) {
+				preferred = off
+				break
+			}
+		}
+	}
+	if preferred < 0 {
+		return resp, false
+	}
+	swapFirstIPv4Answer(resp, preferred, offsets)
+	return resp, true
 }
 
 func filterDNSAnswersIPv4(resp []byte, drop func(netip.Addr) bool) ([]byte, bool) {

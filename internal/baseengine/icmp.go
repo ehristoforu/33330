@@ -39,7 +39,7 @@ func buildICMPv4PortUnreachable(orig []byte) []byte {
 }
 
 func buildICMPv6PortUnreachable(orig []byte) []byte {
-	if len(orig) < 48 || orig[6] != 17 {
+	if len(orig) < 48 || (orig[6] != 6 && orig[6] != 17) {
 		return nil
 	}
 	quoteLen := 40 + 8

@@ -168,7 +168,10 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 			copy(resp[:2], payload[:2])
 			if q, qok := parseDNSQuestion(payload); qok && q.qtype == 1 {
 				if isYouTubeEcosystem(q.name) {
-					reorderCleanIPv4(resp)
+					if _, changed := d.filterDegradedMedia(resp); changed {
+						d.e.stats.dnsFilterIP()
+					}
+					d.applyMediaPin(q.name, resp)
 				}
 				d.e.rememberDomainRuleIPs(q.name, resp)
 			}
@@ -225,12 +228,6 @@ func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 		d.e.stats.smartSynth()
 		return resp, nil
 	}
-	if ok && q.qtype == 1 {
-		if resp := d.pinnedMediaReply(query, q); resp != nil {
-			d.e.stats.smartSynth()
-			return resp, nil
-		}
-	}
 	if ok && suppressQType(q.qtype) {
 		if resp := synthesizeDNSReply(query, q, 0, nil); resp != nil {
 			return resp, nil
@@ -261,15 +258,11 @@ func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 	}
 	if ok && q.qtype == 1 && isYouTubeEcosystem(q.name) {
 		d.e.stats.youtubeDNS()
-		if reorderCleanIPv4(resp) {
+		if _, changed := d.filterDegradedMedia(resp); changed {
 			d.e.stats.dnsFilterIP()
 		}
 		d.pinMediaHost(q.name, resp)
-	}
-	if ok && isYouTubeEcosystem(q.name) {
-		if filtered, changed := d.filterDegradedMedia(resp); changed {
-			resp = filtered
-		}
+		d.applyMediaPin(q.name, resp)
 	}
 	if ok && q.qtype == 1 && isAISmartDNSDomain(q.name) && d.e != nil && d.e.aiHealth != nil {
 		if filtered, changed := d.e.filterDeadAIAnswers(resp); changed {

@@ -263,23 +263,49 @@ func (d *dnsResolver) pinMediaHost(host string, resp []byte) {
 	if !isYouTubeEcosystem(name) || !isSpecificGooglevideoNode(name) {
 		return
 	}
-	for _, raw := range extractIPv4Answers(resp) {
-		if isRUThrottledGFE(raw) {
+	now := time.Now()
+	d.pinMu.Lock()
+	defer d.pinMu.Unlock()
+	if entry, ok := d.pinnedMedia[name]; ok {
+		if now.Before(entry.expire) {
+			if until, marked := d.degradedMedia[entry.ip]; !marked || !now.Before(until) {
+				return
+			}
+		}
+		delete(d.pinnedMedia, name)
+	}
+	answers := extractIPv4Answers(resp)
+	pick := [4]byte{}
+	found := false
+	for _, raw := range answers {
+		ip := netip.AddrFrom4(raw)
+		if until, marked := d.degradedMedia[ip]; marked && now.Before(until) {
 			continue
 		}
-		ip := netip.AddrFrom4(raw)
-		d.pinMu.Lock()
-		if len(d.pinnedMedia) > 256 {
-			d.pinnedMedia = make(map[string]dnsPinEntry)
+		if !isRUThrottledGFE(raw) {
+			pick = raw
+			found = true
+			break
 		}
-		d.pinnedMedia[name] = dnsPinEntry{ip: ip, expire: time.Now().Add(300 * time.Second)}
-		d.pinMu.Unlock()
+		if !found {
+			pick = raw
+			found = true
+		}
+	}
+	if !found {
 		return
 	}
+	if len(d.pinnedMedia) > 256 {
+		d.pinnedMedia = make(map[string]dnsPinEntry)
+	}
+	d.pinnedMedia[name] = dnsPinEntry{ip: netip.AddrFrom4(pick), expire: now.Add(300 * time.Second)}
 }
 
-func (d *dnsResolver) pinnedMediaReply(query []byte, q dnsQuestion) []byte {
-	name := normalizeHostASCII(q.name)
+func (d *dnsResolver) applyMediaPin(host string, resp []byte) bool {
+	name := normalizeHostASCII(host)
+	if !isYouTubeEcosystem(name) || !isSpecificGooglevideoNode(name) {
+		return false
+	}
 	now := time.Now()
 	d.pinMu.Lock()
 	entry, ok := d.pinnedMedia[name]
@@ -287,19 +313,33 @@ func (d *dnsResolver) pinnedMediaReply(query []byte, q dnsQuestion) []byte {
 		delete(d.pinnedMedia, name)
 		ok = false
 	}
-	degraded := false
 	if ok {
-		if until, marked := d.degradedMedia[entry.ip]; marked {
-			degraded = now.Before(until)
-			if !degraded {
-				delete(d.degradedMedia, entry.ip)
-			}
+		if until, marked := d.degradedMedia[entry.ip]; marked && now.Before(until) {
+			delete(d.pinnedMedia, name)
+			ok = false
 		}
 	}
 	d.pinMu.Unlock()
-	if !ok || degraded || !entry.ip.Is4() {
-		return nil
+	if !ok || !entry.ip.Is4() {
+		return false
 	}
-	ip := entry.ip.As4()
-	return synthesizeDNSReply(query, q, 0, ip[:])
+	return moveIPv4First(resp, entry.ip.As4())
+}
+
+func moveIPv4First(resp []byte, target [4]byte) bool {
+	offsets := ipv4RDATAOffsets(resp)
+	if len(offsets) == 0 {
+		return false
+	}
+	for _, off := range offsets {
+		ip := [4]byte{resp[off], resp[off+1], resp[off+2], resp[off+3]}
+		if ip == target {
+			if off == offsets[0] {
+				return false
+			}
+			swapFirstIPv4Answer(resp, off, offsets)
+			return true
+		}
+	}
+	return false
 }

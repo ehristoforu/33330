@@ -46,6 +46,29 @@ func TestBuildICMPPortUnreachableV6(t *testing.T) {
 	}
 }
 
+func TestBuildICMPv6UnreachableForTCP(t *testing.T) {
+	orig := make([]byte, 60)
+	orig[0] = 0x60
+	orig[4], orig[5] = 0, 20
+	orig[6] = 6
+	orig[7] = 64
+	copy(orig[8:24], netip.MustParseAddr("fc00::1").AsSlice())
+	copy(orig[24:40], netip.MustParseAddr("2606:4700:4700::1111").AsSlice())
+	orig[40], orig[41] = 0x30, 0x39
+	orig[42], orig[43] = 0x01, 0xbb
+	orig[52] = 5 << 4
+	orig[53] = 0x02
+	reply := buildICMPv6PortUnreachable(orig)
+	if len(reply) < 40+8+48 || reply[6] != 58 || reply[40] != 1 || reply[41] != 4 {
+		t.Fatalf("icmp6 tcp reply = %v %v %v len=%d", reply[6], reply[40], reply[41], len(reply))
+	}
+	cs := binaryU16(reply[42:44])
+	reply[42], reply[43] = 0, 0
+	if icmpv6Checksum(reply[8:24], reply[24:40], reply[40:]) != cs {
+		t.Fatal("bad icmp6 checksum")
+	}
+}
+
 func binaryU16(b []byte) uint16 {
 	return uint16(b[0])<<8 | uint16(b[1])
 }

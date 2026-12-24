@@ -147,6 +147,10 @@ func TestSelectTCPGroup(t *testing.T) {
 	if none != nil {
 		t.Fatalf("unexpected group %+v", none)
 	}
+	connFallback := e.selectTCPGroup(dst, 443, defaultFakeTLS, "www.wikipedia.org", tried, DetectConn)
+	if connFallback == nil || connFallback.ID != 5 {
+		t.Fatalf("connection failure must reach detect group: %+v", connFallback)
+	}
 	httpReq := []byte("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n")
 	triedHTTP := make(map[int]bool)
 	httpGroup := e.selectTCPGroup(netip.MustParseAddr("1.2.3.4"), 80, httpReq, "example.com", triedHTTP, 0)
