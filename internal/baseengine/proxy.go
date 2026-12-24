@@ -208,6 +208,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 		e.stats.groupCall(g.ID)
 		remote, derr := e.dialTCP(nil, g, target)
 		if derr != nil {
+			e.markMediaFailure(host, target)
 			e.stats.groupFail(g.ID)
 			e.stats.cascadeFail()
 			e.logLimited("gconn", "DPI: группа #%d не соединилась · %s:%d · %v", g.ID, host, target.Port, derr)
@@ -228,6 +229,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			var detect int
 			prefix, detect, _ = e.readServerPrefix(remote, initial, g)
 			if detect != 0 {
+				e.markMediaFailure(host, target)
 				if e.deadIPs != nil {
 					ip := target.effectiveIP()
 					if detect == DetectTO {

@@ -178,3 +178,41 @@ func TestSmartDNSConfigFlags(t *testing.T) {
 		t.Fatal("invalid ip must be ignored")
 	}
 }
+
+func TestDegradedMediaFilter(t *testing.T) {
+	qname := "rr1---sn-abc.googlevideo.com"
+	ip1 := [4]byte{203, 0, 113, 40}
+	ip2 := [4]byte{203, 0, 113, 41}
+	resp := buildDNSResponse(qname, ip1)
+	extra := []byte{0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 1, 0x2C, 0, 4}
+	extra = append(extra, ip2[:]...)
+	resp = append(resp, extra...)
+	resp[7] = 2
+	filtered, changed := filterDNSAnswersIPv4(resp, func(ip netip.Addr) bool {
+		return ip == netip.AddrFrom4(ip1)
+	})
+	if !changed {
+		t.Fatal("degraded answer not removed")
+	}
+	if filtered[7] != 1 {
+		t.Fatalf("ancount = %d", filtered[7])
+	}
+	ans := extractIPv4Answers(filtered)
+	if len(ans) != 1 || ans[0] != ip2 {
+		t.Fatalf("answers = %+v", ans)
+	}
+	_, changed = filterDNSAnswersIPv4(filtered, func(ip netip.Addr) bool { return false })
+	if changed {
+		t.Fatal("unexpected change without degraded ips")
+	}
+}
+
+func TestDNSNoFallbackFlag(t *testing.T) {
+	cfg, err := ParseConfig([]string{"--dns-no-fallback"})
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if !cfg.DNSNoFallback {
+		t.Fatal("strict dns flag not set")
+	}
+}

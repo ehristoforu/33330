@@ -200,6 +200,7 @@ type Config struct {
 	YouTubeProxyIP    netip.Addr
 	AIDNSIP           netip.Addr
 	GameDNSIP         netip.Addr
+	DNSNoFallback     bool
 }
 
 func defaultConfig() *Config {

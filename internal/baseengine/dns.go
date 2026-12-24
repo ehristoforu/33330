@@ -31,6 +31,7 @@ type dnsResolver struct {
 	hostIPs        map[string]hostIPEntry
 	pinMu          sync.Mutex
 	pinnedMedia    map[string]dnsPinEntry
+	degradedMedia  map[netip.Addr]time.Time
 }
 
 type dnsPinEntry struct {
@@ -66,13 +67,14 @@ func newDNSResolver(cfg *Config, e *Engine) *dnsResolver {
 		list = append(list, publicDNS...)
 	}
 	return &dnsResolver{
-		cfg:         cfg,
-		e:           e,
-		upstreams:   list,
-		cache:       make(map[string]dnsCacheEntry),
-		dohDead:     make(map[string]time.Time),
-		hostIPs:     make(map[string]hostIPEntry),
-		pinnedMedia: make(map[string]dnsPinEntry),
+		cfg:           cfg,
+		e:             e,
+		upstreams:     list,
+		cache:         make(map[string]dnsCacheEntry),
+		dohDead:       make(map[string]time.Time),
+		hostIPs:       make(map[string]hostIPEntry),
+		pinnedMedia:   make(map[string]dnsPinEntry),
+		degradedMedia: make(map[netip.Addr]time.Time),
 	}
 }
 
@@ -182,6 +184,9 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 		}
 		if err == nil && key != "" && len(resp) >= 12 && resp[3]&0x0f == 0 && binary.BigEndian.Uint16(resp[6:8]) > 0 {
 			ttl := dnsMinTTL(resp)
+			if ttl > 300*time.Second {
+				ttl = 300 * time.Second
+			}
 			if ttl > 0 {
 				d.mu.Lock()
 				if len(d.cache) > 512 {
@@ -216,6 +221,10 @@ func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 	}
 	resp, err := d.resolveEncrypted(query, q, ok)
 	if err != nil {
+		if d.cfg.DNSNoFallback {
+			d.e.stats.dnsFail()
+			return nil, err
+		}
 		d.e.stats.dnsFallbackHit()
 		d.logLimited("DNS: шифрованный резолвер недоступен (%s), резерв UDP", err.Error())
 		resp, err = d.resolveRaw(query)
@@ -239,6 +248,11 @@ func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 			d.e.stats.dnsFilterIP()
 		}
 		d.pinMediaHost(q.name, resp)
+	}
+	if ok && isYouTubeEcosystem(q.name) {
+		if filtered, changed := d.filterDegradedMedia(resp); changed {
+			resp = filtered
+		}
 	}
 	return resp, nil
 }
