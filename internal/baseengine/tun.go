@@ -23,6 +23,8 @@ import (
 
 var virtualDNSAddr = netip.MustParseAddr("198.18.0.2")
 
+const maxTunMSS = 1140
+
 type tunRuntime struct {
 	e       *Engine
 	file    *os.File
@@ -158,6 +160,7 @@ func (t *tunRuntime) readLoop() {
 			t.handleUDP(pkt)
 			continue
 		}
+		clampMSSInTCPPacket(pkt, maxTunMSS)
 		version := pkt[0] >> 4
 		if version != 4 && version != 6 {
 			continue

@@ -86,6 +86,18 @@ func ParseConfig(args []string) (*Config, error) {
 			cfg.DirectDomains = splitList(strings.TrimPrefix(tok, "--direct-domains="))
 			continue
 		}
+		if tok == "--youtube-proxy-ip" || strings.HasPrefix(tok, "--youtube-proxy-ip=") {
+			cfg.YouTubeProxyIP = takeIPFlag(args, &i, tok, "--youtube-proxy-ip")
+			continue
+		}
+		if tok == "--ai-dns-ip" || strings.HasPrefix(tok, "--ai-dns-ip=") {
+			cfg.AIDNSIP = takeIPFlag(args, &i, tok, "--ai-dns-ip")
+			continue
+		}
+		if tok == "--game-dns-ip" || strings.HasPrefix(tok, "--game-dns-ip=") {
+			cfg.GameDNSIP = takeIPFlag(args, &i, tok, "--game-dns-ip")
+			continue
+		}
 		if tok == "-direct-ru-domains" || tok == "--direct-ru-domains" {
 			cfg.DirectRUDomains = true
 			continue

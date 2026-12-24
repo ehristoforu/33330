@@ -29,6 +29,13 @@ type dnsResolver struct {
 	generalDohOnce sync.Once
 	hostMu         sync.Mutex
 	hostIPs        map[string]hostIPEntry
+	pinMu          sync.Mutex
+	pinnedMedia    map[string]dnsPinEntry
+}
+
+type dnsPinEntry struct {
+	ip     netip.Addr
+	expire time.Time
 }
 
 type hostIPEntry struct {
@@ -59,12 +66,13 @@ func newDNSResolver(cfg *Config, e *Engine) *dnsResolver {
 		list = append(list, publicDNS...)
 	}
 	return &dnsResolver{
-		cfg:       cfg,
-		e:         e,
-		upstreams: list,
-		cache:     make(map[string]dnsCacheEntry),
-		dohDead:   make(map[string]time.Time),
-		hostIPs:   make(map[string]hostIPEntry),
+		cfg:         cfg,
+		e:           e,
+		upstreams:   list,
+		cache:       make(map[string]dnsCacheEntry),
+		dohDead:     make(map[string]time.Time),
+		hostIPs:     make(map[string]hostIPEntry),
+		pinnedMedia: make(map[string]dnsPinEntry),
 	}
 }
 
@@ -121,6 +129,16 @@ func suppressQType(qtype uint16) bool {
 
 func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr, dstPort uint16, payload []byte, write func([]byte)) {
 	if len(payload) < 12 {
+		return
+	}
+	if resp, ok := d.smartSynth(payload); ok {
+		d.e.stats.smartSynth()
+		if d.e.warpRouter() != nil {
+			d.e.warpRouter().noteDNSResponse(payload, resp)
+		}
+		if pkt := buildUDPPacket(dst, dstPort, src, srcPort, resp); pkt != nil {
+			write(pkt)
+		}
 		return
 	}
 	if q, ok := parseDNSQuestion(payload); ok && suppressQType(q.qtype) {
@@ -181,6 +199,16 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 
 func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 	q, ok := parseDNSQuestion(query)
+	if resp, synth := d.smartSynth(query); synth {
+		d.e.stats.smartSynth()
+		return resp, nil
+	}
+	if ok && q.qtype == 1 {
+		if resp := d.pinnedMediaReply(query, q); resp != nil {
+			d.e.stats.smartSynth()
+			return resp, nil
+		}
+	}
 	if ok && suppressQType(q.qtype) {
 		if resp := synthesizeDNSReply(query, q, 0, nil); resp != nil {
 			return resp, nil
@@ -210,6 +238,7 @@ func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 		if reorderCleanIPv4(resp) {
 			d.e.stats.dnsFilterIP()
 		}
+		d.pinMediaHost(q.name, resp)
 	}
 	return resp, nil
 }
@@ -238,6 +267,9 @@ func (d *dnsResolver) resolveEncrypted(query []byte, q dnsQuestion, hasQuestion 
 	resp, err := d.raceDoH(d.e.ctx, query, dohGeneralPool, 2200*time.Millisecond)
 	if err == nil {
 		return resp, nil
+	}
+	if dotResp, dotErr := d.raceDoT(d.e.ctx, query); dotErr == nil && len(dotResp) >= 12 {
+		return dotResp, nil
 	}
 	d.e.stats.dohFail()
 	return nil, err

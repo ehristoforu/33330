@@ -1,5 +1,7 @@
 package baseengine
 
+import "net/netip"
+
 const (
 	ProtoTCP     = 1
 	ProtoUDP     = 2
@@ -195,6 +197,9 @@ type Config struct {
 	WarpYoutube       bool
 	DirectDomains     []string
 	DirectRUDomains   bool
+	YouTubeProxyIP    netip.Addr
+	AIDNSIP           netip.Addr
+	GameDNSIP         netip.Addr
 }
 
 func defaultConfig() *Config {

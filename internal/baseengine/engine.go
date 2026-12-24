@@ -31,6 +31,7 @@ type Engine struct {
 	tun      *tunRuntime
 	dns      *dnsResolver
 	udp      *udpManager
+	deadIPs  *deadIPTracker
 	warp     atomic.Pointer[warpRouter]
 	rotate   uint64
 	stopOnce sync.Once

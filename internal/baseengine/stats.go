@@ -31,6 +31,7 @@ type StatsSnapshot struct {
 	DnsSuppressed  uint64      `json:"dnsSuppressed"`
 	DnsFiltered    uint64      `json:"dnsFiltered"`
 	YoutubeDns     uint64      `json:"youtubeDns"`
+	SmartSynths    uint64      `json:"smartSynths"`
 	QuicDropped    uint64      `json:"quicDropped"`
 	CascadeFails   uint64      `json:"cascadeFails"`
 	Groups         []GroupStat `json:"groups"`
@@ -54,6 +55,7 @@ type Stats struct {
 	dnsSuppressed uint64
 	dnsFiltered   uint64
 	youtubeDns    uint64
+	smartSynths   uint64
 	quicDropped   uint64
 	cascadeFails  uint64
 	calls         []uint64
@@ -127,6 +129,12 @@ func (s *Stats) dnsFilterIP() {
 func (s *Stats) youtubeDNS() {
 	s.mu.Lock()
 	s.youtubeDns++
+	s.mu.Unlock()
+}
+
+func (s *Stats) smartSynth() {
+	s.mu.Lock()
+	s.smartSynths++
 	s.mu.Unlock()
 }
 
@@ -233,6 +241,7 @@ func (s *Stats) snapshot() StatsSnapshot {
 		DnsSuppressed:  s.dnsSuppressed,
 		DnsFiltered:    s.dnsFiltered,
 		YoutubeDns:     s.youtubeDns,
+		SmartSynths:    s.smartSynths,
 		QuicDropped:    s.quicDropped,
 		CascadeFails:   s.cascadeFails,
 		Groups:         groups,

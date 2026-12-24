@@ -63,6 +63,10 @@ func (e *Engine) dialTCP(parent context.Context, g *Group, target targetAddr) (*
 	if port <= 0 || port > 65535 {
 		return nil, errors.New("invalid port")
 	}
+	ipKey := target.effectiveIP()
+	if g != nil && e.deadIPs != nil && e.deadIPs.quarantined(ipKey, time.Now()) {
+		return nil, errors.New("ip quarantined")
+	}
 	dialer := net.Dialer{
 		Timeout:   10 * time.Second,
 		KeepAlive: 30 * time.Second,
@@ -85,6 +89,12 @@ func (e *Engine) dialTCP(parent context.Context, g *Group, target targetAddr) (*
 	}
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
+		var ne net.Error
+		if g != nil && e.deadIPs != nil && errors.As(err, &ne) && ne.Timeout() {
+			if e.deadIPs.noteSynTimeout(ipKey, time.Now()) {
+				e.logLimited("deadip", "DPI: IP %s в карантине после SYN-таймаутов", ipKey)
+			}
+		}
 		return nil, err
 	}
 	tcp, ok := conn.(*net.TCPConn)
@@ -96,6 +106,9 @@ func (e *Engine) dialTCP(parent context.Context, g *Group, target targetAddr) (*
 	_ = tcp.SetKeepAlive(true)
 	_ = tcp.SetKeepAlivePeriod(30 * time.Second)
 	applyPostConnectTuning(tcp, g, port)
+	if g != nil && e.deadIPs != nil {
+		e.deadIPs.markOK(ipKey, time.Now())
+	}
 	return tcp, nil
 }
 
@@ -215,6 +228,16 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			var detect int
 			prefix, detect, _ = e.readServerPrefix(remote, initial, g)
 			if detect != 0 {
+				if e.deadIPs != nil {
+					ip := target.effectiveIP()
+					if detect == DetectTO {
+						if e.deadIPs.noteTLSBlackhole(ip, time.Now()) {
+							e.logLimited("deadip", "DPI: TLS-чёрная дыра %s · карантин 45 с", ip)
+						}
+					} else if detect == DetectTLS {
+						e.deadIPs.noteTLSBlackhole(ip, time.Now())
+					}
+				}
 				_ = remote.Close()
 				e.stats.groupFail(g.ID)
 				e.stats.cascadeFail()
@@ -225,6 +248,9 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 		}
 		if failure != 0 {
 			e.logLimited("gwin", "DPI: соединение через группу #%d · %s:%d", g.ID, hostOrIP(host, target), target.Port)
+		}
+		if e.deadIPs != nil {
+			e.deadIPs.markOK(target.effectiveIP(), time.Now())
 		}
 		e.hostCachePut(host, g.ID)
 		e.relay(client, remote, prefix, g)

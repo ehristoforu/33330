@@ -227,6 +227,21 @@ func loadBlob(v string) ([]byte, bool) {
 	return b, true
 }
 
+func takeIPFlag(args []string, idx *int, tok, name string) netip.Addr {
+	val := ""
+	if strings.HasPrefix(tok, name+"=") {
+		val = strings.TrimPrefix(tok, name+"=")
+	} else if *idx+1 < len(args) {
+		*idx++
+		val = args[*idx]
+	}
+	addr, err := netip.ParseAddr(strings.TrimSpace(val))
+	if err != nil {
+		return netip.Addr{}
+	}
+	return addr.Unmap()
+}
+
 func splitList(v string) []string {
 	var out []string
 	for _, p := range strings.Split(v, ",") {
