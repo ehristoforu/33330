@@ -38,7 +38,10 @@ func videoCDNCluster(host string) string {
 		if idx := strings.Index(h, "---"); idx >= 0 {
 			rest := h[idx+3:]
 			if dot := strings.IndexByte(rest, '.'); dot > 0 {
-				return "sn-" + rest[:dot]
+				rest = rest[:dot]
+			}
+			if strings.HasPrefix(rest, "sn-") {
+				return rest
 			}
 			if rest != "" {
 				return "sn-" + rest

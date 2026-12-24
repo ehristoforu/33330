@@ -33,7 +33,7 @@ func buildMinimalHelloWithSupportedVersions(versions []uint16) []byte {
 	}
 	body := []byte{0x03, 0x03}
 	body = append(body, make([]byte, 32)...)
-	body = append(body, 0x00, 0x02, 0x13, 0x01, 0x01, 0x00)
+	body = append(body, 0x00, 0x00, 0x02, 0x13, 0x01, 0x01, 0x00)
 	body = append(body, byte(len(ext)>>8), byte(len(ext)))
 	body = append(body, ext...)
 	hs := []byte{0x01, byte(len(body) >> 16), byte(len(body) >> 8), byte(len(body))}

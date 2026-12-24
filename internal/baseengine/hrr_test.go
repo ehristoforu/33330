@@ -7,8 +7,8 @@ import (
 
 func buildHelloWithSNI(sni string) []byte {
 	name := []byte(sni)
-	sniEntry := make([]byte, 0, 5+len(name))
-	sniEntry = append(sniEntry, 0, 0, byte(len(name)>>8), byte(len(name)))
+	sniEntry := make([]byte, 0, 3+len(name))
+	sniEntry = append(sniEntry, 0, byte(len(name)>>8), byte(len(name)))
 	sniEntry = append(sniEntry, name...)
 	extBody := make([]byte, 0, 2+len(sniEntry))
 	extBody = append(extBody, byte(len(sniEntry)>>8), byte(len(sniEntry)))

@@ -104,9 +104,9 @@ func TestFullTunnelDNSCacheAndClassify(t *testing.T) {
 
 func TestDiverseIPv4MergeAndDiscoverySelect(t *testing.T) {
 	merged := mergeDiverseIPv4(
-		[]netip.Addr{netip.MustParseAddr("142.251.1.1")},
+		[]netip.Addr{netip.MustParseAddr("142.251.150.1")},
 		[]netip.Addr{
-			netip.MustParseAddr("142.250.1.1"),
+			netip.MustParseAddr("142.250.150.1"),
 			netip.MustParseAddr("8.8.8.8"),
 			netip.MustParseAddr("8.8.8.8"),
 			netip.MustParseAddr("192.168.1.1"),

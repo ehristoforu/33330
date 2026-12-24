@@ -32,10 +32,9 @@ func (e *Engine) readServerPrefix(remote *net.TCPConn, initial []byte, g *Group)
 		prefix = append([]byte(nil), tmp[:n]...)
 	}
 	if n > 0 {
-		if isHTTPRequest(initial) {
-			if code := parseHTTPStatusCode(prefix); code == 301 || code == 302 || code == 307 || code == 403 || code == 451 {
-				return prefix, DetectHTTP, nil
-			}
+		if code := parseHTTPStatusCode(prefix); (isHTTPRequest(initial) || isTLSClientHello(initial)) &&
+			(code == 301 || code == 302 || code == 307 || code == 403 || code == 451) {
+			return prefix, DetectHTTP, nil
 		}
 		if isTLSClientHello(initial) {
 			if prefix[0] == 0x15 || prefix[0] != 0x16 {

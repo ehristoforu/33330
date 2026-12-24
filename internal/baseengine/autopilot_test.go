@@ -122,7 +122,7 @@ func TestTripletStoreAndPersistence(t *testing.T) {
 
 func TestGenomeLearner(t *testing.T) {
 	l := NewStrategyGenomeLearner("--split 1+s")
-	if d := l.Evaluate(LearnerSample{Ok: true, RxBytes: 500, TotalMS: 100}); d.Action != LearnerAnti16KB {
+	if d := l.Evaluate(LearnerSample{Ok: true, RxBytes: 500, TotalMS: 20000}); d.Action != LearnerAnti16KB {
 		t.Fatalf("shaper action = %s", d.Action)
 	}
 	l.Reset("--split 1+s")
