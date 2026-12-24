@@ -37,20 +37,25 @@ class KeepAliveReceiver : BroadcastReceiver() {
     }
 
     private fun reviveProxy(appCtx: Context) {
-        val cfg = runCatching { FrameCraftStore(appCtx).load() }.getOrNull() ?: return
-        if (!cfg.settings.tgProxyEnabled) {
+        val cfg = runCatching { FrameCraftStore(appCtx).load() }.getOrNull()
+        val shouldRun = TgProxyService.wasDesiredRunning(appCtx) ||
+            cfg?.settings?.tgProxyEnabled == true || cfg?.settings?.tgProxyAutoStart == true
+        if (!shouldRun) {
             cancelProxyHeartbeat(appCtx)
             return
         }
-        if (!TgProxy.running || !TgProxy.isHealthy(900)) {
-            TgProxyService.ensureStarted(appCtx)
+        if (!TgProxyService.isServiceActive() || !TgProxy.running || !TgProxy.isHealthy(900)) {
+            if (!TgProxyService.tryRevive(appCtx)) {
+                TgProxyService.fallbackStart(appCtx)
+            }
         }
         scheduleProxyHeartbeat(appCtx, DEFAULT_HEARTBEAT_INTERVAL_MS)
     }
 
     private fun reviveVpn(appCtx: Context) {
         val cfg = runCatching { FrameCraftStore(appCtx).load() }.getOrNull() ?: return
-        if (!cfg.settings.autoConnect || !cfg.settings.keepConnected) {
+        val desired = FrameCraftVpnService.wasDesiredRunning(appCtx)
+        if ((!cfg.settings.autoConnect && !desired) || !cfg.settings.keepConnected) {
             cancelVpnRevive(appCtx)
             return
         }
@@ -58,15 +63,13 @@ class KeepAliveReceiver : BroadcastReceiver() {
             cancelVpnRevive(appCtx)
             return
         }
-        if (!FrameCraftVpnService.serviceRunning) {
-            runCatching {
-                ContextCompat.startForegroundService(
-                    appCtx,
-                    Intent(appCtx, FrameCraftVpnService::class.java).setAction(FrameCraftVpnService.ACTION_START),
-                )
-            }
+        if (FrameCraftVpnService.serviceRunning) return
+        runCatching {
+            ContextCompat.startForegroundService(
+                appCtx,
+                Intent(appCtx, FrameCraftVpnService::class.java).setAction(FrameCraftVpnService.ACTION_START),
+            )
         }
-        scheduleVpnRevive(appCtx, VERIFY_RETRY_MS)
     }
 
     companion object {
@@ -74,52 +77,55 @@ class KeepAliveReceiver : BroadcastReceiver() {
         const val ACTION_REVIVE_VPN = "dev.framecraft.app.action.REVIVE_VPN"
         const val DEFAULT_HEARTBEAT_INTERVAL_MS = 150_000L
         const val TASK_REMOVED_REVIVE_DELAY_MS = 1_500L
-        private const val VERIFY_RETRY_MS = 60_000L
         private const val WAKE_LOCK_TIMEOUT_MS = 5_000L
         private const val REQ_PROXY = 4101
         private const val REQ_VPN = 4102
 
-        fun scheduleProxyHeartbeat(context: Context, delayMs: Long = DEFAULT_HEARTBEAT_INTERVAL_MS) {
-            val appCtx = context.applicationContext
-            val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            val pi = PendingIntent.getBroadcast(
-                appCtx,
+        fun buildProxyRevivePendingIntent(context: Context): PendingIntent =
+            PendingIntent.getBroadcast(
+                context.applicationContext,
                 REQ_PROXY,
-                Intent(appCtx, KeepAliveReceiver::class.java).setAction(ACTION_REVIVE_PROXY),
+                Intent(context.applicationContext, KeepAliveReceiver::class.java).setAction(ACTION_REVIVE_PROXY),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val triggerAt = SystemClock.elapsedRealtime() + delayMs.coerceAtLeast(1_000L)
-            runCatching { am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi) }
+
+        fun buildVpnRevivePendingIntent(context: Context): PendingIntent =
+            PendingIntent.getBroadcast(
+                context.applicationContext,
+                REQ_VPN,
+                Intent(context.applicationContext, KeepAliveReceiver::class.java).setAction(ACTION_REVIVE_VPN),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
+        fun scheduleProxyHeartbeat(context: Context, delayMs: Long = DEFAULT_HEARTBEAT_INTERVAL_MS) {
+            schedule(context, buildProxyRevivePendingIntent(context), delayMs)
         }
 
         fun cancelProxyHeartbeat(context: Context) {
-            cancel(context, REQ_PROXY, ACTION_REVIVE_PROXY, KeepAliveReceiver::class.java)
+            cancel(context, REQ_PROXY, ACTION_REVIVE_PROXY)
         }
 
         fun scheduleVpnRevive(context: Context, delayMs: Long = TASK_REMOVED_REVIVE_DELAY_MS) {
-            val appCtx = context.applicationContext
-            val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            val pi = PendingIntent.getBroadcast(
-                appCtx,
-                REQ_VPN,
-                Intent(appCtx, KeepAliveReceiver::class.java).setAction(ACTION_REVIVE_VPN),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            val triggerAt = SystemClock.elapsedRealtime() + delayMs.coerceAtLeast(1_000L)
-            runCatching { am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi) }
+            schedule(context, buildVpnRevivePendingIntent(context), delayMs)
         }
 
         fun cancelVpnRevive(context: Context) {
-            cancel(context, REQ_VPN, ACTION_REVIVE_VPN, KeepAliveReceiver::class.java)
+            cancel(context, REQ_VPN, ACTION_REVIVE_VPN)
         }
 
-        private fun cancel(context: Context, req: Int, action: String, cls: Class<*>) {
+        private fun schedule(context: Context, pendingIntent: PendingIntent, delayMs: Long) {
+            val am = context.applicationContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val triggerAt = SystemClock.elapsedRealtime() + delayMs.coerceAtLeast(1_000L)
+            runCatching { am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pendingIntent) }
+        }
+
+        private fun cancel(context: Context, req: Int, action: String) {
             val appCtx = context.applicationContext
             val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             val pi = PendingIntent.getBroadcast(
                 appCtx,
                 req,
-                Intent(appCtx, cls).setAction(action),
+                Intent(appCtx, KeepAliveReceiver::class.java).setAction(action),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
             ) ?: return
             runCatching { am.cancel(pi) }

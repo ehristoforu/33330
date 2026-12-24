@@ -191,7 +191,7 @@ fun SettingsDialog(
                         )
                         SettingSwitchRow(
                             title = "Удерживать в фоне",
-                            subtitle = "Не отключать сеть и процессор в сессии",
+                            subtitle = "Приоритет сети, пока экран включён",
                             checked = s.wakeLockEnabled || s.wifiLockEnabled,
                             onCheckedChange = { v ->
                                 vm.updateSettings { it.copy(wakeLockEnabled = v, wifiLockEnabled = v) }

@@ -1,6 +1,5 @@
 package dev.framecraft.app.base
 
-import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import dev.framecraft.app.MainActivity
+import dev.framecraft.app.tunnel.KeepAliveReceiver
 
 object TgProxyNotify {
     const val CHANNEL = "framecraft_tg_proxy"
@@ -34,10 +34,6 @@ object TgProxyNotify {
             context, 11, Intent(context, TgProxyService::class.java).setAction(TgProxyService.ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val check = PendingIntent.getForegroundService(
-            context, 12, Intent(context, TgProxyService::class.java).setAction(TgProxyService.ACTION_CHECK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
         val restart = PendingIntent.getForegroundService(
             context, 13, Intent(context, TgProxyService::class.java).setAction(TgProxyService.ACTION_RESTART),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -47,9 +43,15 @@ object TgProxyNotify {
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentIntent(open)
-            .setDeleteIntent(check)
+            .setDeleteIntent(KeepAliveReceiver.buildProxyRevivePendingIntent(context))
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setAutoCancel(false)
+            .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(0, "Стоп", stop)
             .addAction(0, "Перезапуск", restart)
@@ -62,15 +64,6 @@ object TgProxyNotify {
     }
 
     fun wake(context: Context, delayMs: Long) {
-        val am = context.getSystemService(AlarmManager::class.java) ?: return
-        val pi = PendingIntent.getForegroundService(
-            context,
-            14,
-            Intent(context, TgProxyService::class.java).setAction(TgProxyService.ACTION_CHECK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        runCatching {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delayMs, pi)
-        }
+        KeepAliveReceiver.scheduleProxyHeartbeat(context, delayMs)
     }
 }

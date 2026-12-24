@@ -19,8 +19,11 @@ class BootReceiver : BroadcastReceiver() {
         val updated = action == Intent.ACTION_MY_PACKAGE_REPLACED
         if (!boot && !updated) return
         val cfg = runCatching { FrameCraftStore(ctx).load() }.getOrNull() ?: return
-        if (cfg.settings.tgProxyEnabled || cfg.settings.tgProxyAutoStart) TgProxyService.start(ctx)
-        if (!shouldConnect(cfg)) return
+        if (cfg.settings.tgProxyEnabled || cfg.settings.tgProxyAutoStart || TgProxyService.wasDesiredRunning(ctx)) {
+            TgProxyService.start(ctx)
+        }
+        val desired = FrameCraftVpnService.wasDesiredRunning(ctx)
+        if (!shouldConnect(cfg, desired)) return
         if (runCatching { VpnService.prepare(ctx) }.getOrNull() != null) return
         runCatching {
             ContextCompat.startForegroundService(
@@ -31,8 +34,8 @@ class BootReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        fun shouldConnect(cfg: AppConfig): Boolean {
-            if (!cfg.settings.autoConnect) return false
+        fun shouldConnect(cfg: AppConfig, desired: Boolean = false): Boolean {
+            if (!cfg.settings.autoConnect && !desired) return false
             if (cfg.settings.netMode == "tor" || cfg.settings.netMode == "base") return true
             val compatible = cfg.profiles.filter { it.compatibleWithMode(cfg.settings.netMode) }
             val active = compatible.firstOrNull { it.id == cfg.activeId } ?: compatible.firstOrNull()

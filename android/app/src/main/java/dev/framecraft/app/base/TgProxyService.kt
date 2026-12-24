@@ -20,6 +20,7 @@ class TgProxyService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var active = false
     @Volatile private var manualStop = false
+    @Volatile private var promoteFailed = false
     private var watchdog: Thread? = null
     private var keepAlive: Thread? = null
     private val lifecycle: TgProxyLifecycle by lazy {
@@ -68,12 +69,14 @@ class TgProxyService : Service() {
             return Service.START_NOT_STICKY
         }
         if (!promote()) {
-            TgProxyNotify.wake(this, 1500L)
+            promoteFailed = true
             stopSelf()
             return Service.START_NOT_STICKY
         }
+        promoteFailed = false
         manualStop = false
         active = true
+        setDesiredRunning(this, true)
         lifecycle.refreshPowerFlags()
         KeepAliveReceiver.scheduleProxyHeartbeat(this, KeepAliveReceiver.DEFAULT_HEARTBEAT_INTERVAL_MS)
         startLoops()
@@ -159,7 +162,6 @@ class TgProxyService : Service() {
         if (active && !manualStop && isEnabled()) {
             runner.requestEnsure(false, "задача закрыта")
             KeepAliveReceiver.scheduleProxyHeartbeat(this, KeepAliveReceiver.TASK_REMOVED_REVIVE_DELAY_MS)
-            TgProxyNotify.wake(this, 1500L)
         }
         super.onTaskRemoved(rootIntent)
     }
@@ -177,6 +179,8 @@ class TgProxyService : Service() {
     private fun doStop() {
         manualStop = true
         active = false
+        setDesiredRunning(this, false)
+        runCatching { FrameCraftStore(this).updateSettings { it.copy(tgProxyEnabled = false) } }
         watchdog?.interrupt()
         watchdog = null
         keepAlive?.interrupt()
@@ -200,9 +204,11 @@ class TgProxyService : Service() {
         runner.shutdown()
         val shouldStop = manualStop || !isEnabled()
         if (shouldStop) {
+            setDesiredRunning(this, false)
             runCatching { TgProxy.stop() }
         } else {
-            TgProxyNotify.wake(this, 1500L)
+            val delay = if (promoteFailed) 30_000L else KeepAliveReceiver.TASK_REMOVED_REVIVE_DELAY_MS
+            KeepAliveReceiver.scheduleProxyHeartbeat(this, delay)
         }
         if (instance === this) instance = null
         super.onDestroy()
@@ -229,11 +235,70 @@ class TgProxyService : Service() {
 
         @Volatile private var instance: TgProxyService? = null
 
+        private const val PREF_STATE = "framecraft_tg_state"
+        private const val KEY_DESIRED = "desired_running_v1"
+
+        fun setDesiredRunning(context: Context, desired: Boolean) {
+            context.applicationContext
+                .getSharedPreferences(PREF_STATE, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_DESIRED, desired).apply()
+        }
+
+        fun wasDesiredRunning(context: Context): Boolean =
+            context.applicationContext
+                .getSharedPreferences(PREF_STATE, Context.MODE_PRIVATE)
+                .getBoolean(KEY_DESIRED, false)
+
+        fun isServiceActive(): Boolean = instance?.active == true
+
+        fun tryRevive(context: Context): Boolean {
+            val appCtx = context.applicationContext
+            val inst = instance
+            if (inst != null && inst.active && !inst.manualStop) {
+                inst.runner.requestEnsure(false, "keepalive")
+                return true
+            }
+            return runCatching {
+                ContextCompat.startForegroundService(
+                    appCtx,
+                    Intent(appCtx, TgProxyService::class.java).setAction(ACTION_START),
+                )
+                true
+            }.getOrDefault(false)
+        }
+
+        fun fallbackStart(context: Context) {
+            val appCtx = context.applicationContext
+            val s = runCatching { FrameCraftStore(appCtx).load().settings }.getOrNull() ?: return
+            if (!s.tgProxyEnabled && !s.tgProxyAutoStart) return
+            if (!TgProxy.available) return
+            val secret = runCatching {
+                TgProxy.ensureSecret(s) { value ->
+                    FrameCraftStore(appCtx).updateSettings { it.copy(tgProxySecret = value) }
+                }
+            }.getOrNull() ?: return
+            val effective = s.copy(tgProxySecret = secret)
+            val network = TgProxy.currentNetwork(
+                appCtx,
+                maxOf(PhysicalNetworkTracker.currentGeneration(), MirrlyEngine.currentGeneration.coerceAtLeast(1L)),
+            )
+            val rc = runCatching { TgProxy.start(appCtx, effective, secret, network) }.getOrDefault(-1)
+            if (rc == 0) {
+                val endpoint = "${TgProxy.status.value.host}:${TgProxy.activePort}"
+                CoreController.log("[tg] локальный: сервис поднят в фоне · $endpoint")
+                TgProxyNotify.update(appCtx, "Telegram-сервис работает · $endpoint")
+            }
+        }
+
         private fun send(context: Context, action: String) {
             runCatching {
                 ContextCompat.startForegroundService(context, Intent(context, TgProxyService::class.java).setAction(action))
             }.onFailure {
-                if (action != ACTION_STOP) TgProxyNotify.wake(context, 1500L)
+                if (action != ACTION_STOP) {
+                    val appCtx = context.applicationContext
+                    Thread({ fallbackStart(appCtx) }, "tg-proxy-fallback").start()
+                    TgProxyNotify.wake(appCtx, 5000L)
+                }
             }
         }
 
@@ -253,6 +318,8 @@ class TgProxyService : Service() {
         fun restart(context: Context) = send(context, ACTION_RESTART)
 
         fun stop(context: Context) {
+            setDesiredRunning(context, false)
+            KeepAliveReceiver.cancelProxyHeartbeat(context)
             val inst = instance
             if (inst != null) {
                 inst.requestStop()
@@ -264,7 +331,7 @@ class TgProxyService : Service() {
 
         fun ensureStarted(context: Context) {
             val s = runCatching { FrameCraftStore(context).load().settings }.getOrNull() ?: return
-            if (!s.tgProxyEnabled && !s.tgProxyAutoStart) return
+            if (!s.tgProxyEnabled && !s.tgProxyAutoStart && !wasDesiredRunning(context)) return
             val inst = instance
             if (inst != null && inst.active) {
                 inst.runner.requestEnsure(false, "приложение")
@@ -275,7 +342,7 @@ class TgProxyService : Service() {
 
         fun startIfAutoSettings(context: Context) {
             val s = runCatching { FrameCraftStore(context).load().settings }.getOrNull() ?: return
-            if (s.tgProxyEnabled || s.tgProxyAutoStart) send(context, ACTION_START)
+            if (s.tgProxyEnabled || s.tgProxyAutoStart || wasDesiredRunning(context)) send(context, ACTION_START)
         }
     }
 }

@@ -128,6 +128,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         if (intent?.action == ACTION_STOP) {
             ConnectionCooldown.arm()
+            setDesiredRunning(this, false)
             KeepAliveReceiver.cancelVpnRevive(this)
             userStopped = true
             stopping = true
@@ -140,6 +141,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             return START_NOT_STICKY
         }
         userStopped = false
+        setDesiredRunning(this, true)
         cancelReconnect()
         val gen = lifecycleSeq.incrementAndGet()
         val notif = notification("Подключение…")
@@ -699,7 +701,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             var lastLogAt = 0L
             var lastProbeAt = 0L
             while (!stopping && modeOn && masqueSession && !baseStale(session)) {
-                if (!sleepQuietly(1000L)) return@thread
+                val interactive = screenInteractive()
+                if (!sleepQuietly(if (interactive) 1000L else 5_000L)) return@thread
                 val obj = runCatching { org.json.JSONObject(WarpEngine.masqueStatusJson()) }.getOrNull() ?: continue
                 val phase = obj.optString("phase").let { if (it == "null") "" else it }
                 val tx = obj.optLong("txBytes")
@@ -718,7 +721,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 lastStatAt = now
                 val healthy = phase == "connected"
                 Telemetry.onTorBytes(tx, rx)
-                if (now - lastProbeAt >= 5000L) {
+                if (interactive && now - lastProbeAt >= 5000L) {
                     lastProbeAt = now
                     val detail = obj.optString("errorMessage").let { if (it == "null") "" else it }.ifBlank { obj.optString("errorCode").let { if (it == "null") "" else it } }
                     if (healthy) {
@@ -727,7 +730,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         ProbeRunner.onEngineStats(false, detail = detail)
                     }
                 }
-                if (now - lastLogAt >= 10_000L) {
+                if (interactive && now - lastLogAt >= 10_000L) {
                     lastLogAt = now
                     CoreController.log(
                         "[mode] MASQUE обработка: tx=$tx rx=$rx · фаза $phase · транспорт $transport · DNS $dns ${dnsMs} мс · reconnects=$reconnects · smartDNS=$smartDns",
@@ -1000,13 +1003,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         thread(name = "framecraft-base-stats", isDaemon = true) {
             var lastLogAt = 0L
             while (!stopping && baseOn) {
-                if (!sleepQuietly(1000)) return@thread
+                val interactive = screenInteractive()
+                if (!sleepQuietly(if (interactive) 1000L else 5_000L)) return@thread
                 val json = BaseEngine.statsJson()
                 if (json.isBlank()) continue
                 Telemetry.onBaseStats(json)
                 runCatching { AutopilotController.observeEngineStats(this@FrameCraftVpnService, json) }
                 val now = System.currentTimeMillis()
-                if (now - lastLogAt >= 10_000L) {
+                if (interactive && now - lastLogAt >= 10_000L) {
                     lastLogAt = now
                     val o = runCatching { org.json.JSONObject(json) }.getOrNull()
                     if (o != null) {
@@ -1026,7 +1030,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             var socksFails = 0
             val session = baseWatchSession
             while (!stopping && baseOn && !baseStale(session)) {
-                if (!sleepQuietly(4000)) return@thread
+                if (!sleepQuietly(if (screenInteractive()) 4000 else 15_000)) return@thread
                 if (stopping || !baseOn || baseStale(session)) break
                 val s = FrameCraftStore(this).load().settings
                 val host = s.baseProbeHost.ifBlank { "www.youtube.com" }
@@ -1054,7 +1058,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     continue
                 }
                 val now = System.currentTimeMillis()
-                if (now - lastProbe < 12_000) continue
+                if (now - lastProbe < if (screenInteractive()) 12_000 else 30_000) continue
                 lastProbe = now
                 val probeStarted = System.currentTimeMillis()
                 val download = BaseProbe.download(host, timeoutMs = 3500)
@@ -1435,7 +1439,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             var fails = 0
             var nextProbe = System.currentTimeMillis() + 8_000L
             while (!dnsStale(session) && hevOn) {
-                if (!sleepQuietly(3_000L)) return@thread
+                val interactive = screenInteractive()
+                if (!sleepQuietly(if (interactive) 3_000L else 10_000L)) return@thread
                 if (dnsStale(session) || !hevOn) return@thread
                 if (!CarrierManager.isRunning()) {
                     val err = CarrierManager.state.value.error.ifBlank { "carrier ${profile.protocol} остановился" }
@@ -1457,7 +1462,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (networkDown) continue
                 val now = System.currentTimeMillis()
                 if (now < nextProbe) continue
-                nextProbe = now + if (auto) 20_000L else 15_000L
+                nextProbe = now + if (!interactive) 30_000L else if (auto) 20_000L else 15_000L
                 val creds = CarrierManager.currentCredentials()
                 if (probeDnsSocks(CarrierManager.currentSocksPort(), creds?.username.orEmpty(), creds?.password.orEmpty())) {
                     fails = 0
@@ -1548,7 +1553,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
+    private fun systemUnderlying(): Boolean =
+        modeUnderlyingSystem || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
     private fun applyUnderlying(builder: Builder) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { builder.setUnderlyingNetworks(null) }
+            return
+        }
         val n = defaultNetwork ?: physicalNetwork() ?: return
         defaultNetwork = n
         runCatching { builder.setUnderlyingNetworks(arrayOf(n)) }
@@ -1639,7 +1651,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun startTorStats() {
         thread(name = "framecraft-tor-stats", isDaemon = true) {
             while (!stopping && hevOn) {
-                if (!sleepQuietly(4000)) return@thread
+                val interactive = screenInteractive()
+                if (!sleepQuietly(if (interactive) 4000L else 10_000L)) return@thread
+                if (!screenInteractive()) continue
                 val stats = runCatching { dev.framecraft.app.tor.HevTunnel.nativeGetStats() }.getOrNull()
                     ?: continue
                 if (stats.size >= 4) Telemetry.onTorBytes(stats[1], stats[3])
@@ -1652,7 +1666,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         watchdog = thread(name = "framecraft-tor-watch", isDaemon = true) {
             var lastProbe = System.currentTimeMillis()
             while (!stopping && hevOn) {
-                if (!sleepQuietly(15_000)) return@thread
+                if (!sleepQuietly(if (screenInteractive()) 15_000L else 30_000L)) return@thread
                 if (stopping || !hevOn) break
                 if (!dev.framecraft.app.tor.HevTunnel.available) break
                 val alive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }
@@ -1666,7 +1680,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 if (networkDown) continue
                 val now = System.currentTimeMillis()
-                if (now - lastProbe > 45_000) {
+                if (now - lastProbe > if (screenInteractive()) 45_000L else 90_000L) {
                     lastProbe = now
                     if (dev.framecraft.app.tor.TorEngine.probe(8000) != null) {
                         reconnectTor("Tor не отвечает")
@@ -1743,6 +1757,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
         runCatching { cm.registerNetworkCallback(request, cb) }
         netCallback = cb
@@ -1772,7 +1787,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (modeOn && masqueSession) {
                     runCatching { MasqueNativeEngine.nativeNotifyNetworkChanged(underlyingGen) }
                 }
-                if (!modeUnderlyingSystem) runCatching { setUnderlyingNetworks(null) }
+                if (!systemUnderlying()) runCatching { setUnderlyingNetworks(null) }
             }
             lastLinkKey = ""
             if (!networkDown) {
@@ -1795,7 +1810,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         defaultNetwork = best
         lastNetKey = key
         lastLinkKey = linkKey
-        if (!modeUnderlyingSystem) runCatching { setUnderlyingNetworks(arrayOf(best)) }
+        if (!systemUnderlying()) runCatching { setUnderlyingNetworks(arrayOf(best)) }
         networkDown = false
         if (prev.isNotEmpty() && prev == key && !wasDown && !linkChanged) return
         if (prev.isEmpty() && !wasDown) return
@@ -2085,6 +2100,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         closeBlocker()
         runCatching { DnsRouter.stop() }
         syncTgProxyOnVpnStop()
+        setDesiredRunning(this, false)
+        KeepAliveReceiver.cancelVpnRevive(this)
         val gen = lifecycleSeq.incrementAndGet()
         dispatchStop(gen, preserveError = false, allowKillSwitch = false)
     }
@@ -2147,6 +2164,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (activeInstance === this) activeInstance = null
         serviceRunning = false
         QuickTileService.requestSync(this)
+        val revive = !userStopped && wasDesiredRunning(this) && currentSettings().keepConnected &&
+            runCatching { VpnService.prepare(this) }.getOrNull() == null
         lifecycleSeq.incrementAndGet()
         stopping = true
         cancelReconnect()
@@ -2167,6 +2186,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             }
         }
         control.shutdown()
+        if (revive) {
+            KeepAliveReceiver.scheduleVpnRevive(this, KeepAliveReceiver.TASK_REMOVED_REVIVE_DELAY_MS)
+        }
         super.onDestroy()
     }
 
@@ -2182,6 +2204,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         updateNotification("Ошибка: $msg")
         val s = currentSettings()
         if (userStopped || !s.keepConnected) {
+            setDesiredRunning(this, false)
             stopTunnel(preserveError = true)
             if (s.killSwitch && startBlocker()) return
             stopSelf()
@@ -2233,15 +2256,20 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
+    private fun screenInteractive(): Boolean {
+        val pm = getSystemService(PowerManager::class.java)
+        return (pm?.isInteractive ?: true) && pm?.isDeviceIdleMode != true
+    }
+
     private fun acquireLocks(s: AppSettings) {
         releaseLocks()
-        val wakeTimeout = 30 * 60 * 1000L
+        if (!screenInteractive()) return
         if (s.wakeLockEnabled) {
             runCatching {
                 val pm = getSystemService(PowerManager::class.java)
                 wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "framecraft:tunnel").apply {
                     setReferenceCounted(false)
-                    acquire(wakeTimeout)
+                    acquire(WAKE_LOCK_TIMEOUT_MS)
                 }
             }
         }
@@ -2254,11 +2282,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
             }
         }
-        if (wakeLock != null) {
+        if (s.wakeLockEnabled && wakeLock != null) {
             lockRenew = thread(name = "framecraft-lock-renew", isDaemon = true) {
                 while (!stopping && !userStopped) {
-                    if (!sleepQuietly(10 * 60 * 1000L)) return@thread
-                    if (wakeLock?.isHeld == true) runCatching { wakeLock?.acquire(wakeTimeout) }
+                    if (!sleepQuietly(WAKE_LOCK_RENEW_MS)) return@thread
+                    if (!screenInteractive()) continue
+                    if (wakeLock?.isHeld == true) runCatching { wakeLock?.acquire(WAKE_LOCK_TIMEOUT_MS) }
                 }
             }
         }
@@ -2270,7 +2299,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (n != null) {
             defaultNetwork = n
             lastNetKey = transportKey(n)
-            if (!modeUnderlyingSystem) runCatching { setUnderlyingNetworks(arrayOf(n)) }
+            if (systemUnderlying()) {
+                runCatching { setUnderlyingNetworks(null) }
+            } else {
+                runCatching { setUnderlyingNetworks(arrayOf(n)) }
+            }
         }
     }
 
@@ -2316,42 +2349,73 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         screenOffAt = 0L
         if (stopping || userStopped) return
         val s = currentSettings()
-        val alive = CoreController.isRunning() || hevOn || baseOn || BaseEngine.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning() || tun != null
+        val alive = tunnelAlive()
         if (!alive) return
         acquireLocks(s)
-        CoreController.log("[lifecycle] пробуждение после сна: обновление сети и соединения")
+        CoreController.log("[lifecycle] пробуждение после сна: обновление сети")
         runCatching { refreshNetwork() }
         if (!networkDown) runCatching { TgProxy.onNetworkChanged() }
-        if (s.keepConnected) scheduleReconnect("пробуждение после сна", fast = true)
+        if (modeOn && masqueSession) {
+            underlyingGen += 1
+            runCatching { MasqueNativeEngine.nativeNotifyNetworkChanged(underlyingGen) }
+            runCatching { MasqueNativeEngine.nativeRequestRecovery() }
+        } else if (modeOn && WarpEngine.isRunning()) {
+            WarpEngine.stop()
+            scheduleReconnect("пробуждение после сна", fast = true)
+        }
+        if (hevOn && (s.netMode == "tor" || torProfile?.carrier == "tor")) {
+            thread(name = "framecraft-wake-tor", isDaemon = true) {
+                if (!stopping && hevOn && dev.framecraft.app.tor.TorEngine.probe(6000) == null) {
+                    reconnectTor("пробуждение после сна")
+                }
+            }
+        }
+        if (CoreController.isRunning()) runCatching { CoreController.feedLine("PROBE") }
     }
+
+    private fun tunnelAlive(): Boolean =
+        CoreController.isRunning() || hevOn || baseOn || BaseEngine.isRunning() ||
+            CarrierManager.isRunning() || TotsRunner.isRunning() || modeOn || tun != null
 
     private fun registerIdleReceiver() {
         if (idleReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 val action = intent.action
+                val pm = getSystemService(PowerManager::class.java)
                 if (action == Intent.ACTION_SCREEN_OFF) {
                     screenOffAt = System.currentTimeMillis()
-                    runCatching { TgProxy.onScreenState(false) }
+                    releaseLocks()
+                    runCatching { TgProxy.onScreenState(false, pm?.isPowerSaveMode == true) }
                     return
                 }
-                if (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT) {
-                    runCatching { TgProxy.onScreenState(true) }
+                val wokeFromDoze = action == PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED && pm?.isDeviceIdleMode == false
+                val wake = action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT || wokeFromDoze
+                if (wake) {
+                    val powerSave = pm?.isPowerSaveMode == true || pm?.isDeviceIdleMode == true
+                    runCatching { TgProxy.onScreenState(true, powerSave) }
+                    if (!stopping && !userStopped && tunnelAlive()) acquireLocks(currentSettings())
                     val offAt = screenOffAt
-                    if (offAt > 0L && System.currentTimeMillis() - offAt >= 15_000L) recoverAfterSleep()
+                    if (wokeFromDoze || (offAt > 0L && System.currentTimeMillis() - offAt >= 15_000L)) recoverAfterSleep()
                     return
                 }
                 if (stopping || userStopped) return
-                val legacyCore = CoreController.isRunning()
-                val alive = legacyCore || hevOn || baseOn || BaseEngine.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning()
+                val alive = tunnelAlive()
                 if (!alive) return
-                val pm = getSystemService(PowerManager::class.java)
-                if (action == PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED && pm?.isDeviceIdleMode == false) {
-                    runCatching { refreshNetwork() }
-                    if (legacyCore) CoreController.feedLine("PROBE")
+                if (action == PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED && pm?.isDeviceIdleMode == true) {
+                    releaseLocks()
                     return
                 }
-                if (pm?.isDeviceIdleMode == false && legacyCore) CoreController.feedLine("PROBE")
+                if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_DATE_CHANGED ||
+                    action == Intent.ACTION_TIMEZONE_CHANGED
+                ) {
+                    CoreController.log("[lifecycle] изменилось время: обновление сети")
+                    runCatching { refreshNetwork() }
+                    if (modeOn && masqueSession) runCatching { MasqueNativeEngine.nativeRequestRecovery() }
+                    if (CoreController.isRunning()) runCatching { CoreController.feedLine("PROBE") }
+                    return
+                }
+                if (pm?.isDeviceIdleMode == false && CoreController.isRunning()) CoreController.feedLine("PROBE")
             }
         }
         val filter = IntentFilter().apply {
@@ -2360,6 +2424,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
         }
         runCatching {
             ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -2371,6 +2438,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (userStopped || !currentSettings().keepConnected) {
             userStopped = true
             stopping = true
+            setDesiredRunning(this, false)
             KeepAliveReceiver.cancelVpnRevive(this)
             cancelReconnect()
             runCatching { DnsRouter.stop() }
@@ -2392,7 +2460,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val ch = NotificationChannel(CHANNEL, "FrameCraft", NotificationManager.IMPORTANCE_LOW)
+            val ch = NotificationChannel(CHANNEL, "FrameCraft", NotificationManager.IMPORTANCE_LOW).apply {
+                setShowBadge(false)
+            }
             getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
         }
     }
@@ -2411,8 +2481,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentIntent(pi)
+            .setDeleteIntent(KeepAliveReceiver.buildVpnRevivePendingIntent(this))
             .addAction(Notification.Action.Builder(null, "Стоп", stop).build())
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setAutoCancel(false)
+            .setShowWhen(false)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .build()
     }
 
@@ -2437,6 +2513,19 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     companion object {
         @Volatile var serviceRunning: Boolean = false
         @Volatile private var activeInstance: FrameCraftVpnService? = null
+        private const val PREF_STATE = "framecraft_vpn_state"
+        private const val KEY_DESIRED = "desired_running_v1"
+
+        fun setDesiredRunning(context: Context, desired: Boolean) {
+            context.applicationContext
+                .getSharedPreferences(PREF_STATE, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_DESIRED, desired).apply()
+        }
+
+        fun wasDesiredRunning(context: Context): Boolean =
+            context.applicationContext
+                .getSharedPreferences(PREF_STATE, Context.MODE_PRIVATE)
+                .getBoolean(KEY_DESIRED, false)
 
         fun protectExternalFd(fd: Int): Boolean {
             if (fd < 0) return false
@@ -2453,5 +2542,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         private const val NATIVE_FD_LISTEN_MS = 150L
         private const val CHANNEL = "framecraft_vpn"
         private const val NOTIF_ID = 42
+        private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
+        private const val WAKE_LOCK_RENEW_MS = 5 * 60 * 1000L
     }
 }
