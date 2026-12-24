@@ -265,27 +265,34 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val s = cfg.settings
                 var mode = BaseModeCatalog.normalize(s.baseMode)
                 if (mode == BaseModeCatalog.AUTO) {
-                    CoreController.markConnecting("Авто", "base", "probe")
-                    CoreController.log("[mode] авто: проверка каналов")
-                    val wifi = BaseSmartPicker.isWifi(this)
-                    val stored = BaseSmartPicker.storedId(s, wifi)
-                    val strategy = resolveBaseStrategy(stored)
-                        ?: BaseStrategies.candidates(this).firstOrNull { it.enabled && it.args.isNotEmpty() }
-                    val report = runCatching {
-                        kotlinx.coroutines.runBlocking {
-                            dev.framecraft.app.base.NetworkTestRunner.run(this@FrameCraftVpnService, strategy, s.baseProbeHost.ifBlank { "www.youtube.com" })
+                    val known = setOf(BaseModeCatalog.BASE, BaseModeCatalog.AUTOWARP, BaseModeCatalog.MASQUE, BaseModeCatalog.HYBRID)
+                    val cached = s.modeAutoResult.takeIf { it in known }
+                    if (cached != null) {
+                        CoreController.log("[mode] авто: прошлый выбор ${BaseModeCatalog.label(cached)}")
+                        mode = cached
+                    } else {
+                        CoreController.markConnecting("Авто", "base", "probe")
+                        CoreController.log("[mode] авто: проверка каналов")
+                        val wifi = BaseSmartPicker.isWifi(this)
+                        val stored = BaseSmartPicker.storedId(s, wifi)
+                        val strategy = resolveBaseStrategy(stored)
+                            ?: BaseStrategies.candidates(this).firstOrNull { it.enabled && it.args.isNotEmpty() }
+                        val report = runCatching {
+                            kotlinx.coroutines.runBlocking {
+                                dev.framecraft.app.base.NetworkTestRunner.run(this@FrameCraftVpnService, strategy, s.baseProbeHost.ifBlank { "www.youtube.com" })
+                            }
+                        }.getOrNull()
+                        val picked = report?.modeRecommendation
+                            ?.takeIf { it.isNotBlank() && it != BaseModeCatalog.AUTO }
+                            ?: BaseModeCatalog.BASE
+                        val reason = report?.modeReason?.takeIf { it.isNotBlank() } ?: "базовый режим по умолчанию"
+                        FrameCraftStore(this).updateSettings { it.copy(modeAutoResult = picked, modeAutoReason = reason) }
+                        report?.channels?.forEach { ch ->
+                            CoreController.log("[mode] авто · ${ch.title}: ${if (ch.ok) "OK ${ch.rttMs} мс" else "FAIL"} ${ch.detail}")
                         }
-                    }.getOrNull()
-                    val picked = report?.modeRecommendation
-                        ?.takeIf { it.isNotBlank() && it != BaseModeCatalog.AUTO }
-                        ?: BaseModeCatalog.BASE
-                    val reason = report?.modeReason?.takeIf { it.isNotBlank() } ?: "базовый режим по умолчанию"
-                    FrameCraftStore(this).updateSettings { it.copy(modeAutoResult = picked, modeAutoReason = reason) }
-                    report?.channels?.forEach { ch ->
-                        CoreController.log("[mode] авто · ${ch.title}: ${if (ch.ok) "OK ${ch.rttMs} мс" else "FAIL"} ${ch.detail}")
+                        CoreController.log("[mode] авто выбрал: ${BaseModeCatalog.label(picked)} · $reason")
+                        mode = picked
                     }
-                    CoreController.log("[mode] авто выбрал: ${BaseModeCatalog.label(picked)} · $reason")
-                    mode = picked
                 }
                 if (stopping || userStopped) return@thread
                 activeModeKey = mode
@@ -800,54 +807,18 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         st
                     }
                 }
-                val strategy: BaseStrategy
+                val strategy = preferred
+                    ?: BaseStrategies.candidates(this).firstOrNull { it.enabled && it.args.isNotEmpty() }
+                if (strategy == null) {
+                    failBaseOrHybrid("нет доступных стратегий")
+                    return@thread
+                }
+                if (baseStale(session)) return@thread
                 if (auto) {
-                    var chosen: BaseStrategy? = null
-                    if (preferred != null && !baseStale(session)) {
-                        CoreController.log("[base] авто: проверка ${preferred.label} · $netLabel")
-                        if (BaseEngine.start(this, preferred, preferred.sni.ifBlank { host }) == 0 && BaseEngine.waitSocks(2500)) {
-                            val dl = BaseProbe.download(host, timeoutMs = 4000)
-                            if (dl.ok) {
-                                chosen = preferred
-                            } else {
-                                CoreController.log("[base] авто: ${preferred.label} не прошла · ${BaseDiagnostics.errorLabel(dl.errorKind)}")
-                            }
-                        } else {
-                            CoreController.log("[base] авто: ${preferred.label} · движок не ответил")
-                        }
-                        BaseEngine.stop()
-                    }
-                    if (chosen == null && !baseStale(session)) {
-                        val picked = BaseEngine.autoPick(
-                            context = this,
-                            probeHost = host,
-                            excludeId = preferred?.id.orEmpty(),
-                            progress = { line -> CoreController.log("[base] подбор: $line") },
-                            isCancelled = { baseStale(session) },
-                        )
-                        chosen = picked?.let { resolveBaseStrategy(it) }
-                            ?: picked?.takeIf { it == BaseMlAnalyzer.DYNAMIC_ID }?.let {
-                                runCatching { BaseStrategies.dynamic(this) }.getOrNull()
-                            }
-                    }
-                    val resolved = chosen
-                    if (resolved == null) {
-                        if (!baseStale(session)) failBaseOrHybrid("ни одна стратегия не прошла автоподбор")
-                        return@thread
-                    }
-                    strategy = resolved
                     CoreController.log("[base] авто-режим: ${strategy.label} · $netLabel")
                     FrameCraftStore(this).updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, strategy.id) }
                 } else {
-                    val selected = preferred
-                        ?: BaseStrategies.candidates(this).firstOrNull { it.enabled && it.args.isNotEmpty() }
-                    if (selected == null) {
-                        failBaseOrHybrid("нет доступных стратегий")
-                        return@thread
-                    }
-                    if (baseStale(session)) return@thread
-                    CoreController.log("[base] запуск: ${selected.label} · $netLabel · вручную")
-                    strategy = selected
+                    CoreController.log("[base] запуск: ${strategy.label} · $netLabel · вручную")
                 }
                 if (baseStale(session)) {
                     BaseEngine.stop()
@@ -1049,7 +1020,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun startBaseWatchdog() {
         watchdog?.interrupt()
         watchdog = thread(name = "framecraft-base-watch", isDaemon = true) {
-            var lastProbe = System.currentTimeMillis()
+            var lastProbe = 0L
             var socksFails = 0
             val session = baseWatchSession
             while (!stopping && baseOn && !baseStale(session)) {
@@ -2474,8 +2445,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         const val ACTION_UNBLOCK = "dev.framecraft.app.UNBLOCK"
         private const val TOR_MTU = 8500
         private const val BASE_MTU = 1500
-        private const val DELAY_FD_LISTEN_MS = 5000L
-        private const val NATIVE_FD_LISTEN_MS = 250L
+        private const val DELAY_FD_LISTEN_MS = 150L
+        private const val NATIVE_FD_LISTEN_MS = 150L
         private const val CHANNEL = "framecraft_vpn"
         private const val NOTIF_ID = 42
     }

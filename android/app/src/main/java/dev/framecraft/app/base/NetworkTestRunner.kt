@@ -102,12 +102,12 @@ object NetworkTestRunner {
             strategy != null -> {
                 val code = BaseEngine.start(context, strategy, strategy.sni.ifBlank { host })
                 startedHere = code == 0
-                code == 0 && BaseEngine.waitSocks(2200)
+                code == 0 && BaseEngine.waitSocks(1200)
             }
             else -> false
         }
         val t0 = System.currentTimeMillis()
-        val result = if (started) BaseProbe.download(host = host, timeoutMs = 4500) else null
+        val result = if (started) BaseProbe.download(host = host, timeoutMs = 2500) else null
         val ms = System.currentTimeMillis() - t0
         if (startedHere) BaseEngine.stop()
         return when {
@@ -127,7 +127,7 @@ object NetworkTestRunner {
                 val ok = runCatching {
                     Socket().use { socket ->
                         socket.tcpNoDelay = true
-                        socket.connect(InetSocketAddress(address, 443), 1800)
+                        socket.connect(InetSocketAddress(address, 443), 1200)
                     }
                     true
                 }.getOrDefault(false)
@@ -145,7 +145,7 @@ object NetworkTestRunner {
             val t0 = System.currentTimeMillis()
             val ok = runCatching {
                 DatagramSocket().use { socket ->
-                    socket.soTimeout = 1500
+                    socket.soTimeout = 900
                     val address = InetAddress.getByName(server)
                     socket.send(DatagramPacket(dnsQuery, dnsQuery.size, address, 53))
                     val buffer = ByteArray(512)
@@ -166,7 +166,7 @@ object NetworkTestRunner {
         val result = runCatching {
             val settings = FrameCraftStore(context).load().settings
             val identity = ModeSecrets.loadWarpIdentity(context)?.takeIf { it.isValid() } ?: run {
-                val enrolled = WarpEngine.enroll(context, android.os.Build.MODEL ?: "Android", 12000L).getOrThrow()
+                val enrolled = WarpEngine.enroll(context, android.os.Build.MODEL ?: "Android", 6000L).getOrThrow()
                 ModeSecrets.saveWarpIdentity(context, enrolled)
                 enrolled
             }
@@ -177,7 +177,7 @@ object NetworkTestRunner {
                 val jobs = endpoints.map { endpoint ->
                     launch {
                         val cfg = JSONObject(baseCfg.toString()).put("endpoint", endpoint).toString()
-                        val probe = WarpEngine.probeAwg(context, cfg, 2600L)
+                        val probe = WarpEngine.probeAwg(context, cfg, 1800L)
                         results.trySend(probe.map { it to endpoint })
                     }
                 }
@@ -212,7 +212,7 @@ object NetworkTestRunner {
         val t0 = System.currentTimeMillis()
         val ok = runCatching {
             DatagramSocket().use { socket ->
-                socket.soTimeout = 2200
+                socket.soTimeout = 1200
                 val address = InetAddress.getByName(host)
                 val pkt = ByteArray(1200)
                 pkt[0] = 0xC0.toByte()
@@ -244,13 +244,13 @@ object NetworkTestRunner {
                 val address = InetAddress.getByName(host)
                 val raw = Socket()
                 raw.tcpNoDelay = true
-                raw.soTimeout = 2200
-                raw.connect(InetSocketAddress(address, port), 2200)
+                raw.soTimeout = 1200
+                raw.connect(InetSocketAddress(address, port), 1200)
                 val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw, host, port, true) as SSLSocket
                 ssl.sslParameters = ssl.sslParameters.apply {
                     serverNames = listOf(SNIHostName("consumer-masque.cloudflareclient.com"))
                 }
-                ssl.soTimeout = 2200
+                ssl.soTimeout = 1200
                 ssl.use { it.startHandshake() }
                 true
             }.getOrDefault(false)

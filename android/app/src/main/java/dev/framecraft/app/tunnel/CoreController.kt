@@ -649,7 +649,7 @@ object CoreController {
         isCancelled: () -> Boolean = { false },
     ): Boolean {
         val name = sockPath.removePrefix("@")
-        repeat(50) {
+        repeat(200) {
             if (isCancelled()) {
                 log("[ERR] TUN-fd: модуль остановился")
                 return false
@@ -674,7 +674,7 @@ object CoreController {
                     return false
                 }
                 try {
-                    Thread.sleep(200)
+                    Thread.sleep(50)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                     log("[ERR] TUN-fd прерван")

@@ -137,7 +137,7 @@ object BaseEngine {
                 return true
             }
             if (!isRunning()) return false
-            Thread.sleep(100)
+            Thread.sleep(40)
         }
         return false
     }
