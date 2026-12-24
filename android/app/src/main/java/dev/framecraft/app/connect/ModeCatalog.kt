@@ -51,6 +51,10 @@ object BaseModeCatalog {
     fun label(key: String): String = option(key).label
 
     val verifiedEndpoints = listOf(
+        "162.159.192.1:2408",
+        "188.114.96.1:2408",
+        "162.159.193.1:2408",
+        "162.159.192.1:1701",
         "162.159.192.2:1014",
         "188.114.96.2:859",
         "188.114.97.2:890",

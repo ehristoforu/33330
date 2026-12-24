@@ -100,14 +100,12 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 	const phase0Wait = 1200 * time.Millisecond
 	const phaseStep = 1200 * time.Millisecond
 	const staleAfter = 135 * time.Second
-	const softRekeyAfter = 120 * time.Second
 	const cycleCooldown = 15 * time.Second
 	idx := 0
 	phase := 0
 	connected := false
 	attempts := 0
 	lastPhaseAt := time.Now()
-	lastRebindAt := time.Now()
 	logLine := func(format string, args ...any) {
 		if logf != nil {
 			logf(format, args...)
@@ -169,7 +167,6 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 			connected = true
 			attempts = 0
 			lastPhaseAt = now
-			lastRebindAt = now
 			if cache != nil && cfg.NetworkKey != "" {
 				cache.Record(cfg.NetworkKey, Phase0Standard)
 			}
@@ -178,11 +175,6 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 		}
 		if connected {
 			if now.Unix()-hsUnix <= int64(staleAfter/time.Second) {
-				if now.Sub(lastRebindAt) >= softRekeyAfter {
-					rebind()
-					lastRebindAt = now
-					logLine("LOG|WARP soft rekey")
-				}
 				continue
 			}
 			connected = false

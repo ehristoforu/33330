@@ -30,6 +30,8 @@ func (e *udpEndpoint) DstToBytes() []byte {
 	return raw
 }
 
+const udpSocketBuffer = 4 << 20
+
 type udpBind struct {
 	mu     sync.Mutex
 	conn   *net.UDPConn
@@ -90,6 +92,8 @@ func (b *udpBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	_ = c.SetReadBuffer(udpSocketBuffer)
+	_ = c.SetWriteBuffer(udpSocketBuffer)
 	b.conn = c
 	b.primeLocked(b.target)
 	actual := uint16(c.LocalAddr().(*net.UDPAddr).Port)

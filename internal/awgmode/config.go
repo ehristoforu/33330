@@ -181,6 +181,7 @@ func (c Config) ToUAPI() (string, error) {
 	write("private_key", priv)
 	write("listen_port", "0")
 	write("rekey_timeout", "1")
+	write("rekey_after_time", "110")
 	write("max_handshake_attempts", "120")
 	if !c.AwgStealth && c.Awg.Jc > 0 {
 		write("jc", strconv.Itoa(c.Awg.Jc))
