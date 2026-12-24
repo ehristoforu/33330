@@ -102,7 +102,11 @@ func (e *Engine) release() {
 }
 
 func (e *Engine) StatsJSON() string {
-	return e.stats.JSON()
+	base := e.stats.JSON()
+	if len(base) < 2 || base[len(base)-1] != '}' {
+		return base
+	}
+	return base[:len(base)-1] + `,"flows":` + e.FlowsJSON(16) + "}"
 }
 
 func (e *Engine) Done() <-chan struct{} {
