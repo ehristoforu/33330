@@ -24,6 +24,15 @@ func (d *dnsResolver) markMediaDegraded(ip netip.Addr) {
 	d.pinMu.Unlock()
 }
 
+func (d *dnsResolver) clearMediaDegraded(ip netip.Addr) {
+	if !ip.IsValid() {
+		return
+	}
+	d.pinMu.Lock()
+	delete(d.degradedMedia, ip.Unmap())
+	d.pinMu.Unlock()
+}
+
 func (d *dnsResolver) isMediaDegraded(ip netip.Addr) bool {
 	if !ip.IsValid() {
 		return false
@@ -63,6 +72,7 @@ func filterDNSAnswersIPv4(resp []byte, drop func(netip.Addr) bool) ([]byte, bool
 	answersStart := off
 	kept := make([][]byte, 0, an)
 	removed := 0
+	totalIPv4 := 0
 	for i := 0; i < an; i++ {
 		start := off
 		next := skipDNSName(resp, off)
@@ -79,6 +89,7 @@ func filterDNSAnswersIPv4(resp []byte, drop func(netip.Addr) bool) ([]byte, bool
 		}
 		dropRecord := false
 		if rtype == 1 && rclass == 1 && rdlen == 4 {
+			totalIPv4++
 			ip := netip.AddrFrom4([4]byte{resp[rdata], resp[rdata+1], resp[rdata+2], resp[rdata+3]})
 			dropRecord = drop(ip)
 		}
@@ -89,7 +100,7 @@ func filterDNSAnswersIPv4(resp []byte, drop func(netip.Addr) bool) ([]byte, bool
 		}
 		off = end
 	}
-	if removed == 0 {
+	if removed == 0 || (totalIPv4 > 0 && removed == totalIPv4) {
 		return resp, false
 	}
 	out := make([]byte, 0, len(resp)-4)
@@ -107,4 +118,11 @@ func (e *Engine) markMediaFailure(host string, target targetAddr) {
 		return
 	}
 	e.dns.markMediaDegraded(target.effectiveIP())
+}
+
+func (e *Engine) clearMediaDegraded(ip netip.Addr) {
+	if e.dns == nil {
+		return
+	}
+	e.dns.clearMediaDegraded(ip)
 }

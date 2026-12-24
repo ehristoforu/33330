@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"sync/atomic"
 	"time"
 )
 
@@ -81,35 +82,37 @@ func (e *Engine) raceConnect(client net.Conn, target targetAddr, initial []byte,
 			remote, err := e.dialTCP(ctx, group, target)
 			if err != nil {
 				e.stats.groupFail(group.ID)
-				e.markMediaFailure(host, target)
 				ready <- raceOutcome{}
 				return
 			}
+			var taken atomic.Bool
 			finished := make(chan struct{})
 			go func() {
 				select {
 				case <-ctx.Done():
-					_ = remote.Close()
+					if !taken.Load() {
+						_ = remote.Close()
+					}
 				case <-finished:
 				}
 			}()
 			var info ProtoInfo
 			if err := e.sendInitial(remote, initial, group, &info, dst); err != nil {
-				_ = remote.Close()
 				close(finished)
+				_ = remote.Close()
 				e.stats.groupFail(group.ID)
 				ready <- raceOutcome{}
 				return
 			}
 			prefix, detect, _ := e.readServerPrefix(remote, initial, group)
 			if detect != 0 {
-				_ = remote.Close()
 				close(finished)
+				_ = remote.Close()
 				e.stats.groupFail(group.ID)
-				e.markMediaFailure(host, target)
 				ready <- raceOutcome{}
 				return
 			}
+			taken.Store(true)
 			close(finished)
 			ready <- raceOutcome{g: group, remote: remote, prefix: prefix, ok: true}
 		}(i, g)
@@ -140,6 +143,8 @@ func (e *Engine) raceConnect(client net.Conn, target targetAddr, initial []byte,
 	if e.deadIPs != nil {
 		e.deadIPs.markOK(dst, time.Now())
 	}
+	e.clearDeadCDN(host)
+	e.clearMediaDegraded(dst)
 	e.recordFlow(host, target, "tcp", "race", winner.g.ID)
 	e.recordGroupWin(winner.g.ID)
 	e.recordGGCHost(host)

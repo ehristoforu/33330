@@ -64,9 +64,6 @@ func (e *Engine) dialTCP(parent context.Context, g *Group, target targetAddr) (*
 		return nil, errors.New("invalid port")
 	}
 	ipKey := target.effectiveIP()
-	if g != nil && e.deadIPs != nil && e.deadIPs.quarantined(ipKey, time.Now()) {
-		return nil, errors.New("ip quarantined")
-	}
 	dialer := net.Dialer{
 		Timeout:   10 * time.Second,
 		KeepAlive: 30 * time.Second,
@@ -216,6 +213,11 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			}
 			remote, derr := e.dialTCP(nil, nil, target)
 			if derr != nil {
+				e.markMediaFailure(host, target)
+				e.markDeadCDN(host)
+				if isAISmartDNSDomain(host) {
+					e.markAIProxyDead(target.effectiveIP())
+				}
 				_ = client.Close()
 				return
 			}
@@ -235,10 +237,6 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 		e.stats.groupCall(g.ID)
 		remote, derr := e.dialTCP(nil, g, target)
 		if derr != nil {
-			e.markMediaFailure(host, target)
-			if isAISmartDNSDomain(host) {
-				e.markAIProxyDead(target.effectiveIP())
-			}
 			e.stats.groupFail(g.ID)
 			e.stats.cascadeFail()
 			e.demoteGroup(g.ID)
@@ -261,19 +259,10 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			var detect int
 			prefix, detect, _ = e.readServerPrefix(remote, initial, g)
 			if detect != 0 {
-				e.markMediaFailure(host, target)
-				e.markDeadCDN(host)
-				if isAISmartDNSDomain(host) {
-					e.markAIProxyDead(target.effectiveIP())
-				}
 				if e.deadIPs != nil {
 					ip := target.effectiveIP()
-					if detect == DetectTO {
-						if e.deadIPs.noteTLSBlackhole(ip, time.Now()) {
-							e.logLimited("deadip", "DPI: TLS-чёрная дыра %s · карантин 45 с", ip)
-						}
-					} else if detect == DetectTLS {
-						e.deadIPs.noteTLSBlackhole(ip, time.Now())
+					if e.deadIPs.noteTLSBlackhole(ip, time.Now()) {
+						e.logLimited("deadip", "DPI: TLS-чёрная дыра %s · карантин 45 с", ip)
 					}
 				}
 				_ = remote.Close()
@@ -292,6 +281,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			e.deadIPs.markOK(target.effectiveIP(), time.Now())
 		}
 		e.clearDeadCDN(host)
+		e.clearMediaDegraded(target.effectiveIP())
 		if isAISmartDNSDomain(host) {
 			e.markAIProxyHealthy(target.effectiveIP())
 		}

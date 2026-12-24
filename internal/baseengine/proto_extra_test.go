@@ -154,11 +154,36 @@ func TestDeadIPTracker(t *testing.T) {
 	}
 	tr2 := newDeadIPTracker()
 	ip2 := netip.MustParseAddr("198.51.100.11")
-	if !tr2.noteTLSBlackhole(ip2, now) || !tr2.quarantined(ip2, now.Add(time.Second)) {
-		t.Fatal("tls blackhole must quarantine immediately")
+	if tr2.noteTLSBlackhole(ip2, now) {
+		t.Fatal("single tls blackhole must not quarantine")
+	}
+	if !tr2.noteTLSBlackhole(ip2, now.Add(2*time.Second)) {
+		t.Fatal("repeated tls blackhole should quarantine")
+	}
+	if !tr2.quarantined(ip2, now.Add(3*time.Second)) {
+		t.Fatal("ip should be quarantined after repeated blackholes")
 	}
 	if tr2.quarantined(ip2, now.Add(50*time.Second)) {
 		t.Fatal("tls blackhole quarantine should expire")
+	}
+}
+
+func TestFilterDegradedMediaNeverDropsAll(t *testing.T) {
+	d := &dnsResolver{
+		pinnedMedia:   make(map[string]dnsPinEntry),
+		degradedMedia: make(map[netip.Addr]time.Time),
+	}
+	q := buildDNSQuery("rr1---sn-abc.googlevideo.com")
+	qq := parseMustDNSQuestion(t, q)
+	resp := synthesizeDNSReply(q, qq, 0, []byte{203, 0, 113, 11})
+	ip := netip.MustParseAddr("203.0.113.11")
+	d.markMediaDegraded(ip)
+	if filtered, changed := d.filterDegradedMedia(resp); changed || len(extractIPv4Answers(filtered)) != 1 {
+		t.Fatal("all-degraded answers must be preserved")
+	}
+	d.clearMediaDegraded(ip)
+	if d.isMediaDegraded(ip) {
+		t.Fatal("cleared media ip still degraded")
 	}
 }
 

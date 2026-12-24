@@ -82,3 +82,19 @@ func TestSelectTCPGroupUsesPromoted(t *testing.T) {
 		t.Fatalf("promoted group not selected: %+v", g)
 	}
 }
+
+func TestSelectTCPGroupPrefersHostCacheOverPromoted(t *testing.T) {
+	cfg := &Config{
+		HostCache: true,
+		CacheTTL:  60,
+		Groups:    []*Group{newGroup(1), newGroup(2)},
+	}
+	e := NewEngine(cfg)
+	e.hostCachePut("example.com", 1)
+	e.preferred.recordWin(2)
+	e.preferred.recordWin(2)
+	g := e.selectTCPGroup(netip.MustParseAddr("1.2.3.4"), 443, defaultFakeTLS, "example.com", map[int]bool{}, 0)
+	if g == nil || g.ID != 1 {
+		t.Fatalf("host cache group not selected: %+v", g)
+	}
+}

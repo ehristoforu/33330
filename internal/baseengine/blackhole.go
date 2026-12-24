@@ -94,24 +94,7 @@ func (t *deadIPTracker) noteSynTimeout(ip netip.Addr, now time.Time) bool {
 }
 
 func (t *deadIPTracker) noteTLSBlackhole(ip netip.Addr, now time.Time) bool {
-	if !ip.IsValid() {
-		return false
-	}
-	ip = ip.Unmap()
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if len(t.entries) >= deadIPTrackerCap {
-		t.pruneLocked(now)
-	}
-	entry := t.entries[ip]
-	if entry.quarantineUntil.After(now) {
-		return false
-	}
-	entry.lastStrike = now
-	entry.quarantineUntil = now.Add(tlsBlackholeTTL)
-	entry.strikes = 0
-	t.entries[ip] = entry
-	return true
+	return t.strikeTTL(ip, now, tlsBlackholeTTL)
 }
 
 func (t *deadIPTracker) markOK(ip netip.Addr, now time.Time) {

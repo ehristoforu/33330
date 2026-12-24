@@ -202,20 +202,20 @@ func (e *Engine) matchTCPFilters(g *Group, dst netip.Addr, port int, buf []byte,
 }
 
 func (e *Engine) selectTCPGroup(dst netip.Addr, port int, buf []byte, host string, tried map[int]bool, failure int) *Group {
-	if failure == 0 {
-		if promoted := e.preferredGroup(); promoted >= 0 && !tried[promoted] {
-			for _, g := range e.cfg.Groups {
-				if g.ID == promoted && g.Detect == 0 && e.matchTCPFilters(g, dst, port, buf, host) {
+	if cached, ok := e.hostCacheGet(host); ok {
+		for _, g := range e.cfg.Groups {
+			if g.ID == cached && !tried[g.ID] && (g.Detect == 0 || failure != 0) {
+				if e.matchTCPFilters(g, dst, port, buf, host) {
 					e.stats.hostCacheHit()
 					return g
 				}
 			}
 		}
 	}
-	if cached, ok := e.hostCacheGet(host); ok {
-		for _, g := range e.cfg.Groups {
-			if g.ID == cached && !tried[g.ID] && (g.Detect == 0 || failure != 0) {
-				if e.matchTCPFilters(g, dst, port, buf, host) {
+	if failure == 0 {
+		if promoted := e.preferredGroup(); promoted >= 0 && !tried[promoted] {
+			for _, g := range e.cfg.Groups {
+				if g.ID == promoted && g.Detect == 0 && e.matchTCPFilters(g, dst, port, buf, host) {
 					e.stats.hostCacheHit()
 					return g
 				}
