@@ -86,14 +86,18 @@ func (m *udpManager) createFlow(key udpFlowKey, payload []byte, write func([]byt
 	var g *Group
 	var conn net.Conn
 	decision := routeNone
-	warp := m.e.warpRouter()
-	if warp != nil {
-		decision = warp.routeIP(key.dst.Addr(), int(key.dst.Port()))
-		if warp.dialer != nil && decision != routeBypass && isStaticWarpSplitUDP(key.dst.Addr(), int(key.dst.Port()), payload) {
-			decision = routeWarp
-		}
+	action3 := m.e.decideL3("", key.dst.Addr(), int(key.dst.Port()), payload, true)
+	if action3 == L3Block {
+		m.e.recordFlow("", targetAddr{IP: key.dst.Addr(), Port: int(key.dst.Port())}, "udp", "block", -1)
+		return nil
 	}
-	if decision == routeWarp {
+	if action3 == L3Direct {
+		decision = routeBypass
+	} else if action3 == L3Warp {
+		decision = routeWarp
+	}
+	warp := m.e.warpRouter()
+	if decision == routeWarp && warp != nil {
 		ctx, cancel := context.WithTimeout(m.ctx, 6*time.Second)
 		wc, err := warp.dialUDP(ctx, key.dst.Addr(), int(key.dst.Port()))
 		cancel()

@@ -135,6 +135,9 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 	}
 	if resp, ok := d.smartSynth(payload); ok {
 		d.e.stats.smartSynth()
+		if q, qok := parseDNSQuestion(payload); qok && q.qtype == 1 {
+			d.e.rememberDomainRuleIPs(q.name, resp)
+		}
 		if d.e.warpRouter() != nil {
 			d.e.warpRouter().noteDNSResponse(payload, resp)
 		}
@@ -160,8 +163,11 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 		if ok && time.Now().Before(entry.expires) {
 			resp := append([]byte(nil), entry.resp...)
 			copy(resp[:2], payload[:2])
-			if q, qok := parseDNSQuestion(payload); qok && q.qtype == 1 && isYouTubeEcosystem(q.name) {
-				reorderCleanIPv4(resp)
+			if q, qok := parseDNSQuestion(payload); qok && q.qtype == 1 {
+				if isYouTubeEcosystem(q.name) {
+					reorderCleanIPv4(resp)
+				}
+				d.e.rememberDomainRuleIPs(q.name, resp)
 			}
 			if d.e.warpRouter() != nil {
 				d.e.warpRouter().noteDNSResponse(payload, resp)
@@ -180,6 +186,11 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 		} else {
 			if d.e.warpRouter() != nil {
 				d.e.warpRouter().noteDNSResponse(query, resp)
+			}
+		}
+		if err == nil {
+			if q, qok := parseDNSQuestion(query); qok && q.qtype == 1 {
+				d.e.rememberDomainRuleIPs(q.name, resp)
 			}
 		}
 		if err == nil && key != "" && len(resp) >= 12 && resp[3]&0x0f == 0 && binary.BigEndian.Uint16(resp[6:8]) > 0 {

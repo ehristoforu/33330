@@ -154,8 +154,12 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			}
 		}
 	}
-	if action, ok := e.domainRuleAction(host); ok {
-		switch action {
+	ruleAction, hasRule := e.domainRuleAction(host)
+	if !hasRule && host == "" {
+		ruleAction, hasRule = e.domainRuleForIP(target.effectiveIP())
+	}
+	if hasRule {
+		switch ruleAction {
 		case "block":
 			e.recordFlow(host, target, "tcp", "block", -1)
 			_ = client.Close()
