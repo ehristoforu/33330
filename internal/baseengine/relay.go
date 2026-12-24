@@ -48,10 +48,13 @@ func (e *Engine) readServerPrefix(remote *net.TCPConn, initial []byte, g *Group)
 		if errors.As(err, &ne) && ne.Timeout() {
 			return prefix, DetectTO, err
 		}
-		if n == 0 {
+		if n > 0 {
+			return prefix, 0, nil
+		}
+		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 			return prefix, DetectTO, err
 		}
-		return prefix, 0, nil
+		return prefix, DetectConn, err
 	}
 	if n == 0 {
 		return nil, DetectTO, io.EOF

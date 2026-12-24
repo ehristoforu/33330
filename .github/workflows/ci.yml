@@ -35,6 +35,11 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+      - name: Fuzz smoke
+        run: |
+          go test -run=^$ -fuzz=FuzzParseDNSQuestion -fuzztime=3s ./internal/baseengine
+          go test -run=^$ -fuzz=FuzzAnalyzeProtocols -fuzztime=3s ./internal/baseengine
+
       - name: Build server, core, installer
         run: |
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/framecraft-server ./cmd/framecraft-server
@@ -95,6 +100,10 @@ jobs:
       - name: Build native carriers from pinned sources
         if: steps.native-carriers-cache.outputs.cache-hit != 'true'
         run: ./scripts/build-native-carriers.sh
+
+      - name: Check 16KB ELF alignment
+        continue-on-error: true
+        run: ./scripts/check-16kb-elf.sh
 
       - name: Fetch SlipNet config key
         env:

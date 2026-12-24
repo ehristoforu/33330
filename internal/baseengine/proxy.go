@@ -253,6 +253,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			prefix, detect, _ = e.readServerPrefix(remote, initial, g)
 			if detect != 0 {
 				e.markMediaFailure(host, target)
+				e.markDeadCDN(host)
 				if e.deadIPs != nil {
 					ip := target.effectiveIP()
 					if detect == DetectTO {
@@ -277,6 +278,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 		if e.deadIPs != nil {
 			e.deadIPs.markOK(target.effectiveIP(), time.Now())
 		}
+		e.clearDeadCDN(host)
 		e.recordFlow(host, target, "tcp", "dpi", g.ID)
 		e.hostCachePut(host, g.ID)
 		e.relay(client, remote, prefix, g)

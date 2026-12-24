@@ -218,6 +218,9 @@ func (r *warpRouter) routeHost(host string) routeDecision {
 	if r.youtube && !isRUDomesticDomain(h) && isYouTubeEcosystem(h) {
 		return routeWarp
 	}
+	if !isRUDomesticDomain(h) && isYouTubeEcosystem(h) && r.e != nil && r.e.deadCDNHost(h) {
+		return routeWarp
+	}
 	if !isRUDomesticDomain(h) && matchDomainSuffix(h, r.defaultSplit) {
 		return routeWarp
 	}

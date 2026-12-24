@@ -32,6 +32,7 @@ type Engine struct {
 	dns      *dnsResolver
 	udp      *udpManager
 	deadIPs  *deadIPTracker
+	deadCDN  *deadCDNTracker
 	flows    *flowInspector
 	warp     atomic.Pointer[warpRouter]
 	rotate   uint64
@@ -51,6 +52,7 @@ func NewEngine(cfg *Config) *Engine {
 	}
 	e.autoTTL = newAutoTTLCache(e.stats)
 	e.dns = newDNSResolver(cfg, e)
+	e.deadCDN = newDeadCDNTracker()
 	e.udp = newUDPManager(cfg, e)
 	e.stats.hostCacheSize = e.hostCacheCount
 	if cfg.WarpConfig == "" && (len(cfg.DirectDomains) > 0 || cfg.DirectRUDomains) {
