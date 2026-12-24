@@ -124,11 +124,28 @@ func (m *udpManager) createFlow(key udpFlowKey, payload []byte, write func([]byt
 		conn = udpConn
 	}
 	flow := &udpFlow{key: key, conn: conn, group: g, last: time.Now()}
+	action := "direct"
+	if decision == routeBypass {
+		action = "direct-bypass"
+	} else if g != nil {
+		action = "dpi"
+	}
+	if decision == routeWarp && conn != nil {
+		action = "warp"
+	}
+	m.e.recordFlow("", targetAddr{IP: key.dst.Addr(), Port: int(key.dst.Port())}, "udp", action, groupID(g))
 	if g != nil {
 		m.e.stats.groupCall(g.ID)
 	}
 	go m.readLoop(flow, write)
 	return flow
+}
+
+func groupID(g *Group) int {
+	if g == nil {
+		return -1
+	}
+	return g.ID
 }
 
 func (m *udpManager) sendFlow(flow *udpFlow, payload []byte) {
