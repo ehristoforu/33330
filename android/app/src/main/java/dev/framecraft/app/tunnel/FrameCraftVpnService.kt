@@ -937,6 +937,19 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         return args
     }
 
+    private fun engineFeatureArgs(settings: dev.framecraft.app.data.AppSettings): List<String> {
+        val args = mutableListOf<String>()
+        if (settings.engineRaceGroups) args += "--race-groups"
+        if (settings.engineDnsNoFallback) args += "--dns-no-fallback"
+        if (settings.engineAiDnsIp.isNotBlank()) args += listOf("--ai-dns-ip", settings.engineAiDnsIp)
+        if (settings.engineGameDnsIp.isNotBlank()) args += listOf("--game-dns-ip", settings.engineGameDnsIp)
+        if (settings.engineYoutubeProxyIp.isNotBlank()) args += listOf("--youtube-proxy-ip", settings.engineYoutubeProxyIp)
+        settings.engineDomainRules.split(',', '\n', ';').map { it.trim() }.filter { it.isNotEmpty() }.forEach {
+            args += listOf("--domain-rule", it)
+        }
+        return args
+    }
+
     private fun openBaseTun(
         cfg: dev.framecraft.app.data.AppConfig,
         strategy: BaseStrategy,
@@ -976,7 +989,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return
         if (stopping) return
         if (baseStale(baseWatchSession)) return
-        val engineArgs = warpArgs + directRoutingArgs(routing)
+        val engineArgs = engineFeatureArgs(cfg.settings) + warpArgs + directRoutingArgs(routing)
         if (routing.domains.isNotEmpty()) {
             CoreController.log("[routing] Base: домены напрямую · ${routing.domains.size}")
         }
@@ -1118,12 +1131,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             CoreController.log("[base] авто: переключение ($reason)")
             BaseEngine.stop()
             val tunFd = tun
-            val warpArgs = hybridWarpExtraArgs(FrameCraftStore(this).load(), session, allowEnroll = false)
+            val loadedCfg = FrameCraftStore(this).load()
+            val warpArgs = hybridWarpExtraArgs(loadedCfg, session, allowEnroll = false)
+            val featureArgs = engineFeatureArgs(loadedCfg.settings)
             for (alt in alternatives) {
                 if (baseStale(session)) return false
                 val started = if (baseOn && tunFd != null) {
                     runCatching {
-                        BaseEngine.startWithTun(this, alt, alt.sni.ifBlank { host }, tunFd, BASE_MTU, warpArgs)
+                        BaseEngine.startWithTun(this, alt, alt.sni.ifBlank { host }, tunFd, BASE_MTU, featureArgs + warpArgs)
                     }.getOrDefault(-1) == 0
                 } else {
                     BaseEngine.start(this, alt, alt.sni.ifBlank { host }) == 0

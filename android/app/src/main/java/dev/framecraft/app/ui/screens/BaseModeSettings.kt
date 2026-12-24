@@ -117,6 +117,54 @@ internal fun ModeAdvancedSettings(
                 )
             }
         }
+        if (mode == BaseModeCatalog.BASE || mode == BaseModeCatalog.HYBRID) {
+            Text("Движок", style = MaterialTheme.typography.labelMedium)
+            SwitchRow(
+                title = "Гонка групп (Happy Eyeballs)",
+                checked = settings.engineRaceGroups,
+                enabled = enabled,
+                onChange = { v -> onSave { it.copy(engineRaceGroups = v) } },
+            )
+            SwitchRow(
+                title = "DNS без plaintext fallback",
+                checked = settings.engineDnsNoFallback,
+                enabled = enabled,
+                onChange = { v -> onSave { it.copy(engineDnsNoFallback = v) } },
+            )
+            OutlinedTextField(
+                value = settings.engineYoutubeProxyIp,
+                onValueChange = { v -> onSave { it.copy(engineYoutubeProxyIp = v.trim().take(64)) } },
+                enabled = enabled,
+                label = { Text("Быстрый YouTube IP (необязательно)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = settings.engineAiDnsIp,
+                onValueChange = { v -> onSave { it.copy(engineAiDnsIp = v.trim().take(64)) } },
+                enabled = enabled,
+                label = { Text("IP для AI-сервисов (необязательно)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = settings.engineGameDnsIp,
+                onValueChange = { v -> onSave { it.copy(engineGameDnsIp = v.trim().take(64)) } },
+                enabled = enabled,
+                label = { Text("IP для игровых сервисов (необязательно)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = settings.engineDomainRules,
+                onValueChange = { v -> onSave { it.copy(engineDomainRules = v.take(2048)) } },
+                enabled = enabled,
+                label = { Text("Правила доменов: example.com=direct или =warp") },
+                singleLine = false,
+                maxLines = 2,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (showAwg && mode == BaseModeCatalog.AUTOWARP) {
             Text("Обфускация", style = MaterialTheme.typography.labelMedium)
             ChipRow(BaseModeCatalog.junkPresets, settings.awgJunkPreset, enabled) { key ->

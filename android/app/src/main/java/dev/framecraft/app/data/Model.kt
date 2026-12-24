@@ -334,6 +334,12 @@ data class AppSettings(
     val masqueSmartDns: Boolean = false,
     val masqueDnsCategories: String = "ai,games",
     val masqueSmartDomains: String = "",
+    val engineRaceGroups: Boolean = true,
+    val engineDnsNoFallback: Boolean = false,
+    val engineAiDnsIp: String = "",
+    val engineGameDnsIp: String = "",
+    val engineYoutubeProxyIp: String = "",
+    val engineDomainRules: String = "",
     val modeAutoResult: String = "",
     val modeAutoReason: String = "",
     val tgProxyEnabled: Boolean = false,
@@ -504,6 +510,12 @@ data class AppConfig(
             put("masqueSmartDns", settings.masqueSmartDns)
             put("masqueDnsCategories", settings.masqueDnsCategories)
             put("masqueSmartDomains", settings.masqueSmartDomains)
+            put("engineRaceGroups", settings.engineRaceGroups)
+            put("engineDnsNoFallback", settings.engineDnsNoFallback)
+            put("engineAiDnsIp", settings.engineAiDnsIp)
+            put("engineGameDnsIp", settings.engineGameDnsIp)
+            put("engineYoutubeProxyIp", settings.engineYoutubeProxyIp)
+            put("engineDomainRules", settings.engineDomainRules)
             put("modeAutoResult", settings.modeAutoResult)
             put("modeAutoReason", settings.modeAutoReason)
             put("tgProxyEnabled", settings.tgProxyEnabled)
@@ -707,6 +719,12 @@ data class AppConfig(
                         .distinct()
                         .joinToString(","),
                     masqueSmartDomains = s.optString("masqueSmartDomains", "").trim().take(1024),
+                    engineRaceGroups = s.optBoolean("engineRaceGroups", true),
+                    engineDnsNoFallback = s.optBoolean("engineDnsNoFallback", false),
+                    engineAiDnsIp = s.optString("engineAiDnsIp", "").trim().take(64),
+                    engineGameDnsIp = s.optString("engineGameDnsIp", "").trim().take(64),
+                    engineYoutubeProxyIp = s.optString("engineYoutubeProxyIp", "").trim().take(64),
+                    engineDomainRules = s.optString("engineDomainRules", "").trim().take(2048),
                     modeAutoResult = s.optString("modeAutoResult", ""),
                     modeAutoReason = s.optString("modeAutoReason", "").trim().take(200),
                     tgProxyEnabled = s.optBoolean("tgProxyEnabled", false),
