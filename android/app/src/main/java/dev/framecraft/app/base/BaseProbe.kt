@@ -45,12 +45,8 @@ object BaseProbe {
     private const val MAX_TLS_RECORD = 16384
     private const val BODY_SAMPLE_LIMIT = 64 * 1024
     private const val MIN_SIGNATURE_BYTES = 512
-    private val htmlMarker = Regex("<!doctype\\s+html|<html\\b")
     private val captchaForm = Regex("<(?:form|div)[^>]*(?:id|class)\\s*=\\s*['\" ][^>]*\\b(?:g-recaptcha|captcha-form)\\b|<form[^>]*action\\s*=\\s*['\"][^'\"]*(?:/sorry/|consent\\.google\\.)", RegexOption.DOT_MATCHES_ALL)
     private val webChallenge = Regex("<title[^>]*>[^<]*(?:just a moment|attention required|access denied|security check|login checkpoint)|(?:id|class)\\s*=\\s*['\"][^'\"]*(?:cf-challenge|challenge-form|hcaptcha)")
-    private val youtubeConsent = Regex("consent\\.youtube\\.com|consent\\.google\\.com|before you continue to youtube|continue to youtube|consent\\.youtube")
-    private val youtubeTitle = Regex("<title[^>]*>[^<]*youtube")
-    private val discordTitle = Regex("<title[^>]*>[^<]*discord")
     private const val EXT_SERVER_NAME = 0x0000
     private const val EXT_ALPN = 0x0010
     private const val EXT_PADDING = 0x0015
@@ -108,6 +104,7 @@ object BaseProbe {
                 .url("https://$cleanHost$cleanPath")
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) FrameCraft/Base")
                 .header("Accept", "*/*")
+                .header("Accept-Encoding", "identity")
                 .get()
                 .build()
             client.newCall(request).execute().use { response ->
@@ -208,31 +205,19 @@ object BaseProbe {
     fun responseSignatureError(host: String, sample: ByteArray): String? {
         if (sample.size < MIN_SIGNATURE_BYTES) return null
         val cleanHost = host.trim().lowercase(Locale.ROOT).removeSuffix(".")
+        if (cleanHost !in checkedHosts) return null
         val text = String(sample, Charsets.UTF_8).lowercase(Locale.ROOT)
-        return when (cleanHost) {
-            "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com" -> youtubeSignatureError(text)
-            "discord.com", "www.discord.com" -> discordSignatureError(text)
-            else -> null
-        }
+        return if (captchaForm.containsMatchIn(text) || webChallenge.containsMatchIn(text)) "captcha_or_consent" else null
     }
 
-    private fun youtubeSignatureError(text: String): String? {
-        if (youtubeConsent.containsMatchIn(text)) return null
-        if (captchaForm.containsMatchIn(text) || webChallenge.containsMatchIn(text)) return "captcha_or_consent"
-        val html = htmlMarker.containsMatchIn(text)
-        val bootstrap = text.contains("ytcfg.set") || text.contains("ytinitialdata") || text.contains("<ytd-app")
-        val identity = text.contains("innertube_") || youtubeTitle.containsMatchIn(text)
-        return if (html && bootstrap && identity) null else "not_youtube_html"
-    }
-
-    private fun discordSignatureError(text: String): String? {
-        if (captchaForm.containsMatchIn(text) || webChallenge.containsMatchIn(text)) return "captcha_or_consent"
-        val html = htmlMarker.containsMatchIn(text)
-        val identity = discordTitle.containsMatchIn(text)
-        val service = text.contains("discord.com/app") || text.contains("discord.com/assets/") ||
-            text.contains("/channels/@me") || text.contains("discord.com/login")
-        return if (html && identity && service) null else "not_discord_html"
-    }
+    private val checkedHosts = setOf(
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "music.youtube.com",
+        "discord.com",
+        "www.discord.com",
+    )
 
     private data class BodySample(val bytes: Long, val sample: ByteArray)
 

@@ -98,6 +98,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     @Volatile private var totsSession: TotsSession? = null
     @Volatile private var baseActiveId = ""
     @Volatile private var baseRotating = false
+    @Volatile private var baseRotateFailedAt = 0L
     @Volatile private var baseSession = 0
     @Volatile private var baseWatchSession = 0
     @Volatile private var dnsActiveId = ""
@@ -634,7 +635,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         }
                     }
                 }
-                val fd = openModeTun("FrameCraft MASQUE", v4, v6, dns, 1280, cfg, virtualDns, nonBlocking = true, allowSelf = true)
+                val fd = openModeTun("FrameCraft MASQUE", v4, v6, dns, 1280, cfg, virtualDns, nonBlocking = true)
                 if (fd == null) {
                     if (!baseStale(session)) failMasqueOrHybrid("MASQUE: TUN не поднялся")
                     return@thread
@@ -1101,10 +1102,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     if (hybridFallback("проверка не прошла: $why")) break
                 }
                 if (s.baseAuto) {
+                    if (System.currentTimeMillis() - baseRotateFailedAt < 60_000L) {
+                        continue
+                    }
                     if (rotateBaseStrategy("$host: $why")) {
+                        baseRotateFailedAt = 0L
                         lastProbe = System.currentTimeMillis()
                         continue
                     }
+                    baseRotateFailedAt = System.currentTimeMillis()
                     if (!hybridFallback("ротация не удалась ($why)")) reconnectBase("авто: ротация не удалась ($why)")
                 } else {
                     if (!hybridFallback("проверка не прошла: $why")) reconnectBase("проверка не прошла: $why")
@@ -1159,8 +1165,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val download = BaseProbe.download(host, timeoutMs = 3500)
                 if (download.ok && !baseStale(session)) {
                     baseActiveId = alt.id
+                    baseRotateFailedAt = 0L
                     FrameCraftStore(this).updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, alt.id) }
                     CoreController.log("[base] авто: выбрана ${alt.label} · ${download.bytes} Б · $netLabel")
+                    QuickTileService.requestSync(this)
                     return true
                 }
                 CoreController.log("[base] авто: пропуск ${alt.label} · ${BaseDiagnostics.errorLabel(download.errorKind)}")
@@ -1177,11 +1185,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 if (started && BaseEngine.waitSocks(2500) && !baseStale(session)) {
                     CoreController.log("[base] авто: оставлена ${prev.label}")
+                    baseRotateFailedAt = System.currentTimeMillis()
+                    QuickTileService.requestSync(this)
                     return true
                 }
                 BaseEngine.stop()
             }
             BaseEngine.stop()
+            baseRotateFailedAt = System.currentTimeMillis()
             return false
         } finally {
             baseRotating = false
