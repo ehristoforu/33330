@@ -95,6 +95,12 @@ class ModeConfigTest {
         assertTrue(ini.contains("Reserved = 108, 125, 1"))
         assertTrue(VpnConfigParser.parse("", "x").isFailure)
         assertTrue(VpnConfigParser.parse("[Interface]\nPrivateKey = bad\n[Peer]\nPublicKey = $peer\nEndpoint = 1.2.3.4:2408", "x").isFailure)
+        val clientIdConf = conf.replace("Reserved = 108, 125, 1", "ClientId = bH0B")
+        assertEquals(listOf(108, 125, 1), VpnConfigParser.parse(clientIdConf, "cid.conf").getOrThrow().reserved)
+        val ranged = conf.replace("Jmax = 70", "Jmax = 2000").replace("H1 = 101", "H1 = 101-202")
+        val rangedParsed = VpnConfigParser.parse(ranged).getOrThrow()
+        assertEquals(1024, rangedParsed.awg.jmax)
+        assertEquals(101L, rangedParsed.awg.h1)
     }
 
     @Test
@@ -213,6 +219,10 @@ class ModeConfigTest {
         assertEquals(4, customAwg.getInt("s4"))
         assertEquals("<r 4>", customAwg.getString("i1"))
         assertEquals(8, customAwg.getInt("h4"))
+        val warpCustom = custom.copy(isWarp = true, peerPublicKey = VpnConfigParser.CLOUDFLARE_WARP_PUBKEY, endpoint = "162.159.192.1:2408")
+        val warpCustomJson = DirectModeConfigBuilder.build(identity, warpCustom, AppSettings(), BaseModeCatalog.AUTOWARP)
+        assertEquals("162.159.192.1:2408", warpCustomJson.getString("endpoint"))
+        assertTrue(warpCustomJson.getJSONArray("endpoints").length() > 1)
     }
 
     @Test

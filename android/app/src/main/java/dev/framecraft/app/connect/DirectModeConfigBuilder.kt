@@ -63,25 +63,21 @@ object DirectModeConfigBuilder {
 
     private fun cloudflareCustomEndpoint(raw: String): String? {
         val ep = raw.trim()
-        val host: String
-        val port: Int
+        if (ep.isEmpty() || ep.any { it.isWhitespace() }) return null
         if (ep.startsWith("[")) {
             val close = ep.indexOf(']')
             if (close <= 1 || close + 1 >= ep.length || ep[close + 1] != ':') return null
-            host = ep.substring(1, close)
-            port = ep.substring(close + 2).toIntOrNull() ?: return null
-            if (!host.contains(':')) return null
-        } else {
-            val sep = ep.lastIndexOf(':')
-            if (sep <= 0 || ep.indexOf(':') != sep) return null
-            host = ep.substring(0, sep)
-            port = ep.substring(sep + 1).toIntOrNull() ?: return null
-            if (!Regex("\\d{1,3}(\\.\\d{1,3}){3}").matches(host)) return null
+            val host = ep.substring(1, close)
+            val port = ep.substring(close + 2).toIntOrNull() ?: return null
+            if (!host.contains(':') || port !in 1..65535) return null
+            return ep
         }
-        if (port !in 1..65535) return null
-        if (port == 443 || port == 1701 || port == 2408 || port == 8095 || port == 8443) return null
-        if (host.startsWith("162.159.198.")) return null
-        return ep
+        val sep = ep.lastIndexOf(':')
+        if (sep <= 0 || ep.indexOf(':') != sep) return null
+        val host = ep.substring(0, sep).trim()
+        val port = ep.substring(sep + 1).toIntOrNull() ?: return null
+        if (host.isEmpty() || port !in 1..65535) return null
+        return "$host:$port"
     }
 
     private fun endpointCandidates(settings: AppSettings, endpoint: String): List<String> {

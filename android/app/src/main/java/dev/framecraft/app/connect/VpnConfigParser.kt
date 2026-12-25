@@ -51,25 +51,31 @@ object VpnConfigParser {
         if (v4.isEmpty()) v4 = "172.16.0.2"
         val dns = iface["dns"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val mtu = iface["mtu"]?.toIntOrNull()?.coerceIn(576, 1500) ?: 1280
-        val reservedRaw = peer["reserved"].orEmpty().ifBlank { iface["reserved"].orEmpty() }
+        val reservedRaw = peer["reserved"].orEmpty()
+            .ifBlank { iface["reserved"].orEmpty() }
+            .ifBlank { peer["clientid"].orEmpty() }
+            .ifBlank { iface["clientid"].orEmpty() }
+            .ifBlank { iface["client_id"].orEmpty() }
         val reserved = parseReserved(reservedRaw)
+        val jmin = iface["jmin"]?.toIntOrNull()?.coerceIn(0, 1024) ?: 0
+        val jmaxRaw = iface["jmax"]?.toIntOrNull()?.coerceIn(0, 1024) ?: 0
         val awg = AwgParams(
-            jc = iface["jc"]?.toIntOrNull()?.coerceIn(0, 128) ?: 0,
-            jmin = iface["jmin"]?.toIntOrNull()?.coerceIn(0, 1280) ?: 0,
-            jmax = iface["jmax"]?.toIntOrNull()?.coerceIn(0, 1280) ?: 0,
-            s1 = iface["s1"]?.toIntOrNull()?.coerceIn(0, 1280) ?: 0,
-            s2 = iface["s2"]?.toIntOrNull()?.coerceIn(0, 1280) ?: 0,
-            s3 = iface["s3"]?.toIntOrNull()?.coerceIn(0, 1280) ?: 0,
-            s4 = iface["s4"]?.toIntOrNull()?.coerceIn(0, 1280) ?: 0,
-            h1 = iface["h1"]?.toLongOrNull()?.takeIf { it > 0 } ?: 1L,
-            h2 = iface["h2"]?.toLongOrNull()?.takeIf { it > 0 } ?: 2L,
-            h3 = iface["h3"]?.toLongOrNull()?.takeIf { it > 0 } ?: 3L,
-            h4 = iface["h4"]?.toLongOrNull()?.takeIf { it > 0 } ?: 4L,
-            i1 = iface["i1"].orEmpty(),
-            i2 = iface["i2"].orEmpty(),
-            i3 = iface["i3"].orEmpty(),
-            i4 = iface["i4"].orEmpty(),
-            i5 = iface["i5"].orEmpty(),
+            jc = iface["jc"]?.toIntOrNull()?.coerceIn(0, 12) ?: 0,
+            jmin = jmin,
+            jmax = jmaxRaw.coerceAtLeast(jmin),
+            s1 = iface["s1"]?.toIntOrNull()?.coerceIn(0, 512) ?: 0,
+            s2 = iface["s2"]?.toIntOrNull()?.coerceIn(0, 512) ?: 0,
+            s3 = iface["s3"]?.toIntOrNull()?.coerceIn(0, 512) ?: 0,
+            s4 = iface["s4"]?.toIntOrNull()?.coerceIn(0, 512) ?: 0,
+            h1 = parseMagicHeader(iface["h1"], 1L),
+            h2 = parseMagicHeader(iface["h2"], 2L),
+            h3 = parseMagicHeader(iface["h3"], 3L),
+            h4 = parseMagicHeader(iface["h4"], 4L),
+            i1 = iface["i1"].orEmpty().trim(),
+            i2 = iface["i2"].orEmpty().trim(),
+            i3 = iface["i3"].orEmpty().trim(),
+            i4 = iface["i4"].orEmpty().trim(),
+            i5 = iface["i5"].orEmpty().trim(),
         )
         val isWarp = publicKey == CLOUDFLARE_WARP_PUBKEY || endpoint.contains("cloudflareclient.com")
         val label = fallbackLabel.trim().removeSuffix(".conf").take(48).ifBlank {
@@ -91,6 +97,13 @@ object VpnConfigParser {
                 isWarp = isWarp,
             ),
         )
+    }
+
+    private fun parseMagicHeader(raw: String?, fallback: Long): Long {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return fallback
+        val parsed = trimmed.substringBefore('-').trim().toLongOrNull() ?: return fallback
+        return parsed.coerceIn(1L, 0xFFFF_FFFFL)
     }
 
     fun parseReserved(raw: String): List<Int> {

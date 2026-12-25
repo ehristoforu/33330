@@ -5,6 +5,7 @@ import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
 import dev.framecraft.app.connect.ModeSecrets
 import dev.framecraft.app.connect.WarpEngine
+import dev.framecraft.app.connect.WarpIdentity
 import dev.framecraft.app.data.FrameCraftStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -165,13 +166,17 @@ object NetworkTestRunner {
         val t0 = System.currentTimeMillis()
         val result = runCatching {
             val settings = FrameCraftStore(context).load().settings
-            val identity = ModeSecrets.loadWarpIdentity(context)?.takeIf { it.isValid() } ?: run {
-                val enrolled = WarpEngine.enroll(context, android.os.Build.MODEL ?: "Android", 6000L).getOrThrow()
-                ModeSecrets.saveWarpIdentity(context, enrolled)
-                enrolled
-            }
-            val baseCfg = DirectModeConfigBuilder.build(identity, null, settings, BaseModeCatalog.AUTOWARP)
-            val endpoints = BaseModeCatalog.verifiedEndpoints.shuffled().take(4)
+            val custom = ModeSecrets.loadAwgConfig(context)
+            val identity = ModeSecrets.loadWarpIdentity(context)?.takeIf { it.isValid() }
+                ?: if (custom != null) {
+                    WarpIdentity(addressV4 = custom.addressV4, addressV6 = custom.addressV6)
+                } else {
+                    val enrolled = WarpEngine.enroll(context, android.os.Build.MODEL ?: "Android", 6000L).getOrThrow()
+                    ModeSecrets.saveWarpIdentity(context, enrolled)
+                    enrolled
+                }
+            val baseCfg = DirectModeConfigBuilder.build(identity, custom, settings, BaseModeCatalog.AUTOWARP)
+            val endpoints = if (custom != null) listOf(custom.endpoint) else BaseModeCatalog.verifiedEndpoints.shuffled().take(4)
             coroutineScope {
                 val results = Channel<Result<Pair<Long, String>>>(capacity = endpoints.size)
                 val jobs = endpoints.map { endpoint ->

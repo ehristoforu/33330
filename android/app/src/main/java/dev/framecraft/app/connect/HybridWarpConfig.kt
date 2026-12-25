@@ -18,7 +18,8 @@ object HybridWarpConfig {
 
     fun write(context: Context, settings: AppSettings, identity: WarpIdentity): Boolean {
         val target = file(context)
-        val payload = DirectModeConfigBuilder.build(identity, null, settings, BaseModeCatalog.AUTOWARP)
+        val custom = ModeSecrets.loadAwgConfig(context)
+        val payload = DirectModeConfigBuilder.build(identity, custom, settings, BaseModeCatalog.AUTOWARP)
             .put("networkKey", runCatching {
                 dev.framecraft.app.base.autopilot.AutopilotAnalyzer.networkKey(context, !dev.framecraft.app.base.BaseSmartPicker.isWifi(context))
             }.getOrDefault("default"))

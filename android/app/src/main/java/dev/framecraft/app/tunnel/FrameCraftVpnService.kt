@@ -41,6 +41,7 @@ import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
 import dev.framecraft.app.connect.ModeSecrets
 import dev.framecraft.app.connect.WarpEngine
+import dev.framecraft.app.connect.WarpIdentity
 import com.mirrly.tgproxy.service.masque.MasqueNativeEngine
 import com.mirrly.tgproxy.service.masque.MasqueServiceCallback
 import dev.framecraft.app.carrier.TotsRunner
@@ -395,23 +396,26 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         virtualDns: Boolean = false,
         nonBlocking: Boolean = false,
         allowSelf: Boolean = false,
+        ipv6: Boolean = true,
     ): ParcelFileDescriptor? {
         val builder = Builder()
             .setSession(sessionName)
             .setMtu(mtu)
             .addAddress(address, 32)
         if (nonBlocking) runCatching { builder.setBlocking(false) }
-        val v6Addr = v6?.takeIf { it.isNotBlank() } ?: "fd00:7761:7270::2"
-        runCatching {
-            builder.addAddress(v6Addr, 128)
-            builder.addRoute("::", 0)
+        if (ipv6) {
+            val v6Addr = v6?.takeIf { it.isNotBlank() } ?: "fd00:7761:7270::2"
+            runCatching {
+                builder.addAddress(v6Addr, 128)
+                builder.addRoute("::", 0)
+            }
         }
         addTunDnsServers(builder, dns, addRoutes = virtualDns)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
                 builder.allowFamily(android.system.OsConstants.AF_INET)
-                builder.allowFamily(android.system.OsConstants.AF_INET6)
+                if (ipv6) builder.allowFamily(android.system.OsConstants.AF_INET6)
             }
         }
         val routing = appSettings?.routing ?: cfg.settings.routing
@@ -440,7 +444,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             baseWatchSession = baseSession
             baseSession
         }
-        val label = "Авто WARP"
+        val label = ModeSecrets.loadAwgConfig(this)?.label?.takeIf { it.isNotBlank() } ?: "Авто WARP"
         thread(name = "framecraft-$mode", isDaemon = true) {
             try {
                 CoreController.markConnecting(label, mode, "warp")
@@ -453,15 +457,19 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 Telemetry.reset()
                 if (baseStale(session)) return@thread
                 val s = FrameCraftStore(this).load().settings
-                val identity = ModeSecrets.loadWarpIdentity(this)?.takeIf { it.isValid() } ?: run {
-                    CoreController.log("[mode] получение ключа WARP")
-                    val enrolled = WarpEngine.enroll(this, android.os.Build.MODEL ?: "Android")
-                        .getOrElse { error("Авто WARP: ${it.message ?: "регистрация не удалась"}") }
-                    ModeSecrets.saveWarpIdentity(this, enrolled)
-                    enrolled
-                }
+                val custom = ModeSecrets.loadAwgConfig(this)
+                val identity = ModeSecrets.loadWarpIdentity(this)?.takeIf { it.isValid() }
+                    ?: if (custom != null) {
+                        WarpIdentity(addressV4 = custom.addressV4, addressV6 = custom.addressV6)
+                    } else {
+                        CoreController.log("[mode] получение ключа WARP")
+                        val enrolled = WarpEngine.enroll(this, android.os.Build.MODEL ?: "Android")
+                            .getOrElse { error("Авто WARP: ${it.message ?: "регистрация не удалась"}") }
+                        ModeSecrets.saveWarpIdentity(this, enrolled)
+                        enrolled
+                    }
                 if (baseStale(session)) return@thread
-                val payload = DirectModeConfigBuilder.build(identity, null, s, BaseModeCatalog.AUTOWARP)
+                val payload = DirectModeConfigBuilder.build(identity, custom, s, BaseModeCatalog.AUTOWARP)
                 val netKey = runCatching {
                     dev.framecraft.app.base.autopilot.AutopilotAnalyzer.networkKey(this, !dev.framecraft.app.base.BaseSmartPicker.isWifi(this))
                 }.getOrDefault("default")
@@ -471,8 +479,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val address = payload.optString("addressV4", "172.16.0.2").substringBefore('/').ifBlank { "172.16.0.2" }
                 val v6 = payload.optString("addressV6").takeIf { it.isNotBlank() }
                 val mtu = payload.optInt("mtu", 1280).coerceIn(576, 1500)
-                val dns = BaseModeCatalog.dnsServersFor(s.warpDnsPreset)
-                val fd = openModeTun("FrameCraft $label", address, v6, dns, mtu, cfg)
+                val customDns = custom?.dns
+                    ?.filter { v6 != null || !it.contains(':') }
+                    ?.takeIf { it.isNotEmpty() }
+                val dns = customDns ?: BaseModeCatalog.dnsServersFor(s.warpDnsPreset)
+                val fd = openModeTun("FrameCraft $label", address, v6, dns, mtu, cfg, ipv6 = v6 != null)
                 if (fd == null) {
                     if (!baseStale(session)) failDirectOrHybrid(mode, "$label: TUN не поднялся")
                     return@thread
@@ -624,7 +635,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val v6 = if (v4Only) null else v6Raw
                 val virtualDns = dev.framecraft.app.connect.MasqueSmartDns.usesVirtualDns(s)
                 val dns = if (virtualDns) {
-                    listOf("192.0.2.3", "2001:db8:1111::3")
+                    if (v4Only) listOf("192.0.2.3") else listOf("192.0.2.3", "2001:db8:1111::3")
                 } else {
                     buildList {
                         add("1.1.1.1")
@@ -635,7 +646,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         }
                     }
                 }
-                val fd = openModeTun("FrameCraft MASQUE", v4, v6, dns, 1280, cfg, virtualDns, nonBlocking = true)
+                val fd = openModeTun("FrameCraft MASQUE", v4, v6, dns, 1280, cfg, virtualDns, nonBlocking = true, ipv6 = !v4Only)
                 if (fd == null) {
                     if (!baseStale(session)) failMasqueOrHybrid("MASQUE: TUN не поднялся")
                     return@thread
@@ -847,7 +858,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 )
                 val hybridSplit = activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpSplit
                 val warpArgs = hybridWarpExtraArgs(cfg, session, allowEnroll = false)
-                if (hybridSplit && ModeSecrets.loadWarpIdentity(this)?.isValid() != true) {
+                if (hybridSplit && ModeSecrets.loadWarpIdentity(this)?.isValid() != true &&
+                    ModeSecrets.loadAwgConfig(this) == null
+                ) {
                     scheduleHybridEnroll(session)
                 }
                 if (baseStale(session)) {
@@ -909,9 +922,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (activeMode(s) != BaseModeCatalog.HYBRID || !s.hybridWarpSplit) return emptyList()
         if (baseStale(session)) return emptyList()
         val file = dev.framecraft.app.connect.HybridWarpConfig.file(this)
+        val custom = ModeSecrets.loadAwgConfig(this)
         val saved = ModeSecrets.loadWarpIdentity(this)?.takeIf { it.isValid() }
         val identity = if (saved != null) {
             saved
+        } else if (custom != null) {
+            WarpIdentity(addressV4 = custom.addressV4, addressV6 = custom.addressV6)
         } else {
             if (!allowEnroll) {
                 runCatching { file.delete() }
