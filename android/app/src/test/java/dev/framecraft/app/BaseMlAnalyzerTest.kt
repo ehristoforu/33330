@@ -115,9 +115,9 @@ class BaseMlAnalyzerTest {
         assertEquals("mobile", BaseMlAnalyzer.templateOf(mts))
         assertTrue(mts.tags.contains("mts"))
         assertTrue(mts.tags.contains("operator"))
-        assertTrue(mts.tags.contains("mss"))
-        assertTrue(mts.args.contains("--mss"))
-        assertTrue(mts.args.contains("216"))
+        assertTrue(mts.tags.contains("16kb"))
+        assertFalse(mts.args.contains("--mss"))
+        assertTrue(mts.args.contains("--wssize"))
 
         val tele2 = BaseMlAnalyzer.analyze(
             BaseNetworkFeatures(

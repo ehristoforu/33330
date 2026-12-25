@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-29-operator-mts-megafon"
-name = "МТС и МегаФон: дробление MSS"
-description = "Профиль для мобильных сетей: MultiRec, MSS 216, окно 16 КБ, клон ClientHello и резерв TTL 1."
+name = "МТС и МегаФон: MultiRec и окно 16 КБ"
+description = "Профиль для мобильных сетей: MultiRec, автонарезка TLS, окно 16 КБ, клон ClientHello и резерв TTL 1."
 tags = ["tls", "mobile", "lte", "5g", "mts", "megafon", "operator", "16kb", "pq-tls", "mss"]
 protocol = "any"
 sni = "www.google.com"
@@ -38,8 +38,6 @@ args = [
   "{listfile:flowseal_google}",
   "-r1+s",
   "-r1+sm",
-  "--mss",
-  "216",
   "--wssize",
   "1024:2097152",
   "--no-drop-sack",

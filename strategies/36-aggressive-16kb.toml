@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-36-aggressive-16kb"
 name = "Окно 16 КБ: усиленное сжатие"
-description = "Узкое окно с SACK для чистого разреза и disorder без потери SACK."
+description = "Узкое окно 16 КБ с MultiRec, disorder и сохранённым SACK."
 tags = ["tls", "16kb", "mobile", "wifi", "universal", "mss"]
 protocol = "any"
 sni = "www.google.com"
@@ -33,8 +33,6 @@ args = [
   "-Kt",
   "-r1+s",
   "-r1+sm",
-  "--mss",
-  "216",
   "-s0+s",
   "-s0+sm",
   "-s0+se",

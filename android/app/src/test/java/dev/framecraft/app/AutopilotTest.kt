@@ -117,7 +117,7 @@ class AutopilotTest {
         val mts = AutopilotSynthesizer.synthesize(mtsObs, 119, isMobile = true, operatorKey = "mts")
         assertNotNull(mts)
         val mtsPlan = mts!!
-        assertTrue(mtsPlan.dslArgs.contains("--mss 216"))
+        assertFalse(mtsPlan.dslArgs.contains("--mss"))
         assertTrue(mtsPlan.dslArgs.contains("--wssize 1024:2097152"))
         assertTrue(mtsPlan.groups.size <= 4)
         assertTrue(mtsPlan.tspuProfile.contains("op_mts"))

@@ -4,7 +4,7 @@ import dev.framecraft.app.base.StrategyOperatorCatalog
 
 object AutopilotSynthesizer {
     private const val ANTI_16KB_GROUP = "--wssize 1024:2097152 -Y -r1+sm -s0+sm -s3+s"
-    private const val MSS_ANTI_16KB_GROUP = "--mss 216 --wssize 1024:2097152 -r1+s -r1+sm -d1 -s0+sm -s3+s"
+    private const val MSS_ANTI_16KB_GROUP = "--wssize 1024:2097152 -r1+s -r1+sm -s0+s -s0+sm -s0+se -d1 -s0+sm -s3+s --no-drop-sack"
     private const val DISORDER_FALLBACK = "-r1+sm -d1 -s0+sm -s3+s"
     private const val ROSTELECOM_FALLBACK = "-r1+s -r1+sm -s0+sm --hostfakesplit midsld,disorder -n mail.ru"
     private const val DISOOB_RESCUE = "-q1 -t1 -r1+s"

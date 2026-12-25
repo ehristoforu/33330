@@ -52,8 +52,8 @@ class BaseStrategyBuilderTest {
 
     @Test
     fun allTemplatesValidate() {
-        assertEquals(28, BaseStrategyBuilder.templates.size)
-        assertEquals(28, BaseStrategyBuilder.templates.map { it.id }.toSet().size)
+        assertEquals(33, BaseStrategyBuilder.templates.size)
+        assertEquals(33, BaseStrategyBuilder.templates.map { it.id }.toSet().size)
         val required = listOf(
             "wifi-fast-multirec",
             "rt-clean-host-split",

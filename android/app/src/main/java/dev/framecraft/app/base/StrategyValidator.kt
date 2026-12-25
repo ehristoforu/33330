@@ -34,7 +34,7 @@ object StrategyValidator {
     internal val longFlagOptions = setOf(
         "--no-domain", "--no-ipv6", "--no-udp", "--no-tlsrec", "--help", "--version", "--chameleon",
         "--transparent", "--tfo", "--md5sig", "--drop-sack", "--no-drop-sack",
-        "--rst", "--wait-send", "--drop-quic", "--quic-upgrade", "--quic-rand",
+        "--rst", "--wait-send", "--drop-quic", "--quic-upgrade", "--quic-rand", "--hrr",
         "--host-cache", "--no-host-cache", "--circular", "--methodeol", "--daemon",
     )
 

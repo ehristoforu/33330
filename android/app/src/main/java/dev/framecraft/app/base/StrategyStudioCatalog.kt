@@ -16,6 +16,7 @@ object StrategyStudioCatalog {
                 StrategyChip("Header end", "-s0+he"),
                 StrategyChip("TLS record", "-r1+s"),
                 StrategyChip("TLS SLD", "-r1+sm"),
+                StrategyChip("TLS end", "-s0+se"),
                 StrategyChip("TLS pad", "--tls-pad 1400"),
             ),
         ),
@@ -28,6 +29,8 @@ object StrategyStudioCatalog {
                 StrategyChip("Срочный байт OOB", "-o1+s"),
                 StrategyChip("Срочный байт + TTL", "-q1+s"),
                 StrategyChip("Срочный байт + SLD", "-q1+sm"),
+                StrategyChip("Disorder TTL 1", "--disorder-ttl 1"),
+                StrategyChip("Disorder TTL 2", "--disorder-ttl 2"),
                 StrategyChip("Сброс SACK", "-Y"),
             ),
         ),
@@ -36,6 +39,7 @@ object StrategyStudioCatalog {
             listOf(
                 StrategyChip("Fake split", "-f-1"),
                 StrategyChip("Клон заголовка", "--chameleon"),
+                StrategyChip("HRR multi-record", "--hrr"),
                 StrategyChip("Подмена имени хоста", "--hostfakesplit midsld,disorder"),
                 StrategyChip("Подмена хоста, 3 части", "--hostfakesplit host,chunks=3"),
                 StrategyChip("TTL 4", "-t4"),
@@ -44,6 +48,7 @@ object StrategyStudioCatalog {
                 StrategyChip("Clone mods", "-Q orig,rand,rndsni"),
                 StrategyChip("GREASE", "-Q orig,rand,dupsid,grease"),
                 StrategyChip("Авто TTL 3-5", "--autottl 2:3-5"),
+                StrategyChip("Авто TTL 2-4", "--autottl 2:2-4"),
                 StrategyChip("Авто TTL 3-12", "--autottl 3:3-12"),
             ),
         ),
@@ -58,7 +63,7 @@ object StrategyStudioCatalog {
                 StrategyChip("Окно 16 КБ", "--wssize 1024:2097152 -Y"),
                 StrategyChip("Окно 1:6", "--wssize 1:6"),
                 StrategyChip("Rcvbuf 512K", "--rcvbuf 512:262144"),
-                StrategyChip("MSS 216", "--mss 216"),
+                StrategyChip("MSS 1200", "--mss 1200"),
                 StrategyChip("Drop QUIC", "--drop-quic"),
                 StrategyChip("QUIC upgrade", "--quic-upgrade"),
                 StrategyChip("QUIC rand", "--quic-rand"),
@@ -96,20 +101,20 @@ object StrategyStudioCatalog {
         StrategyTemplate(
             "wifi-fast-multirec",
             "Быстрый MultiRec для Wi-Fi",
-            "-r1+s -r1+sm -s0+s -s0+sm -s0+se",
+            "-Kt -V443 -r1+s -r1+sm -s0+s -s0+sm -s0+se -At,r,s",
             "Чистое разбиение записей без подделок и срочных байтов для домашней сети.",
         ),
         StrategyTemplate(
             "rt-clean-host-split",
             "Ростелеком и Дом.ру: мягкий старт",
-            "-r1+s -r1+sm -s0+s -s0+sm -s0+se -At,r --hostfakesplit midsld,disorder -n mail.ru",
+            "-Kt -r1+s -r1+sm -s0+s -s0+sm -s0+se -At,r --hostfakesplit midsld,disorder -n mail.ru",
             "Основной чистый MultiRec и запасная группа с разбиением по имени хоста.",
         ),
         StrategyTemplate(
             "long-hello-split-disorder",
             "Длинный ClientHello: разрез и disorder",
-            "-r1+sm -d1 -s0+sm -s3+s -At,r -f-1 -r1+s --autottl 2:3-4 -n www.google.com",
-            "Низкий TTL и разбиение для больших приветствий с длинным SNI.",
+            "-r1+sm -d1 -s0+sm -s3+s --disorder-ttl 1 --no-drop-sack -At,r,s -f-1 -r1+s --autottl 2:3-4 -n www.google.com",
+            "Поздний SNI, disorder с TTL 1 и клон для больших приветствий.",
         ),
         StrategyTemplate(
             "mobile-clone-safe-ttl",
@@ -126,14 +131,26 @@ object StrategyStudioCatalog {
         StrategyTemplate(
             "video-hosts-only",
             "Только видеодомены (-H)",
-            "-H googlevideo.com,youtube.com -r1+s -r1+sm -s0+s -s0+sm --wssize 1024:2097152 -Y -At,r -f-1 -r1+s --autottl 2:2-4 -n www.google.com",
+            "-H googlevideo.com,youtube.com,youtubei.googleapis.com,ytimg.com -r1+s -r1+sm -s0+s -s0+sm --wssize 1024:2097152 -Y -At,r -f-1 -r1+s --autottl 2:2-4 -n www.google.com",
             "Правила применяются только к googlevideo.com и youtube.com.",
         ),
         StrategyTemplate(
             "mno-mss-window-chain",
-            "МТС и МегаФон: цепочка MSS",
-            "-r1+s -r1+sm --mss 216 -d1 -s0+sm --wssize 1024:2097152 -At,r -f-1 -r1+s --autottl 2:2-4 -n www.google.com -At,s -q1 -t1 -r1+s",
-            "Дробление MSS 216, MultiRec, окно 16 КБ и запасные варианты.",
+            "МТС и МегаФон: MultiRec и окно 16 КБ",
+            "-Kt -V443 -r1+s -r1+sm -s0+s -s0+sm -s0+se -At,r,s -Kt -V443 -r1+s -r1+sm -d1 -s0+sm -s3+s --disorder-ttl 2 --no-drop-sack -At,r,s -Kt -V443 -r1+s -r1+sm -s0+s -s0+sm -s0+se --wssize 1024:2097152 --no-drop-sack -At,r,s -Kt -V443 -f-1 -r1+s --autottl 2:3-5 -n www.google.com -Q orig,rand,rndsni",
+            "Четыре группы: чистый MultiRec, HostFakeSplit, окно 16 КБ и клон ClientHello.",
+        ),
+        StrategyTemplate(
+            "vela-mobile-lte",
+            "Каскад VelaMirel MobileLte",
+            "-Kt -V443 -r1+s -r1+sm -d1 -s0+s -s0+sm -s0+se --disorder-ttl 1 --no-drop-sack -At,r,s -Kt -V443 -r1+s -r1+sm -d1 -s0+sm -s3+s --disorder-ttl 1 --no-drop-sack -At,r,s -Kt -V443 -q1 -t1 -r1+s -At,r,s",
+            "Мобильная сеть: disorder TTL 1, поздний SNI и срочный байт.",
+        ),
+        StrategyTemplate(
+            "vela-aggressive-16kb",
+            "Каскад VelaMirel Aggressive16Kb",
+            "-Kt -V443 -r1+s -r1+sm -d1 -s0+sm --wssize 1024:2097152 --no-drop-sack --autottl 2:3-5 -At,r,s -Kt -V443 -r1+s -r1+sm -s0+s -s0+sm -s0+se --wssize 1024:2097152 --no-drop-sack -At,r,s -Kt -V443 -f-1 -r1+s --wssize 1024:2097152 --no-drop-sack -At,r,s -n www.google.com -Q orig,rand,rndsni",
+            "Жёсткие ограничения: окно 16 КБ, disorder и клон с сохраненным SACK.",
         ),
         StrategyTemplate(
             "mobile-lowttl-rescue",
@@ -167,9 +184,9 @@ object StrategyStudioCatalog {
         ),
         StrategyTemplate(
             "tls-records",
-            "Длинный ClientHello и MSS",
-            "-r1+s -r200+s -s1+s --mss 1200 --wssize 1024:2097152",
-            "Нарезка большого приветствия и окно против 16 КБ.",
+            "Длинный ClientHello и TLS-записи",
+            "-r1+s -r200+s -s1+s --wssize 1024:2097152",
+            "Нарезка большого приветствия по границам записей и окно против 16 КБ.",
         ),
         StrategyTemplate(
             "quic-fallback",
@@ -186,8 +203,8 @@ object StrategyStudioCatalog {
         StrategyTemplate(
             "pq-tls",
             "Большой ClientHello 1.8 КБ",
-            "--tls-pad 1400 -r1+s -r300+s --mss 1200 --rcvbuf 16384:262144 --wssize 1024:2097152",
-            "Длинный ClientHello, окно 16 КБ и мягкий rcvbuf.",
+            "--tls-pad 1400 -r1+s -r300+s --rcvbuf 16384:262144 --wssize 1024:2097152",
+            "Длинный ClientHello, окно 16 КБ и мягкий rcvbuf без уменьшения MSS.",
         ),
         StrategyTemplate(
             "youtube-chain",
@@ -216,8 +233,8 @@ object StrategyStudioCatalog {
         StrategyTemplate(
             "beeline-split-chain",
             "Билайн: разрез и disorder",
-            "-r1+s -r1+sm --mss 216 -s0+s -s0+sm -s0+se --wssize 1024:2097152 -Y -At,r,s -d1 -s0+sm -s3+s --no-drop-sack -At,r,s -f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni",
-            "MultiRec, MSS и окно 16 КБ с disorder и клоном ClientHello.",
+            "-r1+s -r1+sm -s0+s -s0+sm -s0+se --wssize 1024:2097152 -Y -At,r,s -d1 -s0+sm -s3+s --no-drop-sack -At,r,s -f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni",
+            "MultiRec, окно 16 КБ, disorder и клон ClientHello.",
         ),
         StrategyTemplate(
             "mobile-clone-chain",
@@ -234,20 +251,20 @@ object StrategyStudioCatalog {
         StrategyTemplate(
             "rt-mobile-window-chain",
             "Ростелеком: мобильный 16 КБ",
-            "-r1+s -r1+sm --mss 216 -s0+s -s0+sm -s0+se --wssize 1024:2097152 -Y -At,r,s --hostfakesplit midsld,disorder -n mail.ru -At,r,s -f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni -At,r,s -q1 -t1 -r1+s",
-            "Без OOB в начале: MSS 216, окно 16 КБ, разбиение хоста и клон.",
+            "-r1+s -r1+sm -s0+s -s0+sm -s0+se --wssize 1024:2097152 -Y -At,r,s --hostfakesplit midsld,disorder -n mail.ru -At,r,s -f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni -At,r,s -q1 -t1 -r1+s",
+            "Без OOB в начале: окно 16 КБ, разбиение хоста и клон.",
         ),
         StrategyTemplate(
             "video-long-hello-16k",
             "YouTube: длинный ClientHello и 16 КБ",
-            "-H googlevideo.com,youtube.com,youtubei.googleapis.com,ytimg.com -r1+sm -d1 -s0+sm -s3+s --wssize 1024:2097152 --no-drop-sack -At,r,s -f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni",
+            "-H googlevideo.com,youtube.com,youtubei.googleapis.com,ytimg.com -r1+sm -d1 -s0+sm -s3+s --disorder-ttl 1 --wssize 1024:2097152 --no-drop-sack -At,r,s -f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni",
             "Большое приветствие только для видеодоменов с защитой от 16 КБ.",
         ),
         StrategyTemplate(
             "mno-wifi-mss-chain",
             "МТС и МегаФон: Wi-Fi",
-            "-r1+s -r1+sm --mss 216 -s0+s -s0+sm -s0+se --wssize 1024:2097152 -Y -At,r,s --hostfakesplit midsld,disorder -n mail.ru -At,r,s -f-1 -r1+s --autottl 3:2-5 -n www.google.com -Q orig,rand,rndsni",
-            "Домашний профиль: MSS, окно 16 КБ, разбиение хоста и клон.",
+            "-r1+s -r1+sm -s0+s -s0+sm -s0+se --wssize 1024:2097152 -Y -At,r,s --hostfakesplit midsld,disorder -n mail.ru -At,r,s -f-1 -r1+s --autottl 3:2-5 -n www.google.com -Q orig,rand,rndsni",
+            "Домашний профиль: окно 16 КБ, разбиение хоста и клон.",
         ),
         StrategyTemplate(
             "local-domain-fallback",
@@ -260,6 +277,24 @@ object StrategyStudioCatalog {
             "QUIC, Discord и запасной TLS",
             "-Kq --udp-ttl 0 --quic-rand -l {blob:quic_google2} -a4 --quic-upgrade --udp-pad 32:1200:300 -At,r,s -Kd --udp-ttl 0 -a6 -At,r,s -Kt -r1+s -s0+sm --autottl 2:2-4 -n www.google.com",
             "QUIC fake/upgrade, Discord UDP и безопасный TLS-резерв.",
+        ),
+        StrategyTemplate(
+            "unique-hrr-multirec",
+            "Уникальная: HRR + MultiRec",
+            "--hrr -Kt -V443 -r1+s -r1+sm -At,r,s -Kt -V443 -r1+sm -d1 -s0+sm -s3+s --disorder-ttl 1 --no-drop-sack -At,r,s",
+            "HRR-сплит по записям, запасной disorder с TTL 1 и сохраненным SACK.",
+        ),
+        StrategyTemplate(
+            "unique-yt-recovery",
+            "Уникальная: YouTube Recovery",
+            "-H googlevideo.com,youtube.com,youtubei.googleapis.com,ytimg.com,ggpht.com -Kt -V443 -r1+s -r1+sm -s0+s -s0+sm -s0+se --wssize 1024:2097152 --no-drop-sack -At,r,s -Kt -V443 -r1+sm -d1 -s0+sm -s3+s --disorder-ttl 1 --no-drop-sack -At,r,s -Kt -V443 -f-1 -r1+s --wssize 1024:2097152 --no-drop-sack -At,r,s -n www.google.com -Q orig,rand,rndsni",
+            "Трёхступенчатое восстановление только для YouTube: чистый сплит, disorder, клон.",
+        ),
+        StrategyTemplate(
+            "unique-disoob-lowttl",
+            "Уникальная: DisOOB TTL 1 + клон",
+            "-r1+sm -d1 -s0+sm -s3+s --disorder-ttl 1 --no-drop-sack -At,r,s -Kt -V443 -q1 -t1 -r1+s --autottl 2:2-4 -At,r,s -Kt -V443 -f-1 -r1+s --autottl 2:3-5 -n www.google.com -Q orig,rand,rndsni",
+            "Комбинация позднего SNI, срочного байта с TTL 1 и клона ClientHello.",
         ),
     )
 }

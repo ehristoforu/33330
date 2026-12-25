@@ -51,8 +51,9 @@ object BaseMlTemplates {
             "-Kt", "-V443", "-q1", "-t1", "-r1+s", "--wssize", "1024:2097152",
         )
         operator?.recommendsMss == true -> listOf(
-            "-Kt", "-V443", "-r1+s", "-r1+sm", "--mss", "216",
-            "--wssize", "1024:2097152", "--no-drop-sack", "-d1", "-s0+sm", "-s3+s", "-At,r,s",
+            "-Kt", "-V443", "-r1+s", "-r1+sm", "-s0+s", "-s0+sm", "-s0+se",
+            "--wssize", "1024:2097152", "--no-drop-sack", "-At,r,s",
+            "-Kt", "-V443", "-d1", "-s0+sm", "-s3+s", "--disorder-ttl", "1", "--no-drop-sack", "-At,r,s",
             "-Kt", "-V443", "-f-1", "-r1+s", "--autottl", "2:2-4",
             "-n", sni, "-Qorig,rand,rndsni", "-At,r,s",
             "-Kt", "-V443", "-q1", "-t1", "-r1+s", "--wssize", "1024:2097152",

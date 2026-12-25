@@ -88,7 +88,7 @@ class AutopilotGenomeLearner {
             else -> ensureGroup(DISOOB_GROUP, "-q1", "добавлен срочный байт")
         }
         operatorKey == "mts" || operatorKey == "megafon" -> when (step) {
-            1 -> ensureGroup(ANTI_16KB_MSS_GROUP, "--mss", "MSS и окно 16 КБ")
+            1 -> ensureGroup(ANTI_16KB_MSS_GROUP, "--wssize", "окно 16 КБ и MultiRec")
             2 -> ensureGroup(CHAMELEON_RNDSNI_GROUP, "-f-", "клон с rndsni")
             else -> ensureGroup(DISOOB_GROUP, "-q1", "добавлен срочный байт")
         }
@@ -147,6 +147,6 @@ class AutopilotGenomeLearner {
         const val CHAMELEON_RNDSNI_GROUP = "-f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni"
         const val DISORDER_GROUP = "-r1+sm -d1 -s0+sm -s3+s --no-drop-sack"
         const val ROSTELECOM_HOSTFAKE_GROUP = "-r1+s -r1+sm -s0+sm --hostfakesplit midsld,disorder -n mail.ru"
-        const val ANTI_16KB_MSS_GROUP = "--mss 216 --wssize 1024:2097152 -r1+s -r1+sm -d1 -s0+sm -s3+s"
+        const val ANTI_16KB_MSS_GROUP = "--wssize 1024:2097152 -r1+s -r1+sm -s0+s -s0+sm -s0+se -d1 -s0+sm -s3+s --no-drop-sack"
     }
 }
