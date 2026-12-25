@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,7 +29,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +116,7 @@ fun SettingsDialog(
                             checked = s.hapticsEnabled,
                             onCheckedChange = { vm.setHaptics(it) },
                         )
+                        SettingsAppearanceExtra(vm, s)
                         SettingsSection("Интерфейс")
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ProtocolChip("Обычный", s.interfaceRole == "user", modifier = Modifier.weight(1f)) {
@@ -234,6 +233,7 @@ fun SettingsDialog(
                                 ProtocolChip(label, s.logLevel == k, modifier = Modifier.weight(1f)) { vm.setLogLevel(k) }
                             }
                         }
+                        SettingsNetworkExtra(vm, s)
                     }
                     if (category == 2) {
                         BackgroundAccessSection()
@@ -283,18 +283,13 @@ fun SettingsDialog(
         }
     }
     if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            title = { Text("Сбросить настройки?", fontWeight = FontWeight.Medium) },
-            text = { Text("Все параметры приложения вернутся к значениям по умолчанию. Профили, серверы и входы в аккаунты сохранятся.") },
-            confirmButton = {
-                Button(onClick = {
-                    confirmReset = false
-                    vm.resetSettingsToDefaults()
-                    onDismiss()
-                }) { Text("Сбросить") }
+        ResetSettingsDialog(
+            onCancel = { confirmReset = false },
+            onConfirm = {
+                confirmReset = false
+                vm.resetSettingsToDefaults()
+                onDismiss()
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Отмена") } },
         )
     }
 }

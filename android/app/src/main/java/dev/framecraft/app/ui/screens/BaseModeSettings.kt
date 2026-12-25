@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.MasqueSmartDns
+import dev.framecraft.app.connect.ParsedVpnConfig
 import dev.framecraft.app.connect.PresetOption
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.HintText
@@ -41,11 +42,18 @@ internal fun ModeAdvancedSettings(
     enabled: Boolean,
     showAwg: Boolean,
     onSave: ((AppSettings) -> AppSettings) -> Unit,
+    awgProfile: ParsedVpnConfig? = null,
+    onImportAwg: () -> Unit = {},
+    onClearAwg: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (mode != BaseModeCatalog.MASQUE) {
+        if (mode != BaseModeCatalog.BASE && mode != BaseModeCatalog.AUTO) {
             Text("Точка входа", style = MaterialTheme.typography.labelMedium)
-            val endpoints = BaseModeCatalog.endpoints
+            val endpoints = if (mode == BaseModeCatalog.MASQUE) {
+                BaseModeCatalog.endpoints.filter { it.key == "auto" || it.key == "custom" }
+            } else {
+                BaseModeCatalog.endpoints
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -62,7 +70,7 @@ internal fun ModeAdvancedSettings(
                     value = settings.customWarpEndpoint,
                     onValueChange = { v -> onSave { it.copy(customWarpEndpoint = v.trim()) } },
                     enabled = enabled,
-                    label = { Text("host:port") },
+                    label = { Text(if (mode == BaseModeCatalog.MASQUE) "IPv4 или IPv4:443" else "host:port · 162.159.192.1:500") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -171,7 +179,15 @@ internal fun ModeAdvancedSettings(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (showAwg && mode == BaseModeCatalog.AUTOWARP) {
+        if (mode == BaseModeCatalog.AUTOWARP || (mode == BaseModeCatalog.HYBRID && settings.hybridWarpSplit)) {
+            AwgProfileSection(
+                profile = awgProfile,
+                enabled = enabled,
+                onImport = onImportAwg,
+                onClear = onClearAwg,
+            )
+        }
+        if (showAwg && (mode == BaseModeCatalog.AUTOWARP || (mode == BaseModeCatalog.HYBRID && settings.hybridWarpSplit))) {
             Text("Обфускация", style = MaterialTheme.typography.labelMedium)
             ChipRow(BaseModeCatalog.junkPresets, settings.awgJunkPreset, enabled) { key ->
                 onSave { it.copy(awgJunkPreset = key) }

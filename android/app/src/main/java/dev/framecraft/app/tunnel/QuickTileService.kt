@@ -18,36 +18,35 @@ import dev.framecraft.app.base.BaseEngine
 import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.connect.BaseModeCatalog
+import dev.framecraft.app.connect.WarpEngine
 import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.ui.screens.formatRate
 import dev.framecraft.app.ui.screens.formatUptime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
 class QuickTileService : TileService() {
-    private val handler = Handler(Looper.getMainLooper())
-    private var listening = false
-    private val ticker = object : Runnable {
-        override fun run() {
-            if (!listening) return
-            syncTile()
-            handler.postDelayed(this, 1000L)
-        }
-    }
+    private var scope: CoroutineScope? = null
+    private var renderJob: Job? = null
 
     override fun onStartListening() {
         super.onStartListening()
-        listening = true
         activeTile = WeakReference(this)
+        startRendering()
         syncTile()
-        handler.removeCallbacks(ticker)
-        handler.postDelayed(ticker, 1000L)
-        handler.postDelayed({ if (listening) syncTile() }, 300L)
     }
 
     override fun onStopListening() {
         super.onStopListening()
-        listening = false
-        handler.removeCallbacks(ticker)
+        stopRendering()
         if (activeTile?.get() === this) activeTile = null
     }
 
@@ -57,10 +56,32 @@ class QuickTileService : TileService() {
     }
 
     override fun onDestroy() {
-        listening = false
-        handler.removeCallbacks(ticker)
+        stopRendering()
         if (activeTile?.get() === this) activeTile = null
         super.onDestroy()
+    }
+
+    private fun startRendering() {
+        stopRendering()
+        val newScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        scope = newScope
+        val tick = flow {
+            while (true) {
+                emit(Unit)
+                delay(1000L)
+            }
+        }
+        renderJob = newScope.launch {
+            combine(CoreController.state, Telemetry.state, TgProxy.status, tick) { _, _, _, _ -> Unit }
+                .collect { syncTile() }
+        }
+    }
+
+    private fun stopRendering() {
+        renderJob?.cancel()
+        renderJob = null
+        scope?.cancel()
+        scope = null
     }
 
     override fun onClick() {
@@ -77,8 +98,7 @@ class QuickTileService : TileService() {
                 }
                 runCatching { TgProxyService.stop(this) }
             }
-            syncTile()
-            handler.postDelayed({ syncTile() }, 600L)
+            updateTile(Status(active = false, title = getString(R.string.app_name), subtitle = "Отключение…", state = Tile.STATE_INACTIVE))
             return
         }
         if (VpnService.prepare(this) != null) {
@@ -95,8 +115,9 @@ class QuickTileService : TileService() {
         if (started && settings?.tgProxyAutoStart == true && settings.tgProxyEnabled) {
             runCatching { TgProxyService.start(this) }
         }
-        syncTile()
-        handler.postDelayed({ syncTile() }, 400L)
+        if (started) {
+            updateTile(Status(active = true, title = modeLabel(settings), subtitle = "Подключение…", state = Tile.STATE_ACTIVE))
+        }
     }
 
     private data class Status(
@@ -109,9 +130,10 @@ class QuickTileService : TileService() {
     private fun currentStatus(settings: dev.framecraft.app.data.AppSettings?): Status {
         val core = CoreController.state.value
         val telemetry = Telemetry.state.value
-        val vpnService = FrameCraftVpnService.serviceRunning
-        val vpnRunning = vpnService || core.running || BaseEngine.isRunning()
-        val connected = core.connected || BaseEngine.isRunning()
+        val baseRunning = BaseEngine.isRunning()
+        val warpRunning = WarpEngine.isRunning() || isMasqueConnected()
+        val vpnRunning = FrameCraftVpnService.serviceRunning || core.running || baseRunning || warpRunning
+        val connected = core.connected || baseRunning || warpRunning || isMasqueConnected()
         val error = core.error.isNotBlank() && !connected
         val connecting = vpnRunning && !connected && !error
         val tgStatus = TgProxy.status.value
@@ -124,24 +146,32 @@ class QuickTileService : TileService() {
             connected -> {
                 val since = core.connectedSinceMs
                 val uptime = if (since > 0L) formatUptime(System.currentTimeMillis() - since) else ""
-                listOfNotNull(uptime.takeIf { it.isNotBlank() }, "↓ ${formatRate(telemetry.downBps)}").joinToString(" · ")
+                listOfNotNull(uptime.takeIf { it.isNotBlank() }, "↓ ${formatRate(telemetry.downBps)}")
+                    .joinToString(" · ")
             }
             tgRunning -> "Подключено"
             else -> "Отключено"
         }
-        val label = if (!vpnRunning && tgRunning) "TG" else mode
+        val label = if (!vpnRunning && !connected && tgRunning) "TG" else mode
         val title = if (active) label else getString(R.string.app_name)
         val subtitle = if (active) stateText else "$label · $stateText"
         val state = when {
-            error -> Tile.STATE_UNAVAILABLE
+            error && !tgRunning -> Tile.STATE_UNAVAILABLE
             active -> Tile.STATE_ACTIVE
             else -> Tile.STATE_INACTIVE
         }
         return Status(active = active, title = title, subtitle = subtitle, state = state)
     }
 
+    private fun isMasqueConnected(): Boolean {
+        val raw = runCatching { WarpEngine.masqueStatusJson() }.getOrNull().orEmpty()
+        if (raw.isBlank()) return false
+        val phase = runCatching { org.json.JSONObject(raw).optString("phase") }.getOrNull().orEmpty()
+        return phase == "connected"
+    }
+
     private fun modeLabel(settings: dev.framecraft.app.data.AppSettings?): String {
-        if (settings == null) return "FrameCraft"
+        if (settings == null) return getString(R.string.app_name)
         return when (settings.netMode) {
             "base" -> when (BaseModeCatalog.normalize(settings.baseMode)) {
                 BaseModeCatalog.AUTOWARP -> "Авто WARP"
@@ -152,14 +182,13 @@ class QuickTileService : TileService() {
             }
             "tor" -> "Tor"
             "dns" -> "DNS"
-            else -> "Turn"
+            else -> "Tunnel"
         }
     }
 
     private fun syncTile() {
         val settings = runCatching { FrameCraftStore(this).load().settings }.getOrNull()
-        val status = currentStatus(settings)
-        updateTile(status)
+        updateTile(currentStatus(settings))
     }
 
     private fun updateTile(status: Status) {
@@ -193,7 +222,7 @@ class QuickTileService : TileService() {
         @Volatile private var activeTile: WeakReference<QuickTileService>? = null
         private val mainHandler = Handler(Looper.getMainLooper())
 
-        private val syncRetryDelays = longArrayOf(0L, 350L, 1000L, 2200L, 4000L)
+        private val syncRetryDelays = longArrayOf(0L, 350L, 1000L, 2200L)
 
         fun requestSync(context: Context) {
             val appCtx = context.applicationContext

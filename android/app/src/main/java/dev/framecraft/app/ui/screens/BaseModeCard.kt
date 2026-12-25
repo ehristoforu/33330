@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.ModeSecrets
+import dev.framecraft.app.connect.ParsedVpnConfig
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
@@ -47,11 +49,18 @@ fun BaseModeCard(
     var warpReady by remember { mutableStateOf(false) }
     var warpAddress by remember { mutableStateOf("") }
     var masqueIdentity by remember { mutableStateOf<String?>(null) }
+    var awgProfile by remember { mutableStateOf<ParsedVpnConfig?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(mode, status) {
         val identity = ModeSecrets.loadWarpIdentity(ctx)
         warpReady = identity?.isValid() == true
         warpAddress = identity?.addressV4.orEmpty()
         masqueIdentity = ModeSecrets.loadMasqueIdentity(ctx)
+        awgProfile = ModeSecrets.loadAwgConfig(ctx)
+    }
+    val importAwg = rememberAwgImportAction(ctx, scope) { msg ->
+        onStatus(msg)
+        awgProfile = ModeSecrets.loadAwgConfig(ctx)
     }
     val colors = MaterialTheme.colorScheme
     fun save(mutator: (AppSettings) -> AppSettings) = vm.updateSettings(mutator)
@@ -96,11 +105,15 @@ fun BaseModeCard(
 
         when (mode) {
             BaseModeCatalog.AUTOWARP -> {
+                val profile = awgProfile
                 Text(
-                    if (warpReady) "Ключ WARP: готов · $warpAddress" else "Ключ WARP: будет получен автоматически",
+                    if (profile != null) "Профиль: ${profile.label} · ${profile.endpoint}"
+                    else if (warpReady) "Ключ WARP: готов · $warpAddress"
+                    else "Ключ WARP: будет получен автоматически",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (warpReady) colors.primary else colors.onSurfaceVariant,
-                    maxLines = 1,
+                    color = if (profile != null || warpReady) colors.primary else colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     "Автоматически подбирает точку входа и обфускацию; при недоступности UDP переходит на MASQUE",
@@ -203,6 +216,20 @@ fun BaseModeCard(
                     }
                 }
             }
+            BaseModeCatalog.BASE -> {
+                Text(
+                    "Движок Base: стратегии, Smart DNS и автоподбор",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 2,
+                )
+                AppSecondaryButton(
+                    text = if (expanded) "Скрыть настройки" else "Настройки",
+                    onClick = { expanded = !expanded },
+                    enabled = !running,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             BaseModeCatalog.AUTO -> {
                 val last = settings.modeAutoResult.takeIf { it.isNotBlank() }
                 Text(
@@ -230,13 +257,20 @@ fun BaseModeCard(
             }
         }
 
-        if (expanded && mode in setOf(BaseModeCatalog.AUTOWARP, BaseModeCatalog.MASQUE)) {
+        if (expanded && mode != BaseModeCatalog.AUTO) {
             ModeAdvancedSettings(
                 mode = mode,
                 settings = settings,
                 enabled = !running,
-                showAwg = mode == BaseModeCatalog.AUTOWARP,
+                showAwg = mode == BaseModeCatalog.AUTOWARP || mode == BaseModeCatalog.HYBRID,
                 onSave = { save(it) },
+                awgProfile = awgProfile,
+                onImportAwg = importAwg,
+                onClearAwg = {
+                    ModeSecrets.clearAwgConfig(ctx)
+                    awgProfile = null
+                    onStatus("AWG-профиль сброшен")
+                },
             )
         }
         if (status.isNotBlank()) {
