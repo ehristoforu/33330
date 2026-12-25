@@ -65,12 +65,27 @@ func (a *autoTTLCache) ttlFor(dst netip.Addr, g *Group, isUDP bool) int {
 		}
 	}
 	a.startProbe(addr)
-	return fallback
+	low := g.AutoTTLMin
+	if low < 2 {
+		low = 2
+	}
+	high := g.AutoTTLMax
+	if high < low {
+		high = low
+	}
+	safe := 4
+	if safe < low {
+		safe = low
+	}
+	if safe > high {
+		safe = high
+	}
+	return safe
 }
 
 func calcAutoTTL(inTTL, delta, minTTL, maxTTL int) int {
 	if inTTL <= 0 || inTTL > 255 {
-		return 0
+		return 1
 	}
 	initTTL := 255
 	if inTTL <= 64 {
@@ -78,12 +93,40 @@ func calcAutoTTL(inTTL, delta, minTTL, maxTTL int) int {
 	} else if inTTL <= 128 {
 		initTTL = 128
 	}
-	ttl := initTTL - inTTL - delta
-	if minTTL > 0 && ttl < minTTL {
-		ttl = minTTL
+	hops := initTTL - inTTL
+	if hops <= 1 {
+		return 1
 	}
-	if maxTTL > 0 && ttl > maxTTL {
-		ttl = maxTTL
+	asym := inTTL >= 65 && inTTL <= 128
+	effDelta := delta
+	if asym {
+		effDelta += 2
+	}
+	effMax := maxTTL
+	if effMax <= 0 {
+		effMax = 16
+	}
+	if inTTL >= 118 && inTTL <= 128 {
+		if effMax > 4 {
+			effMax = 4
+		}
+	} else if asym && effMax > 5 {
+		effMax = 5
+	}
+	low := minTTL
+	if low < 1 {
+		low = 1
+	}
+	high := effMax
+	if high < low {
+		high = low
+	}
+	ttl := hops - effDelta
+	if ttl < low {
+		ttl = low
+	}
+	if ttl > high {
+		ttl = high
 	}
 	if ttl < 1 {
 		ttl = 1

@@ -385,6 +385,19 @@ func ParseConfig(args []string) (*Config, error) {
 		if g.AutoTTLDelta > 0 {
 			g.TTLSet = true
 		}
+		hasFake := false
+		for _, p := range g.Parts {
+			if p.Mode == PartFake {
+				hasFake = true
+				break
+			}
+		}
+		if hasFake && g.AutoTTLDelta <= 0 && !g.TTLSet {
+			g.AutoTTLDelta = 2
+			g.AutoTTLMin = 3
+			g.AutoTTLMax = 5
+			g.TTLSet = true
+		}
 		if g.UDPTTL < -1 {
 			g.UDPTTL = -1
 		}

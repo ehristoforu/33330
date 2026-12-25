@@ -220,6 +220,9 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			if derr != nil {
 				e.markMediaFailure(host, target)
 				e.markDeadCDN(host)
+				if isYouTubeEcosystem(host) {
+					e.triggerYouTubeRescue()
+				}
 				if isAISmartDNSDomain(host) {
 					e.markAIProxyDead(target.effectiveIP())
 				}
@@ -238,6 +241,9 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 				if detect != 0 {
 					e.markMediaFailure(host, target)
 					e.markDeadCDN(host)
+					if isYouTubeEcosystem(host) {
+						e.triggerYouTubeRescue()
+					}
 					_ = remote.Close()
 					_ = client.Close()
 					return
@@ -287,6 +293,9 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 				e.stats.cascadeFail()
 				e.demoteGroup(g.ID)
 				e.logLimited("gdetect", "DPI: группа #%d отклонена (%s) · %s:%d", g.ID, detectLabel(detect), hostOrIP(host, target), target.Port)
+				if isYouTubeEcosystem(host) && e.hasCascade(target.effectiveIP(), target.Port, initial, host, g.ID) == false {
+					e.triggerYouTubeRescue()
+				}
 				failure = detect
 				continue
 			}

@@ -247,6 +247,11 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 
 func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 	q, ok := parseDNSQuestion(query)
+	if ok && isDDRorDoHCanary(q.name) {
+		if resp := synthesizeDNSReply(query, q, 3, nil); resp != nil {
+			return resp, nil
+		}
+	}
 	if resp, synth := d.smartSynth(query); synth {
 		d.e.stats.smartSynth()
 		return resp, nil

@@ -43,6 +43,10 @@ type Engine struct {
 	warp      atomic.Pointer[warpRouter]
 	rotate    uint64
 	stopOnce  sync.Once
+	ytProxy   atomic.Pointer[netip.Addr]
+	ytMu      sync.Mutex
+	ytBusy    bool
+	ytLastTry time.Time
 }
 
 func NewEngine(cfg *Config) *Engine {

@@ -3,8 +3,35 @@ package baseengine
 import (
 	"net"
 	"net/netip"
+	"sort"
 	"time"
 )
+
+const (
+	tlsChunkGap  = 3 * time.Millisecond
+	tlsChunkSize = 240
+	tlsBigHello  = 900
+)
+
+type wireAction struct {
+	pos  int
+	mode int
+}
+
+func actionPriority(mode int) int {
+	switch mode {
+	case PartFake:
+		return 5
+	case PartDisOOB:
+		return 4
+	case PartOOB:
+		return 3
+	case PartDisorder:
+		return 2
+	default:
+		return 1
+	}
+}
 
 func (e *Engine) sendInitial(c *net.TCPConn, original []byte, g *Group, info *ProtoInfo, dst netip.Addr) error {
 	buf := applyTransforms(original, g, info)
@@ -27,97 +54,9 @@ func (e *Engine) sendInitial(c *net.TCPConn, original []byte, g *Group, info *Pr
 			return err
 		}
 	}
-	cursor := 0
-	partsDone := false
-	for _, p := range g.Parts {
-		if partsDone {
-			break
-		}
-		count := 1
-		if p.Repeat > 1 && p.Stride != 0 {
-			count = p.Repeat
-		}
-		for occ := 0; occ < count; occ++ {
-			pos64 := genOffset(p, buf, len(buf), cursor, info) + int64(p.Stride*occ)
-			if pos64 < 0 || pos64 < int64(cursor) {
-				partsDone = true
-				break
-			}
-			pos := int(pos64)
-			if pos > len(buf) {
-				pos = len(buf)
-			}
-			if pos == cursor && p.Mode != PartFake && p.Mode != PartOOB && p.Mode != PartDisOOB {
-				continue
-			}
-			chunkLen := pos - cursor
-			switch p.Mode {
-			case PartDisorder:
-				if occ%2 == 0 {
-					_ = setSocketTTL(c, g.DisorderTTL)
-				}
-				if err := writeRaw(c, buf[cursor:pos]); err != nil {
-					_ = setSocketTTL(c, e.cfg.DefTTL)
-					return err
-				}
-				_ = setSocketTTL(c, e.cfg.DefTTL)
-				if chunkLen > 0 && pos < len(buf) {
-					time.Sleep(500 * time.Microsecond)
-				}
-				cursor = pos
-			case PartDisOOB:
-				if occ%2 == 0 {
-					_ = setSocketTTL(c, g.DisorderTTL)
-				}
-				sent, err := sendOOB(c, buf, cursor, pos, g.OOBChar)
-				_ = setSocketTTL(c, e.cfg.DefTTL)
-				if err != nil {
-					if werr := writeRaw(c, buf[cursor:pos]); werr != nil {
-						return werr
-					}
-					cursor = pos
-				} else {
-					cursor += sent
-				}
-			case PartSplit, PartNone:
-				if err := writeRaw(c, buf[cursor:pos]); err != nil {
-					return err
-				}
-				if chunkLen > 0 && pos < len(buf) {
-					time.Sleep(500 * time.Microsecond)
-				}
-				cursor = pos
-			case PartOOB:
-				sent, err := sendOOB(c, buf, cursor, pos, g.OOBChar)
-				if err != nil {
-					if err := writeRaw(c, buf[cursor:pos]); err != nil {
-						return err
-					}
-					cursor = pos
-				} else {
-					cursor += sent
-				}
-			case PartFake:
-				if chunkLen > 0 {
-					fake := buildFake(g, buf, info, cursor, chunkLen)
-					ttl := e.fakeTTL(g, dst, false)
-					if ttl <= 0 {
-						ttl = g.TTL
-					}
-					if err := sendFakeChunk(c, fake, buf[cursor:pos], chunkLen, ttl, e.cfg.DefTTL); err != nil {
-						if err := writeRaw(c, buf[cursor:pos]); err != nil {
-							return err
-						}
-					}
-					cursor = pos
-				}
-			}
-		}
-	}
-	if cursor < len(buf) {
-		if err := writeRaw(c, buf[cursor:]); err != nil {
-			return err
-		}
+	actions := buildWireActions(buf, g, info)
+	if err := e.sendWireActions(c, buf, info, g, dst, actions); err != nil {
+		return err
 	}
 	if g.DropSack && !g.WSSize {
 		detachDropSack(c)
@@ -125,128 +64,111 @@ func (e *Engine) sendInitial(c *net.TCPConn, original []byte, g *Group, info *Pr
 	return nil
 }
 
-func (e *Engine) sendHostFakeSplit(c *net.TCPConn, buf []byte, info *ProtoInfo, g *Group, dst netip.Addr) (bool, error) {
-	spanStart := info.HostPos
-	spanEnd := info.HostPos + info.HostLen
-	if spanStart <= 0 || info.HostLen < 2 || spanEnd > len(buf) {
-		return false, nil
-	}
-	var mid int
-	switch g.HFSAnchor {
-	case 1:
-		mid = spanStart + info.HostLen/2
-	case 2:
-		mid = spanStart + 1
-	default:
-		if info.SLDLen > 1 {
-			mid = info.SLDPos + info.SLDLen/2
-		} else {
-			mid = spanStart + info.HostLen/2
+func buildWireActions(buf []byte, g *Group, info *ProtoInfo) []wireAction {
+	actions := make([]wireAction, 0, len(g.Parts)+8)
+	cursor := 0
+	lastFake := -1
+	for _, p := range g.Parts {
+		count := 1
+		if p.Repeat > 1 {
+			count = p.Repeat
 		}
-	}
-	if mid <= spanStart {
-		mid = spanStart + 1
-	}
-	if mid >= spanEnd {
-		mid = spanEnd - 1
-	}
-	decoy := g.HFSSNI
-	if decoy == "" {
-		decoy = pickFakeSNI(g)
-	}
-	if decoy == "" {
-		decoy = "www.google.com"
-	}
-	fakeBytes := synthesizeSameLengthHost(info.HostLen, decoy)
-	prefix := buf[:spanStart]
-	if err := writeRaw(c, prefix); err != nil {
-		return true, err
-	}
-	time.Sleep(3 * time.Millisecond)
-	left := buf[spanStart:mid]
-	right := buf[mid:spanEnd]
-	suffix := buf[spanEnd:]
-	useFake := g.AutoTTLDelta > 0 || g.TTLSet
-	tailChunk := 240
-	if g.MSS > 0 {
-		tailChunk = clampInt(g.MSS, 88, 480)
-	}
-	if useFake && !(g.HFSNoFake1 && g.HFSNoFake2) {
-		realSNI := make([]byte, 0, len(left)+len(right))
-		realSNI = append(realSNI, left...)
-		realSNI = append(realSNI, right...)
-		ttl := e.fakeTTL(g, dst, false)
-		if ttl <= 0 {
-			ttl = g.TTL
-		}
-		if g.HFSNoFake1 && len(right) > 0 {
-			if g.HFSDisorder {
-				_ = setSocketTTL(c, g.DisorderTTL)
+		for occ := 0; occ < count; occ++ {
+			pos64 := genOffset(p, buf, len(buf), cursor, info) + int64(p.Stride*occ)
+			if pos64 < 0 || pos64 > int64(len(buf)) {
+				continue
 			}
-			if err := writeRaw(c, left); err != nil {
-				_ = setSocketTTL(c, e.cfg.DefTTL)
-				return true, err
+			pos := int(pos64)
+			mode := p.Mode
+			switch mode {
+			case PartDisorder:
+				if occ%2 == 1 {
+					mode = PartSplit
+				}
+			case PartDisOOB:
+				if occ%2 == 1 {
+					mode = PartOOB
+				}
+			case PartFake:
+				if p.Pos < 0 && p.Flag&OffsetEnd != 0 && len(buf) > 8 {
+					pos = len(buf) - 4
+				}
 			}
-			_ = setSocketTTL(c, e.cfg.DefTTL)
-			time.Sleep(2 * time.Millisecond)
-			fakePart := fakeBytes[:len(right)]
-			_ = sendFakeChunk(c, fakePart, right, len(right), ttl, e.cfg.DefTTL)
-		} else {
-			_ = sendFakeChunk(c, fakeBytes, realSNI, len(realSNI), ttl, e.cfg.DefTTL)
+			if mode == PartFake && pos >= len(buf) && len(buf) > 4 {
+				pos = len(buf) - 4
+			}
+			if pos <= 0 || pos >= len(buf) {
+				continue
+			}
+			actions = append(actions, wireAction{pos: pos, mode: mode})
+			if mode == PartFake && pos > lastFake {
+				lastFake = pos
+			}
 		}
-		time.Sleep(3 * time.Millisecond)
-		if err := writeChunked(c, suffix, tailChunk); err != nil {
-			return true, err
+	}
+	actions = appendTLSBoundaryActions(actions, buf, lastFake)
+	sort.SliceStable(actions, func(i, j int) bool { return actions[i].pos < actions[j].pos })
+	dedup := actions[:0]
+	for _, a := range actions {
+		if n := len(dedup); n > 0 && dedup[n-1].pos == a.pos {
+			if actionPriority(a.mode) > actionPriority(dedup[n-1].mode) {
+				dedup[n-1] = a
+			}
+			continue
 		}
-		return true, nil
+		dedup = append(dedup, a)
 	}
-	if g.HFSDisorder {
-		_ = setSocketTTL(c, g.DisorderTTL)
-	}
-	if err := writeRaw(c, left); err != nil {
-		_ = setSocketTTL(c, e.cfg.DefTTL)
-		return true, err
-	}
-	_ = setSocketTTL(c, e.cfg.DefTTL)
-	time.Sleep(2 * time.Millisecond)
-	if g.HFSChunks == 3 && len(right) >= 2 {
-		cut := len(right) / 2
-		if err := writeRaw(c, right[:cut]); err != nil {
-			return true, err
-		}
-		time.Sleep(2 * time.Millisecond)
-		if err := writeRaw(c, right[cut:]); err != nil {
-			return true, err
-		}
-	} else if err := writeRaw(c, right); err != nil {
-		return true, err
-	}
-	time.Sleep(3 * time.Millisecond)
-	if err := writeChunked(c, suffix, tailChunk); err != nil {
-		return true, err
-	}
-	return true, nil
+	return dedup
 }
 
-func writeChunked(c *net.TCPConn, data []byte, chunk int) error {
-	if len(data) == 0 {
-		return nil
+func appendTLSBoundaryActions(actions []wireAction, buf []byte, lastFake int) []wireAction {
+	if !isTLSClientHello(buf) || len(buf) < 64 {
+		return actions
 	}
-	if chunk <= 0 {
-		return writeRaw(c, data)
-	}
-	for len(data) > 0 {
-		n := chunk
-		if n > len(data) {
-			n = len(data)
-		}
-		if err := writeRaw(c, data[:n]); err != nil {
-			return err
-		}
-		data = data[n:]
-		if len(data) > 0 {
-			time.Sleep(2 * time.Millisecond)
+	hasFake := false
+	for _, a := range actions {
+		if a.mode == PartFake {
+			hasFake = true
+			break
 		}
 	}
-	return nil
+	occupied := make(map[int]bool, len(actions)+8)
+	for _, a := range actions {
+		occupied[a.pos] = true
+	}
+	for off := 0; off+5 <= len(buf); {
+		if buf[off] != 0x16 || buf[off+1] != 0x03 {
+			break
+		}
+		rl := int(tlsU16(buf, off+3))
+		if rl <= 0 || off+5+rl > len(buf) {
+			break
+		}
+		next := off + 5 + rl
+		if next < len(buf) && next > lastFake && !occupied[next] {
+			actions = append(actions, wireAction{pos: next, mode: PartSplit})
+			occupied[next] = true
+		}
+		off = next
+	}
+	if len(buf) <= tlsBigHello || hasFake {
+		return actions
+	}
+	points := []int{0, len(buf)}
+	for _, a := range actions {
+		if a.pos > 0 && a.pos < len(buf) {
+			points = append(points, a.pos)
+		}
+	}
+	sort.Ints(points)
+	for i := 0; i+1 < len(points); i++ {
+		start, end := points[i], points[i+1]
+		for p := start + tlsChunkSize; p < end; p += tlsChunkSize {
+			if !occupied[p] {
+				actions = append(actions, wireAction{pos: p, mode: PartSplit})
+				occupied[p] = true
+			}
+		}
+	}
+	return actions
 }

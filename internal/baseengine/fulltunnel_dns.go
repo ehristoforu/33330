@@ -2,6 +2,7 @@ package baseengine
 
 import (
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -21,10 +22,13 @@ var ddrCanaryNames = []string{
 	"mask.icloud.com",
 	"mask-h2.icloud.com",
 	"dns.msftncsi.com",
+	"resolver.arpa",
+	"_dns.resolver.arpa",
 }
 
 func isDDRorDoHCanary(host string) bool {
-	return matchesAnySuffix(normalizeHostASCII(host), ddrCanaryNames)
+	h := normalizeHostASCII(host)
+	return strings.HasSuffix(h, ".resolver.arpa") || matchesAnySuffix(h, ddrCanaryNames)
 }
 
 func (d *dnsResolver) classifyFullTunnelDNS(query []byte) (FullTunnelDNSDecision, []byte) {
