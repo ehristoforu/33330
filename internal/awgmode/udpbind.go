@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
+	"golang.org/x/net/ipv4"
+	"golang.org/x/net/ipv6"
 	"golang.org/x/sys/unix"
 )
 
@@ -30,18 +32,30 @@ func (e *udpEndpoint) DstToBytes() []byte {
 	return raw
 }
 
+type batchUDP interface {
+	ReadBatch([]ipv6.Message, int) (int, error)
+	WriteBatch([]ipv6.Message, int) (int, error)
+}
+
 const udpSocketBuffer = 4 << 20
 
 type udpBind struct {
-	mu     sync.Mutex
-	conn   *net.UDPConn
-	target netip.AddrPort
-	epMu   sync.Mutex
-	eps    map[netip.AddrPort]*udpEndpoint
+	mu      sync.Mutex
+	conn    *net.UDPConn
+	batch   batchUDP
+	target  netip.AddrPort
+	epMu    sync.Mutex
+	eps     map[netip.AddrPort]*udpEndpoint
+	msgPool *sync.Pool
 }
 
 func newUDPBind() *udpBind {
-	return &udpBind{eps: make(map[netip.AddrPort]*udpEndpoint)}
+	pool := &sync.Pool{}
+	pool.New = func() any {
+		msgs := make([]ipv6.Message, conn.IdealBatchSize)
+		return &msgs
+	}
+	return &udpBind{eps: make(map[netip.AddrPort]*udpEndpoint), msgPool: pool}
 }
 
 func resolveUDPEndpoint(raw string) (netip.AddrPort, error) {
@@ -95,26 +109,63 @@ func (b *udpBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 	_ = c.SetReadBuffer(udpSocketBuffer)
 	_ = c.SetWriteBuffer(udpSocketBuffer)
 	b.conn = c
+	if network == "udp6" {
+		b.batch = ipv6.NewPacketConn(c)
+	} else {
+		b.batch = ipv4.NewPacketConn(c)
+	}
 	b.primeLocked(b.target)
 	actual := uint16(c.LocalAddr().(*net.UDPAddr).Port)
 	fn := func(packets [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
 		if len(packets) == 0 {
 			return 0, nil
 		}
-		n, addr, err := c.ReadFromUDPAddrPort(packets[0])
+		b.mu.Lock()
+		br := b.batch
+		b.mu.Unlock()
+		if br == nil {
+			return 0, net.ErrClosed
+		}
+		holder := b.msgPool.Get().(*[]ipv6.Message)
+		msgs := (*holder)[:len(packets)]
+		for i := range msgs {
+			msgs[i].Buffers = [][]byte{packets[i]}
+			msgs[i].OOB = nil
+			msgs[i].Addr = nil
+			msgs[i].N = 0
+			msgs[i].NN = 0
+			msgs[i].Flags = 0
+		}
+		n, err := br.ReadBatch(msgs, 0)
 		if err != nil {
+			for i := range msgs {
+				msgs[i].Buffers = nil
+				msgs[i].Addr = nil
+			}
+			b.msgPool.Put(holder)
 			if errors.Is(err, net.ErrClosed) {
 				return 0, net.ErrClosed
 			}
 			return 0, err
 		}
-		if len(sizes) > 0 {
-			sizes[0] = n
+		for i := 0; i < n && i < len(packets); i++ {
+			size := msgs[i].N
+			if len(sizes) > i {
+				sizes[i] = size
+			}
+			if len(eps) > i {
+				ua, ok := msgs[i].Addr.(*net.UDPAddr)
+				if ok {
+					eps[i] = b.endpointFor(ua.AddrPort())
+				}
+			}
 		}
-		if len(eps) > 0 {
-			eps[0] = b.endpointFor(addr)
+		for i := range msgs {
+			msgs[i].Buffers = nil
+			msgs[i].Addr = nil
 		}
-		return 1, nil
+		b.msgPool.Put(holder)
+		return n, nil
 	}
 	return []conn.ReceiveFunc{fn}, actual, nil
 }
@@ -124,6 +175,7 @@ func (b *udpBind) Close() error {
 	defer b.mu.Unlock()
 	c := b.conn
 	b.conn = nil
+	b.batch = nil
 	if c == nil {
 		return nil
 	}
@@ -160,13 +212,45 @@ func (b *udpBind) Send(bufs [][]byte, endpoint conn.Endpoint) error {
 	}
 	b.mu.Lock()
 	c := b.conn
+	br := b.batch
 	b.mu.Unlock()
-	if c == nil {
+	if c == nil || br == nil {
 		return net.ErrClosed
 	}
-	for _, pkt := range bufs {
-		if _, err := c.WriteToUDPAddrPort(pkt, ue.addr); err != nil {
-			return err
+	if len(bufs) == 0 {
+		return nil
+	}
+	holder := b.msgPool.Get().(*[]ipv6.Message)
+	msgs := (*holder)[:len(bufs)]
+	ua := net.UDPAddrFromAddrPort(ue.addr)
+	for i, pkt := range bufs {
+		msgs[i].Buffers = [][]byte{pkt}
+		msgs[i].OOB = nil
+		msgs[i].Addr = ua
+	}
+	start := 0
+	var err error
+	for start < len(msgs) {
+		var n int
+		n, err = br.WriteBatch(msgs[start:], 0)
+		if err != nil || n <= 0 {
+			break
+		}
+		start += n
+	}
+	for i := range msgs {
+		msgs[i].Buffers = nil
+		msgs[i].Addr = nil
+	}
+	b.msgPool.Put(holder)
+	if err != nil {
+		return err
+	}
+	if start < len(bufs) {
+		for _, pkt := range bufs[start:] {
+			if _, werr := c.WriteToUDPAddrPort(pkt, ue.addr); werr != nil {
+				return werr
+			}
 		}
 	}
 	return nil
@@ -183,7 +267,7 @@ func (b *udpBind) ParseEndpoint(s string) (conn.Endpoint, error) {
 	return b.endpointFor(ap), nil
 }
 
-func (b *udpBind) BatchSize() int { return 1 }
+func (b *udpBind) BatchSize() int { return conn.IdealBatchSize }
 
 func (b *udpBind) Prime(endpoint string) {
 	ap, err := resolveUDPEndpoint(endpoint)
