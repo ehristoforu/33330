@@ -175,6 +175,25 @@ class ProtonTest {
     }
 
     @Test
+    fun rotatesServerIpCandidatesFast() {
+        val servers = listOf(
+            server.copy(id = "us1", name = "US-FREE#1", exitCountry = "US", load = 10),
+            server.copy(id = "us2", name = "US-FREE#2", exitCountry = "US", load = 50),
+            server.copy(id = "nl1", name = "NL-FREE#1", exitCountry = "NL", load = 5),
+            server.copy(id = "nl2", name = "NL-FREE#2", exitCountry = "NL", load = 80),
+        )
+        val cache = ProtonCache("{}", 100_000L, 1L, servers)
+        val settings = AppSettings()
+        val first = ProtonService.serverCandidates(cache, settings)
+        assertEquals(listOf("nl1", "nl2", "us1", "us2"), first.map { it.id })
+        ProtonService.markServerFailed("nl1")
+        val second = ProtonService.serverCandidates(cache, settings)
+        assertEquals(listOf("us1", "us2", "nl2", "nl1"), second.map { it.id })
+        assertEquals(listOf("us1", "us2"), ProtonService.serverCandidates(cache, AppSettings(protonServerCountry = "US")).map { it.id })
+        ProtonService.markServerOk("nl1")
+    }
+
+    @Test
     fun exitPolicyParsesAndFiltersCountries() {
         assertEquals(listOf("DE", "US"), BaseExitPolicy.parse(" us, de,US,bad,!! "))
         assertEquals("", BaseExitPolicy.serialize(emptyList()))

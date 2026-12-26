@@ -16,7 +16,7 @@ import (
 )
 
 func main() {
-	action := flag.String("action", "", "enroll-warp | run-direct | validate")
+	action := flag.String("action", "", "enroll-warp | run-direct | validate | probe-awg | probe-many")
 	configPath := flag.String("config", "", "path to json config")
 	tunSock := flag.String("tun-sock", "", "abstract unix socket for tun fd")
 	timeoutMs := flag.Int("timeout-ms", 4200, "probe timeout")
@@ -31,6 +31,8 @@ func main() {
 		_, err = loadConfig(*configPath)
 	case "probe-awg":
 		err = runProbe(*configPath, *timeoutMs)
+	case "probe-many":
+		err = runProbeMany(*configPath, *timeoutMs)
 	default:
 		err = fmt.Errorf("unknown action %q", *action)
 	}
@@ -59,6 +61,7 @@ type probeResult struct {
 	OK       bool   `json:"ok"`
 	RTTMs    int64  `json:"rttMs"`
 	Endpoint string `json:"endpoint,omitempty"`
+	Index    int    `json:"index"`
 	Error    string `json:"error,omitempty"`
 }
 
@@ -77,6 +80,61 @@ func runProbe(configPath string, timeoutMs int) error {
 		return err
 	}
 	out, err := json.Marshal(probeResult{OK: true, RTTMs: elapsed.Milliseconds(), Endpoint: cfg.Endpoint})
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(out))
+	return nil
+}
+
+func runProbeMany(configPath string, fallbackTimeoutMs int) error {
+	if configPath == "" {
+		return fmt.Errorf("config required")
+	}
+	raw, err := os.ReadFile(configPath)
+	if err != nil {
+		return err
+	}
+	var request struct {
+		Configs     []json.RawMessage `json:"configs"`
+		TimeoutMs   int               `json:"timeoutMs"`
+		Concurrency int               `json:"concurrency"`
+	}
+	if err := json.Unmarshal(raw, &request); err != nil {
+		return fmt.Errorf("probe-many config: %w", err)
+	}
+	cfgs := make([]awgmode.Config, 0, len(request.Configs))
+	for _, item := range request.Configs {
+		cfg, parseErr := awgmode.ParseConfig(item)
+		if parseErr != nil {
+			cfgs = append(cfgs, awgmode.Config{})
+			continue
+		}
+		cfgs = append(cfgs, cfg)
+	}
+	timeoutMs := request.TimeoutMs
+	if timeoutMs <= 0 {
+		timeoutMs = fallbackTimeoutMs
+	}
+	if timeoutMs <= 0 {
+		timeoutMs = 2500
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	result, err := awgmode.ProbeMany(ctx, cfgs, time.Duration(timeoutMs)*time.Millisecond, request.Concurrency)
+	if err != nil {
+		return err
+	}
+	endpoint := ""
+	if result.Index >= 0 && result.Index < len(cfgs) {
+		endpoint = cfgs[result.Index].Endpoint
+	}
+	out, err := json.Marshal(probeResult{
+		OK:       true,
+		RTTMs:    result.Elapsed.Milliseconds(),
+		Endpoint: endpoint,
+		Index:    result.Index,
+	})
 	if err != nil {
 		return err
 	}

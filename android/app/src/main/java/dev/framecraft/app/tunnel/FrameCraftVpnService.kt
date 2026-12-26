@@ -43,7 +43,7 @@ import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
 import dev.framecraft.app.connect.ModeSecrets
 import dev.framecraft.app.connect.ProtonConfigBuilder
-import dev.framecraft.app.connect.ProtonCrypto
+import dev.framecraft.app.connect.ProtonProbe
 import dev.framecraft.app.connect.ProtonProtocol
 import dev.framecraft.app.connect.ProtonService
 import dev.framecraft.app.connect.WarpEngine
@@ -683,14 +683,45 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val cache = ProtonService.ensureFresh(this)
                     .getOrElse { error("Proton VPN: ${it.message ?: "сессия недоступна"}") }
                 if (baseStale(session)) return@thread
-                val server = ProtonService.selectServer(cache, s) ?: error("Proton VPN: нет серверов Free")
-                CoreController.log(
-                    "[mode] Proton: ${server.cleanName} · ${server.city} · ${server.exitCountry} · нагрузка ${server.load}%",
-                )
+                val candidates = ProtonService.serverCandidates(cache, s)
+                if (candidates.isEmpty()) error("Proton VPN: нет серверов Free")
+                val variants = ProtonConfigBuilder.protocols(s.protonProtocol)
                 val clientKey = ProtonService.ensureClientKey(this)
                     .getOrElse { error("Proton VPN: ${it.message ?: "сертификат не получен"}") }
                 if (baseStale(session)) return@thread
-                val variants = ProtonConfigBuilder.protocols(s.protonProtocol)
+                val probeProtocols = buildList {
+                    add(variants.first())
+                    if (variants.first() != ProtonProtocol.WG) add(ProtonProtocol.WG)
+                }
+                var picked: ProtonServer? = null
+                var pickedProtocol: ProtonProtocol? = null
+                for (probeProtocol in probeProtocols) {
+                    if (stopping || baseStale(session)) return@thread
+                    CoreController.log("[mode] Proton: подбор IP · ${candidates.size} серверов · ${probeProtocol.label}")
+                    val payloads = candidates.map { ProtonConfigBuilder.build(it, clientKey, s, probeProtocol) }
+                    val hit = ProtonProbe.probeMany(this, payloads, timeoutMs = 2400L, concurrency = 12) {
+                        stopping || baseStale(session)
+                    }.getOrNull()
+                    if (stopping || baseStale(session)) return@thread
+                    if (hit != null) {
+                        val found = candidates.getOrNull(hit.index)
+                        if (found != null) {
+                            picked = found
+                            pickedProtocol = probeProtocol
+                            CoreController.log(
+                                "[mode] Proton: отклик ${found.cleanName} · ${found.exitCountry} · ${hit.rttMs} мс · ${probeProtocol.label}",
+                            )
+                            break
+                        }
+                    }
+                }
+                val server = picked ?: error("Proton VPN: нет доступных серверов")
+                val firstProtocol = pickedProtocol ?: variants.first()
+                ProtonService.markServerOk(server.id)
+                CoreController.log(
+                    "[mode] Proton: ${server.cleanName} · ${server.city} · ${server.exitCountry} · нагрузка ${server.load}%",
+                )
+                val orderedVariants = listOf(firstProtocol) + variants.filter { it != firstProtocol }
                 val label = "Proton VPN · ${server.cleanName}"
                 val address = ProtonConfigBuilder.ADDRESS_V4
                 val v6 = ProtonConfigBuilder.addressV6(s)
@@ -709,7 +740,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 var chosen: ProtonProtocol? = null
                 var chosenEndpoint = ""
                 var lastDetail = ""
-                for ((index, protocol) in variants.withIndex()) {
+                for ((index, protocol) in orderedVariants.withIndex()) {
                     if (stopping || baseStale(session)) return@thread
                     val payload = ProtonConfigBuilder.build(server, clientKey, s, protocol)
                     val endpoint = payload.optString("endpoint")
@@ -778,7 +809,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         break
                     }
                     CoreController.log("[mode] $label: ${protocol.label} · ожидание рукопожатия · $endpoint")
-                    val waitMs = if (index == variants.lastIndex) 12_000L else 8_000L
+                    val waitMs = if (index == 0) 6000L else 4000L
                     val deadline = System.currentTimeMillis() + waitMs
                     while (!handshakeSeen.get() && System.currentTimeMillis() < deadline &&
                         !stopping && !baseStale(session) && WarpEngine.isRunning()
@@ -794,7 +825,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     WarpEngine.stop()
                     if (stopping || baseStale(session)) return@thread
                     CoreController.log(
-                        "[mode] $label: ${protocol.label} без рукопожатия · ${variants.getOrNull(index + 1)?.label ?: "варианты закончились"}",
+                        "[mode] $label: ${protocol.label} без рукопожатия · ${orderedVariants.getOrNull(index + 1)?.label ?: "варианты закончились"}",
                     )
                 }
                 if (stopping || baseStale(session)) {
@@ -803,6 +834,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 val connected = chosen
                 if (connected == null) {
+                    ProtonService.markServerFailed(server.id)
                     fatal("$label: нет рукопожатия" + if (lastDetail.isNotBlank()) " · $lastDetail" else "")
                     return@thread
                 }

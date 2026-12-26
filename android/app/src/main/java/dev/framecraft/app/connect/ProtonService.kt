@@ -121,4 +121,40 @@ object ProtonService {
         return cache.serversFor(settings.protonServerCountry).firstOrNull()
             ?: cache.serversFor("").firstOrNull()
     }
+
+    private val failedServers = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private const val FAIL_MEMORY_MS = 10L * 60L * 1000L
+    private const val SAME_COUNTRY_HEAD = 8
+
+    fun markServerFailed(id: String) {
+        if (id.isNotBlank()) failedServers[id] = System.currentTimeMillis() + FAIL_MEMORY_MS
+    }
+
+    fun markServerOk(id: String) {
+        if (id.isNotBlank()) failedServers.remove(id)
+    }
+
+    fun serverCandidates(cache: ProtonCache, settings: AppSettings): List<ProtonServer> {
+        val wanted = settings.protonServerId.trim()
+        val pool = when {
+            wanted.isNotEmpty() -> cache.servers.filter { it.id == wanted }.ifEmpty { cache.serversFor(settings.protonServerCountry) }
+            else -> cache.serversFor(settings.protonServerCountry)
+        }.ifEmpty { return emptyList() }
+        val now = System.currentTimeMillis()
+        fun ordered(list: List<ProtonServer>): List<ProtonServer> = list.sortedWith(
+            compareBy<ProtonServer> {
+                val until = failedServers[it.id] ?: 0L
+                if (until > now) 1 else 0
+            }.thenBy { it.load }.thenBy { it.name.lowercase() },
+        )
+        if (wanted.isNotEmpty() || settings.protonServerCountry.isNotBlank()) return ordered(pool)
+        val sorted = ordered(pool)
+        val firstCountry = sorted.firstOrNull()?.exitCountry.orEmpty()
+        if (firstCountry.isBlank()) return sorted
+        val head = sorted.filter {
+            it.exitCountry == firstCountry && (failedServers[it.id] ?: 0L) <= now
+        }.take(SAME_COUNTRY_HEAD)
+        val headIds = head.map { it.id }.toSet()
+        return head + ordered(pool.filter { it.id !in headIds })
+    }
 }
