@@ -12,7 +12,7 @@ import java.io.File
 import java.net.NetworkInterface
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal class XrayPlatformWatcher private constructor(
+class XrayPlatformWatcher private constructor(
     private val cm: ConnectivityManager,
     private val file: File,
 ) : AutoCloseable {
@@ -38,7 +38,7 @@ internal class XrayPlatformWatcher private constructor(
         if (closed.get()) return
         synchronized(lock) {
             if (closed.get()) return
-            runCatching { writeSnapshot(cm, file) }
+            runCatching { XrayPlatformSnapshot.writeSnapshot(cm, file) }
         }
     }
 
@@ -64,7 +64,7 @@ internal object XrayPlatformSnapshot {
 
     fun write(context: Context, file: File): Boolean {
         val cm = runCatching { context.getSystemService(ConnectivityManager::class.java) }.getOrNull() ?: return false
-        return runCatching { writeSnapshot(cm, file) }.isSuccess
+        return runCatching { XrayPlatformSnapshot.writeSnapshot(cm, file) }.isSuccess
     }
 
     fun writeSnapshot(cm: ConnectivityManager, file: File) {
