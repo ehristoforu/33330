@@ -125,10 +125,20 @@ func main() {
 		}
 	}
 	platform := newGoPlatform(dnsServers)
+	if prunedCore, pruneErr := pruneSingBox(coreConfig); pruneErr == nil {
+		coreConfig = prunedCore
+	}
+	if xrayConfig != "" {
+		if prunedXray, prunedSing, xrayErr := pruneXray(xrayConfig, coreConfig); xrayErr == nil {
+			xrayConfig = prunedXray
+			coreConfig = prunedSing
+		}
+	}
 	options := &mobile.StartOptions{
-		CoreConfig: coreConfig,
-		NeedXray:   xrayConfig != "",
-		XrayConfig: xrayConfig,
+		CoreConfig:              coreConfig,
+		NeedXray:                xrayConfig != "",
+		XrayConfig:              xrayConfig,
+		XrayOutboundDNSStrategy: "UseIP",
 	}
 	instance, err := mobile.NewInstance(platform, options)
 	if err != nil {

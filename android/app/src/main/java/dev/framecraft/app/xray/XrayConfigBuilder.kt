@@ -19,6 +19,32 @@ object XrayConfigBuilder {
     private const val SELECTOR_INTERVAL_SEC = 60
     private const val EXPECTED = 3
     private const val ACTIVE_MARGIN = 5
+    const val MAX_MEMBERS = 300
+
+    internal fun selectNodes(nodes: List<XrayNode>, limit: Int = MAX_MEMBERS): List<XrayNode> {
+        if (nodes.size <= limit) return nodes
+        val buckets = LinkedHashMap<String, MutableList<XrayNode>>()
+        nodes.forEach { node ->
+            buckets.getOrPut("${node.group}|${node.source}") { ArrayList() }.add(node)
+        }
+        val lists = buckets.values.toList()
+        val offsets = IntArray(lists.size)
+        val selected = ArrayList<XrayNode>(limit)
+        var progressed = true
+        while (selected.size < limit && progressed) {
+            progressed = false
+            for (index in lists.indices) {
+                if (selected.size >= limit) break
+                val list = lists[index]
+                val offset = offsets[index]
+                if (offset >= list.size) continue
+                selected += list[offset]
+                offsets[index] = offset + 1
+                progressed = true
+            }
+        }
+        return selected
+    }
 
     private fun allocateBridgePort(used: MutableSet<Int>, socksPort: Int): Int {
         repeat(64) {
@@ -46,7 +72,7 @@ object XrayConfigBuilder {
         val xrayOutbounds = JSONArray()
         val xrayRules = JSONArray()
         var xrayMembers = 0
-        nodes.forEachIndexed { index, node ->
+        selectNodes(nodes).forEachIndexed { index, node ->
             val config = runCatching { JSONObject(node.configJson) }.getOrNull() ?: return@forEachIndexed
             val tag = "node-$index"
             if (node.engine == XrayCatalog.ENGINE_XRAY) {
@@ -117,7 +143,7 @@ object XrayConfigBuilder {
             )
         val dns = JSONObject()
             .put("servers", JSONArray()
-                .put(JSONObject().put("type", "local").put("tag", "dns-local"))
+                .put(JSONObject().put("type", "local").put("tag", "dns-direct"))
                 .put(
                     JSONObject()
                         .put("type", "https")
@@ -136,7 +162,7 @@ object XrayConfigBuilder {
             .put("rules", rules)
             .put("final", PROXY_TAG)
             .put("auto_detect_interface", false)
-            .put("default_domain_resolver", "dns-local")
+            .put("default_domain_resolver", "dns-direct")
         val singBox = JSONObject()
             .put("log", JSONObject().put("level", "warn").put("timestamp", false))
             .put("inbounds", JSONArray().put(inbound))

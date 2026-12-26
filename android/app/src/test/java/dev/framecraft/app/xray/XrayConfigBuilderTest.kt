@@ -44,7 +44,7 @@ class XrayConfigBuilderTest {
         assertEquals("auto-selector", selector.getString("type"))
         assertEquals("proxy", selector.getString("tag"))
         assertEquals(2, selector.getJSONArray("outbounds").length())
-        assertEquals("https://captive.apple.com/hotspot-detect.html", selector.getString("url"))
+        assertEquals("http://captive.apple.com/hotspot-detect.html", selector.getString("url"))
         assertEquals("60s", selector.getString("interval"))
         assertEquals(10, selector.getInt("sampling"))
         assertEquals(300, selector.getInt("tolerance"))
@@ -68,11 +68,12 @@ class XrayConfigBuilderTest {
         assertEquals("dns-proxy", dns.getString("final"))
         val dnsServers = dns.getJSONArray("servers")
         assertEquals("local", dnsServers.getJSONObject(0).getString("type"))
+        assertEquals("dns-direct", dnsServers.getJSONObject(0).getString("tag"))
         assertEquals("1.1.1.1", dnsServers.getJSONObject(1).getString("server"))
         assertEquals("proxy", dnsServers.getJSONObject(1).getString("detour"))
         val route = sing.getJSONObject("route")
         assertEquals("proxy", route.getString("final"))
-        assertEquals("dns-local", route.getString("default_domain_resolver"))
+        assertEquals("dns-direct", route.getString("default_domain_resolver"))
         val rules = route.getJSONArray("rules")
         assertEquals("hijack-dns", rules.getJSONObject(0).getString("action"))
         assertEquals(53, rules.getJSONObject(0).getInt("port"))
@@ -115,7 +116,17 @@ class XrayConfigBuilderTest {
         assertTrue(XrayConfigBuilder.build(listOf(bad), "https://x", 1080, "u", "p").isFailure)
         assertTrue(XrayConfigBuilder.build(listOf(node(singNode, 0)), "https://x", 0, "u", "p").isFailure)
         assertEquals(XrayProbeSelector.urls, XrayProbeSelector.urls.distinct())
-        assertEquals("https://captive.apple.com/hotspot-detect.html", XrayProbeSelector.urlAt(0))
+        assertEquals("http://captive.apple.com/hotspot-detect.html", XrayProbeSelector.urlAt(0))
         assertEquals(0, XrayProbeSelector.nextIndex(XrayProbeSelector.urls.size - 1))
+    }
+
+    @Test
+    fun selectsMembersFairlyAcrossSourcesAndCapsCount() {
+        val sourceA = (0 until 5).map { node(singNode, it).copy(source = "a", fingerprint = "a$it") }
+        val sourceB = (0 until 3).map { node(singNode, it + 10).copy(source = "b", fingerprint = "b$it") }
+        val selected = XrayConfigBuilder.selectNodes(sourceA + sourceB, limit = 4)
+        assertEquals(listOf("a", "b", "a", "b"), selected.map { it.source })
+        val many = (0 until 350).map { node(singNode, it).copy(source = "a", fingerprint = "f$it") }
+        assertEquals(XrayConfigBuilder.MAX_MEMBERS, XrayConfigBuilder.selectNodes(many).size)
     }
 }

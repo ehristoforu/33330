@@ -93,7 +93,7 @@ func (r *resolverTransport) Lookup(ctx *mobile.ExchangeContext, network string, 
 	} else if network == "ip6" {
 		qtype = "ip6"
 	}
-	ips, err := resolver.LookupIP(lookupCtx, qtype, domain)
+	ips, err := resolver.LookupIP(lookupCtx, qtype, strings.TrimSuffix(domain, "."))
 	if err != nil {
 		return err
 	}

@@ -5,10 +5,10 @@ import dev.framecraft.app.tunnel.Socks5Wire
 
 object XrayProbeSelector {
     val urls: List<String> = listOf(
-        "https://captive.apple.com/hotspot-detect.html",
-        "https://cp.cloudflare.com/generate_204",
-        "https://www.gstatic.com/generate_204",
-        "https://www.youtube.com/generate_204",
+        "http://captive.apple.com/hotspot-detect.html",
+        "http://cp.cloudflare.com/generate_204",
+        "http://www.gstatic.com/generate_204",
+        "http://www.youtube.com/generate_204",
     )
 
     fun urlAt(index: Int): String = urls[index.coerceIn(0, urls.size - 1)]
