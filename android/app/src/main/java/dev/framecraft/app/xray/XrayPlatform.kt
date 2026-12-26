@@ -91,7 +91,7 @@ internal object XrayPlatformSnapshot {
             JSONObject()
                 .put("name", name)
                 .put("index", indexOf(name, entry.iface))
-                .put("dns", strings(entry.props.dnsServers.mapNotNull { it.hostAddress }))
+                .put("dns", dnsStrings(entry.props.dnsServers.mapNotNull { it.hostAddress }))
                 .put("gateways", gateways(entry.props))
                 .put("type", typeOf(entry.caps))
                 .put("metered", metered(entry.caps))
@@ -125,7 +125,7 @@ internal object XrayPlatformSnapshot {
             .put("index", indexOf(name, iface))
             .put("mtu", iface?.let { runCatching { it.mtu }.getOrNull() } ?: 1500)
             .put("addresses", addresses)
-            .put("dns", strings(entry.props.dnsServers.mapNotNull { it.hostAddress }))
+            .put("dns", dnsStrings(entry.props.dnsServers.mapNotNull { it.hostAddress }))
             .put("gateways", gateways(entry.props))
             .put("type", typeOf(entry.caps))
             .put("flags", flags)
@@ -138,6 +138,9 @@ internal object XrayPlatformSnapshot {
             .getOrNull()?.takeIf { it > 0 }?.let { return it }
         return 1000 + (name.hashCode() and 0x7fff)
     }
+
+    private fun dnsStrings(values: List<String>): JSONArray =
+        strings(values.map { it.substringBefore('%') }.filterNot { it.startsWith("fe80:", ignoreCase = true) })
 
     private fun strings(values: List<String>): JSONArray {
         val out = JSONArray()

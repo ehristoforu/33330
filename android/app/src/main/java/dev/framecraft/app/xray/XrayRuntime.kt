@@ -97,12 +97,14 @@ object XrayRuntime {
                 val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull() ?: continue
                 if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
                 if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
-                val servers = runCatching { cm.getLinkProperties(network)?.dnsServers }.getOrNull().orEmpty()
-                    .mapNotNull { it.hostAddress }
-                    .map { it.substringBefore('%') }
+                val props = runCatching { cm.getLinkProperties(network) }.getOrNull() ?: continue
+                val servers = props.dnsServers.mapNotNull { it.hostAddress }
+                val gateways = props.routes.filter { it.isDefaultRoute }.mapNotNull { it.gateway?.hostAddress }
+                val usable = (servers + gateways).map { it.substringBefore('%') }
                     .filter { it.isNotBlank() && it != "127.0.0.1" && it != "::1" && it != "198.18.0.2" }
+                    .filterNot { it.startsWith("fe80:", ignoreCase = true) }
                     .distinct()
-                if (servers.isNotEmpty()) return servers
+                if (usable.isNotEmpty()) return usable
             }
         }
         return listOf("1.1.1.1", "8.8.8.8")

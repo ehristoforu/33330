@@ -1,12 +1,11 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"net"
+	"net/netip"
 	"strings"
 	"sync"
-	"time"
 
 	"RawlineCore/mobile"
 )
@@ -55,61 +54,51 @@ func newGoPlatform(dnsServers []string, platformFile string) mobile.PlatformInte
 }
 
 func (p *goPlatform) LocalDNSTransport() mobile.LocalDNSTransport {
-	return &resolverTransport{servers: p.dnsServers}
+	return newResolverTransport(p.dnsServers, p.hasGlobalIPv6)
 }
 
-type resolverTransport struct {
-	servers []string
-}
-
-func (r *resolverTransport) Raw() bool {
-	return false
-}
-
-func (r *resolverTransport) Exchange(ctx *mobile.ExchangeContext, message []byte) error {
-	return errors.New("raw dns exchange is not supported")
-}
-
-func (r *resolverTransport) Lookup(ctx *mobile.ExchangeContext, network string, domain string) error {
-	if len(r.servers) == 0 {
-		return errors.New("no dns servers")
-	}
-	resolver := &net.Resolver{
-		PreferGo: true,
-		Dial: func(dialCtx context.Context, _, _ string) (net.Conn, error) {
-			dialer := net.Dialer{Timeout: 4 * time.Second}
-			var lastErr error
-			for _, server := range r.servers {
-				conn, err := dialer.DialContext(dialCtx, "udp", net.JoinHostPort(server, "53"))
-				if err == nil {
-					return conn, nil
+func (p *goPlatform) hasGlobalIPv6() bool {
+	if p.platformFile != "" {
+		if snapshot, err := readPlatformSnapshot(p.platformFile); err == nil {
+			for _, iface := range snapshot.Interfaces {
+				for _, raw := range iface.Addresses {
+					prefix, err := netip.ParsePrefix(strings.TrimSpace(raw))
+					if err != nil {
+						continue
+					}
+					addr := prefix.Addr()
+					if addr.Is6() && addr.IsGlobalUnicast() && !addr.IsLinkLocalUnicast() {
+						return true
+					}
 				}
-				lastErr = err
 			}
-			return nil, lastErr
-		},
+			return false
+		}
 	}
-	lookupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	qtype := "ip"
-	if network == "ip4" {
-		qtype = "ip4"
-	} else if network == "ip6" {
-		qtype = "ip6"
-	}
-	ips, err := resolver.LookupIP(lookupCtx, qtype, strings.TrimSuffix(domain, "."))
+	ifaces, err := net.Interfaces()
 	if err != nil {
-		return err
+		return false
 	}
-	lines := make([]string, 0, len(ips))
-	for _, ip := range ips {
-		lines = append(lines, ip.String())
+	for idx := range ifaces {
+		if ifaces[idx].Flags&net.FlagUp == 0 || ifaces[idx].Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, err := ifaces[idx].Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			ipNet, ok := addr.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip := ipNet.IP
+			if ip.To4() == nil && ip.IsGlobalUnicast() && !ip.IsLinkLocalUnicast() {
+				return true
+			}
+		}
 	}
-	if len(lines) == 0 {
-		return errors.New("empty dns answer")
-	}
-	ctx.Success(strings.Join(lines, "\n"))
-	return nil
+	return false
 }
 
 func (p *goPlatform) UsePlatformAutoDetectInterfaceControl() bool {
@@ -159,16 +148,12 @@ func (p *goPlatform) GetInterfaces() (mobile.NetworkInterfaceIterator, error) {
 		if len(addresses) == 0 {
 			continue
 		}
-		var dns []string
-		if iface.Flags&net.FlagUp != 0 && iface.Flags&net.FlagLoopback == 0 {
-			dns = p.dnsServers
-		}
 		items = append(items, &mobile.NetworkInterface{
 			Index:     int32(iface.Index),
 			MTU:       int32(iface.MTU),
 			Name:      iface.Name,
 			Addresses: &stringIter{values: addresses},
-			DNSServer: &stringIter{values: dns},
+			DNSServer: &stringIter{},
 			Gateway:   &stringIter{},
 			Type:      interfaceTypeForName(iface.Name),
 			Flags:     int32(iface.Flags),
@@ -190,16 +175,12 @@ func (p *goPlatform) snapshotInterfaces(snapshot *platformSnapshot) []*mobile.Ne
 		if len(addresses) == 0 || iface.Name == "" || iface.Index < 0 {
 			continue
 		}
-		dns := iface.DNS
-		if len(dns) == 0 && iface.Flags&0x41 == 0x41 && iface.Flags&0x8 == 0 {
-			dns = p.dnsServers
-		}
 		items = append(items, &mobile.NetworkInterface{
 			Index:     iface.Index,
 			MTU:       iface.MTU,
 			Name:      iface.Name,
 			Addresses: &stringIter{values: addresses},
-			DNSServer: &stringIter{values: dns},
+			DNSServer: &stringIter{},
 			Gateway:   &stringIter{values: iface.Gateways},
 			Type:      iface.Type,
 			Flags:     iface.Flags,
