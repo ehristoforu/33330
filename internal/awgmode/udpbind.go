@@ -106,6 +106,11 @@ func (b *udpBind) Open(port uint16) ([]conn.ReceiveFunc, uint16, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	if rawConn, rawErr := c.SyscallConn(); rawErr == nil {
+		var socketFD int = -1
+		_ = rawConn.Control(func(fd uintptr) { socketFD = int(fd) })
+		protectSocket(socketFD)
+	}
 	_ = c.SetReadBuffer(udpSocketBuffer)
 	_ = c.SetWriteBuffer(udpSocketBuffer)
 	b.conn = c

@@ -19,12 +19,16 @@ object ExitLocation {
     fun parseLoc(body: String): String = ProbePolicy.parseTrace(body).second
 
     fun lookupThroughVpn(context: Context, attempts: Int = 2, timeoutMs: Int = 4500): String? {
-        val network = vpnNetwork(context) ?: return null
+        val network = vpnNetwork(context)
         repeat(attempts.coerceAtLeast(1)) {
-            val viaNetwork = runCatching { fetchViaNetwork(network, timeoutMs) }.getOrNull()
-            if (!viaNetwork.isNullOrBlank()) return viaNetwork
-            val viaSocket = runCatching { fetchViaBoundSocket(network, timeoutMs) }.getOrNull()
-            if (!viaSocket.isNullOrBlank()) return viaSocket
+            if (network != null) {
+                val viaNetwork = runCatching { fetchViaNetwork(network, timeoutMs) }.getOrNull()
+                if (!viaNetwork.isNullOrBlank()) return viaNetwork
+                val viaSocket = runCatching { fetchViaBoundSocket(network, timeoutMs) }.getOrNull()
+                if (!viaSocket.isNullOrBlank()) return viaSocket
+            }
+            val plain = runCatching { fetchPlain(timeoutMs) }.getOrNull()
+            if (!plain.isNullOrBlank()) return plain
             runCatching { Thread.sleep(350) }
         }
         return null
@@ -42,6 +46,15 @@ object ExitLocation {
 
     private fun fetchViaNetwork(network: Network, timeoutMs: Int): String? {
         val conn = network.openConnection(URL("$TRACE_SCHEME_HOST$TRACE_PATH")) as? HttpURLConnection ?: return null
+        return readTrace(conn, timeoutMs)
+    }
+
+    private fun fetchPlain(timeoutMs: Int): String? {
+        val conn = URL("$TRACE_SCHEME_HOST$TRACE_PATH").openConnection() as? HttpURLConnection ?: return null
+        return readTrace(conn, timeoutMs)
+    }
+
+    private fun readTrace(conn: HttpURLConnection, timeoutMs: Int): String? {
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
         conn.useCaches = false

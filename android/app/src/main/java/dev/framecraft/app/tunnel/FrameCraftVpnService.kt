@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.IpPrefix
+import android.net.LocalServerSocket
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -101,6 +102,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private var lockRenew: Thread? = null
     private var reconnectThread: Thread? = null
     private var idleReceiver: BroadcastReceiver? = null
+    private var protectServer: LocalServerSocket? = null
+    private var protectThread: Thread? = null
+    @Volatile private var protectStopped = false
     private var appSettings: AppSettings? = null
     @Volatile private var userStopped = false
     private var reconnectAttempt = 0
@@ -132,6 +136,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         serviceRunning = true
         createChannel()
         MirrlyEngine.attachVpnProtector { fd -> protectExternalFd(fd) }
+        startProtectServer()
         registerNetworkCallback()
         registerIdleReceiver()
     }
@@ -502,7 +507,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     ?.filter { v6 != null || !it.contains(':') }
                     ?.takeIf { it.isNotEmpty() }
                 val dns = customDns ?: BaseModeCatalog.dnsServersFor(s.warpDnsPreset)
-                val fd = openModeTun("FrameCraft $label", address, v6, dns, mtu, cfg, ipv6 = v6 != null)
+                val fd = openModeTun("FrameCraft $label", address, v6, dns, mtu, cfg, allowSelf = true, ipv6 = v6 != null)
                 if (fd == null) {
                     if (!baseStale(session)) failDirectOrHybrid(mode, "$label: TUN не поднялся")
                     return@thread
@@ -602,7 +607,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 val exitPolicy = BaseExitPolicy.parse(s.baseExitCountries)
                 if (exitPolicy.isNotEmpty()) {
-                    val exit = ExitLocation.lookupThroughVpn(this)
+                    val exit = ExitLocation.lookupThroughVpn(this, attempts = 4, timeoutMs = 5000)
                     if (exit == null) {
                         WarpEngine.stop()
                         failDirectOrHybrid(mode, "$label: не удалось определить страну выхода")
@@ -866,7 +871,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         }
                     }
                 }
-                val fd = openModeTun("FrameCraft MASQUE", v4, v6, dns, 1280, cfg, virtualDns, nonBlocking = true, ipv6 = !v4Only)
+                val fd = openModeTun("FrameCraft MASQUE", v4, v6, dns, 1280, cfg, virtualDns, nonBlocking = true, allowSelf = true, ipv6 = !v4Only)
                 if (fd == null) {
                     if (!baseStale(session)) failMasqueOrHybrid("MASQUE: TUN не поднялся")
                     return@thread
@@ -886,7 +891,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 val exitPolicy = BaseExitPolicy.parse(s.baseExitCountries)
                 if (exitPolicy.isNotEmpty()) {
-                    val exit = ExitLocation.lookupThroughVpn(this)
+                    val exit = ExitLocation.lookupThroughVpn(this, attempts = 4, timeoutMs = 5000)
                     if (exit == null) {
                         WarpEngine.stopMasque()
                         failMasqueOrHybrid("MASQUE: не удалось определить страну выхода")
@@ -2434,7 +2439,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             "include" -> {
                 val targets = split.packages.filter { it != packageName }.distinct()
                 if (targets.isEmpty()) {
-                    disallowAllApps(builder)
+                    disallowAllApps(builder, allowSelf)
                 } else {
                     targets.forEach { pkg ->
                         runCatching { builder.addAllowedApplication(pkg) }
@@ -2453,8 +2458,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
-    private fun disallowAllApps(builder: Builder) {
-        runCatching { builder.addDisallowedApplication(packageName) }
+    private fun disallowAllApps(builder: Builder, allowSelf: Boolean = false) {
+        if (!allowSelf) runCatching { builder.addDisallowedApplication(packageName) }
         val installed = runCatching {
             packageManager.getInstalledApplications(0).map { it.packageName }
         }.getOrDefault(emptyList())
@@ -2683,7 +2688,38 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .build()
     }
 
+    private fun startProtectServer() {
+        runCatching {
+            val server = LocalServerSocket("framecraft_protect_${android.os.Process.myUid()}")
+            protectServer = server
+            protectThread = thread(name = "framecraft-protect", isDaemon = true) {
+                while (!protectStopped) {
+                    val client = runCatching { server.accept() }.getOrNull() ?: break
+                    runCatching {
+                        client.inputStream.read()
+                        val fds = client.ancillaryFileDescriptors
+                        if (fds != null) {
+                            for (fd in fds) {
+                                runCatching {
+                                    try {
+                                        ParcelFileDescriptor.dup(fd).use { pfd -> protect(pfd.fd) }
+                                    } finally {
+                                        runCatching { android.system.Os.close(fd) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    runCatching { client.close() }
+                }
+            }
+        }
+    }
+
     override fun onDestroy() {
+        protectStopped = true
+        runCatching { protectServer?.close() }
+        protectServer = null
         if (activeInstance === this) activeInstance = null
         serviceRunning = false
         QuickTileService.requestSync(this)

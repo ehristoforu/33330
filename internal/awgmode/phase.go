@@ -66,10 +66,13 @@ func SendPhase1DecoyBurstWithTTL(endpoint string, decoyCount, ttl int, seed uint
 		return err
 	}
 	defer conn.Close()
-	if uc, ok := conn.(*net.UDPConn); ok && ttl >= 1 && ttl <= 16 {
+	if uc, ok := conn.(*net.UDPConn); ok {
 		if rc, rerr := uc.SyscallConn(); rerr == nil {
 			_ = rc.Control(func(fd uintptr) {
-				_ = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_TTL, ttl)
+				protectSocket(int(fd))
+				if ttl >= 1 && ttl <= 16 {
+					_ = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_TTL, ttl)
+				}
 			})
 		}
 	}
