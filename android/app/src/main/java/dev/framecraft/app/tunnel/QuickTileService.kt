@@ -175,6 +175,7 @@ class QuickTileService : TileService() {
         return when (settings.netMode) {
             "base" -> when (BaseModeCatalog.normalize(settings.baseMode)) {
                 BaseModeCatalog.AUTOWARP -> "Авто WARP"
+                BaseModeCatalog.PROTON -> "Proton VPN"
                 BaseModeCatalog.MASQUE -> "MASQUE"
                 BaseModeCatalog.HYBRID -> "Гибрид"
                 BaseModeCatalog.AUTO -> "Авто"

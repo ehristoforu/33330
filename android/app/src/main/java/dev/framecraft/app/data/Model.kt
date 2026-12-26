@@ -327,6 +327,10 @@ data class AppSettings(
     val awgJunkPreset: String = "auto",
     val awgI1Preset: String = "auto",
     val warpIpv4Only: Boolean = false,
+    val baseExitCountries: String = "",
+    val protonServerId: String = "",
+    val protonServerCountry: String = "",
+    val protonProtocol: String = "auto",
     val masqueTransport: String = "auto",
     val masqueSni: String = "",
     val warpDnsPreset: String = "auto",
@@ -507,6 +511,10 @@ data class AppConfig(
             put("awgJunkPreset", settings.awgJunkPreset)
             put("awgI1Preset", settings.awgI1Preset)
             put("warpIpv4Only", settings.warpIpv4Only)
+            put("baseExitCountries", settings.baseExitCountries)
+            put("protonServerId", settings.protonServerId)
+            put("protonServerCountry", settings.protonServerCountry)
+            put("protonProtocol", settings.protonProtocol)
             put("masqueTransport", settings.masqueTransport)
             put("masqueSni", settings.masqueSni)
             put("warpDnsPreset", settings.warpDnsPreset)
@@ -696,6 +704,7 @@ data class AppConfig(
                     baseMode = s.optString("baseMode", "base").let {
                         when (it.trim().lowercase()) {
                             "warp", "awg", "autowarp", "auto-warp", "warp-auto" -> "autowarp"
+                            "proton", "protonvpn", "proton-vpn", "proton_vpn" -> "proton"
                             "masque", "hybrid", "auto" -> it.trim().lowercase()
                             else -> "base"
                         }
@@ -711,6 +720,15 @@ data class AppConfig(
                         if (it in setOf("auto", "off", "compact", "full", "dynamic", "dual-dns", "dual-quic")) it else "auto"
                     },
                     warpIpv4Only = s.optBoolean("warpIpv4Only", false),
+                    baseExitCountries = dev.framecraft.app.connect.BaseExitPolicy.serialize(
+                        dev.framecraft.app.connect.BaseExitPolicy.parse(s.optString("baseExitCountries", "")),
+                    ),
+                    protonServerId = s.optString("protonServerId", "").trim().take(160),
+                    protonServerCountry = s.optString("protonServerCountry", "").trim().uppercase()
+                        .takeIf { it.length == 2 && it.all { ch -> ch in 'A'..'Z' } }.orEmpty(),
+                    protonProtocol = dev.framecraft.app.connect.BaseModeCatalog.normalizeProtonProtocol(
+                        s.optString("protonProtocol", "auto"),
+                    ),
                     masqueTransport = s.optString("masqueTransport", "auto").let {
                         if (it in setOf("auto", "http3", "http2")) it else "auto"
                     },

@@ -136,6 +136,9 @@ fun BaseModeCard(
                     )
                 }
             }
+            BaseModeCatalog.PROTON -> {
+                ProtonModeSection(vm, settings, running, onStatus)
+            }
             BaseModeCatalog.MASQUE -> {
                 val libOk = remember { runCatching { MasqueNativeEngine.ensureLoaded() }.getOrDefault(false) }
                 val ready = !masqueIdentity.isNullOrBlank()
@@ -248,16 +251,23 @@ fun BaseModeCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                AppSecondaryButton(
-                    text = "Проверить и выбрать",
-                    onClick = onRunTest,
-                    enabled = !running,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    AppPrimaryButton(
+                        text = "Проверить и выбрать",
+                        onClick = onRunTest,
+                        enabled = !running,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AppSecondaryButton(
+                        text = if (expanded) "Скрыть" else "Настройки",
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
 
-        if (expanded && mode != BaseModeCatalog.AUTO) {
+        if (expanded && mode != BaseModeCatalog.PROTON) {
             ModeAdvancedSettings(
                 mode = mode,
                 settings = settings,

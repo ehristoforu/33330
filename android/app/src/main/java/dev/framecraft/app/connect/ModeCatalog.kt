@@ -26,6 +26,7 @@ data class AwgJunk(
 object BaseModeCatalog {
     const val BASE = "base"
     const val AUTOWARP = "autowarp"
+    const val PROTON = "proton"
     const val MASQUE = "masque"
     const val HYBRID = "hybrid"
     const val AUTO = "auto"
@@ -33,6 +34,7 @@ object BaseModeCatalog {
     val options = listOf(
         ModeOption(BASE, "Базовый", "Локальный движок со стратегиями обработки трафика"),
         ModeOption(AUTOWARP, "Авто WARP", "Сам получает ключ, подбирает точку входа и маскировку; при недоступности UDP переходит на MASQUE"),
+        ModeOption(PROTON, "Proton VPN", "Временная сессия 24 ч, серверы Free с нагрузкой и страной, AWG/WG без MASQUE"),
         ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 с переходом на HTTP/2"),
         ModeOption(HYBRID, "Гибрид", "Base сразу: WARP/AWG подключается в фоне, выбранные сервисы через WARP, при сбое Base — Авто WARP"),
         ModeOption(AUTO, "Авто", "Проверка каналов и выбор подходящего режима"),
@@ -40,6 +42,7 @@ object BaseModeCatalog {
 
     fun normalize(key: String): String = when (key.trim().lowercase()) {
         AUTOWARP, "warp", "awg", "auto-warp", "warp-auto" -> AUTOWARP
+        PROTON, "protonvpn", "proton-vpn", "proton_vpn" -> PROTON
         MASQUE -> MASQUE
         HYBRID -> HYBRID
         AUTO -> AUTO
@@ -110,6 +113,23 @@ object BaseModeCatalog {
         PresetOption("yandex", "Яндекс"),
         PresetOption("comss", "Comss"),
     )
+
+    val protonProtocols = listOf(
+        PresetOption("auto", "Авто"),
+        PresetOption("awg31", "AWG 3.1"),
+        PresetOption("awg30", "AWG 3.0"),
+        PresetOption("awg20", "AWG 2.0"),
+        PresetOption("awg15", "AWG 1.5"),
+        PresetOption("wg", "WireGuard"),
+    )
+
+    fun normalizeProtonProtocol(key: String): String {
+        val clean = key.trim().lowercase()
+        return if (protonProtocols.any { it.key == clean }) clean else "auto"
+    }
+
+    fun protonProtocolLabel(key: String): String =
+        protonProtocols.firstOrNull { it.key == normalizeProtonProtocol(key) }?.label ?: "Авто"
 
     fun endpointFor(settings: dev.framecraft.app.data.AppSettings): String = when (settings.warpEndpointPreset) {
         "custom" -> settings.customWarpEndpoint.trim()

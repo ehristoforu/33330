@@ -90,7 +90,7 @@ object DirectModeConfigBuilder {
         return (listOf(endpoint) + pool.filter { it != endpoint }).distinct()
     }
 
-    private fun awgJson(awg: AwgParams): JSONObject = JSONObject()
+    internal fun awgJson(awg: AwgParams): JSONObject = JSONObject()
         .put("jc", awg.jc)
         .put("jmin", awg.jmin)
         .put("jmax", awg.jmax)
@@ -107,4 +107,12 @@ object DirectModeConfigBuilder {
         .put("i3", awg.i3)
         .put("i4", awg.i4)
         .put("i5", awg.i5)
+        .put("contentPaddingAddition", awg.contentPaddingAddition)
+        .put("maxHandshakeAttempts", awg.maxHandshakeAttempts)
+        .put("keepaliveTimeout", awg.keepaliveTimeout)
+        .put("rejectAfterTime", awg.rejectAfterTime)
+        .put("rekeyAfterTime", awg.rekeyAfterTime)
+        .put("rekeyTimeout", awg.rekeyTimeout)
+        .put("randomTrailers", awg.randomTrailers)
+        .put("disableCookies", awg.disableCookies)
 }

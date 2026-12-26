@@ -50,5 +50,20 @@ object ModeSecrets {
     fun clearMasqueIdentity(context: Context) {
         prefs(context).edit().remove(KEY_MASQUE).apply()
     }
+
+    private const val KEY_PROTON = "proton_cache"
+
+    fun saveProtonCache(context: Context, cache: ProtonCache) {
+        prefs(context).edit().putString(KEY_PROTON, SecureStore.encrypt(cache.toJson().toString())).apply()
+    }
+
+    fun loadProtonCache(context: Context): ProtonCache? {
+        val raw = prefs(context).getString(KEY_PROTON, null)?.takeIf { it.isNotBlank() } ?: return null
+        return ProtonCache.fromJson(SecureStore.decrypt(raw))
+    }
+
+    fun clearProtonCache(context: Context) {
+        prefs(context).edit().remove(KEY_PROTON).apply()
+    }
 }
 

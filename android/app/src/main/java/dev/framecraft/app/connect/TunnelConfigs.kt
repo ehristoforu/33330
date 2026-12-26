@@ -40,6 +40,14 @@ data class AwgParams(
     val j1: String = "",
     val j2: String = "",
     val j3: String = "",
+    val contentPaddingAddition: String = "",
+    val maxHandshakeAttempts: String = "",
+    val keepaliveTimeout: String = "",
+    val rejectAfterTime: String = "",
+    val rekeyAfterTime: String = "",
+    val rekeyTimeout: String = "",
+    val randomTrailers: Boolean = false,
+    val disableCookies: Boolean = false,
 ) {
     fun toIni(): List<String> = buildList {
         if (jc > 0) add("Jc = $jc")
@@ -55,6 +63,14 @@ data class AwgParams(
         if (h4 > 0) add("H4 = $h4")
         listOf(i1, i2, i3, i4, i5).forEachIndexed { i, v -> if (v.isNotBlank()) add("I${i + 1} = $v") }
         listOf(j1, j2, j3).forEachIndexed { i, v -> if (v.isNotBlank()) add("J${i + 1} = $v") }
+        if (contentPaddingAddition.isNotBlank()) add("ContentPaddingAddition = $contentPaddingAddition")
+        if (maxHandshakeAttempts.isNotBlank()) add("MaxHandshakeAttempts = $maxHandshakeAttempts")
+        if (keepaliveTimeout.isNotBlank()) add("KeepaliveTimeout = $keepaliveTimeout")
+        if (rejectAfterTime.isNotBlank()) add("RejectAfterTime = $rejectAfterTime")
+        if (rekeyAfterTime.isNotBlank()) add("RekeyAfterTime = $rekeyAfterTime")
+        if (rekeyTimeout.isNotBlank()) add("RekeyTimeout = $rekeyTimeout")
+        if (randomTrailers) add("RandomTrailers = on")
+        if (disableCookies) add("DisableCookies = on")
     }
 }
 

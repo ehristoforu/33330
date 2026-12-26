@@ -37,9 +37,14 @@ import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.carrier.CarrierManager
 import dev.framecraft.app.carrier.NativeCarrierRegistry
+import dev.framecraft.app.connect.BaseExitPolicy
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
 import dev.framecraft.app.connect.ModeSecrets
+import dev.framecraft.app.connect.ProtonConfigBuilder
+import dev.framecraft.app.connect.ProtonCrypto
+import dev.framecraft.app.connect.ProtonProtocol
+import dev.framecraft.app.connect.ProtonService
 import dev.framecraft.app.connect.WarpEngine
 import dev.framecraft.app.connect.WarpIdentity
 import com.mirrly.tgproxy.service.masque.MasqueNativeEngine
@@ -318,6 +323,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 activeModeKey = mode
                 when (mode) {
                     BaseModeCatalog.AUTOWARP -> startDirectMode(cfg, BaseModeCatalog.AUTOWARP)
+                    BaseModeCatalog.PROTON -> startProtonMode(cfg)
                     BaseModeCatalog.MASQUE -> startMasqueMode(cfg)
                     else -> startBase(cfg)
                 }
@@ -594,14 +600,49 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     failDirectOrHybrid(mode, "$label: нет рукопожатия" + if (detail.isNotBlank()) " · $detail" else "")
                     return@thread
                 }
+                val exitPolicy = BaseExitPolicy.parse(s.baseExitCountries)
+                if (exitPolicy.isNotEmpty()) {
+                    val exit = ExitLocation.lookupThroughVpn(this)
+                    if (exit == null) {
+                        WarpEngine.stop()
+                        failDirectOrHybrid(mode, "$label: не удалось определить страну выхода")
+                        return@thread
+                    }
+                    if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
+                        WarpEngine.stop()
+                        failDirectOrHybrid(mode, "$label: страна выхода $exit не в списке")
+                        return@thread
+                    }
+                    CoreController.log("[mode] $label: страна выхода $exit")
+                }
                 modeOn = true
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 CoreController.setTunReady(address, dns.firstOrNull().orEmpty(), mtu)
                 updateNotification("$label подключён")
                 CoreController.log("[mode] $label подключён · $endpointSeen · $address")
                 watchdog = thread(name = "framecraft-mode-watch", isDaemon = true) {
+                    var lastExitCheck = System.currentTimeMillis()
+                    var exitUnreadable = 0
                     while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
                         if (!sleepQuietly(1500)) break
+                        if (exitPolicy.isEmpty() || stopping || baseStale(session)) continue
+                        val now = System.currentTimeMillis()
+                        if (now - lastExitCheck < EXIT_CHECK_INTERVAL_MS) continue
+                        lastExitCheck = now
+                        val exit = ExitLocation.lookupThroughVpn(this)
+                        if (exit == null) {
+                            exitUnreadable++
+                            if (exitUnreadable >= 2) {
+                                failDirectOrHybrid(mode, "$label: не удалось определить страну выхода")
+                                break
+                            }
+                            continue
+                        }
+                        exitUnreadable = 0
+                        if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
+                            failDirectOrHybrid(mode, "$label: страна выхода изменилась на $exit")
+                            break
+                        }
                     }
                     if (!stopping && !baseStale(session) && !userStopped && modeOn && !WarpEngine.isRunning()) {
                         fatal("$label остановился")
@@ -611,6 +652,172 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 CoreController.log("[mode] $label ошибка: $message")
                 if (!baseStale(session)) failDirectOrHybrid(mode, "$label: $message")
+            }
+        }
+    }
+
+    private fun startProtonMode(cfg: dev.framecraft.app.data.AppConfig) {
+        val session = synchronized(this) {
+            baseSession += 1
+            baseWatchSession = baseSession
+            baseSession
+        }
+        thread(name = "framecraft-proton", isDaemon = true) {
+            try {
+                CoreController.markConnecting("Proton VPN", BaseModeCatalog.PROTON, "proton")
+                CoreController.beginPipeline(
+                    cfg.settings.connectionPipelineEnabled,
+                    provider = PipelineStepState.RUNNING,
+                    carrier = PipelineStepState.RUNNING,
+                    auth = PipelineStepState.RUNNING,
+                )
+                Telemetry.reset()
+                if (baseStale(session)) return@thread
+                val s = FrameCraftStore(this).load().settings
+                CoreController.log("[mode] Proton: сессия и серверы Free")
+                val cache = ProtonService.ensureFresh(this)
+                    .getOrElse { error("Proton VPN: ${it.message ?: "сессия недоступна"}") }
+                if (baseStale(session)) return@thread
+                val server = ProtonService.selectServer(cache, s) ?: error("Proton VPN: нет серверов Free")
+                CoreController.log(
+                    "[mode] Proton: ${server.cleanName} · ${server.city} · ${server.exitCountry} · нагрузка ${server.load}%",
+                )
+                val clientKey = ProtonCrypto.generate()
+                ProtonService.registerKey(this, clientKey.pemPublicKey)
+                    .getOrElse { error("Proton VPN: ${it.message ?: "сертификат не получен"}") }
+                if (baseStale(session)) return@thread
+                val variants = ProtonConfigBuilder.protocols(s.protonProtocol)
+                val label = "Proton VPN · ${server.cleanName}"
+                val address = "10.2.0.2"
+                val dns = listOf("10.2.0.1")
+                val mtu = 1280
+                val fd = openModeTun("FrameCraft $label", address, null, dns, mtu, cfg, ipv6 = false)
+                if (fd == null) {
+                    if (!baseStale(session)) fatal("$label: TUN не поднялся")
+                    return@thread
+                }
+                tun = fd
+                onTunUp()
+                if (!sleepQuietly(NATIVE_FD_LISTEN_MS)) return@thread
+                if (baseStale(session)) return@thread
+                val sock = CoreController.tunSockPath(this)
+                var chosen: ProtonProtocol? = null
+                var chosenEndpoint = ""
+                var lastDetail = ""
+                for ((index, protocol) in variants.withIndex()) {
+                    if (stopping || baseStale(session)) return@thread
+                    val payload = ProtonConfigBuilder.build(server, clientKey, s, protocol)
+                    val endpoint = payload.optString("endpoint")
+                    val handshakeSeen = java.util.concurrent.atomic.AtomicBoolean(false)
+                    var lastTx = 0L
+                    var lastRx = 0L
+                    var lastStatAt = 0L
+                    var lastLogAt = 0L
+                    var phaseText = "фаза 0"
+                    var endpointSeen = endpoint
+                    val started = WarpEngine.startDirect(this, payload.toString(), sock) { line ->
+                        when {
+                            line.startsWith("STATS|") -> {
+                                val fields = line.removePrefix("STATS|").split(' ').mapNotNull { part ->
+                                    val i = part.indexOf('=')
+                                    if (i <= 0) null else part.substring(0, i) to part.substring(i + 1)
+                                }.toMap()
+                                val tx = fields["tx"]?.toLongOrNull() ?: 0L
+                                val rx = fields["rx"]?.toLongOrNull() ?: 0L
+                                val hs = fields["hs"]?.toLongOrNull() ?: 0L
+                                if (hs > 0) {
+                                    handshakeSeen.set(true)
+                                    ProbeRunner.onEngineStats(true)
+                                }
+                                val now = System.currentTimeMillis()
+                                val dt = if (lastStatAt > 0) (now - lastStatAt).coerceAtLeast(1) else 0L
+                                val down = if (dt > 0) (rx - lastRx).coerceAtLeast(0) * 8.0 / dt / 1000.0 else 0.0
+                                val up = if (dt > 0) (tx - lastTx).coerceAtLeast(0) * 8.0 / dt / 1000.0 else 0.0
+                                lastTx = tx
+                                lastRx = rx
+                                lastStatAt = now
+                                Telemetry.onTorBytes(tx, rx)
+                                if (handshakeSeen.get() && dt > 0) {
+                                    ProbeRunner.onEngineStats(true, downMbps = down, upMbps = up)
+                                }
+                                if (now - lastLogAt >= 10_000L) {
+                                    lastLogAt = now
+                                    CoreController.log(
+                                        "[mode] $label обработка: tx=$tx rx=$rx · ${protocol.label} · $phaseText · $endpointSeen",
+                                    )
+                                }
+                            }
+                            line.startsWith("HANDSHAKE|") -> {
+                                handshakeSeen.set(true)
+                                ProbeRunner.onEngineStats(true)
+                            }
+                            line.startsWith("PHASE|") -> {
+                                val parts = line.split('|')
+                                phaseText = "фаза ${parts.getOrNull(1).orEmpty()}"
+                                endpointSeen = parts.getOrNull(2).orEmpty().ifBlank { endpointSeen }
+                            }
+                            line.startsWith("OK|") -> CoreController.log("[mode] $label: ${line.removePrefix("OK|")}")
+                            line.startsWith("LOG|") -> CoreController.log("[mode] $label: ${line.removePrefix("LOG|")}")
+                            else -> CoreController.log("[mode] $label: $line")
+                        }
+                    }
+                    if (started.isFailure) {
+                        lastDetail = started.exceptionOrNull()?.message.orEmpty()
+                        CoreController.log("[mode] $label: ${protocol.label} не запустился · $lastDetail")
+                        continue
+                    }
+                    if (!CoreController.serveTunFd(sock, fd) { !WarpEngine.isRunning() }) {
+                        lastDetail = WarpEngine.lastDirectOutput()
+                        WarpEngine.stop()
+                        CoreController.log("[mode] $label: ${protocol.label} TUN-fd не дошёл")
+                        break
+                    }
+                    CoreController.log("[mode] $label: ${protocol.label} · ожидание рукопожатия · $endpoint")
+                    val waitMs = if (index == variants.lastIndex) 12_000L else 8_000L
+                    val deadline = System.currentTimeMillis() + waitMs
+                    while (!handshakeSeen.get() && System.currentTimeMillis() < deadline &&
+                        !stopping && !baseStale(session) && WarpEngine.isRunning()
+                    ) {
+                        sleepQuietly(200L)
+                    }
+                    if (handshakeSeen.get()) {
+                        chosen = protocol
+                        chosenEndpoint = endpointSeen
+                        break
+                    }
+                    lastDetail = WarpEngine.lastDirectOutput()
+                    WarpEngine.stop()
+                    if (stopping || baseStale(session)) return@thread
+                    CoreController.log(
+                        "[mode] $label: ${protocol.label} без рукопожатия · ${variants.getOrNull(index + 1)?.label ?: "варианты закончились"}",
+                    )
+                }
+                if (stopping || baseStale(session)) {
+                    WarpEngine.stop()
+                    return@thread
+                }
+                val connected = chosen
+                if (connected == null) {
+                    fatal("$label: нет рукопожатия" + if (lastDetail.isNotBlank()) " · $lastDetail" else "")
+                    return@thread
+                }
+                modeOn = true
+                CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
+                CoreController.setTunReady(address, dns.first(), mtu)
+                updateNotification("$label подключён")
+                CoreController.log("[mode] $label подключён · ${connected.label} · $chosenEndpoint · $address")
+                watchdog = thread(name = "framecraft-proton-watch", isDaemon = true) {
+                    while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
+                        if (!sleepQuietly(1500)) break
+                    }
+                    if (!stopping && !baseStale(session) && !userStopped && modeOn && !WarpEngine.isRunning()) {
+                        fatal("$label остановился")
+                    }
+                }
+            } catch (t: Throwable) {
+                val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                CoreController.log("[mode] Proton ошибка: $message")
+                if (!baseStale(session)) fatal("Proton VPN: $message")
             }
         }
     }
@@ -677,6 +884,21 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     WarpEngine.stopMasque()
                     return@thread
                 }
+                val exitPolicy = BaseExitPolicy.parse(s.baseExitCountries)
+                if (exitPolicy.isNotEmpty()) {
+                    val exit = ExitLocation.lookupThroughVpn(this)
+                    if (exit == null) {
+                        WarpEngine.stopMasque()
+                        failMasqueOrHybrid("MASQUE: не удалось определить страну выхода")
+                        return@thread
+                    }
+                    if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
+                        WarpEngine.stopMasque()
+                        failMasqueOrHybrid("MASQUE: страна выхода $exit не в списке")
+                        return@thread
+                    }
+                    CoreController.log("[mode] MASQUE: страна выхода $exit")
+                }
                 masqueSession = true
                 modeOn = true
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
@@ -686,9 +908,28 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 startMasqueStats(session)
                 if (s.probeEnabled && s.autoProbeAfterConnect) scheduleDirectProbe()
                 watchdog = thread(name = "framecraft-masque-watch", isDaemon = true) {
+                    var lastExitCheck = System.currentTimeMillis()
+                    var exitUnreadable = 0
                     while (!stopping && modeOn && !baseStale(session)) {
                         if (!sleepQuietly(3000)) break
                         if (stopping || baseStale(session) || !modeOn) break
+                        if (exitPolicy.isNotEmpty() && System.currentTimeMillis() - lastExitCheck >= EXIT_CHECK_INTERVAL_MS) {
+                            lastExitCheck = System.currentTimeMillis()
+                            val exit = ExitLocation.lookupThroughVpn(this)
+                            if (exit == null) {
+                                exitUnreadable++
+                                if (exitUnreadable >= 2) {
+                                    failMasqueOrHybrid("MASQUE: не удалось определить страну выхода")
+                                    break
+                                }
+                            } else {
+                                exitUnreadable = 0
+                                if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
+                                    failMasqueOrHybrid("MASQUE: страна выхода изменилась на $exit")
+                                    break
+                                }
+                            }
+                        }
                         val status = runCatching { org.json.JSONObject(WarpEngine.masqueStatusJson()) }.getOrNull() ?: continue
                         val phase = status.optString("phase")
                         val errCode = status.optString("errorCode").let { if (it == "null") "" else it }
@@ -2821,6 +3062,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         private const val BASE_MTU = 1500
         private const val DELAY_FD_LISTEN_MS = 150L
         private const val NATIVE_FD_LISTEN_MS = 150L
+        private const val EXIT_CHECK_INTERVAL_MS = 60_000L
         private const val CHANNEL = "framecraft_vpn"
         private const val NOTIF_ID = 42
         private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L

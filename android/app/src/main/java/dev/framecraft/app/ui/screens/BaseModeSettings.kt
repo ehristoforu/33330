@@ -76,6 +76,13 @@ internal fun ModeAdvancedSettings(
                 )
             }
         }
+        if (mode in setOf(BaseModeCatalog.AUTOWARP, BaseModeCatalog.MASQUE, BaseModeCatalog.AUTO, BaseModeCatalog.HYBRID)) {
+            ExitCountriesSection(
+                selectedRaw = settings.baseExitCountries,
+                enabled = enabled,
+                onSave = { value -> onSave { it.copy(baseExitCountries = value) } },
+            )
+        }
         if (mode == BaseModeCatalog.MASQUE) {
             Text("Транспорт", style = MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

@@ -1,0 +1,135 @@
+package dev.framecraft.app.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.framecraft.app.connect.BaseExitPolicy
+import dev.framecraft.app.ui.components.HintText
+import dev.framecraft.app.ui.components.ProtocolChip
+import java.util.Locale
+
+@Composable
+internal fun ExitCountriesSection(
+    selectedRaw: String,
+    enabled: Boolean,
+    onSave: (String) -> Unit,
+) {
+    val selected = remember(selectedRaw) { BaseExitPolicy.parse(selectedRaw) }
+    var picker by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Страны выхода", style = MaterialTheme.typography.labelMedium)
+        HintText("Авто — без ограничений. Выбранные страны — только они, выход проверяется через туннель.", maxLines = 2)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ProtocolChip("Авто", selected.isEmpty(), enabled = enabled) { onSave("") }
+            selected.forEach { code ->
+                ProtocolChip("$code · ${BaseExitPolicy.countryName(code)}", true, enabled = enabled) {
+                    onSave(BaseExitPolicy.serialize(selected - code))
+                }
+            }
+            ProtocolChip("Все страны", false, enabled = enabled) { picker = true }
+        }
+        if (selected.isNotEmpty()) {
+            Text(
+                "Допустимо: ${BaseExitPolicy.label(selected)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 2,
+            )
+        }
+    }
+    if (picker) {
+        ExitCountriesDialog(
+            initial = selected,
+            onDismiss = { picker = false },
+            onApply = { value ->
+                onSave(value)
+                picker = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun ExitCountriesDialog(
+    initial: List<String>,
+    onDismiss: () -> Unit,
+    onApply: (String) -> Unit,
+) {
+    var draft by remember { mutableStateOf(initial.toSet()) }
+    var query by remember { mutableStateOf("") }
+    val all = remember { BaseExitPolicy.allCountries() }
+    val filtered = remember(query) {
+        val q = query.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) all else all.filter { it.first.lowercase(Locale.ROOT).contains(q) || it.second.lowercase(Locale.ROOT).contains(q) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Страны выхода", fontWeight = FontWeight.Medium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it.take(32) },
+                    label = { Text("Поиск по коду или названию") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Выбрано: ${BaseExitPolicy.label(BaseExitPolicy.parse(draft.joinToString(",")))}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                )
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(filtered.chunked(2)) { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            row.forEach { (code, name) ->
+                                ProtocolChip("$code · $name", code in draft, modifier = Modifier.weight(1f)) {
+                                    draft = if (code in draft) draft - code else draft + code
+                                }
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onApply(BaseExitPolicy.serialize(draft)) }) {
+                Text("Готово", fontWeight = FontWeight.Medium)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { draft = emptySet() }) { Text("Сбросить") }
+                TextButton(onClick = onDismiss) { Text("Отмена") }
+            }
+        },
+    )
+}

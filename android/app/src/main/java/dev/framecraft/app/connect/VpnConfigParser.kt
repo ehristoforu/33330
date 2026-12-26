@@ -76,6 +76,14 @@ object VpnConfigParser {
             i3 = iface["i3"].orEmpty().trim(),
             i4 = iface["i4"].orEmpty().trim(),
             i5 = iface["i5"].orEmpty().trim(),
+            contentPaddingAddition = iface["contentpaddingaddition"].orEmpty().trim(),
+            maxHandshakeAttempts = iface["maxhandshakeattempts"].orEmpty().trim(),
+            keepaliveTimeout = iface["keepalivetimeout"].orEmpty().trim(),
+            rejectAfterTime = iface["rejectaftertime"].orEmpty().trim(),
+            rekeyAfterTime = iface["rekeyaftertime"].orEmpty().trim(),
+            rekeyTimeout = iface["rekeytimeout"].orEmpty().trim(),
+            randomTrailers = iface["randomtrailers"].equals("on", true) || iface["randomtrailers"] == "true",
+            disableCookies = iface["disablecookies"].equals("on", true) || iface["disablecookies"] == "true",
         )
         val isWarp = publicKey == CLOUDFLARE_WARP_PUBKEY || endpoint.contains("cloudflareclient.com")
         val label = fallbackLabel.trim().removeSuffix(".conf").take(48).ifBlank {

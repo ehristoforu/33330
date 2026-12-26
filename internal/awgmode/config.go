@@ -26,6 +26,15 @@ type AwgParams struct {
 	I3   string `json:"i3"`
 	I4   string `json:"i4"`
 	I5   string `json:"i5"`
+
+	ContentPaddingAddition string `json:"contentPaddingAddition"`
+	MaxHandshakeAttempts   string `json:"maxHandshakeAttempts"`
+	KeepaliveTimeout       string `json:"keepaliveTimeout"`
+	RejectAfterTime        string `json:"rejectAfterTime"`
+	RekeyAfterTime         string `json:"rekeyAfterTime"`
+	RekeyTimeout           string `json:"rekeyTimeout"`
+	RandomTrailers         bool   `json:"randomTrailers"`
+	DisableCookies         bool   `json:"disableCookies"`
 }
 
 type Config struct {
@@ -141,7 +150,7 @@ func (c Config) Validate() error {
 			return fmt.Errorf("awg.%s: %w", name, err)
 		}
 	}
-	return nil
+	return c.Awg.validateTiming()
 }
 
 func (c Config) ReservedBytes() [3]byte {
@@ -180,9 +189,25 @@ func (c Config) ToUAPI() (string, error) {
 	}
 	write("private_key", priv)
 	write("listen_port", "0")
-	write("rekey_timeout", "1")
-	write("rekey_after_time", "110")
-	write("max_handshake_attempts", "120")
+	writeWithDefault := func(key, value, fallback string) {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			trimmed = fallback
+		}
+		write(key, trimmed)
+	}
+	writeWithDefault("rekey_timeout", c.Awg.RekeyTimeout, "1")
+	writeWithDefault("rekey_after_time", c.Awg.RekeyAfterTime, "110")
+	writeWithDefault("max_handshake_attempts", c.Awg.MaxHandshakeAttempts, "120")
+	write("keepalive_timeout", strings.TrimSpace(c.Awg.KeepaliveTimeout))
+	write("reject_after_time", strings.TrimSpace(c.Awg.RejectAfterTime))
+	write("content_padding_addition", strings.TrimSpace(c.Awg.ContentPaddingAddition))
+	if c.Awg.RandomTrailers {
+		write("random_trailers", "true")
+	}
+	if c.Awg.DisableCookies {
+		write("disable_cookies", "true")
+	}
 	if !c.AwgStealth && c.Awg.Jc > 0 {
 		write("jc", strconv.Itoa(c.Awg.Jc))
 		write("jmin", strconv.Itoa(c.Awg.Jmin))
