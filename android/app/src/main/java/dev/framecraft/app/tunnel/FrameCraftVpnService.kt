@@ -411,6 +411,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         fatal(reason)
     }
 
+    private fun failExitPolicy(reason: String) {
+        CoreController.failPipeline()
+        CoreController.log("FATAL: $reason")
+        updateNotification("Ошибка: $reason")
+        setDesiredRunning(this, false)
+        stopTunnel(preserveError = true)
+        if (currentSettings().killSwitch && startBlocker()) return
+        stopSelf()
+    }
+
     private fun openModeTun(
         sessionName: String,
         address: String,
@@ -616,7 +626,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     }
                     if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
                         WarpEngine.stop()
-                        failDirectOrHybrid(mode, "$label: страна выхода $exit не в списке")
+                        failExitPolicy("$label: страна выхода $exit не в списке (нужно: ${BaseExitPolicy.label(exitPolicy)})")
                         return@thread
                     }
                     CoreController.log("[mode] $label: страна выхода $exit")
@@ -646,7 +656,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         }
                         exitUnreadable = 0
                         if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
-                            failDirectOrHybrid(mode, "$label: страна выхода изменилась на $exit")
+                            failExitPolicy("$label: страна выхода изменилась на $exit (нужно: ${BaseExitPolicy.label(exitPolicy)})")
                             break
                         }
                     }
@@ -932,7 +942,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     }
                     if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
                         WarpEngine.stopMasque()
-                        failMasqueOrHybrid("MASQUE: страна выхода $exit не в списке")
+                        failExitPolicy("MASQUE: страна выхода $exit не в списке (нужно: ${BaseExitPolicy.label(exitPolicy)})")
                         return@thread
                     }
                     CoreController.log("[mode] MASQUE: страна выхода $exit")
@@ -963,7 +973,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                             } else {
                                 exitUnreadable = 0
                                 if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
-                                    failMasqueOrHybrid("MASQUE: страна выхода изменилась на $exit")
+                                    failExitPolicy("MASQUE: страна выхода изменилась на $exit (нужно: ${BaseExitPolicy.label(exitPolicy)})")
                                     break
                                 }
                             }
