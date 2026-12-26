@@ -116,8 +116,12 @@ JNI-обёртка `com.mirrly.tgproxy.service.masque` и предсобранн
 
 `native/core-patches` — собственные патчи-оверлеи к закреплённому ядру
 [ttrroyy/Rawline](https://github.com/ttrroyy/Rawline) (GPL-3.0; в скриптах
-встречается исторический URL `ttrroyy/qThrone`). В ядре и патчах
-используются:
+встречается исторический URL `ttrroyy/qThrone`). Ядро Xray-режима
+(`libframecraft_xray.so`) собирается `native/scripts/build_xray_core.sh` из
+[ttrroyy/qThrone](https://github.com/ttrroyy/qThrone) (GPL-3.0) с
+`reality_overlay.py` из того же репозитория; тексты лицензий qThrone,
+sing-box, sing и Xray-core копируются в `assets/carrier-licenses/`.
+В ядре и патчах используются:
 
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box),
   [SagerNet/sing](https://github.com/SagerNet/sing),
@@ -155,6 +159,18 @@ JNI-обёртка `com.mirrly.tgproxy.service.masque` и предсобранн
   [SlipNet](https://github.com/anonvector/SlipNet) (AGPL-3.0). Публичные
   адреса DNS-резолверов принадлежат их операторам.
 
+## Xray и встроенные подписки
+
+Режим Xray загружает во время работы только публичные списки подписок
+(в APK данные не входят): [igareck/vpn-configs-for-russia](https://github.com/igareck/vpn-configs-for-russia)
+(GPL-3.0), `hub.mos.ru/rkp/subs`, `subrostunnel.pages.dev`,
+[zieng2/wl](https://github.com/zieng2/wl),
+[aviamastersgh/vpn-free-russia](https://github.com/aviamastersgh/vpn-free-russia),
+`gitverse.ru/bywarm/rser`. Для части адресов LTE используется публичный
+прокси `translated.turbopages.org` (Яндекс). Пользовательские ключи и
+подписки в режим не добавляются; доступность источников зависит от их
+операторов.
+
 ## Tor и внешние источники мостов
 
 - Официальный портал мостов: [bridges.torproject.org](https://bridges.torproject.org/),
@@ -179,6 +195,7 @@ JNI-обёртка `com.mirrly.tgproxy.service.masque` и предсобранн
 | Модуль | Источник | Пин (коммит) | Лицензия |
 |---|---|---|---|
 | Rawline / qThrone (ядро, обёртки, qWDTT, DNS/SOCK/FreeTurn-производные) | [ttrroyy/Rawline](https://github.com/ttrroyy/Rawline) | `4470a1f`, `e2acdb2`, `75b842b`, `933e8d5`, `2434273`, `8a472e4`, `d3b382c`; AAR `b3c41af`; qWDTT `81179e5` | GPL-3.0 |
+| qThrone Xray-режим (`libframecraft_xray.so`) | [ttrroyy/qThrone](https://github.com/ttrroyy/qThrone) | `a46feb7` | GPL-3.0 (sing-box/sing — GPL-3.0, Xray-core — MPL-2.0) |
 | WDTT-Plus | [Ivan4537/WDTT-Plus](https://github.com/Ivan4537/WDTT-Plus) | `f706ccd`, `d5b1048` | GPL-3.0 |
 | olcRTC | [ghostlane-project/olcrtc](https://github.com/ghostlane-project/olcrtc) | `00189ef` | Apache-2.0 |
 | OpenFlux | [p1neappleXpress/OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | `f492a1a` | GPL-3.0 |
