@@ -31,7 +31,11 @@ object XrayCatalog {
 
     fun normalizeMode(mode: String): String {
         val value = mode.trim().lowercase()
-        return if (value == MODE_WIFI || value == MODE_LTE) value else MODE_AUTO
+        return when (value) {
+            MODE_WIFI, "wi-fi" -> MODE_WIFI
+            MODE_LTE -> MODE_LTE
+            else -> MODE_AUTO
+        }
     }
 
     fun label(mode: String): String = when (normalizeMode(mode)) {
