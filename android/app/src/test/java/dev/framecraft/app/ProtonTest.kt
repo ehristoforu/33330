@@ -1,0 +1,145 @@
+package dev.framecraft.app
+
+import dev.framecraft.app.connect.BaseExitPolicy
+import dev.framecraft.app.connect.BaseModeCatalog
+import dev.framecraft.app.connect.ProtonCache
+import dev.framecraft.app.connect.ProtonConfigBuilder
+import dev.framecraft.app.connect.ProtonCrypto
+import dev.framecraft.app.connect.ProtonProtocol
+import dev.framecraft.app.connect.ProtonServer
+import dev.framecraft.app.connect.ProtonService
+import dev.framecraft.app.data.AppSettings
+import org.json.JSONArray
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProtonTest {
+    private val server = ProtonServer(
+        id = "srv-us",
+        name = "US-FREE#2",
+        exitCountry = "US",
+        entryCountry = "US",
+        city = "Los Angeles",
+        load = 63,
+        score = 4.99,
+        entryIp = "89.187.185.161",
+        publicKey = "ZEQHDxg/HbjznRvApyBWfUGs6T20Rvy0/DctZk6FvB4=",
+    )
+
+    @Test
+    fun cryptoDerivesProtonCertificateKey() {
+        val key = ProtonCrypto.derive(ByteArray(32) { it.toByte() })
+        assertEquals("OJTupJxYCu+BaTV2K+BJVZ1tFEDe3hLmoSXxhB//jm8=", key.privateKeyBase64)
+        assertEquals("A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMTg=", key.publicKeyBase64)
+        assertTrue(key.pemPublicKey.startsWith("-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA"))
+        assertTrue(key.pemPublicKey.endsWith("\n-----END PUBLIC KEY-----\n"))
+        val generated = ProtonCrypto.generate()
+        assertTrue(generated.privateKeyBase64.isNotEmpty())
+        assertTrue(generated.pemPublicKey.contains(generated.publicKeyBase64))
+    }
+
+    @Test
+    fun parsesAndSortsServers() {
+        val array = JSONArray()
+            .put(server.toJson())
+            .put(
+                server.copy(id = "srv-nl", name = "NL-FREE#1", exitCountry = "NL", city = "Amsterdam", load = 12).toJson(),
+            )
+            .put(server.copy(id = "broken", entryIp = "", publicKey = "").toJson())
+        val list = ProtonServer.parseList(array)
+        assertEquals(2, list.size)
+        assertEquals("US_2 (Los Angeles) [63%]", server.displayName)
+        val cache = ProtonCache("{\"accessToken\":\"x\"}", 100_000L, 10L, list)
+        assertEquals(listOf("NL", "US"), cache.countries())
+        assertEquals("srv-nl", cache.serversFor("").first().id)
+        assertEquals("srv-us", cache.serversFor("US").single().id)
+        assertTrue(cache.sessionValid(50_000L, 5_000L))
+        assertFalse(cache.sessionValid(96_000L, 5_000L))
+        val restored = ProtonCache.fromJson(cache.toJson().toString())
+        assertEquals(cache.sessionJson, restored?.sessionJson)
+        assertEquals(cache.servers.map { it.id }, restored?.servers?.map { it.id })
+    }
+
+    @Test
+    fun selectsServerAutoCountryAndExplicit() {
+        val servers = listOf(
+            server.copy(id = "us-high", load = 80),
+            server.copy(id = "us-low", load = 15),
+            server.copy(id = "nl-1", name = "NL-FREE#1", exitCountry = "NL", load = 40),
+        )
+        val cache = ProtonCache("{}", 100_000L, 1L, servers)
+        assertEquals("us-low", ProtonService.selectServer(cache, AppSettings())?.id)
+        assertEquals("nl-1", ProtonService.selectServer(cache, AppSettings(protonServerCountry = "NL"))?.id)
+        assertEquals("us-high", ProtonService.selectServer(cache, AppSettings(protonServerId = "us-high"))?.id)
+        assertEquals("nl-1", ProtonService.selectServer(cache, AppSettings(protonServerId = "gone", protonServerCountry = "NL"))?.id)
+        assertEquals("us-low", ProtonService.selectServer(cache, AppSettings(protonServerCountry = "JP"))?.id)
+    }
+
+    @Test
+    fun buildsProtonProtocolVariants() {
+        val key = ProtonCrypto.derive(ByteArray(32) { it.toByte() })
+        val settings = AppSettings()
+        assertEquals(
+            listOf(ProtonProtocol.AWG31, ProtonProtocol.AWG30, ProtonProtocol.AWG20, ProtonProtocol.AWG15, ProtonProtocol.WG),
+            ProtonConfigBuilder.protocols("auto"),
+        )
+        assertEquals(listOf(ProtonProtocol.AWG20), ProtonConfigBuilder.protocols("awg20"))
+        assertEquals("Proton VPN", BaseModeCatalog.label("proton"))
+        assertEquals(BaseModeCatalog.PROTON, BaseModeCatalog.normalize("proton-vpn"))
+        assertEquals("auto", BaseModeCatalog.normalizeProtonProtocol("bad"))
+
+        val awg31 = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.AWG31)
+        assertEquals("89.187.185.161:51820", awg31.getString("endpoint"))
+        assertEquals(ProtonConfigBuilder.ports.size, awg31.getJSONArray("endpoints").length())
+        assertEquals("10.2.0.2", awg31.getString("addressV4"))
+        assertEquals("89.187.185.161:443", awg31.getJSONArray("endpoints").getString(1))
+        assertFalse(awg31.getBoolean("awgStealth"))
+        assertEquals(key.privateKeyBase64, awg31.getString("privateKey"))
+        assertEquals(server.publicKey, awg31.getString("peerPublicKey"))
+        val awg = awg31.getJSONObject("awg")
+        assertTrue(awg.getInt("jc") > 0)
+        assertTrue(awg.getString("i1").isNotBlank())
+        assertTrue(awg.getString("contentPaddingAddition").matches(Regex("\\d+-\\d+")))
+        assertTrue(awg.getString("rekeyTimeout").matches(Regex("\\d+-\\d+")))
+        assertTrue(awg.getBoolean("randomTrailers"))
+        assertTrue(awg.getBoolean("disableCookies"))
+
+        val awg30 = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.AWG30).getJSONObject("awg")
+        assertTrue(awg30.getString("maxHandshakeAttempts").matches(Regex("\\d+-\\d+")))
+        assertFalse(awg30.getBoolean("randomTrailers"))
+        assertFalse(awg30.getBoolean("disableCookies"))
+
+        val awg20 = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.AWG20).getJSONObject("awg")
+        assertTrue(awg20.getString("i1").isNotBlank())
+        assertEquals("", awg20.getString("contentPaddingAddition"))
+
+        val awg15 = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.AWG15).getJSONObject("awg")
+        assertEquals("", awg15.getString("i1"))
+        assertTrue(awg15.getInt("jc") > 0)
+
+        val wg = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.WG)
+        assertTrue(wg.getBoolean("awgStealth"))
+        assertEquals("", wg.getJSONObject("awg").getString("i1"))
+        assertEquals(0, wg.getJSONObject("awg").getInt("jc"))
+
+        val off = ProtonConfigBuilder.build(server, key, AppSettings(awgJunkPreset = "off"), ProtonProtocol.AWG20)
+        assertEquals(0, off.getJSONObject("awg").getInt("jc"))
+        assertTrue(off.getJSONObject("awg").getString("i1").isNotBlank())
+    }
+
+    @Test
+    fun exitPolicyParsesAndFiltersCountries() {
+        assertEquals(listOf("DE", "US"), BaseExitPolicy.parse(" us, de,US,bad,!! "))
+        assertEquals("", BaseExitPolicy.serialize(emptyList()))
+        assertEquals("DE,US", BaseExitPolicy.serialize(listOf("us", "DE", "US")))
+        assertTrue(BaseExitPolicy.accepts(emptyList(), ""))
+        assertTrue(BaseExitPolicy.accepts(listOf("DE", "NL"), "de"))
+        assertFalse(BaseExitPolicy.accepts(listOf("DE"), "US"))
+        assertEquals("Авто", BaseExitPolicy.label(emptyList()))
+        assertEquals("DE, NL", BaseExitPolicy.label(listOf("DE", "NL")))
+        assertTrue(BaseExitPolicy.countryName("DE").isNotBlank())
+        assertTrue(BaseExitPolicy.allCountries().isNotEmpty())
+    }
+}
