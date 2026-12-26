@@ -159,6 +159,10 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 	if len(payload) < 12 {
 		return
 	}
+	if q, ok := parseDNSQuestion(payload); ok && q.qtype == 1 && isYouTubeEcosystem(q.name) &&
+		d.e != nil && !d.e.youtubeProxyIP().IsValid() {
+		d.e.triggerYouTubeRescue()
+	}
 	if resp, ok := d.smartSynth(payload); ok {
 		d.e.stats.smartSynth()
 		if q, qok := parseDNSQuestion(payload); qok && q.qtype == 1 {
@@ -247,6 +251,10 @@ func (d *dnsResolver) handleQuery(src netip.Addr, srcPort uint16, dst netip.Addr
 
 func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 	q, ok := parseDNSQuestion(query)
+	if ok && q.qtype == 1 && isYouTubeEcosystem(q.name) &&
+		d.e != nil && !d.e.youtubeProxyIP().IsValid() {
+		d.e.triggerYouTubeRescue()
+	}
 	if ok && isDDRorDoHCanary(q.name) {
 		if resp := synthesizeDNSReply(query, q, 3, nil); resp != nil {
 			return resp, nil

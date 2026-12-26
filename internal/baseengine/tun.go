@@ -89,6 +89,7 @@ func startTUN(e *Engine, file *os.File) (*tunRuntime, error) {
 	t.wg.Add(2)
 	go t.readLoop()
 	go t.writeLoop()
+	e.triggerYouTubeRescue()
 	e.logf("TUN готов · MTU %d · DNS 198.18.0.2", mtu)
 	return t, nil
 }

@@ -122,8 +122,8 @@ func isGameSmartDNSDomain(host string) bool {
 func (d *dnsResolver) smartSynthesize(query []byte, q dnsQuestion) ([]byte, bool) {
 	name := normalizeHostASCII(q.name)
 	if d.e != nil && isYouTubeEcosystem(name) {
-		if proxy := d.e.youtubeProxyIP(); proxy.IsValid() && proxy.Is4() {
-			if q.qtype == 1 {
+		if q.qtype == 1 {
+			if proxy := d.e.youtubeProxyIP(); proxy.IsValid() && proxy.Is4() {
 				ip := proxy.Unmap().As4()
 				resp := synthesizeDNSReply(query, q, 0, ip[:])
 				if resp == nil {
@@ -131,12 +131,13 @@ func (d *dnsResolver) smartSynthesize(query []byte, q dnsQuestion) ([]byte, bool
 				}
 				return resp, true
 			}
-			if q.qtype == 28 || q.qtype == 64 || q.qtype == 65 {
-				resp := synthesizeDNSReply(query, q, 0, nil)
-				return resp, resp != nil
-			}
 			return nil, false
 		}
+		if q.qtype == 28 || q.qtype == 64 || q.qtype == 65 {
+			resp := synthesizeDNSReply(query, q, 0, nil)
+			return resp, resp != nil
+		}
+		return nil, false
 	}
 	if q.qtype != 1 {
 		return nil, false

@@ -47,6 +47,7 @@ type Engine struct {
 	ytMu      sync.Mutex
 	ytBusy    bool
 	ytLastTry time.Time
+	ytDead    map[netip.Addr]time.Time
 }
 
 func NewEngine(cfg *Config) *Engine {

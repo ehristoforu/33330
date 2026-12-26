@@ -240,8 +240,13 @@ func (e *Engine) markMediaFailure(host string, target targetAddr) {
 	if e.dns == nil || !isYouTubeEcosystem(normalizeHostASCII(host)) {
 		return
 	}
-	e.dns.markMediaDegraded(target.effectiveIP())
-	e.noteDeadCDNFailure(host, target.effectiveIP())
+	ip := target.effectiveIP()
+	if e.isYouTubeProxyTarget(ip) {
+		e.invalidateYouTubeProxy(ip)
+		return
+	}
+	e.dns.markMediaDegraded(ip)
+	e.noteDeadCDNFailure(host, ip)
 }
 
 func (e *Engine) clearMediaDegraded(ip netip.Addr) {

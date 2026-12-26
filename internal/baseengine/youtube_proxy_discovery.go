@@ -2,8 +2,10 @@ package baseengine
 
 import (
 	"context"
+	"net"
 	"net/netip"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -12,15 +14,18 @@ type youtubeSNIProxy struct {
 	IP       netip.Addr
 }
 
-var youtubeProxyCatalog = []dohEndpoint{
-	{host: "wikimedia-dns.org", path: "/dns-query", ip: "185.71.138.138"},
-	{host: "dnsforge.de", path: "/dns-query", ip: "49.12.67.122"},
-	{host: "doh.libredns.gr", path: "/dns-query", ip: "116.202.176.26"},
-	{host: "freedns.controld.com", path: "/p0", ip: "76.76.2.11"},
-	{host: "dns.zapret.moe", path: "/dns-query", ip: "104.21.15.208"},
-	{host: "dns.magicdns.ru", path: "/dns-query", ip: "109.120.187.249"},
-	{host: "dns.adguard-dns.com", path: "/dns-query", ip: "94.140.14.14"},
-	{host: "dns.comss.one", path: "/dns-query", ip: "91.107.124.176"},
+type youtubeProxySource struct {
+	host      string
+	path      string
+	dohPort   int
+	dotPort   int
+	bootstrap []string
+}
+
+var youtubeProxyCatalog = []youtubeProxySource{
+	{host: "tamaev-gifts.xyz", path: "/dns-query", dohPort: 443, dotPort: 853},
+	{host: "dns.wlrus.cfd", path: "/dns-query", dohPort: 443, dotPort: 853, bootstrap: []string{"138.124.254.134", "95.85.240.254"}},
+	{host: "dns.comss.one", path: "/dns-query", dohPort: 443, dotPort: 853, bootstrap: []string{"91.107.124.176", "45.8.146.110", "45.8.146.108"}},
 }
 
 func isGoogleOwnedIPV4(ip netip.Addr) bool {
@@ -31,46 +36,162 @@ func isGoogleOwnedIPV4(ip netip.Addr) bool {
 	if !ip.Is4() {
 		return false
 	}
-	b := ip.As4()
-	prefixes := [][2]byte{
-		{142, 250}, {142, 251}, {172, 217}, {216, 58}, {74, 125},
-		{173, 194}, {108, 177}, {64, 233}, {209, 85}, {66, 249},
-		{142, 252}, {192, 178}, {34, 64}, {34, 65},
-	}
-	for _, p := range prefixes {
-		if b[0] == p[0] && b[1] == p[1] {
-			return true
-		}
-	}
-	return false
+	o := ip.As4()
+	return (o[0] == 142 && (o[1] == 250 || o[1] == 251)) ||
+		(o[0] == 172 && o[1] == 217) ||
+		(o[0] == 216 && o[1] == 58 && o[2] >= 192 && o[2] <= 223) ||
+		(o[0] == 64 && o[1] == 233 && o[2] >= 160 && o[2] <= 191) ||
+		(o[0] == 74 && o[1] == 125) ||
+		(o[0] == 173 && o[1] == 194) ||
+		(o[0] == 209 && o[1] == 85 && o[2] >= 128) ||
+		(o[0] == 108 && o[1] == 177 && o[2] < 128) ||
+		(o[0] == 192 && (o[1] == 178 || o[1] == 179)) ||
+		(o[0] == 216 && o[1] == 239 && o[2] >= 32 && o[2] <= 63)
 }
 
 func selectYouTubeProxyIPs(raw map[string][][4]byte) []youtubeSNIProxy {
+	resolvers := make([]string, 0, len(raw))
+	for resolver := range raw {
+		resolvers = append(resolvers, resolver)
+	}
+	sort.Strings(resolvers)
 	seen := make(map[netip.Addr]bool)
-	var out []youtubeSNIProxy
-	for resolver, list := range raw {
-		for _, b := range list {
+	perResolver := make(map[string][]netip.Addr, len(resolvers))
+	for _, resolver := range resolvers {
+		var clean []netip.Addr
+		for _, b := range raw[resolver] {
 			ip := netip.AddrFrom4(b)
-			if !ip.IsValid() || ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified() || ip.IsMulticast() {
-				continue
-			}
-			if isGoogleOwnedIPV4(ip) || seen[ip] {
+			if !isUsablePublicIPv4(ip) || isGoogleOwnedIPV4(ip) || seen[ip] {
 				continue
 			}
 			seen[ip] = true
-			out = append(out, youtubeSNIProxy{Resolver: resolver, IP: ip})
+			clean = append(clean, ip)
+			if len(clean) >= 3 {
+				break
+			}
 		}
+		perResolver[resolver] = clean
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Resolver != out[j].Resolver {
-			return out[i].Resolver < out[j].Resolver
+	var out []youtubeSNIProxy
+	for round := 0; len(out) < 6; round++ {
+		added := false
+		for _, resolver := range resolvers {
+			list := perResolver[resolver]
+			if round < len(list) {
+				out = append(out, youtubeSNIProxy{Resolver: resolver, IP: list[round]})
+				added = true
+				if len(out) >= 6 {
+					break
+				}
+			}
 		}
-		return out[i].IP.Less(out[j].IP)
-	})
-	if len(out) > 6 {
-		out = out[:6]
+		if !added {
+			break
+		}
 	}
 	return out
+}
+
+func (d *dnsResolver) resolveDiscoveryHost(ctx context.Context, host string, bootstrap []string) []string {
+	if len(bootstrap) > 0 {
+		return bootstrap
+	}
+	query := buildDNSQueryWire(host)
+	if len(query) > 0 {
+		if resp, err := d.raceDoH(ctx, query, dohGeneralPool, 1100*time.Millisecond); err == nil {
+			var ips []string
+			for _, b := range extractIPv4Answers(resp) {
+				ip := netip.AddrFrom4(b)
+				if isUsablePublicIPv4(ip) {
+					ips = append(ips, ip.String())
+				}
+			}
+			if len(ips) > 0 {
+				return ips
+			}
+		}
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, 900*time.Millisecond)
+	defer cancel()
+	addrs, err := net.DefaultResolver.LookupNetIP(lookupCtx, "ip4", host)
+	if err != nil {
+		return nil
+	}
+	seen := make(map[string]bool)
+	var ips []string
+	for _, addr := range addrs {
+		ip := addr.Unmap()
+		if isUsablePublicIPv4(ip) && !seen[ip.String()] {
+			seen[ip.String()] = true
+			ips = append(ips, ip.String())
+		}
+	}
+	return ips
+}
+
+func (d *dnsResolver) queryYouTubeProxySource(ctx context.Context, src youtubeProxySource, query []byte) [][4]byte {
+	hostIPs := d.resolveDiscoveryHost(ctx, src.host, src.bootstrap)
+	if len(hostIPs) == 0 {
+		return nil
+	}
+	results := make(chan [][4]byte, len(hostIPs))
+	var wg sync.WaitGroup
+	for _, ip := range hostIPs {
+		wg.Add(1)
+		go func(addr string) {
+			defer wg.Done()
+			ep := dohEndpoint{host: src.host, path: src.path, ip: addr, port: src.dohPort}
+			reqCtx, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
+			defer cancel()
+			resp, err := exchangeDoHWithPort(reqCtx, ep, query, 1200*time.Millisecond, 0)
+			if err != nil || len(resp) < 12 {
+				return
+			}
+			if answers := extractIPv4Answers(resp); len(answers) > 0 {
+				results <- answers
+			}
+		}(ip)
+	}
+	go func() {
+		wg.Wait()
+		close(results)
+	}()
+	for answers := range results {
+		if len(answers) > 0 {
+			return answers
+		}
+	}
+	if ctx.Err() != nil {
+		return nil
+	}
+	dotResults := make(chan [][4]byte, len(hostIPs))
+	var dotWG sync.WaitGroup
+	for _, ip := range hostIPs {
+		dotWG.Add(1)
+		go func(addr string) {
+			defer dotWG.Done()
+			ep := dotEndpoint{host: src.host, ip: addr, port: src.dotPort}
+			reqCtx, cancel := context.WithTimeout(ctx, 900*time.Millisecond)
+			defer cancel()
+			resp, err := exchangeDoTWithPort(reqCtx, ep, query, 900*time.Millisecond, 0)
+			if err != nil || len(resp) < 12 {
+				return
+			}
+			if answers := extractIPv4Answers(resp); len(answers) > 0 {
+				dotResults <- answers
+			}
+		}(ip)
+	}
+	go func() {
+		dotWG.Wait()
+		close(dotResults)
+	}()
+	for answers := range dotResults {
+		if len(answers) > 0 {
+			return answers
+		}
+	}
+	return nil
 }
 
 func (d *dnsResolver) discoverYouTubeSNIProxies(parent context.Context, timeout time.Duration) []youtubeSNIProxy {
@@ -84,29 +205,23 @@ func (d *dnsResolver) discoverYouTubeSNIProxies(parent context.Context, timeout 
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	n := len(youtubeProxyCatalog)
-	if n > 8 {
-		n = 8
-	}
 	type result struct {
 		resolver string
 		ips      [][4]byte
 	}
 	results := make(chan result, n)
-	for _, ep := range youtubeProxyCatalog[:n] {
-		go func(target dohEndpoint) {
-			resp, err := exchangeDoHWithPort(ctx, target, query, timeout, d.cfg.DoHPort)
-			if err != nil || len(resp) < 12 {
-				results <- result{resolver: target.host}
-				return
-			}
-			results <- result{resolver: target.host, ips: extractIPv4Answers(resp)}
-		}(ep)
+	for _, src := range youtubeProxyCatalog[:n] {
+		go func(target youtubeProxySource) {
+			results <- result{resolver: target.host, ips: d.queryYouTubeProxySource(ctx, target, query)}
+		}(src)
 	}
-	raw := make(map[string][][4]byte)
+	raw := make(map[string][][4]byte, n)
 	for i := 0; i < n; i++ {
 		select {
 		case res := <-results:
-			raw[res.resolver] = append(raw[res.resolver], res.ips...)
+			if len(res.ips) > 0 {
+				raw[res.resolver] = append(raw[res.resolver], res.ips...)
+			}
 		case <-ctx.Done():
 			return selectYouTubeProxyIPs(raw)
 		}

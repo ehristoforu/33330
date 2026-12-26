@@ -218,8 +218,11 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			}
 			remote, derr := e.dialTCP(nil, nil, target)
 			if derr != nil {
+				proxyTarget := e.isYouTubeProxyTarget(target.effectiveIP())
 				e.markMediaFailure(host, target)
-				e.markDeadCDN(host)
+				if !proxyTarget {
+					e.markDeadCDN(host)
+				}
 				if isYouTubeEcosystem(host) {
 					e.triggerYouTubeRescue()
 				}
@@ -239,8 +242,11 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 				var detect int
 				directPrefix, detect, _ = e.readServerPrefix(remote, initial, nil)
 				if detect != 0 {
+					proxyTarget := e.isYouTubeProxyTarget(target.effectiveIP())
 					e.markMediaFailure(host, target)
-					e.markDeadCDN(host)
+					if !proxyTarget {
+						e.markDeadCDN(host)
+					}
 					if isYouTubeEcosystem(host) {
 						e.triggerYouTubeRescue()
 					}
