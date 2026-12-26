@@ -26,13 +26,16 @@ fun NetModeSwitch(
         ProtocolChip("Base", mode == "base", modifier = Modifier.weight(1f)) {
             if (enabled) onChange("base")
         }
+        ProtocolChip("Xray", mode == "xray", modifier = Modifier.weight(1f)) {
+            if (enabled) onChange("xray")
+        }
         ProtocolChip("Tor", mode == "tor", modifier = Modifier.weight(1f)) {
             if (enabled) onChange("tor")
         }
         ProtocolChip("DNS", mode == "dns", modifier = Modifier.weight(1f)) {
             if (enabled) onChange("dns")
         }
-        ProtocolChip("Turn", mode != "tor" && mode != "base" && mode != "dns", modifier = Modifier.weight(1f)) {
+        ProtocolChip("Turn", mode != "tor" && mode != "base" && mode != "dns" && mode != "xray", modifier = Modifier.weight(1f)) {
             if (enabled) onChange("tunnel")
         }
         val tgDot = when {

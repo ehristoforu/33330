@@ -52,6 +52,11 @@ import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.data.RoutingPresets
 import dev.framecraft.app.data.compatibleWithMode
+import dev.framecraft.app.xray.XrayCatalog
+import dev.framecraft.app.xray.XrayProbeSelector
+import dev.framecraft.app.xray.XrayRuntime
+import dev.framecraft.app.xray.XraySession
+import dev.framecraft.app.xray.XrayStore
 import dev.framecraft.app.dns.DnsRouter
 import dev.framecraft.app.proxy.LocalHttpProxy
 import java.io.File
@@ -97,6 +102,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private var blockerTun: ParcelFileDescriptor? = null
     @Volatile private var blocking = false
     @Volatile private var totsSession: TotsSession? = null
+    @Volatile private var xraySession: XraySession? = null
+    @Volatile private var xrayAlive = -1
+    @Volatile private var xrayProbeFailures = 0
+    @Volatile private var xrayForceRefresh = false
     @Volatile private var baseActiveId = ""
     @Volatile private var baseRotating = false
     @Volatile private var baseRotateFailedAt = 0L
@@ -189,6 +198,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         if (cfg.settings.netMode == "base") {
             startBaseModeDispatch(cfg)
+            return
+        }
+        if (cfg.settings.netMode == "xray") {
+            startXray(cfg)
             return
         }
         val vpnProfiles = cfg.profiles.filter { it.compatibleWithMode(cfg.settings.netMode) }
@@ -1376,6 +1389,169 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
+    private fun startXray(cfg: AppConfig) {
+        thread(name = "framecraft-xray", isDaemon = true) {
+            CoreController.markConnecting("Xray", "xray", XrayCatalog.label(cfg.settings.xrayMode))
+            CoreController.beginPipeline(cfg.settings.connectionPipelineEnabled, provider = PipelineStepState.RUNNING)
+            Telemetry.reset()
+            if (stopping) return@thread
+            val force = xrayForceRefresh
+            xrayForceRefresh = false
+            val session = XrayRuntime.start(
+                context = this,
+                settings = cfg.settings,
+                wifiNetwork = BaseSmartPicker.isWifi(this),
+                forceRefresh = force,
+                onLog = { line -> CoreController.log("[xray] $line") },
+                onBalancer = { alive, total -> onXrayBalancer(alive, total) },
+            ).getOrElse { error ->
+                if (!stopping && !userStopped) fatal("Xray: ${error.message ?: "не удалось запустить"}")
+                return@thread
+            }
+            if (stopping || userStopped) {
+                runCatching { session.launch.close() }
+                return@thread
+            }
+            xraySession = session
+            xrayProbeFailures = 0
+            CoreController.updatePipeline(provider = PipelineStepState.OK)
+            val opened = openXrayTun(cfg, session)
+            if (opened.isFailure) {
+                runCatching { session.launch.close() }
+                xraySession = null
+                if (stopping || userStopped) return@thread
+                fatal("Xray: ${opened.exceptionOrNull()?.message ?: "TUN не поднялся"}")
+                return@thread
+            }
+            CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
+            CoreController.log("[xray] подключено · ${session.label}")
+            updateNotification("Xray · ${session.label} подключён")
+            if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
+                ProbeRunner.runTor(session.launch.socksPort, session.launch.username, session.launch.password)
+            }
+            startXrayWatchdog()
+        }
+    }
+
+    private fun onXrayBalancer(alive: Int, total: Int) {
+        if (xrayAlive == alive) return
+        xrayAlive = alive
+        CoreController.log("[xray] рабочие ключи: $alive из $total")
+    }
+
+    private fun openXrayTun(cfg: AppConfig, session: XraySession): Result<Unit> = synchronized(nativeLock) {
+        if (tun != null || stopping) {
+            return@synchronized Result.failure(
+                if (stopping) DnsRouter.Cancelled() else IllegalStateException("TUN уже открыт"),
+            )
+        }
+        val mtu = BASE_MTU
+        val builder = Builder()
+            .setSession("FrameCraft Xray")
+            .setMtu(mtu)
+            .addAddress("198.18.0.1", 32)
+        addTunDnsServers(builder, listOf("198.18.0.2"))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                builder.setMetered(false)
+                builder.allowFamily(android.system.OsConstants.AF_INET)
+            }
+        }
+        val routing = cfg.settings.routing
+        applyRouting(builder, routing)
+        applyRoutingPackages(builder, routing)
+        applyUnderlying(builder)
+        val fd = runCatching { builder.establish() }.getOrElse { e ->
+            return@synchronized Result.failure(IllegalStateException("TUN: establish(): ${e.message ?: e.javaClass.simpleName}"))
+        } ?: return@synchronized Result.failure(IllegalStateException("TUN: establish() вернул null"))
+        tun = fd
+        onTunUp()
+        hevOn = false
+        if (!sleepQuietly(DELAY_FD_LISTEN_MS)) {
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(DnsRouter.Cancelled())
+        }
+        if (stopping || userStopped) {
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(DnsRouter.Cancelled())
+        }
+        val launch = session.launch
+        val rc = runCatching {
+            dev.framecraft.app.tor.HevTunnel.nativeStart(
+                dev.framecraft.app.tor.HevTunnel.config(launch.socksPort, mtu, launch.username, launch.password),
+                fd.fd,
+            )
+        }.getOrElse { e ->
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(IllegalStateException("hev не запустился: ${e.message ?: e.javaClass.simpleName}"))
+        }
+        if (rc != 0) {
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(IllegalStateException("hev вернул код $rc"))
+        }
+        hevOn = true
+        CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
+        CoreController.log("[xray] TUN готов · MTU $mtu")
+        startTorStats()
+        Result.success(Unit)
+    }
+
+    private fun startXrayWatchdog() {
+        watchdog?.interrupt()
+        watchdog = thread(name = "framecraft-xray-watch", isDaemon = true) {
+            var lastCheck = 0L
+            while (!stopping && hevOn) {
+                if (!sleepQuietly(if (screenInteractive()) 5_000L else 10_000L)) return@thread
+                val current = xraySession ?: break
+                if (!current.launch.isAlive()) {
+                    if (!stopping && !userStopped) {
+                        fatal("Xray: ${current.launch.lastError.ifBlank { "ядро остановилось" }}")
+                    }
+                    break
+                }
+                if (networkDown) continue
+                val now = System.currentTimeMillis()
+                if (now - lastCheck < if (screenInteractive()) 20_000L else 45_000L) continue
+                lastCheck = now
+                val launch = current.launch
+                val healthy = XrayProbeSelector.healthyAt(
+                    launch.socksPort, launch.username, launch.password, current.probeIndex, 5_000,
+                )
+                if (healthy) {
+                    xrayProbeFailures = 0
+                    continue
+                }
+                val working = XrayProbeSelector.firstWorkingIndex(
+                    launch.socksPort, launch.username, launch.password, current.probeIndex, 5_000,
+                )
+                if (working != null) {
+                    XrayStore(this).saveProbeIndex(working)
+                    CoreController.log("[xray] проверка соединения: переключение")
+                    val switched = XrayRuntime.switchProbe(
+                        this, current, working,
+                        onLog = { line -> CoreController.log("[xray] $line") },
+                        onBalancer = { alive, total -> onXrayBalancer(alive, total) },
+                    )
+                    if (switched.isFailure) {
+                        fatal("Xray: ${switched.exceptionOrNull()?.message ?: "проверка соединения недоступна"}")
+                        break
+                    }
+                    xraySession = switched.getOrNull()
+                    xrayProbeFailures = 0
+                    CoreController.log("[xray] проверка соединения обновлена")
+                    continue
+                }
+                xrayProbeFailures++
+                CoreController.log("[xray] нет ответа через прокси · попытка $xrayProbeFailures")
+                if (xrayProbeFailures >= 2) {
+                    xrayForceRefresh = true
+                    scheduleReconnect("Xray: соединения не отвечают", fast = true)
+                    break
+                }
+            }
+        }
+    }
+
     private fun startNativeCarrier(p: Profile, cfg: AppConfig) {
         thread(name = "framecraft-carrier", isDaemon = true) {
             CoreController.markConnecting(p.name.ifBlank { p.protocol }, p.protocol, "")
@@ -1928,6 +2104,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             }
             return
         }
+        if (s.netMode == "xray") {
+            if (hevOn || xraySession != null) {
+                scheduleReconnect("сеть: $reason", fast = true)
+            } else if (!reconnecting && reconnectThread?.isAlive != true) {
+                scheduleReconnect("сеть: $reason", fast = true)
+            }
+            return
+        }
         if (s.netMode == "base") {
             if (baseOn || BaseEngine.isRunning()) {
                 reconnectBase("сеть: $reason")
@@ -2179,6 +2363,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             runCatching { CarrierManager.stop() }
             totsSession = null
             runCatching { TotsRunner.stop() }
+            xraySession = null
+            xrayAlive = -1
+            xrayProbeFailures = 0
+            runCatching { XrayRuntime.stop() }
             runCatching { tun?.close() }
             tun = null
             ProbeRunner.reset()

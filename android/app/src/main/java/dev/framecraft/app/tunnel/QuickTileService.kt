@@ -180,6 +180,7 @@ class QuickTileService : TileService() {
                 BaseModeCatalog.AUTO -> "Авто"
                 else -> "Base"
             }
+            "xray" -> "Xray · " + dev.framecraft.app.xray.XrayCatalog.label(settings.xrayMode)
             "tor" -> "Tor"
             "dns" -> "DNS"
             else -> "Tunnel"

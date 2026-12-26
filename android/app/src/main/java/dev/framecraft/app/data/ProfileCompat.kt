@@ -157,7 +157,7 @@ fun Profile.modeCategory(): String = when {
 }
 
 fun Profile.compatibleWithMode(mode: String): Boolean = when (mode) {
-    "base" -> false
+    "base", "xray" -> false
     "tor" -> modeCategory() == "tor"
     "dns" -> modeCategory() == "dns"
     else -> modeCategory() == "tunnel"

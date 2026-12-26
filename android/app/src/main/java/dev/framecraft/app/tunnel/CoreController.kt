@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.Settings
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.FrameCraftStore
+import dev.framecraft.app.xray.XrayLogRedactor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.BufferedReader
@@ -31,6 +32,7 @@ enum class LogCategory(val title: String) {
     DNS("DNS"),
     TOR("Tor"),
     BASE("Base"),
+    XRAY("Xray"),
     TGPROXY("TG-прокси"),
     SCAN("Сканер"),
     SPEED("Скорость"),
@@ -191,7 +193,8 @@ object CoreController {
     }
 
     fun log(raw: String) {
-        val clean = sanitize(raw)
+        val xrayLine = raw.trimStart().startsWith("[xray]", ignoreCase = true)
+        val clean = sanitize(if (xrayLine) XrayLogRedactor.redact(raw) else raw)
         val sev = classify(clean)
         val cat = classifyCategory(clean)
         val key = normalizeKey(clean)
@@ -269,6 +272,7 @@ object CoreController {
             tag == "dns" || tag in dnsTags || lower.contains("dns-профил") -> LogCategory.DNS
             tag == "tor" || lower.startsWith("[err] tor") -> LogCategory.TOR
             tag == "base" || tag == "mode" || lower.startsWith("[err] base") || lower.startsWith("[err] mode") -> LogCategory.BASE
+            tag == "xray" || lower.startsWith("[err] xray") -> LogCategory.XRAY
             tag == "tg" || tag == "tgproxy" || tag == "tgsource" -> LogCategory.TGPROXY
             tag == "scan" || tag == "scanner" -> LogCategory.SCAN
             tag == "speed" -> LogCategory.SPEED

@@ -1,0 +1,91 @@
+package dev.framecraft.app.xray
+
+import android.content.Context
+import dev.framecraft.app.base.BaseSmartPicker
+import dev.framecraft.app.carrier.SocksProbe
+import dev.framecraft.app.data.AppSettings
+import java.net.ServerSocket
+import java.util.UUID
+
+data class XraySession(
+    val launch: XrayLaunch,
+    val group: String,
+    val probeIndex: Int,
+    val label: String,
+)
+
+object XrayRuntime {
+    fun allocatePort(): Int = ServerSocket(0).use { it.localPort }
+
+    fun freshCredentials(): Pair<String, String> =
+        UUID.randomUUID().toString() to UUID.randomUUID().toString()
+
+    fun currentGroup(settings: AppSettings, wifiNetwork: Boolean): String =
+        XrayCatalog.groupForMode(settings.xrayMode, wifiNetwork)
+
+    fun start(
+        context: Context,
+        settings: AppSettings,
+        wifiNetwork: Boolean,
+        forceRefresh: Boolean = false,
+        onLog: (String) -> Unit = {},
+        onBalancer: (Int, Int) -> Unit = { _, _ -> },
+    ): Result<XraySession> = runCatching {
+        val group = currentGroup(settings, wifiNetwork)
+        val store = XrayStore(context)
+        var cache = store.load()
+        var nodes = cache.nodesFor(group)
+        if (nodes.isEmpty() || forceRefresh || cache.stale(group, System.currentTimeMillis())) {
+            val result = XrayScheduler.refreshBlocking(context, setOf(group), settings.xrayYandexProxy)
+            cache = result.cache
+            nodes = cache.nodesFor(group)
+        }
+        require(nodes.isNotEmpty()) { "нет доступных ключей" }
+        val socksPort = allocatePort()
+        val (username, password) = freshCredentials()
+        val probeIndex = store.loadProbeIndex()
+        val probeUrl = XrayProbeSelector.urlAt(probeIndex)
+        val generated = XrayConfigBuilder.build(nodes, probeUrl, socksPort, username, password).getOrThrow()
+        val launch = XrayRunner.start(context, generated, onLog, onBalancer).getOrThrow()
+        val ready = SocksProbe.waitReady(socksPort, username, password, READY_TIMEOUT_MS) { launch.isAlive() }
+        if (!ready) {
+            val reason = launch.lastError.ifBlank { "ядро не запустилось" }
+            runCatching { launch.close() }
+            error(reason)
+        }
+        XraySession(launch, group, probeIndex, XrayCatalog.groupLabel(group))
+    }
+
+    fun switchProbe(
+        context: Context,
+        current: XraySession,
+        probeIndex: Int,
+        onLog: (String) -> Unit = {},
+        onBalancer: (Int, Int) -> Unit = { _, _ -> },
+    ): Result<XraySession> = runCatching {
+        val group = current.group
+        val cache = XrayStore(context).load()
+        val nodes = cache.nodesFor(group)
+        require(nodes.isNotEmpty()) { "нет доступных ключей" }
+        val port = current.launch.socksPort
+        val username = current.launch.username
+        val password = current.launch.password
+        val probeUrl = XrayProbeSelector.urlAt(probeIndex)
+        val generated = XrayConfigBuilder.build(nodes, probeUrl, port, username, password).getOrThrow()
+        current.launch.close()
+        val launch = XrayRunner.start(context, generated, onLog, onBalancer).getOrThrow()
+        val ready = SocksProbe.waitReady(port, username, password, READY_TIMEOUT_MS) { launch.isAlive() }
+        if (!ready) {
+            val reason = launch.lastError.ifBlank { "ядро не запустилось" }
+            runCatching { launch.close() }
+            error(reason)
+        }
+        XraySession(launch, group, probeIndex, XrayCatalog.groupLabel(group))
+    }
+
+    fun stop() {
+        XrayRunner.stop()
+    }
+
+    const val READY_TIMEOUT_MS = 25_000L
+}

@@ -17,6 +17,10 @@ import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.carrier.QwdttPing
 import dev.framecraft.app.carrier.NativeSchema
 import dev.framecraft.app.data.LinkParser
+import dev.framecraft.app.base.BaseSmartPicker
+import dev.framecraft.app.xray.XrayCatalog
+import dev.framecraft.app.xray.XrayRefreshState
+import dev.framecraft.app.xray.XrayScheduler
 import dev.framecraft.app.data.ManagedHost
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.SlipnetCrypto
@@ -84,6 +88,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 autoRefreshTgRemote(getApplication())
             }
         }
+        val initial = _cfg.value.settings
+        XrayScheduler.applyAutoUpdate(app, initial.xrayAutoUpdate)
+        if (initial.netMode == "xray") ensureXrayFresh(blocking = false)
     }
 
     val core: StateFlow<CoreState> = CoreController.state
@@ -100,6 +107,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val probes: StateFlow<dev.framecraft.app.tunnel.ProbeState> = dev.framecraft.app.tunnel.ProbeRunner.state
     val pipeline: StateFlow<PipelineStatus> = CoreController.pipeline
     val diag: StateFlow<DiagResult> = CoreController.diag
+    val xrayRefresh: StateFlow<XrayRefreshState> = XrayScheduler.state
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
@@ -185,7 +193,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun active(mode: String = _cfg.value.settings.netMode): Profile? {
         val c = _cfg.value
-        if (mode == "base") return null
+        if (mode == "base" || mode == "xray") return null
         val compatible = c.profiles.filter { it.compatibleWithMode(mode) }
         return compatible.firstOrNull { it.id == c.activeId } ?: compatible.firstOrNull()
     }
@@ -193,6 +201,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun effectiveProfile(p: Profile): Profile = store.effectiveProfile(p, _cfg.value)
 
     fun addFromLink(raw: String, passphrase: String = ""): Boolean {
+        if (_cfg.value.settings.netMode == "xray") {
+            _message.value = "В режиме Xray используются встроенные подписки"
+            return false
+        }
         return runCatching {
             val list = LinkParser.parseMany(raw, passphrase)
             val app = getApplication<Application>()
@@ -229,6 +241,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun importSubscriptionUrl(url: String, passphrase: String = "", allowHttp: Boolean = false, onDone: (Boolean) -> Unit = {}) {
+        if (_cfg.value.settings.netMode == "xray") {
+            _message.value = "В режиме Xray используются встроенные подписки"
+            onDone(false)
+            return
+        }
         if (_cfg.value.settings.netMode == "dns") {
             importDnsSubscription(url, allowHttp, onDone)
             return
@@ -417,6 +434,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (c.settings.netMode == "base" && core.value.activeCarrier == "masque") {
             dev.framecraft.app.tunnel.ProbeRunner.runDirect()
+            return
+        }
+        if (c.settings.netMode == "xray") {
+            val port = dev.framecraft.app.xray.XrayRunner.activePort()
+            val creds = dev.framecraft.app.xray.XrayRunner.activeCredentials()
+            if (port > 0) {
+                dev.framecraft.app.tunnel.ProbeRunner.runTor(port, creds?.first.orEmpty(), creds?.second.orEmpty())
+            } else {
+                dev.framecraft.app.tunnel.ProbeRunner.markRunning()
+                dev.framecraft.app.tunnel.CoreController.feedLine("PROBE")
+            }
             return
         }
         val tor = c.settings.netMode == "tor" || core.value.activeCarrier == "tor"
@@ -746,6 +774,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setNetMode(mode: String) {
         val updated = store.updateSettings { it.copy(netMode = mode) }
+        if (mode == "xray") ensureXrayFresh(blocking = false)
         val compatible = updated.profiles.filter { it.compatibleWithMode(mode) }
         _cfg.value = if (mode != "base" && compatible.isNotEmpty() &&
             compatible.none { it.id == updated.activeId }
@@ -755,6 +784,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             updated
         }
     }
+    private fun xrayRefreshGroups(settings: AppSettings, activeOnly: Boolean): Set<String> {
+        val wifi = BaseSmartPicker.isWifi(getApplication())
+        val active = XrayScheduler.activeGroup(settings.xrayMode, wifi)
+        return if (activeOnly || XrayCatalog.normalizeMode(settings.xrayMode) != XrayCatalog.MODE_AUTO) {
+            setOf(active)
+        } else {
+            setOf(XrayCatalog.GROUP_WIFI, XrayCatalog.GROUP_LTE)
+        }
+    }
+
+    fun ensureXrayFresh(force: Boolean = false, blocking: Boolean = false, onDone: ((Boolean) -> Unit)? = null) {
+        val settings = _cfg.value.settings
+        val groups = xrayRefreshGroups(settings, activeOnly = blocking)
+        XrayScheduler.ensureFresh(getApplication(), groups, settings.xrayYandexProxy, force, blocking, onDone)
+    }
+
+    fun refreshXray(force: Boolean = true, onDone: (Boolean) -> Unit = {}) {
+        val settings = _cfg.value.settings
+        val groups = xrayRefreshGroups(settings, activeOnly = false)
+        XrayScheduler.refreshAsync(getApplication(), groups, settings.xrayYandexProxy) { result ->
+            onDone(result.updatedSources > 0)
+        }
+    }
+
+    fun setXrayMode(mode: String) = updateSettings { it.copy(xrayMode = XrayCatalog.normalizeMode(mode)) }
+    fun setXrayYandexProxy(enabled: Boolean) = updateSettings { it.copy(xrayYandexProxy = enabled) }
+    fun setXrayAutoUpdate(enabled: Boolean) {
+        updateSettings { it.copy(xrayAutoUpdate = enabled) }
+        XrayScheduler.applyAutoUpdate(getApplication(), enabled)
+    }
+
     fun setTorTransport(v: String) = updateSettings { it.copy(torTransport = v) }
     fun setTorBridges(v: String) = updateSettings { it.copy(torBridges = v) }
     fun setTorExit(v: String) = updateSettings { it.copy(torExit = v.trim().lowercase()) }

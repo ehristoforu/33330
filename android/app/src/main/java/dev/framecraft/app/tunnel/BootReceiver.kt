@@ -36,7 +36,7 @@ class BootReceiver : BroadcastReceiver() {
     companion object {
         fun shouldConnect(cfg: AppConfig, desired: Boolean = false): Boolean {
             if (!cfg.settings.autoConnect && !desired) return false
-            if (cfg.settings.netMode == "tor" || cfg.settings.netMode == "base") return true
+            if (cfg.settings.netMode == "tor" || cfg.settings.netMode == "base" || cfg.settings.netMode == "xray") return true
             val compatible = cfg.profiles.filter { it.compatibleWithMode(cfg.settings.netMode) }
             val active = compatible.firstOrNull { it.id == cfg.activeId } ?: compatible.firstOrNull()
             return active != null && (cfg.settings.netMode == "dns" || active.server.host.isNotBlank())

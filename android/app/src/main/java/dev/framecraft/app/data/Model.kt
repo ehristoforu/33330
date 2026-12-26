@@ -1,5 +1,6 @@
 package dev.framecraft.app.data
 
+import dev.framecraft.app.xray.XrayCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -291,6 +292,9 @@ data class AppSettings(
     val vkAccountToken: String = "",
     val maxAccountToken: String = "",
     val netMode: String = "base", // base|tor|tunnel
+    val xrayMode: String = "auto",
+    val xrayYandexProxy: Boolean = true,
+    val xrayAutoUpdate: Boolean = true,
     val torTransport: String = "",
     val torBridges: String = "",
     val torExit: String = "",
@@ -468,6 +472,9 @@ data class AppConfig(
             put("vkAccountToken", settings.vkAccountToken)
             put("maxAccountToken", settings.maxAccountToken)
             put("netMode", settings.netMode)
+            put("xrayMode", settings.xrayMode)
+            put("xrayYandexProxy", settings.xrayYandexProxy)
+            put("xrayAutoUpdate", settings.xrayAutoUpdate)
             put("torTransport", settings.torTransport)
             put("torBridges", settings.torBridges)
             put("torExit", settings.torExit)
@@ -655,6 +662,9 @@ data class AppConfig(
                     vkAccountToken = s.optString("vkAccountToken"),
                     maxAccountToken = s.optString("maxAccountToken"),
                     netMode = s.optString("netMode", "tunnel"),
+                    xrayMode = XrayCatalog.normalizeMode(s.optString("xrayMode", "auto")),
+                    xrayYandexProxy = s.optBoolean("xrayYandexProxy", true),
+                    xrayAutoUpdate = s.optBoolean("xrayAutoUpdate", true),
                     torTransport = s.optString("torTransport"),
                     torBridges = legacyBridges,
                     torExit = s.optString("torExit"),
