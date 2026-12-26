@@ -79,6 +79,7 @@ func main() {
 	xrayPath := flag.String("xray-file", "", "Xray config JSON path")
 	dataDir := flag.String("data-dir", "", "writable working directory")
 	dnsFlag := flag.String("dns-server", "1.1.1.1,8.8.8.8", "comma-separated local DNS servers")
+	platformFile := flag.String("platform-file", "", "network snapshot JSON path from the Android platform")
 	flag.Parse()
 
 	if *singBoxPath == "" || *dataDir == "" {
@@ -124,7 +125,7 @@ func main() {
 			dnsServers = append(dnsServers, server)
 		}
 	}
-	platform := newGoPlatform(dnsServers)
+	platform := newGoPlatform(dnsServers, *platformFile)
 	if prunedCore, pruneErr := pruneSingBox(coreConfig); pruneErr == nil {
 		coreConfig = prunedCore
 	}

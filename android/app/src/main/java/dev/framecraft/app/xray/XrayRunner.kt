@@ -15,6 +15,7 @@ class XrayLaunch(
     val username: String,
     val password: String,
     private val errorRef: java.util.concurrent.atomic.AtomicReference<String>,
+    private val platformWatcher: XrayPlatformWatcher? = null,
 ) : AutoCloseable {
     private val closed = AtomicBoolean(false)
 
@@ -24,6 +25,7 @@ class XrayLaunch(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        runCatching { platformWatcher?.close() }
         runCatching { process.destroy() }
         if (!runCatching { process.waitFor(2, TimeUnit.SECONDS) }.getOrDefault(false)) {
             runCatching { process.destroyForcibly() }
@@ -56,52 +58,60 @@ object XrayRunner {
         dnsServers: List<String> = emptyList(),
         onLog: (String) -> Unit = {},
         onBalancer: (alive: Int, total: Int) -> Unit = { _, _ -> },
-    ): Result<XrayLaunch> = runCatching {
-        stop()
-        val binary = File(context.applicationInfo.nativeLibraryDir, "libframecraft_xray.so")
-        require(binary.exists()) { "модуль Xray не найден" }
-        val dir = File(context.noBackupFilesDir, "xray/run-${System.nanoTime()}")
-        require(dir.mkdirs() || dir.isDirectory) { "не удалось создать каталог Xray" }
-        runCatching { dir.setReadable(false, false); dir.setWritable(false, false); dir.setExecutable(false, false); dir.setReadable(true, true); dir.setWritable(true, true); dir.setExecutable(true, true) }
-        val singBoxFile = File(dir, "singbox.json")
-        singBoxFile.writeText(config.singBoxJson, Charsets.UTF_8)
-        runCatching { singBoxFile.setReadable(false, false); singBoxFile.setWritable(false, false); singBoxFile.setReadable(true, true); singBoxFile.setWritable(true, true) }
-        val xrayFile = config.xrayJson?.let { content ->
-            File(dir, "xray.json").also { file ->
-                file.writeText(content, Charsets.UTF_8)
-                runCatching { file.setReadable(false, false); file.setWritable(false, false); file.setReadable(true, true); file.setWritable(true, true) }
-            }
-        }
-        val command = ArrayList<String>()
-        command += binary.absolutePath
-        command += listOf("--singbox-file", singBoxFile.absolutePath, "--data-dir", dir.absolutePath)
-        if (xrayFile != null) command += listOf("--xray-file", xrayFile.absolutePath)
-        if (dnsServers.isNotEmpty()) command += listOf("--dns-server", dnsServers.joinToString(","))
-        val builder = ProcessBuilder(command).redirectErrorStream(true)
-        builder.directory(binary.parentFile)
-        builder.environment()["HOME"] = dir.absolutePath
-        val process = builder.start()
-        val errorRef = java.util.concurrent.atomic.AtomicReference("")
-        val launch = XrayLaunch(process, dir, config.socksPort, config.username, config.password, errorRef)
-        thread(name = "framecraft-xray-log", isDaemon = true) {
-            runCatching {
-                BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
-                    while (true) {
-                        val line = reader.readLine() ?: break
-                        handleLine(line, errorRef, onLog, onBalancer)
-                    }
+    ): Result<XrayLaunch> {
+        var watcher: XrayPlatformWatcher? = null
+        return runCatching {
+            stop()
+            val binary = File(context.applicationInfo.nativeLibraryDir, "libframecraft_xray.so")
+            require(binary.exists()) { "модуль Xray не найден" }
+            val dir = File(context.noBackupFilesDir, "xray/run-${System.nanoTime()}")
+            require(dir.mkdirs() || dir.isDirectory) { "не удалось создать каталог Xray" }
+            runCatching { dir.setReadable(false, false); dir.setWritable(false, false); dir.setExecutable(false, false); dir.setReadable(true, true); dir.setWritable(true, true); dir.setExecutable(true, true) }
+            val singBoxFile = File(dir, "singbox.json")
+            singBoxFile.writeText(config.singBoxJson, Charsets.UTF_8)
+            runCatching { singBoxFile.setReadable(false, false); singBoxFile.setWritable(false, false); singBoxFile.setReadable(true, true); singBoxFile.setWritable(true, true) }
+            val xrayFile = config.xrayJson?.let { content ->
+                File(dir, "xray.json").also { file ->
+                    file.writeText(content, Charsets.UTF_8)
+                    runCatching { file.setReadable(false, false); file.setWritable(false, false); file.setReadable(true, true); file.setWritable(true, true) }
                 }
             }
-            if (process.isAlive) {
-                runCatching { process.waitFor(200, TimeUnit.MILLISECONDS) }
+            val platformFile = File(dir, "platform.json")
+            watcher = XrayPlatformWatcher.start(context, platformFile)
+            if (watcher == null) XrayPlatformSnapshot.write(context, platformFile)
+            val command = ArrayList<String>()
+            command += binary.absolutePath
+            command += listOf("--singbox-file", singBoxFile.absolutePath, "--data-dir", dir.absolutePath)
+            if (xrayFile != null) command += listOf("--xray-file", xrayFile.absolutePath)
+            if (dnsServers.isNotEmpty()) command += listOf("--dns-server", dnsServers.joinToString(","))
+            if (platformFile.exists()) command += listOf("--platform-file", platformFile.absolutePath)
+            val builder = ProcessBuilder(command).redirectErrorStream(true)
+            builder.directory(binary.parentFile)
+            builder.environment()["HOME"] = dir.absolutePath
+            val process = builder.start()
+            val errorRef = java.util.concurrent.atomic.AtomicReference("")
+            val launch = XrayLaunch(process, dir, config.socksPort, config.username, config.password, errorRef, watcher)
+            thread(name = "framecraft-xray-log", isDaemon = true) {
+                runCatching {
+                    BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            handleLine(line, errorRef, onLog, onBalancer)
+                        }
+                    }
+                }
+                if (process.isAlive) {
+                    runCatching { process.waitFor(200, TimeUnit.MILLISECONDS) }
+                }
+                if (errorRef.get().isBlank()) errorRef.set("ядро Xray остановилось")
             }
-            if (errorRef.get().isBlank()) errorRef.set("ядро Xray остановилось")
+            active = launch
+            launch
+        }.onFailure {
+            runCatching { watcher?.close() }
+            runCatching { dirCleanup(context) }
+            onLog("ошибка запуска")
         }
-        active = launch
-        launch
-    }.onFailure { error ->
-        runCatching { dirCleanup(context) }
-        error.message?.let { onLog("ошибка запуска") }
     }
 
     private fun dirCleanup(context: Context) {
