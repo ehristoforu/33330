@@ -78,6 +78,7 @@ func main() {
 	singBoxPath := flag.String("singbox-file", "", "sing-box config JSON path")
 	xrayPath := flag.String("xray-file", "", "Xray config JSON path")
 	dataDir := flag.String("data-dir", "", "writable working directory")
+	dnsFlag := flag.String("dns-server", "1.1.1.1,8.8.8.8", "comma-separated local DNS servers")
 	flag.Parse()
 
 	if *singBoxPath == "" || *dataDir == "" {
@@ -116,7 +117,14 @@ func main() {
 	sink := &stdoutSink{w: bufio.NewWriter(os.Stdout)}
 	mobile.SetLogSink(sink)
 
-	platform := newGoPlatform()
+	var dnsServers []string
+	for _, server := range strings.Split(*dnsFlag, ",") {
+		server = strings.TrimSpace(server)
+		if server != "" {
+			dnsServers = append(dnsServers, server)
+		}
+	}
+	platform := newGoPlatform(dnsServers)
 	options := &mobile.StartOptions{
 		CoreConfig: coreConfig,
 		NeedXray:   xrayConfig != "",

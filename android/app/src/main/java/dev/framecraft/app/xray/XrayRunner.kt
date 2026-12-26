@@ -53,6 +53,7 @@ object XrayRunner {
     fun start(
         context: Context,
         config: XrayGeneratedConfig,
+        dnsServers: List<String> = emptyList(),
         onLog: (String) -> Unit = {},
         onBalancer: (alive: Int, total: Int) -> Unit = { _, _ -> },
     ): Result<XrayLaunch> = runCatching {
@@ -75,6 +76,7 @@ object XrayRunner {
         command += binary.absolutePath
         command += listOf("--singbox-file", singBoxFile.absolutePath, "--data-dir", dir.absolutePath)
         if (xrayFile != null) command += listOf("--xray-file", xrayFile.absolutePath)
+        if (dnsServers.isNotEmpty()) command += listOf("--dns-server", dnsServers.joinToString(","))
         val builder = ProcessBuilder(command).redirectErrorStream(true)
         builder.directory(binary.parentFile)
         builder.environment()["HOME"] = dir.absolutePath

@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net"
+	"strings"
+	"time"
 
 	"RawlineCore/mobile"
 )
@@ -39,13 +42,69 @@ func (i *interfaceIter) Next() *mobile.NetworkInterface {
 	return value
 }
 
-type goPlatform struct{}
+type goPlatform struct {
+	dnsServers []string
+}
 
-func newGoPlatform() mobile.PlatformInterface {
-	return &goPlatform{}
+func newGoPlatform(dnsServers []string) mobile.PlatformInterface {
+	return &goPlatform{dnsServers: dnsServers}
 }
 
 func (p *goPlatform) LocalDNSTransport() mobile.LocalDNSTransport {
+	return &resolverTransport{servers: p.dnsServers}
+}
+
+type resolverTransport struct {
+	servers []string
+}
+
+func (r *resolverTransport) Raw() bool {
+	return false
+}
+
+func (r *resolverTransport) Exchange(ctx *mobile.ExchangeContext, message []byte) error {
+	return errors.New("raw dns exchange is not supported")
+}
+
+func (r *resolverTransport) Lookup(ctx *mobile.ExchangeContext, network string, domain string) error {
+	if len(r.servers) == 0 {
+		return errors.New("no dns servers")
+	}
+	resolver := &net.Resolver{
+		PreferGo: true,
+		Dial: func(dialCtx context.Context, _, _ string) (net.Conn, error) {
+			dialer := net.Dialer{Timeout: 4 * time.Second}
+			var lastErr error
+			for _, server := range r.servers {
+				conn, err := dialer.DialContext(dialCtx, "udp", net.JoinHostPort(server, "53"))
+				if err == nil {
+					return conn, nil
+				}
+				lastErr = err
+			}
+			return nil, lastErr
+		},
+	}
+	lookupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	qtype := "ip"
+	if network == "ip4" {
+		qtype = "ip4"
+	} else if network == "ip6" {
+		qtype = "ip6"
+	}
+	ips, err := resolver.LookupIP(lookupCtx, qtype, domain)
+	if err != nil {
+		return err
+	}
+	lines := make([]string, 0, len(ips))
+	for _, ip := range ips {
+		lines = append(lines, ip.String())
+	}
+	if len(lines) == 0 {
+		return errors.New("empty dns answer")
+	}
+	ctx.Success(strings.Join(lines, "\n"))
 	return nil
 }
 

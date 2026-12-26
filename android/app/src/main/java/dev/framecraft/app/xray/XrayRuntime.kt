@@ -1,6 +1,8 @@
 package dev.framecraft.app.xray
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.carrier.SocksProbe
 import dev.framecraft.app.data.AppSettings
@@ -46,7 +48,8 @@ object XrayRuntime {
         val probeIndex = store.loadProbeIndex()
         val probeUrl = XrayProbeSelector.urlAt(probeIndex)
         val generated = XrayConfigBuilder.build(nodes, probeUrl, socksPort, username, password).getOrThrow()
-        val launch = XrayRunner.start(context, generated, onLog, onBalancer).getOrThrow()
+        val dnsServers = systemDnsServers(context)
+        val launch = XrayRunner.start(context, generated, dnsServers, onLog, onBalancer).getOrThrow()
         val ready = SocksProbe.waitReady(socksPort, username, password, READY_TIMEOUT_MS) { launch.isAlive() }
         if (!ready) {
             val reason = launch.lastError.ifBlank { "ядро не запустилось" }
@@ -73,7 +76,8 @@ object XrayRuntime {
         val probeUrl = XrayProbeSelector.urlAt(probeIndex)
         val generated = XrayConfigBuilder.build(nodes, probeUrl, port, username, password).getOrThrow()
         current.launch.close()
-        val launch = XrayRunner.start(context, generated, onLog, onBalancer).getOrThrow()
+        val dnsServers = systemDnsServers(context)
+        val launch = XrayRunner.start(context, generated, dnsServers, onLog, onBalancer).getOrThrow()
         val ready = SocksProbe.waitReady(port, username, password, READY_TIMEOUT_MS) { launch.isAlive() }
         if (!ready) {
             val reason = launch.lastError.ifBlank { "ядро не запустилось" }
@@ -81,6 +85,27 @@ object XrayRuntime {
             error(reason)
         }
         XraySession(launch, group, probeIndex, XrayCatalog.groupLabel(group))
+    }
+
+    private fun systemDnsServers(context: Context): List<String> {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        if (cm != null) {
+            val candidates = ArrayList<android.net.Network>()
+            cm.activeNetwork?.let { candidates += it }
+            runCatching { candidates += cm.allNetworks.toList() }
+            for (network in candidates) {
+                val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull() ?: continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+                val servers = runCatching { cm.getLinkProperties(network)?.dnsServers }.getOrNull().orEmpty()
+                    .mapNotNull { it.hostAddress }
+                    .map { it.substringBefore('%') }
+                    .filter { it.isNotBlank() && it != "127.0.0.1" && it != "::1" && it != "198.18.0.2" }
+                    .distinct()
+                if (servers.isNotEmpty()) return servers
+            }
+        }
+        return listOf("1.1.1.1", "8.8.8.8")
     }
 
     fun stop() {
