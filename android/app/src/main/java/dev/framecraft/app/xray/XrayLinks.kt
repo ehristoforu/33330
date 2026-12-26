@@ -219,7 +219,7 @@ object XrayLinks {
                     "tuic" -> XrayStandardParsers.parseTuic(text)
                     "anytls" -> XrayStandardParsers.parseAnytls(text)
                     "shadowtls" -> XrayStandardParsers.parseShadowTls(text)
-                    "wireguard", "wg", "awg", "amneziawg" -> XrayStandardParsers.parseWireguard(text)
+                    "wireguard", "wg" -> XrayWireguardParser.parse(text)
                     else -> null
                 }
                 addNode(result, seen, node)

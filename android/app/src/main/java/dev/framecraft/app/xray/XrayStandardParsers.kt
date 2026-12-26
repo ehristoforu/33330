@@ -4,6 +4,33 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object XrayStandardParsers {
+    private val vmessSecurityValues = setOf("auto", "none", "zero", "aes-128-cfb", "aes-128-gcm", "chacha20-poly1305")
+    private val shadowsocksMethods = setOf(
+        "none", "aes-128-gcm", "aes-192-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305",
+        "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305",
+        "aes-128-ctr", "aes-192-ctr", "aes-256-ctr", "aes-128-cfb", "aes-192-cfb", "aes-256-cfb",
+        "rc4-md5", "chacha20-ietf", "xchacha20",
+    )
+    private val shadowsocksPlugins = setOf("obfs-local", "simple-obfs", "v2ray-plugin", "shadow-tls")
+    private val hysteriaObfsValues = setOf("salamander", "gecko")
+    private val hysteria1ObfsValues = setOf("salamander")
+    private val tuicCongestion = setOf("cubic", "new_reno", "bbr")
+    private val tuicRelayModes = setOf("native", "quic")
+    private val durationRegex = Regex("""^(\d+(\.\d+)?(ns|us|µs|μs|ms|s|m|h))+$""")
+    private val portPattern = Regex("""^\d+(:\d+)?$""")
+
+    private fun vmessSecurity(raw: String): String {
+        val value = raw.trim().lowercase()
+        return if (value in vmessSecurityValues) value else "auto"
+    }
+
+    private fun safeDuration(raw: String): String {
+        val value = raw.trim()
+        if (value.isEmpty()) return ""
+        val normalized = if (value.all { it.isDigit() }) "${value}s" else value
+        return if (durationRegex.matches(normalized)) normalized else ""
+    }
+
     fun parseVmess(link: String): XrayParsedNode? = runCatching { parseVmessBody(link) }.getOrNull()
 
     private fun parseVmessBody(link: String): XrayParsedNode? {
@@ -14,7 +41,7 @@ object XrayStandardParsers {
             val server = obj.optString("add").trim().trim('[', ']')
             val port = obj.opt("port")?.toString()?.toIntOrNull() ?: return null
             val uuid = obj.optString("id").trim()
-            if (server.isEmpty() || uuid.isEmpty()) return null
+            if (server.isEmpty() || !XrayLinkValidation.isUuid(uuid)) return null
             val net = obj.optString("net").trim().lowercase()
             val host = obj.optString("host").trim()
             val path = obj.optString("path").trim()
@@ -43,7 +70,7 @@ object XrayStandardParsers {
             ) else null
             val out = outbound("vmess", server, port)
             out.put("uuid", uuid)
-            out.put("security", obj.optString("scy").ifBlank { "auto" })
+            out.put("security", vmessSecurity(obj.optString("scy")))
             out.put("alter_id", obj.opt("aid")?.toString()?.toIntOrNull() ?: 0)
             if (tls != null) out.put("tls", tls)
             if (transport != null) out.put("transport", transport)
@@ -52,13 +79,13 @@ object XrayStandardParsers {
             val parts = XrayLinks.parse(link) ?: return null
             val port = if (parts.port > 0) parts.port else 443
             val uuid = parts.userInfo.trim()
-            if (uuid.isEmpty()) return null
+            if (!XrayLinkValidation.isUuid(uuid)) return null
             val security = parts.q("security").lowercase()
-            val tls = if (security == "tls") baseTls(parts) else null
+            val tls = if (security == "tls" || security == "reality") baseTls(parts) else null
             val tr = transport(parts)
             val out = outbound("vmess", parts.host, port)
             out.put("uuid", uuid)
-            out.put("security", parts.q("encryption").ifBlank { "auto" })
+            out.put("security", vmessSecurity(parts.q("encryption")))
             out.put("alter_id", parts.q("alterId").toIntOrNull() ?: 0)
             if (tls != null) out.put("tls", tls)
             if (tr != null) out.put("transport", tr)
@@ -116,13 +143,15 @@ object XrayStandardParsers {
             host = legacy.groupValues[3].trim('[', ']')
             port = legacy.groupValues[4].toIntOrNull() ?: return null
         }
-        if (method.isBlank() || password.isEmpty() || host.isBlank() || port !in 1..65535) return null
+        val normalizedMethod = method.trim().lowercase()
+        if (normalizedMethod !in shadowsocksMethods || password.isEmpty() || host.isBlank() || port !in 1..65535) return null
         val out = outbound("shadowsocks", host, port)
-        out.put("method", method.trim().lowercase())
+        out.put("method", normalizedMethod)
         out.put("password", password)
         val pluginRaw = XrayLinks.parseQuery(query)["plugin"].orEmpty().trim()
         if (pluginRaw.isNotEmpty()) {
             val pluginName = pluginRaw.substringBefore(';')
+            if (pluginName !in shadowsocksPlugins) return null
             val opts = pluginRaw.substringAfter(';', "")
             out.put("plugin", pluginName)
             if (opts.isNotEmpty()) out.put("plugin_opts", opts)
@@ -161,14 +190,17 @@ object XrayStandardParsers {
         val v1 = parts.scheme == "hysteria"
         if (v1) {
             val out = outbound("hysteria", parts.host, port)
-            val up = (parts.q("upmbps").ifBlank { parts.q("up") }).toIntOrNull() ?: 10
-            val down = (parts.q("downmbps").ifBlank { parts.q("down") }).toIntOrNull() ?: 50
+            val up = ((parts.q("upmbps").ifBlank { parts.q("up") }).toIntOrNull() ?: 10).coerceAtLeast(1)
+            val down = ((parts.q("downmbps").ifBlank { parts.q("down") }).toIntOrNull() ?: 50).coerceAtLeast(1)
             out.put("up_mbps", up)
             out.put("down_mbps", down)
             val auth = parts.q("auth").ifBlank { parts.userInfo }
             if (auth.isNotEmpty()) out.put("auth_str", auth)
-            val obfs = parts.q("obfs")
-            if (obfs.isNotEmpty() && obfs != "none") out.put("obfs", obfs)
+            val obfs = parts.q("obfs").trim().lowercase()
+            if (obfs.isNotEmpty() && obfs != "none") {
+                if (obfs !in hysteria1ObfsValues) return null
+                out.put("obfs", obfs)
+            }
             out.put("tls", baseTls(parts))
             XrayParsedNode("hysteria", XrayCatalog.ENGINE_SINGBOX, out.toString())
         } else {
@@ -177,6 +209,7 @@ object XrayStandardParsers {
             if (password.isNotEmpty()) out.put("password", password)
             val obfs = parts.q("obfs").trim().lowercase()
             if (obfs.isNotEmpty() && obfs != "none") {
+                if (obfs !in hysteriaObfsValues) return null
                 val obfsObj = JSONObject().put("type", obfs)
                 val obfsPassword = parts.q("obfs-password").ifBlank { parts.q("obfs_password") }
                 if (obfsPassword.isNotEmpty()) obfsObj.put("password", obfsPassword)
@@ -186,10 +219,10 @@ object XrayStandardParsers {
             if (mport.isNotEmpty()) {
                 val ports = mport.split(',').map { item ->
                     item.trim().replace("-", ":")
-                }.filter { it.isNotEmpty() }
+                }.filter { portPattern.matches(it) }
                 if (ports.isNotEmpty()) out.put("server_ports", JSONArray(ports))
             }
-            val hop = parts.q("hop_interval")
+            val hop = safeDuration(parts.q("hop_interval"))
             if (hop.isNotEmpty()) out.put("hop_interval", hop)
             out.put("tls", baseTls(parts))
             XrayParsedNode("hysteria2", XrayCatalog.ENGINE_SINGBOX, out.toString())
@@ -206,10 +239,10 @@ object XrayStandardParsers {
         val out = outbound("tuic", parts.host, port)
         out.put("uuid", uuid)
         out.put("password", password)
-        val cc = parts.q("congestion_control").ifBlank { parts.q("congestion-controller") }
-        if (cc.isNotEmpty()) out.put("congestion_control", cc)
-        val relay = parts.q("udp_relay_mode")
-        if (relay.isNotEmpty()) out.put("udp_relay_mode", relay)
+        val cc = parts.q("congestion_control").ifBlank { parts.q("congestion-controller") }.trim().lowercase()
+        if (cc in tuicCongestion) out.put("congestion_control", cc)
+        val relay = parts.q("udp_relay_mode").trim().lowercase()
+        if (relay in tuicRelayModes) out.put("udp_relay_mode", relay)
         out.put("tls", baseTls(parts))
         XrayParsedNode("tuic", XrayCatalog.ENGINE_SINGBOX, out.toString())
     }.getOrNull()
@@ -231,35 +264,9 @@ object XrayStandardParsers {
         val password = parts.userInfo
         if (password.isEmpty()) return null
         val out = outbound("shadowtls", parts.host, port)
-        out.put("version", parts.q("version").toIntOrNull() ?: 3)
+        out.put("version", (parts.q("version").toIntOrNull() ?: 3).coerceIn(1, 3))
         out.put("password", password)
         out.put("tls", baseTls(parts))
         XrayParsedNode("shadowtls", XrayCatalog.ENGINE_SINGBOX, out.toString())
-    }.getOrNull()
-
-    fun parseWireguard(link: String): XrayParsedNode? = runCatching {
-        val parts = XrayLinks.parse(link) ?: return null
-        val port = if (parts.port > 0) parts.port else 51820
-        val q = parts.query
-        val privateKey = q["privatekey"].orEmpty().ifBlank { q["private_key"].orEmpty() }.ifBlank { parts.userInfo }.trim()
-        val publicKey = q["publickey"].orEmpty().ifBlank { q["public_key"].orEmpty() }.ifBlank { q["peer_public_key"].orEmpty() }.trim()
-        if (privateKey.isEmpty() || publicKey.isEmpty()) return null
-        val out = outbound("wireguard", parts.host, port)
-        out.put("private_key", privateKey)
-        out.put("peer_public_key", publicKey)
-        val psk = q["presharedkey"].orEmpty().ifBlank { q["pre_shared_key"].orEmpty() }.trim()
-        if (psk.isNotEmpty()) out.put("pre_shared_key", psk)
-        val address = q["address"].orEmpty().ifBlank { q["local_address"].orEmpty() }
-        if (address.isNotEmpty()) {
-            out.put("local_address", JSONArray(address.split(',').map { it.trim() }.filter { it.isNotEmpty() }))
-        }
-        val reserved = q["reserved"].orEmpty().trim()
-        if (reserved.isNotEmpty()) {
-            val values = reserved.split(',').mapNotNull { it.trim().toIntOrNull() }
-            if (values.isNotEmpty()) out.put("reserved", JSONArray(values))
-        }
-        val mtu = q["mtu"]?.toIntOrNull()
-        if (mtu != null && mtu > 0) out.put("mtu", mtu)
-        XrayParsedNode("wireguard", XrayCatalog.ENGINE_SINGBOX, out.toString())
     }.getOrNull()
 }

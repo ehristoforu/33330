@@ -111,4 +111,57 @@ class XrayLinksTest {
         assertEquals("vless", parsedXray.first().protocol)
         assertFalse(JSONObject(parsedXray.first().configJson).has("tag"))
     }
+
+    @Test
+    fun validatesVlessParametersBeforeBuildingXrayConfig() {
+        val badPbk = sample.replace("L44ElLSfe-KeR0VgNkBIscg3PpU4a3RMWDyrufazv3M", "short")
+        assertEquals(0, XrayLinks.parseSubscription(badPbk).size)
+        val badSid = sample.replace("sid=b10536b04c51294d", "sid=xyz")
+        assertEquals(0, XrayLinks.parseSubscription(badSid).size)
+        val badFlow = sample.replace("type=xhttp", "type=xhttp&flow=xtls-rprx-vision")
+        assertEquals(0, XrayLinks.parseSubscription(badFlow).size)
+        val badNetwork = sample.replace("type=xhttp", "type=http")
+        assertEquals(0, XrayLinks.parseSubscription(badNetwork).size)
+        val badEncryption = sample.replace("&sni=", "&encryption=bad&sni=")
+        assertEquals(0, XrayLinks.parseSubscription(badEncryption).size)
+        val encrypted = "vless://8fe8e9d1-0767-42ad-8a9f-829954eaffe5@107.181.155.13:8443?encryption=mlkem768x25519plus.native.0rtt.i-mCIgozdUXjdnvwa_1h7C1tM-A4lq45e1XfJTCQawk&security=none&headerType=http&path=%2F#n"
+        val parsed = XrayVlessParser.parse(encrypted)
+        assertNotNull(parsed)
+        val json = JSONObject(parsed!!.configJson)
+        assertEquals("mlkem768x25519plus.native.0rtt.i-mCIgozdUXjdnvwa_1h7C1tM-A4lq45e1XfJTCQawk", json.getJSONObject("settings").getString("encryption"))
+        val stream = json.getJSONObject("streamSettings")
+        assertEquals("raw", stream.getString("network"))
+        assertEquals("none", stream.getString("security"))
+        assertEquals("http", stream.getJSONObject("rawSettings").getJSONObject("header").getString("type"))
+    }
+
+    @Test
+    fun keepsWebsocketEarlyDataInPathAndAcceptsWireguard() {
+        val ws = "vless://9e3b70c9-7966-56dc-bbd7-4533732668ca@w.example.com:443?type=ws&security=tls&path=%2Fws&ed=2048&host=cdn.example.com#n"
+        val wsNode = XrayVlessParser.parse(ws)
+        assertNotNull(wsNode)
+        val wsSettings = JSONObject(wsNode!!.configJson).getJSONObject("streamSettings").getJSONObject("wsSettings")
+        assertEquals("/ws?ed=2048", wsSettings.getString("path"))
+        assertEquals("cdn.example.com", wsSettings.getString("host"))
+        assertFalse(wsSettings.has("maxEarlyData"))
+
+        val privateKey = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32) { 1 })
+        val publicKey = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32) { 2 })
+        val wg = "wg://$privateKey@wg.example.com:51820?publickey=$publicKey&address=10.0.0.2%2F32#wg"
+        val wgNode = XrayWireguardParser.parse(wg)
+        assertNotNull(wgNode)
+        assertEquals(XrayCatalog.ENGINE_XRAY, wgNode!!.engine)
+        val wgJson = JSONObject(wgNode.configJson)
+        assertEquals("wireguard", wgJson.getString("protocol"))
+        val settings = wgJson.getJSONObject("settings")
+        assertEquals(privateKey, settings.getString("secretKey"))
+        assertTrue(settings.getBoolean("noKernelTun"))
+        assertEquals("10.0.0.2/32", settings.getJSONArray("address").getString(0))
+        val peer = settings.getJSONArray("peers").getJSONObject(0)
+        assertEquals(publicKey, peer.getString("publicKey"))
+        assertEquals("wg.example.com:51820", peer.getString("endpoint"))
+        assertEquals(0, XrayLinks.parseSubscription("awg://$privateKey@wg.example.com:51820?publickey=$publicKey&jc=4#n").size)
+        val badSs = "ss://" + Base64.getEncoder().encodeToString("rc4:pass".toByteArray()) + "@1.2.3.4:8388#s"
+        assertEquals(0, XrayLinks.parseSubscription(badSs).size)
+    }
 }

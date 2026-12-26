@@ -4,8 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object XrayVlessParser {
-    private val supportedNetworks = setOf("raw", "ws", "grpc", "http", "xhttp", "httpupgrade", "kcp", "xdrive")
+    private val supportedNetworks = setOf("raw", "ws", "grpc", "xhttp", "httpupgrade", "kcp", "xdrive")
     private val xhttpModes = setOf("auto", "packet-up", "stream-up", "stream-one")
+    private val realityNetworks = setOf("raw", "xhttp", "grpc")
+    private val visionFlows = setOf("xtls-rprx-vision", "xtls-rprx-vision-udp443")
 
     private fun normalizeNetwork(raw: String): String = when (raw.trim().lowercase()) {
         "", "tcp", "raw" -> "raw"
@@ -32,42 +34,38 @@ object XrayVlessParser {
         if (serverName.isNotEmpty()) tls.put("serverName", serverName)
         val alpn = splitAlpn(q["alpn"].orEmpty())
         if (alpn.isNotEmpty()) tls.put("alpn", JSONArray(alpn))
-        val fingerprint = q["fp"].orEmpty().trim()
+        val fingerprint = XrayLinkValidation.tlsFingerprint(q["fp"].orEmpty())
         if (fingerprint.isNotEmpty() && fingerprint != "unsafe") tls.put("fingerprint", fingerprint)
         if (truthy(q["allowInsecure"].orEmpty()) || truthy(q["insecure"].orEmpty())) tls.put("allowInsecure", true)
-        val pin = q["pinnedPeerCertSha256"].orEmpty().trim()
+        val pin = XrayLinkValidation.pinnedPeerCert(q["pinnedPeerCertSha256"].orEmpty())
         if (pin.isNotEmpty()) tls.put("pinnedPeerCertSha256", pin)
-        val echo = q["ech"].orEmpty().trim()
+        val echo = XrayLinkValidation.echConfigList(q["ech"].orEmpty())
         if (echo.isNotEmpty()) tls.put("echConfigList", echo)
         return tls
     }
 
     private fun buildReality(parts: XrayLinkParts, serverName: String): JSONObject? {
         val q = parts.query
-        val publicKey = q["pbk"].orEmpty().trim()
-        if (publicKey.isEmpty()) return null
+        val publicKey = XrayLinkValidation.realityPublicKey(q["pbk"].orEmpty()) ?: return null
+        val shortId = XrayLinkValidation.shortId(q["sid"].orEmpty()) ?: return null
         val reality = JSONObject()
         reality.put("serverName", serverName.ifBlank { parts.host })
         reality.put("password", publicKey)
-        reality.put("fingerprint", q["fp"].orEmpty().trim().ifBlank { "chrome" })
-        val shortId = q["sid"].orEmpty().trim()
+        reality.put("fingerprint", XrayLinkValidation.realityFingerprint(q["fp"].orEmpty()))
         if (shortId.isNotEmpty()) reality.put("shortId", shortId)
-        val spiderX = q["spx"].orEmpty()
-        if (spiderX.isNotEmpty()) reality.put("spiderX", spiderX)
-        val pqv = q["pqv"].orEmpty().trim()
+        reality.put("spiderX", XrayLinkValidation.spiderX(q["spx"].orEmpty()))
+        val pqv = XrayLinkValidation.mldsa65Verify(q["pqv"].orEmpty())
         if (pqv.isNotEmpty()) reality.put("mldsa65Verify", pqv)
         return reality
     }
 
-    private fun stripEarlyData(path: String): Pair<String, Int> {
-        val idx = path.indexOf('?')
-        if (idx < 0) return path to 0
-        val base = path.substring(0, idx)
-        val query = XrayLinks.parseQuery(path.substring(idx + 1))
-        val ed = query["ed"]?.toIntOrNull()?.takeIf { it > 0 } ?: 0
-        if (ed <= 0) return path to 0
-        val remaining = query.filterKeys { it != "ed" }.entries.joinToString("&") { "${it.key}=${it.value}" }
-        return (if (remaining.isEmpty()) base else "$base?$remaining") to ed
+    private fun withEarlyData(path: String, ed: String): String {
+        val value = ed.toIntOrNull()?.takeIf { it > 0 } ?: return path
+        if (Regex("""[?&]ed=\d+""").containsMatchIn(path)) return path
+        val base = path.substringBefore('?')
+        val query = path.substringAfter('?', "").takeIf { it.isNotEmpty() }
+        val items = listOfNotNull(query, "ed=$value")
+        return "$base?${items.joinToString("&")}"
     }
 
     private fun normalizePath(raw: String): String {
@@ -91,21 +89,16 @@ object XrayVlessParser {
             }
             "ws" -> {
                 val rawPath = q["path"].orEmpty().ifBlank { parts.path.ifBlank { "/" } }
-                val (cleanPath, queryEd) = stripEarlyData(rawPath)
-                val ed = q["ed"]?.toIntOrNull()?.takeIf { it > 0 } ?: queryEd
                 val ws = JSONObject()
-                ws.put("path", normalizePath(cleanPath))
+                ws.put("path", normalizePath(withEarlyData(rawPath, q["ed"].orEmpty())))
                 val host = q["host"].orEmpty()
-                if (host.isNotEmpty()) ws.put("headers", JSONObject().put("Host", host))
-                if (ed > 0) {
-                    ws.put("maxEarlyData", ed)
-                    ws.put("earlyDataHeaderName", q["eh"].orEmpty().ifBlank { "Sec-WebSocket-Protocol" })
-                }
+                if (host.isNotEmpty()) ws.put("host", host)
                 stream.put("wsSettings", ws)
             }
             "httpupgrade" -> {
                 val upgrade = JSONObject()
-                upgrade.put("path", normalizePath(q["path"].orEmpty().ifBlank { parts.path }))
+                val rawPath = q["path"].orEmpty().ifBlank { parts.path.ifBlank { "/" } }
+                upgrade.put("path", normalizePath(withEarlyData(rawPath, q["ed"].orEmpty())))
                 val host = q["host"].orEmpty()
                 if (host.isNotEmpty()) upgrade.put("host", host)
                 stream.put("httpupgradeSettings", upgrade)
@@ -134,10 +127,14 @@ object XrayVlessParser {
                 val mode = q["mode"].orEmpty().trim().lowercase()
                 if (mode in xhttpModes) xhttp.put("mode", mode)
                 val extra = q["extra"].orEmpty().trim()
-                if (extra.startsWith("{")) {
-                    val parsed = runCatching { JSONObject(extra) }.getOrNull()
-                    if (parsed != null) xhttp.put("extra", parsed)
+                val parsed = when {
+                    extra.startsWith("{") -> runCatching { JSONObject(extra) }.getOrNull()
+                    extra.isNotEmpty() -> XrayLinks.decodeBase64(extra)?.trim()
+                        ?.takeIf { it.startsWith("{") }
+                        ?.let { runCatching { JSONObject(it) }.getOrNull() }
+                    else -> null
                 }
+                if (parsed != null) xhttp.put("extra", parsed)
                 stream.put("xhttpSettings", xhttp)
             }
             "kcp" -> {
@@ -167,7 +164,8 @@ object XrayVlessParser {
         val uuid = parts.userInfo.trim()
         val host = parts.host.trim()
         val port = if (parts.port > 0) parts.port else 443
-        if (uuid.isEmpty() || host.isEmpty() || port !in 1..65535) return null
+        if (host.isEmpty() || host.any { it.isWhitespace() } || port !in 1..65535) return null
+        if (!XrayLinkValidation.isUuid(uuid)) return null
         val q = parts.query
         val network = normalizeNetwork(q["type"].orEmpty())
         if (network !in supportedNetworks) return null
@@ -178,6 +176,13 @@ object XrayVlessParser {
             securityRaw.isEmpty() || securityRaw == "none" -> "none"
             else -> return null
         }
+        val encryption = XrayLinkValidation.encryption(q["encryption"].orEmpty()) ?: return null
+        val flow = q["flow"].orEmpty().trim().let { if (it.equals("none", ignoreCase = true)) "" else it }
+        if (flow.isNotEmpty() && flow !in visionFlows) return null
+        if (flow.isNotEmpty() && network != "raw") return null
+        if (flow.isNotEmpty() && encryption == "none" && security != "tls" && security != "reality") return null
+        if (network == "xdrive" && (encryption == "none" || flow.isNotEmpty())) return null
+        if (security == "reality" && network !in realityNetworks) return null
         val sni = q["sni"].orEmpty().trim().ifBlank {
             if (!isIp(host) && security != "none") host else ""
         }
@@ -195,9 +200,8 @@ object XrayVlessParser {
         settings.put("address", host)
         settings.put("port", port)
         settings.put("id", uuid)
-        settings.put("encryption", q["encryption"].orEmpty().ifBlank { "none" })
-        val flow = q["flow"].orEmpty().trim()
-        if (flow.isNotEmpty() && flow != "none") settings.put("flow", flow)
+        settings.put("encryption", encryption)
+        if (flow.isNotEmpty()) settings.put("flow", flow)
         val outbound = JSONObject()
         outbound.put("protocol", "vless")
         outbound.put("settings", settings)
