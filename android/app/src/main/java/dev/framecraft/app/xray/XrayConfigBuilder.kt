@@ -101,7 +101,6 @@ object XrayConfigBuilder {
             .put("dial_retries", 2)
             .put("interrupt_exist_connections", true)
             .put("strategy", "latency")
-            .put("stall_check", true)
             .put("passive", JSONObject().put("enabled", true).put("site_memory", "60m"))
         val outbounds = JSONArray()
             .put(selector)

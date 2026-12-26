@@ -2,6 +2,7 @@ package dev.framecraft.app.xray
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,7 +52,7 @@ class XrayConfigBuilderTest {
         assertEquals(2, selector.getInt("dial_retries"))
         assertTrue(selector.getBoolean("interrupt_exist_connections"))
         assertEquals("latency", selector.getString("strategy"))
-        assertTrue(selector.getBoolean("stall_check"))
+        assertFalse(selector.has("stall_check"))
         assertTrue(selector.getJSONObject("passive").getBoolean("enabled"))
         assertEquals("direct", outbounds.getJSONObject(1).getString("tag"))
         val bridge = outbounds.getJSONObject(3)
