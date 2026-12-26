@@ -18,18 +18,25 @@ data class ProtonCertificateResponse(
     val sessionJson: String,
 )
 
+class ProtonApiException(
+    message: String,
+    val code: Int = 0,
+    val auth: Boolean = false,
+) : IOException(message)
+
 object ProtonClient {
-    const val API_BASE = "https://www.api-proton.workers.dev"
+    const val API_BASE = "https://warp-api.cfd"
     const val SESSION_LIFETIME_MS = 24L * 60L * 60L * 1000L
     private const val ERRORS_KEEP = 160
+    private const val CONFLICT_CODE = 2500
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
-            .callTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(25, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
             .build()
     }
@@ -60,6 +67,15 @@ object ProtonClient {
         ProtonCertificateResponse(cert, updatedSession(root, sessionJson))
     }
 
+    internal fun isConflict(error: Throwable?): Boolean {
+        val api = error as? ProtonApiException ?: return false
+        if (api.code == CONFLICT_CODE) return true
+        val text = api.message.orEmpty().lowercase()
+        return text.contains("fingerprint") && text.contains("conflict")
+    }
+
+    internal fun isAuth(error: Throwable?): Boolean = (error as? ProtonApiException)?.auth == true
+
     private fun updatedSession(root: JSONObject, fallback: String): String {
         val next = root.optJSONObject("session") ?: return fallback
         return if (next.length() > 0) next.toString() else fallback
@@ -76,14 +92,21 @@ object ProtonClient {
             .build()
         val text = http.newCall(request).execute().use { response ->
             val content = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            content
+            val root = runCatching { JSONObject(content) }.getOrNull()
+            if (root == null) {
+                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                throw IOException("некорректный ответ сервера")
+            }
+            if (!root.optBoolean("ok", false)) {
+                val rawMessage = root.optString("error", "").trim().take(ERRORS_KEEP)
+                val message = rawMessage.ifBlank { "сервер отклонил запрос" }
+                val lower = rawMessage.lowercase()
+                val auth = lower.contains("token") || lower.contains("session") ||
+                    response.code == 401 || response.code == 403
+                throw ProtonApiException(message, root.optInt("code", 0), auth)
+            }
+            root.toString()
         }
-        val root = runCatching { JSONObject(text) }.getOrElse { error("некорректный ответ сервера") }
-        if (!root.optBoolean("ok", false)) {
-            val message = root.optString("error", "").trim().take(ERRORS_KEEP)
-            error(message.ifBlank { "сервер отклонил запрос" })
-        }
-        return root
+        return JSONObject(text)
     }
 }

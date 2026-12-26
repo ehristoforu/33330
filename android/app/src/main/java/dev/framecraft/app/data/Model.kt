@@ -331,6 +331,18 @@ data class AppSettings(
     val protonServerId: String = "",
     val protonServerCountry: String = "",
     val protonProtocol: String = "auto",
+    val protonMtu: Int = 1420,
+    val protonPort: Int = 51820,
+    val protonIpv6: Boolean = true,
+    val protonKeepalive: Boolean = false,
+    val protonRandomTrailers: Boolean = false,
+    val protonDisableCookies: Boolean = true,
+    val protonI1Domain: String = "",
+    val protonI1Packet: String = "",
+    val protonJunkPreset: String = "site",
+    val protonJc: Int = 3,
+    val protonJmin: Int = 1,
+    val protonJmax: Int = 3,
     val masqueTransport: String = "auto",
     val masqueSni: String = "",
     val warpDnsPreset: String = "auto",
@@ -515,6 +527,18 @@ data class AppConfig(
             put("protonServerId", settings.protonServerId)
             put("protonServerCountry", settings.protonServerCountry)
             put("protonProtocol", settings.protonProtocol)
+            put("protonMtu", settings.protonMtu)
+            put("protonPort", settings.protonPort)
+            put("protonIpv6", settings.protonIpv6)
+            put("protonKeepalive", settings.protonKeepalive)
+            put("protonRandomTrailers", settings.protonRandomTrailers)
+            put("protonDisableCookies", settings.protonDisableCookies)
+            put("protonI1Domain", settings.protonI1Domain)
+            put("protonI1Packet", settings.protonI1Packet)
+            put("protonJunkPreset", settings.protonJunkPreset)
+            put("protonJc", settings.protonJc)
+            put("protonJmin", settings.protonJmin)
+            put("protonJmax", settings.protonJmax)
             put("masqueTransport", settings.masqueTransport)
             put("masqueSni", settings.masqueSni)
             put("warpDnsPreset", settings.warpDnsPreset)
@@ -729,6 +753,20 @@ data class AppConfig(
                     protonProtocol = dev.framecraft.app.connect.BaseModeCatalog.normalizeProtonProtocol(
                         s.optString("protonProtocol", "auto"),
                     ),
+                    protonMtu = s.optInt("protonMtu", 1420).coerceIn(576, 1500),
+                    protonPort = s.optInt("protonPort", 51820).let { if (it in 1..65535) it else 51820 },
+                    protonIpv6 = s.optBoolean("protonIpv6", true),
+                    protonKeepalive = s.optBoolean("protonKeepalive", false),
+                    protonRandomTrailers = s.optBoolean("protonRandomTrailers", false),
+                    protonDisableCookies = s.optBoolean("protonDisableCookies", true),
+                    protonI1Domain = s.optString("protonI1Domain", "").trim().take(253),
+                    protonI1Packet = s.optString("protonI1Packet", "").trim().take(4096),
+                    protonJunkPreset = s.optString("protonJunkPreset", "site").let {
+                        if (it in setOf("site", "boost", "custom", "off")) it else "site"
+                    },
+                    protonJc = s.optInt("protonJc", 3).coerceIn(0, 128),
+                    protonJmin = s.optInt("protonJmin", 1).coerceIn(0, 1280),
+                    protonJmax = s.optInt("protonJmax", 3).coerceIn(0, 1280),
                     masqueTransport = s.optString("masqueTransport", "auto").let {
                         if (it in setOf("auto", "http3", "http2")) it else "auto"
                     },

@@ -67,6 +67,7 @@ data class ProtonCache(
     val expiresAtMs: Long = 0L,
     val updatedAtMs: Long = 0L,
     val servers: List<ProtonServer> = emptyList(),
+    val apiBase: String = ProtonClient.API_BASE,
 ) {
     val hasSession: Boolean get() = sessionJson.isNotBlank() && sessionJson != "null"
 
@@ -78,7 +79,7 @@ data class ProtonCache(
     fun serversFor(country: String): List<ProtonServer> {
         val code = country.trim().uppercase()
         val pool = if (code.length == 2) servers.filter { it.exitCountry == code } else servers
-        return pool.sortedWith(compareBy<ProtonServer> { it.load }.thenBy { it.score }.thenBy { it.name })
+        return pool.sortedWith(compareBy<ProtonServer> { it.load }.thenBy { it.name.lowercase() })
     }
 
     fun toJson(): JSONObject {
@@ -89,11 +90,13 @@ data class ProtonCache(
             .put("expiresAtMs", expiresAtMs)
             .put("updatedAtMs", updatedAtMs)
             .put("servers", arr)
+            .put("apiBase", apiBase)
     }
 
     companion object {
         fun fromJson(raw: String): ProtonCache? = runCatching {
             val o = JSONObject(raw)
+            if (o.optString("apiBase", "") != ProtonClient.API_BASE) return null
             ProtonCache(
                 sessionJson = if (o.has("sessionJson") && !o.isNull("sessionJson")) o.optString("sessionJson", "") else "",
                 expiresAtMs = o.optLong("expiresAtMs", 0L),

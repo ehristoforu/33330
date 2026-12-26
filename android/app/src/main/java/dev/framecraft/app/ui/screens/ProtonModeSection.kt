@@ -140,10 +140,15 @@ internal fun ProtonModeSection(
             }
         }
         Text(
-            "AWG 3.1/3.0/2.0/1.5 и WireGuard без MASQUE: обфускация подбирается как в Авто WARP, при отказе протокола пробуется следующий",
+            "AWG 3.1/3.0/2.0/1.5 и WireGuard без MASQUE: при отказе протокола пробуется следующий, ключ клиента сохраняется между сессиями",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3,
+        )
+        ProtonAdvancedSection(
+            settings = settings,
+            enabled = !running,
+            onSave = { update -> vm.updateSettings(update) },
         )
     }
 

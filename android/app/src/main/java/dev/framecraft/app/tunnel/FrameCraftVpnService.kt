@@ -682,16 +682,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 CoreController.log(
                     "[mode] Proton: ${server.cleanName} · ${server.city} · ${server.exitCountry} · нагрузка ${server.load}%",
                 )
-                val clientKey = ProtonCrypto.generate()
-                ProtonService.registerKey(this, clientKey.pemPublicKey)
+                val clientKey = ProtonService.ensureClientKey(this)
                     .getOrElse { error("Proton VPN: ${it.message ?: "сертификат не получен"}") }
                 if (baseStale(session)) return@thread
                 val variants = ProtonConfigBuilder.protocols(s.protonProtocol)
                 val label = "Proton VPN · ${server.cleanName}"
-                val address = "10.2.0.2"
-                val dns = listOf("10.2.0.1")
-                val mtu = 1280
-                val fd = openModeTun("FrameCraft $label", address, null, dns, mtu, cfg, ipv6 = false)
+                val address = ProtonConfigBuilder.ADDRESS_V4
+                val v6 = ProtonConfigBuilder.addressV6(s)
+                val dns = ProtonConfigBuilder.dnsServers(s)
+                val mtu = ProtonConfigBuilder.mtu(s)
+                val fd = openModeTun("FrameCraft $label", address, v6.takeIf { it.isNotBlank() }, dns, mtu, cfg, ipv6 = v6.isNotBlank())
                 if (fd == null) {
                     if (!baseStale(session)) fatal("$label: TUN не поднялся")
                     return@thread

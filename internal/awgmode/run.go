@@ -93,8 +93,10 @@ func endpointLoop(done <-chan struct{}, dev *device.Device, cfg Config, bind *re
 		return
 	}
 	keepalive := cfg.Keepalive
-	if keepalive <= 0 {
+	if keepalive == 0 {
 		keepalive = 25
+	} else if keepalive < 0 {
+		keepalive = 0
 	}
 	const batchSize = 4
 	const phase0Wait = 1200 * time.Millisecond

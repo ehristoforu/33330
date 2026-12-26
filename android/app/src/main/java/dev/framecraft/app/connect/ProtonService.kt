@@ -26,19 +26,7 @@ object ProtonService {
     fun refresh(context: Context): Result<ProtonCache> = synchronized(lock) {
         val app = context.applicationContext
         _state.value = _state.value.copy(refreshing = true, error = "")
-        val result = runCatching {
-            val session = ProtonClient.createSession().getOrThrow()
-            val fetched = ProtonClient.fetchServers(session).getOrThrow()
-            val now = System.currentTimeMillis()
-            val cache = ProtonCache(
-                sessionJson = fetched.sessionJson,
-                expiresAtMs = now + ProtonClient.SESSION_LIFETIME_MS,
-                updatedAtMs = now,
-                servers = fetched.servers,
-            )
-            ModeSecrets.saveProtonCache(app, cache)
-            cache
-        }
+        val result = runCatching { refreshLocked(app) }
         val current = _state.value
         _state.value = current.copy(
             cache = result.getOrNull() ?: current.cache,
@@ -47,6 +35,30 @@ object ProtonService {
             error = result.exceptionOrNull()?.message.orEmpty(),
         )
         result
+    }
+
+    private fun refreshLocked(app: Context): ProtonCache {
+        val session = ProtonClient.createSession().getOrThrow()
+        val fetched = fetchServersWithRetry(session)
+        val now = System.currentTimeMillis()
+        val cache = ProtonCache(
+            sessionJson = fetched.sessionJson,
+            expiresAtMs = now + ProtonClient.SESSION_LIFETIME_MS,
+            updatedAtMs = now,
+            servers = fetched.servers,
+        )
+        ModeSecrets.clearProtonClientKey(app)
+        ModeSecrets.saveProtonCache(app, cache)
+        return cache
+    }
+
+    private fun fetchServersWithRetry(session: String): ProtonServersResponse {
+        val first = ProtonClient.fetchServers(session)
+        if (first.isSuccess) return first.getOrThrow()
+        val error = first.exceptionOrNull()
+        if (!ProtonClient.isAuth(error)) throw error ?: IllegalStateException("серверы недоступны")
+        val second = ProtonClient.createSession().getOrThrow()
+        return ProtonClient.fetchServers(second).getOrThrow()
     }
 
     fun ensureFresh(context: Context, marginMs: Long = SESSION_MARGIN_MS): Result<ProtonCache> {
@@ -60,15 +72,37 @@ object ProtonService {
         return refresh(app)
     }
 
-    fun registerKey(context: Context, pemPublicKey: String): Result<ProtonCache> = synchronized(lock) {
+    fun ensureClientKey(context: Context): Result<ProtonClientKey> = synchronized(lock) {
         val app = context.applicationContext
+        ModeSecrets.loadProtonClientKey(app)?.let { return Result.success(it) }
+        val key = ProtonCrypto.generate()
+        val registered = registerKeyLocked(app, key.pemPublicKey)
+        if (registered.isSuccess || ProtonClient.isConflict(registered.exceptionOrNull())) {
+            ModeSecrets.saveProtonClientKey(app, key)
+            return Result.success(key)
+        }
+        Result.failure(registered.exceptionOrNull() ?: IllegalStateException("сертификат не получен"))
+    }
+
+    fun registerKey(context: Context, pemPublicKey: String): Result<ProtonCache> = synchronized(lock) {
+        registerKeyLocked(context.applicationContext, pemPublicKey)
+    }
+
+    private fun registerKeyLocked(app: Context, pemPublicKey: String): Result<ProtonCache> {
         val first = ensureFresh(app)
         if (first.isFailure) return first
         val attempt = registerWith(app, first.getOrThrow(), pemPublicKey)
         if (attempt.isSuccess) return attempt
+        if (!ProtonClient.isAuth(attempt.exceptionOrNull())) return attempt
+        clearSessionLocked(app)
         val second = refresh(app)
         if (second.isFailure) return attempt
-        registerWith(app, second.getOrThrow(), pemPublicKey)
+        return registerWith(app, second.getOrThrow(), pemPublicKey)
+    }
+
+    private fun clearSessionLocked(app: Context) {
+        val cached = ModeSecrets.loadProtonCache(app) ?: return
+        ModeSecrets.saveProtonCache(app, cached.copy(sessionJson = "", expiresAtMs = 0L))
     }
 
     private fun registerWith(context: Context, cache: ProtonCache, pemPublicKey: String): Result<ProtonCache> = runCatching {

@@ -3,8 +3,10 @@ package dev.framecraft.app
 import dev.framecraft.app.connect.BaseExitPolicy
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.ProtonCache
+import dev.framecraft.app.connect.ProtonClient
 import dev.framecraft.app.connect.ProtonConfigBuilder
 import dev.framecraft.app.connect.ProtonCrypto
+import dev.framecraft.app.connect.ProtonI1
 import dev.framecraft.app.connect.ProtonProtocol
 import dev.framecraft.app.connect.ProtonServer
 import dev.framecraft.app.connect.ProtonService
@@ -32,7 +34,7 @@ class ProtonTest {
     fun cryptoDerivesProtonCertificateKey() {
         val key = ProtonCrypto.derive(ByteArray(32) { it.toByte() })
         assertEquals("OJTupJxYCu+BaTV2K+BJVZ1tFEDe3hLmoSXxhB//jm8=", key.privateKeyBase64)
-        assertEquals("A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMTg=", key.publicKeyBase64)
+        assertEquals("A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=", key.publicKeyBase64)
         assertTrue(key.pemPublicKey.startsWith("-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA"))
         assertTrue(key.pemPublicKey.endsWith("\n-----END PUBLIC KEY-----\n"))
         val generated = ProtonCrypto.generate()
@@ -94,6 +96,10 @@ class ProtonTest {
         assertEquals("89.187.185.161:51820", awg31.getString("endpoint"))
         assertEquals(ProtonConfigBuilder.ports.size, awg31.getJSONArray("endpoints").length())
         assertEquals("10.2.0.2", awg31.getString("addressV4"))
+        assertEquals("2a07:b944::2:2", awg31.getString("addressV6"))
+        assertEquals(1420, awg31.getInt("mtu"))
+        assertEquals(-1, awg31.getInt("keepalive"))
+        assertEquals("https://warp-api.cfd", ProtonClient.API_BASE)
         assertEquals("89.187.185.161:443", awg31.getJSONArray("endpoints").getString(1))
         assertFalse(awg31.getBoolean("awgStealth"))
         assertEquals(key.privateKeyBase64, awg31.getString("privateKey"))
@@ -103,7 +109,7 @@ class ProtonTest {
         assertTrue(awg.getString("i1").isNotBlank())
         assertTrue(awg.getString("contentPaddingAddition").matches(Regex("\\d+-\\d+")))
         assertTrue(awg.getString("rekeyTimeout").matches(Regex("\\d+-\\d+")))
-        assertTrue(awg.getBoolean("randomTrailers"))
+        assertFalse(awg.getBoolean("randomTrailers"))
         assertTrue(awg.getBoolean("disableCookies"))
 
         val awg30 = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.AWG30).getJSONObject("awg")
@@ -120,13 +126,52 @@ class ProtonTest {
         assertTrue(awg15.getInt("jc") > 0)
 
         val wg = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.WG)
-        assertTrue(wg.getBoolean("awgStealth"))
+        assertFalse(wg.getBoolean("awgStealth"))
         assertEquals("", wg.getJSONObject("awg").getString("i1"))
         assertEquals(0, wg.getJSONObject("awg").getInt("jc"))
 
         val off = ProtonConfigBuilder.build(server, key, AppSettings(awgJunkPreset = "off"), ProtonProtocol.AWG20)
         assertEquals(0, off.getJSONObject("awg").getInt("jc"))
         assertTrue(off.getJSONObject("awg").getString("i1").isNotBlank())
+
+        val siteDefaults = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.AWG20).getJSONObject("awg")
+        assertEquals(3, siteDefaults.getInt("jc"))
+        assertEquals(1, siteDefaults.getInt("jmin"))
+        assertEquals(3, siteDefaults.getInt("jmax"))
+        assertEquals(ProtonI1.defaultPacket(), siteDefaults.getString("i1"))
+
+        val tuned = ProtonConfigBuilder.build(
+            server,
+            key,
+            AppSettings(protonPort = 443, protonMtu = 1380, protonIpv6 = false, protonKeepalive = true, protonDisableCookies = false),
+            ProtonProtocol.AWG31,
+        )
+        assertEquals("89.187.185.161:443", tuned.getString("endpoint"))
+        assertEquals(1380, tuned.getInt("mtu"))
+        assertEquals("", tuned.getString("addressV6"))
+        assertEquals(25, tuned.getInt("keepalive"))
+        assertFalse(tuned.getJSONObject("awg").getBoolean("disableCookies"))
+
+        val custom = ProtonConfigBuilder.build(
+            server,
+            key,
+            AppSettings(protonJunkPreset = "custom", protonJc = 5, protonJmin = 40, protonJmax = 70),
+            ProtonProtocol.AWG15,
+        ).getJSONObject("awg")
+        assertEquals(5, custom.getInt("jc"))
+        assertEquals(40, custom.getInt("jmin"))
+        assertEquals(70, custom.getInt("jmax"))
+
+        val generated = ProtonConfigBuilder.build(
+            server,
+            key,
+            AppSettings(protonI1Domain = "example.com"),
+            ProtonProtocol.AWG20,
+        ).getJSONObject("awg").getString("i1")
+        assertTrue(generated.startsWith("<b 0x"))
+        assertTrue(generated.length > 100)
+        assertTrue(ProtonI1.fromDomain("bad domain") == null)
+        assertEquals("example.com", ProtonI1.normalizeDomain(" Example.com "))
     }
 
     @Test

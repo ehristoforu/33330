@@ -189,16 +189,9 @@ func (c Config) ToUAPI() (string, error) {
 	}
 	write("private_key", priv)
 	write("listen_port", "0")
-	writeWithDefault := func(key, value, fallback string) {
-		trimmed := strings.TrimSpace(value)
-		if trimmed == "" {
-			trimmed = fallback
-		}
-		write(key, trimmed)
-	}
-	writeWithDefault("rekey_timeout", c.Awg.RekeyTimeout, "1")
-	writeWithDefault("rekey_after_time", c.Awg.RekeyAfterTime, "110")
-	writeWithDefault("max_handshake_attempts", c.Awg.MaxHandshakeAttempts, "120")
+	write("rekey_timeout", strings.TrimSpace(c.Awg.RekeyTimeout))
+	write("rekey_after_time", strings.TrimSpace(c.Awg.RekeyAfterTime))
+	write("max_handshake_attempts", strings.TrimSpace(c.Awg.MaxHandshakeAttempts))
 	write("keepalive_timeout", strings.TrimSpace(c.Awg.KeepaliveTimeout))
 	write("reject_after_time", strings.TrimSpace(c.Awg.RejectAfterTime))
 	write("content_padding_addition", strings.TrimSpace(c.Awg.ContentPaddingAddition))
@@ -253,11 +246,13 @@ func (c Config) ToUAPI() (string, error) {
 	if strings.TrimSpace(c.AddressV6) != "" {
 		write("allowed_ip", "::/0")
 	}
-	ka := c.Keepalive
-	if ka <= 0 {
-		ka = 25
+	if c.Keepalive >= 0 {
+		ka := c.Keepalive
+		if ka == 0 {
+			ka = 25
+		}
+		write("persistent_keepalive_interval", strconv.Itoa(ka))
 	}
-	write("persistent_keepalive_interval", strconv.Itoa(ka))
 	return b.String(), nil
 }
 

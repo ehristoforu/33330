@@ -65,5 +65,20 @@ object ModeSecrets {
     fun clearProtonCache(context: Context) {
         prefs(context).edit().remove(KEY_PROTON).apply()
     }
+
+    private const val KEY_PROTON_CLIENT = "proton_client_key"
+
+    fun saveProtonClientKey(context: Context, key: ProtonClientKey) {
+        prefs(context).edit().putString(KEY_PROTON_CLIENT, SecureStore.encrypt(key.toJson().toString())).apply()
+    }
+
+    fun loadProtonClientKey(context: Context): ProtonClientKey? {
+        val raw = prefs(context).getString(KEY_PROTON_CLIENT, null)?.takeIf { it.isNotBlank() } ?: return null
+        return ProtonClientKey.fromJson(SecureStore.decrypt(raw))
+    }
+
+    fun clearProtonClientKey(context: Context) {
+        prefs(context).edit().remove(KEY_PROTON_CLIENT).apply()
+    }
 }
 
