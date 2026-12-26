@@ -17,7 +17,7 @@ git -C "$SOURCE" checkout -q --detach FETCH_HEAD
 test "$(git -C "$SOURCE" rev-parse HEAD)" = "$REF"
 mkdir -p "$SOURCE/core/cmd/framecraft-xray"
 cp "$ROOT/xray-core/cmd/framecraft-xray/"*.go "$SOURCE/core/cmd/framecraft-xray/"
-TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_openvpn,with_openconnect,with_naive_outbound,badlinkname,tfogo_checklinkname0"
+TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_openvpn,with_openconnect,with_naive_outbound,badlinkname,tfogo_checklinkname0,with_purego"
 (
   cd "$SOURCE/core"
   SINGBOX_VERSION=$(go list -m -f '{{.Version}}' github.com/sagernet/sing-box)
