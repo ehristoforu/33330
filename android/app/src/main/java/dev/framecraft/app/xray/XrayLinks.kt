@@ -74,7 +74,7 @@ object XrayLinks {
         return result
     }
 
-    fun parse(link: String): XrayLinkParts? {
+    internal fun parse(link: String): XrayLinkParts? {
         val trimmed = link.trim()
         val schemeEnd = trimmed.indexOf("://")
         if (schemeEnd <= 0) return null
