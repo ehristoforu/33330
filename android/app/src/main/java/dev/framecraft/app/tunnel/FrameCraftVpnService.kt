@@ -45,6 +45,7 @@ import dev.framecraft.app.connect.ModeSecrets
 import dev.framecraft.app.connect.ProtonConfigBuilder
 import dev.framecraft.app.connect.ProtonProbe
 import dev.framecraft.app.connect.ProtonProtocol
+import dev.framecraft.app.connect.ProtonServer
 import dev.framecraft.app.connect.ProtonService
 import dev.framecraft.app.connect.WarpEngine
 import dev.framecraft.app.connect.WarpIdentity
