@@ -120,7 +120,7 @@ object AutopilotController {
                         }
                     },
                     protocol = "any",
-                    sni = "www.google.com",
+                    sni = "www.youtube.com",
                     weight = 250,
                     args = BaseStrategies.splitArgs(plan.dslArgs),
                 )
@@ -227,7 +227,7 @@ object AutopilotController {
                     description = "Подстройка авто · ${decision.reason}",
                     tags = listOf("auto", "auto-variant"),
                     protocol = "any",
-                    sni = "www.google.com",
+                    sni = "www.youtube.com",
                     weight = 260,
                     args = BaseStrategies.splitArgs(nextArgs),
                 )

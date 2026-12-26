@@ -11,6 +11,7 @@ data class GenomeDecision(
 class AutopilotGenomeLearner {
     private var baseline = ""
     private var groups: MutableList<String> = ArrayList()
+    private var baseCount = 0
     private var generation = 0
     private var lastMutationAtMs = -COOLDOWN_MS
     private var lastRxBytes = -1L
@@ -23,6 +24,7 @@ class AutopilotGenomeLearner {
     fun reset(dslArgs: String, operatorKey: String = "", fakePrimary: Boolean = false) {
         baseline = dslArgs.trim()
         groups = splitGroups(baseline).toMutableList()
+        baseCount = groups.size
         generation = 0
         lastMutationAtMs = -COOLDOWN_MS
         lastRxBytes = -1L
@@ -100,19 +102,60 @@ class AutopilotGenomeLearner {
     }
 
     private fun replaceOrAdd(group: String, marker: String, reason: String): String {
-        val index = groups.indexOfFirst { it.contains(marker) }
+        val index = groups.indexOfFirst { it.contains(marker) && !hasServiceSplit(it) }
         if (index >= 0) {
-            if (groups[index] == group) return "$reason уже есть"
-            groups[index] = group
+            val prefix = selectionPrefix(groups[index])
+            val body = if (prefix.isNotBlank() && group.startsWith(TLS_HEAD)) group.removePrefix(TLS_HEAD) else group
+            val replacement = listOf(prefix, body).filter { it.isNotBlank() }.joinToString(" ")
+            if (groups[index] == replacement) return "$reason уже есть"
+            groups[index] = replacement
             return reason
         }
         return appendGroup(group, reason)
     }
 
     private fun appendGroup(group: String, reason: String): String {
-        if (groups.size >= MAX_GROUPS) groups.removeAt(groups.lastIndex)
+        val limit = maxOf(MAX_GROUPS, baseCount + 1)
+        if (groups.size >= limit) {
+            if (groups.lastIndex < baseCount) return "$reason: лимит групп"
+            groups.removeAt(groups.lastIndex)
+        }
         groups += group
         return reason
+    }
+
+    private fun hasServiceSplit(group: String): Boolean =
+        group.split(Regex("\\s+")).any { it == "-An" }
+
+    private fun selectionPrefix(group: String): String {
+        val tokens = group.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val out = ArrayList<String>()
+        var i = 0
+        while (i < tokens.size) {
+            val token = tokens[i]
+            when {
+                token == "-H" || token == "-K" || token == "-V" -> {
+                    if (i + 1 >= tokens.size) break
+                    out += token
+                    out += tokens[i + 1]
+                    i += 2
+                }
+                token.startsWith("-H") || token.startsWith("-K") || token.startsWith("-V") || token.startsWith("-T") -> {
+                    out += token
+                    i++
+                }
+                token.startsWith("-W") && (token.contains('.') || token.count { it == ':' } >= 2) -> {
+                    out += token
+                    i++
+                }
+                token == "--circular" || token == "--host-cache" -> {
+                    out += token
+                    i++
+                }
+                else -> break
+            }
+        }
+        return out.joinToString(" ")
     }
 
     private fun hasDisorder(): Boolean = groups.any { group ->
@@ -128,7 +171,11 @@ class AutopilotGenomeLearner {
 
     private fun ensureGroup(group: String, marker: String, reason: String): String {
         if (groups.any { it.contains(marker) }) return "$reason уже есть"
-        if (groups.size >= MAX_GROUPS) groups.removeAt(groups.lastIndex)
+        val limit = maxOf(MAX_GROUPS, baseCount + 1)
+        if (groups.size >= limit) {
+            if (groups.lastIndex < baseCount) return "$reason: лимит групп"
+            groups.removeAt(groups.lastIndex)
+        }
         groups += group
         return reason
     }
@@ -141,12 +188,13 @@ class AutopilotGenomeLearner {
         const val MAX_MUTATIONS = 3
         const val MAX_GROUPS = 4
         const val GROUP_SEPARATOR = " -At,r,s "
-        const val ANTI_16KB_GROUP = "--wssize 1024:2097152 -Y -r1+sm -s0+sm -s3+s"
-        const val CHAMELEON_GROUP = "-f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand"
-        const val DISOOB_GROUP = "-q1 -t1 -r1+s"
-        const val CHAMELEON_RNDSNI_GROUP = "-f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni"
-        const val DISORDER_GROUP = "-r1+sm -d1 -s0+sm -s3+s --no-drop-sack"
-        const val ROSTELECOM_HOSTFAKE_GROUP = "-r1+s -r1+sm -s0+sm --hostfakesplit midsld,disorder -n mail.ru"
-        const val ANTI_16KB_MSS_GROUP = "--wssize 1024:2097152 -r1+s -r1+sm -s0+s -s0+sm -s0+se -d1 -s0+sm -s3+s --no-drop-sack"
+        private const val TLS_HEAD = "-Kt -V443 "
+        const val ANTI_16KB_GROUP = TLS_HEAD + "--wssize 1024:2097152 -Y -r1+sm -s0+sm -s3+s"
+        const val CHAMELEON_GROUP = TLS_HEAD + "-f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand"
+        const val DISOOB_GROUP = TLS_HEAD + "-q1 -t1 -r1+s"
+        const val CHAMELEON_RNDSNI_GROUP = TLS_HEAD + "-f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni"
+        const val DISORDER_GROUP = TLS_HEAD + "-r1+sm -d1 -s0+sm -s3+s --no-drop-sack"
+        const val ROSTELECOM_HOSTFAKE_GROUP = TLS_HEAD + "-r1+s -r1+sm -s0+sm --hostfakesplit midsld,disorder -n mail.ru"
+        const val ANTI_16KB_MSS_GROUP = TLS_HEAD + "--wssize 1024:2097152 -r1+s -r1+sm -s0+s -s0+sm -s0+se -d1 -s0+sm -s3+s --no-drop-sack"
     }
 }

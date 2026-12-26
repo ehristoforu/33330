@@ -83,9 +83,9 @@ object BaseStrategies {
             .getOrNull()?.let { parse(it) }.orEmpty()
         val merged = linkedMapOf<String, BaseStrategy>()
         BaseBuiltins.presets().forEach { merged[it.id] = it }
-        builtin.forEach { merged[it.id] = it }
-        dynamic.forEach { merged[it.id] = it }
-        autopilot.forEach { merged[it.id] = it }
+        builtin.forEach { merged[it.id] = it.copy(args = BaseBuiltins.withYoutubeCoverage(it.args)) }
+        dynamic.forEach { merged[it.id] = it.copy(args = BaseBuiltins.withYoutubeCoverage(it.args)) }
+        autopilot.forEach { merged[it.id] = it.copy(args = BaseBuiltins.withYoutubeCoverage(it.args)) }
         user.forEach { merged[it.id] = it }
         val list = merged.values.toList().distinctBy { it.id }.takeUnless { it.isEmpty() }
             ?: loadLegacy(context).distinctBy { it.id }
@@ -104,6 +104,7 @@ object BaseStrategies {
     fun dynamic(context: Context): BaseStrategy? =
         runCatching { File(context.filesDir, DYNAMIC_FILE).takeIf { it.isFile }?.readText() }
             .getOrNull()?.let { parse(it).firstOrNull { s -> s.id == BaseMlAnalyzer.DYNAMIC_ID } }
+            ?.let { it.copy(args = BaseBuiltins.withYoutubeCoverage(it.args)) }
 
 
     fun saveAutopilot(context: Context, strategy: BaseStrategy) {

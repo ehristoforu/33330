@@ -1,13 +1,15 @@
 package dev.framecraft.app.base.autopilot
 
+import dev.framecraft.app.base.BaseBuiltins
 import dev.framecraft.app.base.StrategyOperatorCatalog
 
 object AutopilotSynthesizer {
-    private const val ANTI_16KB_GROUP = "--wssize 1024:2097152 -Y -r1+sm -s0+sm -s3+s"
-    private const val MSS_ANTI_16KB_GROUP = "--wssize 1024:2097152 -r1+s -r1+sm -s0+s -s0+sm -s0+se -d1 -s0+sm -s3+s --no-drop-sack"
-    private const val DISORDER_FALLBACK = "-r1+sm -d1 -s0+sm -s3+s"
-    private const val ROSTELECOM_FALLBACK = "-r1+s -r1+sm -s0+sm --hostfakesplit midsld,disorder -n mail.ru"
-    private const val DISOOB_RESCUE = "-q1 -t1 -r1+s"
+    private const val TLS_HEAD = "-Kt -V443 "
+    private const val ANTI_16KB_GROUP = TLS_HEAD + "--wssize 1024:2097152 -Y -r1+sm -s0+sm -s3+s"
+    private const val MSS_ANTI_16KB_GROUP = TLS_HEAD + "--wssize 1024:2097152 -r1+s -r1+sm -s0+s -s0+sm -s0+se -d1 -s0+sm -s3+s --no-drop-sack"
+    private const val DISORDER_FALLBACK = TLS_HEAD + "-r1+sm -d1 -s0+sm -s3+s"
+    private const val ROSTELECOM_FALLBACK = TLS_HEAD + "-r1+s -r1+sm -s0+sm --hostfakesplit midsld,disorder -n mail.ru"
+    private const val DISOOB_RESCUE = TLS_HEAD + "-q1 -t1 -r1+s"
     private const val MAX_GROUPS = 4
 
     fun synthesize(
@@ -31,6 +33,7 @@ object AutopilotSynthesizer {
         val best = winners.sortedWith(
             compareByDescending<ProbeObservation> { it.pqOk }
                 .thenByDescending { if (hasNonOobPq || hasNonOobAny) !AutopilotAnalyzer.isOobArgs(it.args) else true }
+                .thenByDescending { AutopilotAnalyzer.hasYoutubeFilter(it.args) }
                 .thenByDescending { if (preferFakePrimary) AutopilotAnalyzer.hasFake(it.args) else true }
                 .thenByDescending { if (preferMobileDisorder) AutopilotAnalyzer.hasDisorder(it.args) else true }
                 .thenByDescending { it.bytes }
@@ -63,7 +66,7 @@ object AutopilotSynthesizer {
             val anti = if (profile.shaper16kbDetected) " --wssize 1024:2097152" else ""
             val mods = if (isMobile || operator?.prefersFakePrimary == true) "-Q orig,rand,rndsni" else "-Q orig,rand"
             addGroup(
-                "-f-1 -r1+s --autottl 2:$minTtl-${profile.safeFakeTtlMax} -n www.google.com $mods$anti",
+                TLS_HEAD + "-f-1 -r1+s --autottl 2:$minTtl-${profile.safeFakeTtlMax} -n www.google.com $mods$anti",
                 "chameleon",
             )
         }
@@ -80,7 +83,10 @@ object AutopilotSynthesizer {
             val anti = if (profile.shaper16kbDetected) " --wssize 1024:2097152" else ""
             addGroup("$DISOOB_RESCUE$anti", "disoob")
         }
-        val dsl = groups.joinToString(" -At,r,s ")
+        val structured = Regex("(^|\\s)(-K[trhudq]|-An\\b|-T\\d|-V\\d|--filter)").containsMatchIn(best.args)
+        val youtubeFiltered = AutopilotAnalyzer.hasYoutubeFilter(best.args)
+        val head = if (structured && !youtubeFiltered) BaseBuiltins.youtubeHead(isMobile) + " -An " else ""
+        val dsl = head + groups.joinToString(" -At,r,s ")
         val preset = when {
             profile.shaper16kbDetected -> "aggressive16kb"
             isMobile -> if (operator?.prefersFakePrimary == true) "mobile_chameleon" else "mobile"

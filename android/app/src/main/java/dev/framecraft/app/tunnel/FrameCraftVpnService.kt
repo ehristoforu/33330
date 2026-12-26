@@ -32,6 +32,7 @@ import dev.framecraft.app.base.BaseMlAnalyzer
 import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.base.BaseStrategy
+import dev.framecraft.app.base.autopilot.AutopilotAnalyzer
 import dev.framecraft.app.base.autopilot.AutopilotController
 import dev.framecraft.app.base.MirrlyEngine
 import dev.framecraft.app.base.TgProxy
@@ -1124,7 +1125,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         st
                     }
                 }
-                val strategy = preferred
+                val strategy = (if (auto) autoBaseStrategy(s, wifi) else null)
+                    ?: preferred
                     ?: BaseStrategies.candidates(this).firstOrNull { it.enabled && it.args.isNotEmpty() }
                 if (strategy == null) {
                     failBaseOrHybrid("нет доступных стратегий")
@@ -1182,6 +1184,35 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     }
 
     private fun baseStale(session: Int): Boolean = session != baseSession || stopping
+
+    private fun autoBaseStrategy(s: AppSettings, wifi: Boolean): BaseStrategy? {
+        BaseStrategies.byId(this, AutopilotController.SYNTH_ID)
+            ?.takeIf { it.enabled && it.args.isNotEmpty() && AutopilotAnalyzer.hasYoutubeFilter(it.command) }
+            ?.let { return it }
+        val isMobile = !wifi
+        val cached = runCatching {
+            val netKey = AutopilotAnalyzer.networkKey(this, isMobile)
+            val isp = AutopilotAnalyzer.ispTag(this, isMobile)
+            AutopilotController.cached(this, netKey, isp)
+        }.getOrNull()
+        if (cached != null && cached.args.isNotBlank() && AutopilotAnalyzer.hasYoutubeFilter(cached.args)) {
+            return BaseStrategy(
+                id = cached.strategyId.ifBlank { AutopilotController.SYNTH_ID },
+                name = cached.label.ifBlank { "Авто" },
+                description = "Кэш авто · ${AutopilotAnalyzer.profileLabel(cached.tspuProfile)}",
+                tags = listOf("auto", "cache"),
+                protocol = "any",
+                sni = "www.youtube.com",
+                weight = 300,
+                args = BaseStrategies.splitArgs(cached.args),
+            )
+        }
+        val stored = resolveBaseStrategy(BaseSmartPicker.storedId(s, wifi))
+        if (stored != null) return stored
+        val dynamic = runCatching { BaseMlAnalyzer.refresh(this, probeReachability = false) }.getOrNull()
+            ?.takeIf { it.enabled && it.args.isNotEmpty() }
+        return dynamic ?: resolveBaseStrategy("preset-youtube")
+    }
 
     private fun resolveBaseStrategy(id: String): BaseStrategy? {
         if (id.startsWith("cmd:")) {
@@ -1454,7 +1485,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             val own = (listOfNotNull(dynamic) + BaseStrategies.candidates(this))
                 .filter { it.id != currentId && it.enabled && it.args.isNotEmpty() }
                 .distinctBy { it.id }
-                .sortedByDescending { it.weight }
+                .sortedWith(
+                    compareByDescending<BaseStrategy> { AutopilotAnalyzer.hasYoutubeFilter(it.command) }
+                        .thenByDescending { it.weight },
+                )
                 .take(8)
             val reserves = BaseCatalog.reserveCandidates(this)
                 .filter { it.id != currentId && it.id !in own.map { ownStrategy -> ownStrategy.id } }

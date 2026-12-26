@@ -35,7 +35,8 @@ object BaseMlTemplates {
                 "-Kt", "-V443", "--hostfakesplit", "midsld,disorder", "-n", "mail.ru",
             )
         }
-        return tuning + quic + discord + http + tls
+        val youtube = BaseStrategies.splitArgs(BaseBuiltins.YOUTUBE_TLS) + "-An"
+        return tuning + quic + discord + http + youtube + tls
     }
 
     private fun mobileTls(

@@ -213,6 +213,7 @@ object BaseEngine {
             .distinctBy { it.id }
             .sortedWith(
                 compareByDescending<BaseStrategy> { cached?.strategyId == it.id }
+                    .thenByDescending { AutopilotAnalyzer.hasYoutubeFilter(it.command) }
                     .thenByDescending { it.id == BaseMlAnalyzer.DYNAMIC_ID }
                     .thenByDescending { StrategyOperatorCatalog.affinity(it, operator, !isMobile) }
                     .thenByDescending { it.weight },

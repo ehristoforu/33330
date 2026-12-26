@@ -140,6 +140,24 @@ class AutopilotTest {
     }
 
     @Test
+    fun structuredWinnerKeepsYoutubeCascadeThroughSynthesisAndGenome() {
+        val obs = listOf(
+            ok("flow", "-T2:16384 -Kq --drop-quic -An -Kt -V443 -r1+s -At,r,s"),
+        )
+        val plan = AutopilotSynthesizer.synthesize(obs, 54, isMobile = false)
+        assertNotNull(plan)
+        val dsl = plan!!.dslArgs
+        assertTrue(dsl.contains("-H googlevideo.com,youtube.com"))
+        val learner = AutopilotGenomeLearner()
+        learner.reset(dsl, operatorKey = "tele2", fakePrimary = true)
+        learner.evaluate(0, 0, 0)
+        val decision = learner.evaluate(512, 0, 4_000)
+        assertTrue(decision.changed)
+        assertTrue(decision.dslArgs!!.contains("-H googlevideo.com,youtube.com"))
+        assertTrue(decision.dslArgs!!.contains("rndsni"))
+    }
+
+    @Test
     fun tripletStoreRoundTripsAndExpiresFailures() {
         val store = AutopilotTripletStore()
         val rec = AutopilotTriplet(

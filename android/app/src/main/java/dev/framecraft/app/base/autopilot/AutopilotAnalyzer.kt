@@ -72,6 +72,9 @@ object AutopilotAnalyzer {
         return Regex("(^|\\s)(-d\\S*|--disorder|--multidisorder|--hostfakesplit)(\\s|$)").containsMatchIn(args)
     }
 
+    fun hasYoutubeFilter(args: String): Boolean =
+        Regex("(^|\\s)-H\\s+\\S*youtube\\.com").containsMatchIn(args)
+
     fun hasFake(args: String): Boolean {
         return Regex("(^|\\s)(-f\\S*|--fake|--chameleon)(\\s|$)").containsMatchIn(args)
     }
