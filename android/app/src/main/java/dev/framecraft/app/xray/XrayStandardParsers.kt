@@ -9,7 +9,7 @@ object XrayStandardParsers {
     internal fun parseVmessStrict(link: String): XrayParsedNode? {
         val payload = link.trim().removePrefix("vmess://").substringBefore('#')
         val decoded = XrayLinks.decodeBase64(payload)
-        if (decoded != null && decoded.trim().startsWith("{")) {
+        return if (decoded != null && decoded.trim().startsWith("{")) {
             val obj = JSONObject(decoded)
             val server = obj.optString("add").trim().trim('[', ']')
             val port = obj.opt("port")?.toString()?.toIntOrNull() ?: return null
