@@ -4,9 +4,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object XrayStandardParsers {
-    fun parseVmess(link: String): XrayParsedNode? = runCatching { parseVmessStrict(link) }.getOrNull()
+    fun parseVmess(link: String): XrayParsedNode? = runCatching { parseVmessBody(link) }.getOrNull()
 
-    internal fun parseVmessStrict(link: String): XrayParsedNode? {
+    private fun parseVmessBody(link: String): XrayParsedNode? {
         val payload = link.trim().removePrefix("vmess://").substringBefore('#')
         val decoded = XrayLinks.decodeBase64(payload)
         return if (decoded != null && decoded.trim().startsWith("{")) {
@@ -32,12 +32,13 @@ object XrayStandardParsers {
                 else -> return null
             }
             val tlsMode = obj.optString("tls").trim().lowercase()
+            val allowInsecure: Any? = obj.opt("allowInsecure") ?: obj.opt("insecure")
             val tls = if (tlsMode == "tls" || tlsMode == "reality") baseTls(
                 XrayLinkParts("vmess", "", server, port, "", mapOf(
                     "sni" to obj.optString("sni"),
                     "alpn" to obj.optString("alpn"),
                     "fp" to obj.optString("fp"),
-                    "allowInsecure" to (obj.opt("allowInsecure") ?: obj.opt("insecure")).toString(),
+                    "allowInsecure" to (allowInsecure?.toString() ?: ""),
                 ), ""),
             ) else null
             val out = outbound("vmess", server, port)

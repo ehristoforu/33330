@@ -92,24 +92,6 @@ class XrayLinksTest {
             .put("tls", "tls")
             .toString()
         val vmessLink = "vmess://" + Base64.getEncoder().encodeToString(vmessV2.toByteArray())
-        val decoded = XrayLinks.decodeBase64(vmessLink.removePrefix("vmess://"))
-        assertEquals("decoded", true, decoded != null)
-        assertEquals("json-start", true, decoded!!.trim().startsWith("{"))
-        val obj = JSONObject(decoded)
-        assertEquals("add", "v.example.com", obj.optString("add"))
-        assertEquals("port", "443", obj.opt("port")?.toString())
-        val strict = runCatching { XrayStandardParsers.parseVmessStrict(vmessLink) }
-        if (strict.isFailure) {
-            when (val e = strict.exceptionOrNull()) {
-                is org.json.JSONException -> assertEquals("json-error", 0, 1)
-                is NullPointerException -> assertEquals("npe", 0, 1)
-                is IllegalArgumentException -> assertEquals("illegal-arg", 0, 1)
-                is ClassCastException -> assertEquals("class-cast", 0, 1)
-                is NoSuchMethodError -> assertEquals("no-such-method", 0, 1)
-                else -> assertEquals("other", 0, 1)
-            }
-        }
-        assertEquals("direct", "vmess", strict.getOrNull()?.protocol)
         val nodes = XrayLinks.parseSubscription(vmessLink)
         assertEquals(1, nodes.size)
         val json = JSONObject(nodes.first().configJson)
