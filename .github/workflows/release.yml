@@ -39,7 +39,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: '1.27.5'
           cache: true
           cache-dependency-path: go.sum
 
@@ -70,7 +70,7 @@ jobs:
           path: |
             android/app/src/main/jniLibs
             android/app/src/main/assets/carrier-licenses
-          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
+          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/xray-core/**', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
 
       - name: Install NDK
         run: |

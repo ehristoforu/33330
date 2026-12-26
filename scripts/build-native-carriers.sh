@@ -24,6 +24,7 @@ GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_csqttr.sh "$ABI"
 GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_csqtt_compat.sh "$ABI"
 GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_jorey.sh "$ABI"
 GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_tots.sh "$ABI"
+GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_xray_core.sh "$ABI"
 
 LIBS_OUT="$ROOT/android/app/src/main/jniLibs/$ABI"
 LIC_OUT="$ROOT/android/app/src/main/assets/carrier-licenses"
@@ -32,7 +33,8 @@ for d in "$ROOT/native/deployment/carriers/$ABI" "$ROOT/native/deployment/dns/$A
   "$ROOT/native/deployment/sstp/$ABI" "$ROOT/native/deployment/mrtt/$ABI" \
   "$ROOT/native/deployment/freeturn/$ABI" "$ROOT/native/deployment/aivpn/$ABI" \
   "$ROOT/native/deployment/csqttr/$ABI" "$ROOT/native/deployment/csqtt-compat/$ABI" \
-  "$ROOT/native/deployment/jorey/$ABI" "$ROOT/native/deployment/tots/$ABI"; do
+  "$ROOT/native/deployment/jorey/$ABI" "$ROOT/native/deployment/tots/$ABI" \
+  "$ROOT/native/deployment/xray/$ABI"; do
   [[ -d "$d" ]] || continue
   for f in "$d"/*.so; do
     [[ -f "$f" ]] || continue
