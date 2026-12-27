@@ -31,14 +31,23 @@ import java.util.Locale
 @Composable
 internal fun ExitCountriesSection(
     selectedRaw: String,
+    exclude: Boolean,
+    checkSeconds: Int,
     enabled: Boolean,
     onSave: (String) -> Unit,
+    onExclude: (Boolean) -> Unit,
+    onCheckSeconds: (Int) -> Unit,
 ) {
     val selected = remember(selectedRaw) { BaseExitPolicy.parse(selectedRaw) }
     var picker by remember { mutableStateOf(false) }
+    var intervalText by remember(checkSeconds) { mutableStateOf(checkSeconds.toString()) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Страны выхода", style = MaterialTheme.typography.labelMedium)
-        HintText("Авто — без ограничений. Выбранные страны — только они, выход проверяется через туннель.", maxLines = 2)
+        HintText(
+            if (exclude) "Авто — без ограничений. Выбранные страны исключаются из выхода, проверка идёт через туннель."
+            else "Авто — без ограничений. Выход только в выбранных странах, проверка идёт через туннель.",
+            maxLines = 2,
+        )
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -53,12 +62,30 @@ internal fun ExitCountriesSection(
         }
         if (selected.isNotEmpty()) {
             Text(
-                "Допустимо: ${BaseExitPolicy.label(selected)}",
+                (if (exclude) "Исключено: " else "Допустимо: ") + BaseExitPolicy.label(selected),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 2,
             )
         }
+        SwitchRow(
+            title = "Исключить выбранные страны",
+            checked = exclude,
+            enabled = enabled,
+            onChange = onExclude,
+        )
+        OutlinedTextField(
+            value = intervalText,
+            onValueChange = { raw ->
+                val digits = raw.filter { it.isDigit() }.take(5)
+                intervalText = digits
+                digits.toIntOrNull()?.let { onCheckSeconds(BaseExitPolicy.normalizeCheckSeconds(it)) }
+            },
+            enabled = enabled,
+            label = { Text("Интервал проверки страны, с") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
     if (picker) {
         ExitCountriesDialog(

@@ -328,6 +328,8 @@ data class AppSettings(
     val awgI1Preset: String = "auto",
     val warpIpv4Only: Boolean = false,
     val baseExitCountries: String = "",
+    val baseExitCountriesExclude: Boolean = false,
+    val baseExitCheckSeconds: Int = 60,
     val protonServerId: String = "",
     val protonServerCountry: String = "",
     val protonProtocol: String = "auto",
@@ -524,6 +526,8 @@ data class AppConfig(
             put("awgI1Preset", settings.awgI1Preset)
             put("warpIpv4Only", settings.warpIpv4Only)
             put("baseExitCountries", settings.baseExitCountries)
+            put("baseExitCountriesExclude", settings.baseExitCountriesExclude)
+            put("baseExitCheckSeconds", settings.baseExitCheckSeconds)
             put("protonServerId", settings.protonServerId)
             put("protonServerCountry", settings.protonServerCountry)
             put("protonProtocol", settings.protonProtocol)
@@ -746,6 +750,10 @@ data class AppConfig(
                     warpIpv4Only = s.optBoolean("warpIpv4Only", false),
                     baseExitCountries = dev.framecraft.app.connect.BaseExitPolicy.serialize(
                         dev.framecraft.app.connect.BaseExitPolicy.parse(s.optString("baseExitCountries", "")),
+                    ),
+                    baseExitCountriesExclude = s.optBoolean("baseExitCountriesExclude", false),
+                    baseExitCheckSeconds = dev.framecraft.app.connect.BaseExitPolicy.normalizeCheckSeconds(
+                        s.optInt("baseExitCheckSeconds", 60),
                     ),
                     protonServerId = s.optString("protonServerId", "").trim().take(160),
                     protonServerCountry = s.optString("protonServerCountry", "").trim().uppercase()

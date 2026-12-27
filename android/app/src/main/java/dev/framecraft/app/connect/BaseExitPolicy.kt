@@ -2,7 +2,33 @@ package dev.framecraft.app.connect
 
 import java.util.Locale
 
+data class ExitPolicy(
+    val allow: List<String>,
+    val deny: List<String>,
+    val intervalMs: Long,
+) {
+    val active: Boolean get() = allow.isNotEmpty() || deny.isNotEmpty()
+
+    fun accepts(exitCountry: String): Boolean {
+        if (!active) return true
+        val code = exitCountry.trim().uppercase(Locale.ROOT)
+        if (code.isEmpty()) return false
+        if (code in deny) return false
+        return allow.isEmpty() || code in allow
+    }
+
+    fun describe(): String = when {
+        deny.isNotEmpty() -> "кроме ${deny.joinToString(", ")}"
+        allow.isNotEmpty() -> "только ${allow.joinToString(", ")}"
+        else -> "Авто"
+    }
+}
+
 object BaseExitPolicy {
+    const val DEFAULT_CHECK_SECONDS = 60
+    const val MIN_CHECK_SECONDS = 1
+    const val MAX_CHECK_SECONDS = 86_400
+
     private val ruLocale: Locale = Locale.Builder().setLanguage("ru").build()
 
     fun parse(raw: String): List<String> =
@@ -22,6 +48,22 @@ object BaseExitPolicy {
 
     fun label(selected: List<String>): String =
         if (selected.isEmpty()) "Авто" else selected.joinToString(", ")
+
+    fun normalizeCheckSeconds(seconds: Int): Int =
+        if (seconds <= 0) DEFAULT_CHECK_SECONDS else seconds.coerceIn(MIN_CHECK_SECONDS, MAX_CHECK_SECONDS)
+
+    fun parsePolicy(selectedRaw: String, exclude: Boolean, checkSeconds: Int): ExitPolicy {
+        val body = selectedRaw.trim().trimStart('=')
+        val negated = body.startsWith("!")
+        val codes = parse(body.trimStart('!'))
+        val deny = if (exclude || (negated && codes.isNotEmpty())) codes else emptyList()
+        val allow = if (deny.isEmpty()) codes else emptyList()
+        return ExitPolicy(
+            allow = allow,
+            deny = deny,
+            intervalMs = normalizeCheckSeconds(checkSeconds) * 1000L,
+        )
+    }
 
     fun countryName(code: String): String {
         val clean = code.trim().uppercase(Locale.ROOT)

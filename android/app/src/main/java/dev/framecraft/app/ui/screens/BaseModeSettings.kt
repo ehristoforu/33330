@@ -80,8 +80,12 @@ internal fun ModeAdvancedSettings(
         if (mode in setOf(BaseModeCatalog.AUTOWARP, BaseModeCatalog.MASQUE, BaseModeCatalog.AUTO, BaseModeCatalog.HYBRID)) {
             ExitCountriesSection(
                 selectedRaw = settings.baseExitCountries,
+                exclude = settings.baseExitCountriesExclude,
+                checkSeconds = settings.baseExitCheckSeconds,
                 enabled = enabled,
                 onSave = { value -> onSave { it.copy(baseExitCountries = value) } },
+                onExclude = { value -> onSave { it.copy(baseExitCountriesExclude = value) } },
+                onCheckSeconds = { value -> onSave { it.copy(baseExitCheckSeconds = value) } },
             )
         }
         if (mode == BaseModeCatalog.MASQUE) {

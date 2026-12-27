@@ -18,17 +18,19 @@ object ExitLocation {
 
     fun parseLoc(body: String): String = ProbePolicy.parseTrace(body).second
 
-    fun lookupThroughVpn(context: Context, attempts: Int = 2, timeoutMs: Int = 4500): String? {
-        val network = vpnNetwork(context)
+    fun lookupThroughVpn(context: Context, attempts: Int = 2, timeoutMs: Int = 4500, strict: Boolean = false): String? {
         repeat(attempts.coerceAtLeast(1)) {
+            val network = vpnNetwork(context)
             if (network != null) {
                 val viaNetwork = runCatching { fetchViaNetwork(network, timeoutMs) }.getOrNull()
                 if (!viaNetwork.isNullOrBlank()) return viaNetwork
                 val viaSocket = runCatching { fetchViaBoundSocket(network, timeoutMs) }.getOrNull()
                 if (!viaSocket.isNullOrBlank()) return viaSocket
             }
-            val plain = runCatching { fetchPlain(timeoutMs) }.getOrNull()
-            if (!plain.isNullOrBlank()) return plain
+            if (!strict) {
+                val plain = runCatching { fetchPlain(timeoutMs) }.getOrNull()
+                if (!plain.isNullOrBlank()) return plain
+            }
             runCatching { Thread.sleep(350) }
         }
         return null

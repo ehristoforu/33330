@@ -409,14 +409,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         fatal(reason)
     }
 
-    private fun failExitPolicy(reason: String) {
-        CoreController.failPipeline()
-        CoreController.log("FATAL: $reason")
-        updateNotification("Ошибка: $reason")
-        setDesiredRunning(this, false)
-        stopTunnel(preserveError = true)
-        if (currentSettings().killSwitch && startBlocker()) return
-        stopSelf()
+    private fun reconnectExit(reason: String) {
+        if (stopping || userStopped) return
+        CoreController.log("[mode] $reason")
+        stopTunnel(preserveError = false)
+        scheduleReconnect(reason)
     }
 
     private fun openModeTun(
@@ -615,17 +612,19 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     failDirectOrHybrid(mode, "$label: нет рукопожатия" + if (detail.isNotBlank()) " · $detail" else "")
                     return@thread
                 }
-                val exitPolicy = BaseExitPolicy.parse(s.baseExitCountries)
-                if (exitPolicy.isNotEmpty()) {
-                    val exit = ExitLocation.lookupThroughVpn(this, attempts = 4, timeoutMs = 5000)
+                val exitPolicy = BaseExitPolicy.parsePolicy(
+                    s.baseExitCountries,
+                    s.baseExitCountriesExclude,
+                    s.baseExitCheckSeconds,
+                )
+                if (exitPolicy.active) {
+                    val exit = ExitLocation.lookupThroughVpn(this, attempts = 4, timeoutMs = 5000, strict = true)
                     if (exit == null) {
-                        WarpEngine.stop()
-                        failDirectOrHybrid(mode, "$label: не удалось определить страну выхода")
+                        reconnectExit("$label: не удалось определить страну выхода")
                         return@thread
                     }
-                    if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
-                        WarpEngine.stop()
-                        failExitPolicy("$label: страна выхода $exit не в списке (нужно: ${BaseExitPolicy.label(exitPolicy)})")
+                    if (!exitPolicy.accepts(exit)) {
+                        reconnectExit("$label: страна выхода $exit не подходит (${exitPolicy.describe()})")
                         return@thread
                     }
                     CoreController.log("[mode] $label: страна выхода $exit")
@@ -637,25 +636,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 CoreController.log("[mode] $label подключён · $endpointSeen · $address")
                 watchdog = thread(name = "framecraft-mode-watch", isDaemon = true) {
                     var lastExitCheck = System.currentTimeMillis()
-                    var exitUnreadable = 0
                     while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
                         if (!sleepQuietly(1500)) break
-                        if (exitPolicy.isEmpty() || stopping || baseStale(session)) continue
+                        if (!exitPolicy.active || stopping || baseStale(session)) continue
                         val now = System.currentTimeMillis()
-                        if (now - lastExitCheck < EXIT_CHECK_INTERVAL_MS) continue
+                        if (now - lastExitCheck < exitPolicy.intervalMs) continue
                         lastExitCheck = now
-                        val exit = ExitLocation.lookupThroughVpn(this)
-                        if (exit == null) {
-                            exitUnreadable++
-                            if (exitUnreadable >= 2) {
-                                failDirectOrHybrid(mode, "$label: не удалось определить страну выхода")
-                                break
-                            }
-                            continue
-                        }
-                        exitUnreadable = 0
-                        if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
-                            failExitPolicy("$label: страна выхода изменилась на $exit (нужно: ${BaseExitPolicy.label(exitPolicy)})")
+                        val exit = ExitLocation.lookupThroughVpn(this, strict = true)
+                        if (exit == null) continue
+                        if (!exitPolicy.accepts(exit)) {
+                            reconnectExit("$label: страна выхода изменилась на $exit (${exitPolicy.describe()})")
                             break
                         }
                     }
@@ -933,17 +923,19 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     WarpEngine.stopMasque()
                     return@thread
                 }
-                val exitPolicy = BaseExitPolicy.parse(s.baseExitCountries)
-                if (exitPolicy.isNotEmpty()) {
-                    val exit = ExitLocation.lookupThroughVpn(this, attempts = 4, timeoutMs = 5000)
+                val exitPolicy = BaseExitPolicy.parsePolicy(
+                    s.baseExitCountries,
+                    s.baseExitCountriesExclude,
+                    s.baseExitCheckSeconds,
+                )
+                if (exitPolicy.active) {
+                    val exit = ExitLocation.lookupThroughVpn(this, attempts = 4, timeoutMs = 5000, strict = true)
                     if (exit == null) {
-                        WarpEngine.stopMasque()
-                        failMasqueOrHybrid("MASQUE: не удалось определить страну выхода")
+                        reconnectExit("MASQUE: не удалось определить страну выхода")
                         return@thread
                     }
-                    if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
-                        WarpEngine.stopMasque()
-                        failExitPolicy("MASQUE: страна выхода $exit не в списке (нужно: ${BaseExitPolicy.label(exitPolicy)})")
+                    if (!exitPolicy.accepts(exit)) {
+                        reconnectExit("MASQUE: страна выхода $exit не подходит (${exitPolicy.describe()})")
                         return@thread
                     }
                     CoreController.log("[mode] MASQUE: страна выхода $exit")
@@ -958,25 +950,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (s.probeEnabled && s.autoProbeAfterConnect) scheduleDirectProbe()
                 watchdog = thread(name = "framecraft-masque-watch", isDaemon = true) {
                     var lastExitCheck = System.currentTimeMillis()
-                    var exitUnreadable = 0
                     while (!stopping && modeOn && !baseStale(session)) {
                         if (!sleepQuietly(3000)) break
                         if (stopping || baseStale(session) || !modeOn) break
-                        if (exitPolicy.isNotEmpty() && System.currentTimeMillis() - lastExitCheck >= EXIT_CHECK_INTERVAL_MS) {
+                        if (exitPolicy.active && System.currentTimeMillis() - lastExitCheck >= exitPolicy.intervalMs) {
                             lastExitCheck = System.currentTimeMillis()
-                            val exit = ExitLocation.lookupThroughVpn(this)
-                            if (exit == null) {
-                                exitUnreadable++
-                                if (exitUnreadable >= 2) {
-                                    failMasqueOrHybrid("MASQUE: не удалось определить страну выхода")
-                                    break
-                                }
-                            } else {
-                                exitUnreadable = 0
-                                if (!BaseExitPolicy.accepts(exitPolicy, exit)) {
-                                    failExitPolicy("MASQUE: страна выхода изменилась на $exit (нужно: ${BaseExitPolicy.label(exitPolicy)})")
-                                    break
-                                }
+                            val exit = ExitLocation.lookupThroughVpn(this, strict = true)
+                            if (exit != null && !exitPolicy.accepts(exit)) {
+                                reconnectExit("MASQUE: страна выхода изменилась на $exit (${exitPolicy.describe()})")
+                                break
                             }
                         }
                         val status = runCatching { org.json.JSONObject(WarpEngine.masqueStatusJson()) }.getOrNull() ?: continue
@@ -3190,7 +3172,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         private const val BASE_MTU = 1500
         private const val DELAY_FD_LISTEN_MS = 150L
         private const val NATIVE_FD_LISTEN_MS = 150L
-        private const val EXIT_CHECK_INTERVAL_MS = 60_000L
         private const val CHANNEL = "framecraft_vpn"
         private const val NOTIF_ID = 42
         private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
