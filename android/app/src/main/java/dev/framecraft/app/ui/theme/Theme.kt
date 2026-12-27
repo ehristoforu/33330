@@ -31,11 +31,11 @@ private fun Context.findActivity(): Activity? {
 }
 
 val FrameCraftShapes = Shapes(
-    extraSmall = AppShapes.sm,
-    small = AppShapes.all(12.dp),
-    medium = AppShapes.md,
-    large = AppShapes.lg,
-    extraLarge = AppShapes.alert,
+    extraSmall = SuperellipseCornerShape(8.dp),
+    small = SuperellipseCornerShape(12.dp),
+    medium = SuperellipseCornerShape(16.dp),
+    large = SuperellipseCornerShape(20.dp),
+    extraLarge = SuperellipseCornerShape(34.dp),
 )
 
 private fun textStyle(size: Int, leading: Int, weight: FontWeight) = TextStyle(

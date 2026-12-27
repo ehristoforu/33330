@@ -64,7 +64,7 @@ fun frameCraftColorScheme(
     else -> labColor(
         l = if (dark) (seed.l + 6.0).coerceIn(60.0, 82.0) else seed.l.coerceIn(42.0, 60.0),
         chroma = min(chroma, 95.0),
-        hue = hue,
+        hueDeg = hue,
     )
   }
   val onSeedPrimary = when (style) {

@@ -1,6 +1,8 @@
 package dev.framecraft.app.ui.theme
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -34,44 +36,78 @@ class SuperellipseShape(
       layoutDirection: LayoutDirection,
       density: Density,
   ): Outline {
-    val limit = min(size.width, size.height) / 2f
-    val radius = with(density) { corner.toPx() }.coerceIn(0f, limit)
-    if (radius <= 0f) return Outline.Rectangle(Rect(Offset.Zero, size))
-    val path = Path()
-    if (radius >= limit) {
-      path.addRoundRect(
-          RoundRect(Rect(Offset.Zero, size), CornerRadius(limit, limit)),
-      )
-      return Outline.Generic(path)
-    }
-    val width = size.width
-    val height = size.height
-    val power = (2f / exponent).toDouble()
-    val steps = 10
-    fun arc(cx: Float, cy: Float, startDeg: Double) {
-      for (i in 1..steps) {
-        val angle = Math.toRadians(startDeg + 90.0 * i / steps)
-        val offsetX = (radius * signedPow(cos(angle), power)).toFloat()
-        val offsetY = (radius * signedPow(sin(angle), power)).toFloat()
-        path.lineTo(cx + offsetX, cy + offsetY)
-      }
-    }
-    path.moveTo(radius, 0f)
-    path.lineTo(width - radius, 0f)
-    arc(width - radius, radius, -90.0)
-    path.lineTo(width, height - radius)
-    arc(width - radius, height - radius, 0.0)
-    path.lineTo(radius, height)
-    arc(radius, height - radius, 90.0)
-    path.lineTo(0f, radius)
-    arc(radius, radius, 180.0)
-    path.close()
-    return Outline.Generic(path)
+    val radius = with(density) { corner.toPx() }
+    return superellipseOutline(size, radius, exponent)
+  }
+}
+
+class SuperellipseCornerShape(
+    private val corner: Dp,
+    private val exponent: Float = 4f,
+) : CornerBasedShape(
+    CornerSize(corner),
+    CornerSize(corner),
+    CornerSize(corner),
+    CornerSize(corner),
+) {
+  override fun createOutline(
+      size: Size,
+      topStart: Float,
+      topEnd: Float,
+      bottomEnd: Float,
+      bottomStart: Float,
+      layoutDirection: LayoutDirection,
+  ): Outline {
+    val radius = minOf(topStart, topEnd, bottomEnd, bottomStart)
+    return superellipseOutline(size, radius, exponent)
   }
 
-  private fun signedPow(value: Double, power: Double): Double =
-      sign(value) * abs(value).pow(power)
+  override fun copy(
+      topStart: CornerSize,
+      topEnd: CornerSize,
+      bottomEnd: CornerSize,
+      bottomStart: CornerSize,
+  ): CornerBasedShape = SuperellipseCornerShape(corner, exponent)
 }
+
+private fun superellipseOutline(size: Size, rawRadius: Float, exponent: Float): Outline {
+  val limit = min(size.width, size.height) / 2f
+  val radius = rawRadius.coerceIn(0f, limit)
+  if (radius <= 0f) return Outline.Rectangle(Rect(Offset.Zero, size))
+  val path = Path()
+  if (radius >= limit) {
+    path.addRoundRect(
+        RoundRect(Rect(Offset.Zero, size), CornerRadius(limit, limit)),
+    )
+    return Outline.Generic(path)
+  }
+  val width = size.width
+  val height = size.height
+  val power = (2f / exponent).toDouble()
+  val steps = 10
+  fun arc(cx: Float, cy: Float, startDeg: Double) {
+    for (i in 1..steps) {
+      val angle = Math.toRadians(startDeg + 90.0 * i / steps)
+      val offsetX = (radius * signedPow(cos(angle), power)).toFloat()
+      val offsetY = (radius * signedPow(sin(angle), power)).toFloat()
+      path.lineTo(cx + offsetX, cy + offsetY)
+    }
+  }
+  path.moveTo(radius, 0f)
+  path.lineTo(width - radius, 0f)
+  arc(width - radius, radius, -90.0)
+  path.lineTo(width, height - radius)
+  arc(width - radius, height - radius, 0.0)
+  path.lineTo(radius, height)
+  arc(radius, height - radius, 90.0)
+  path.lineTo(0f, radius)
+  arc(radius, radius, 180.0)
+  path.close()
+  return Outline.Generic(path)
+}
+
+private fun signedPow(value: Double, power: Double): Double =
+    sign(value) * abs(value).pow(power)
 
 object AppShapes {
   val xs: Shape = SuperellipseShape(4.dp)
