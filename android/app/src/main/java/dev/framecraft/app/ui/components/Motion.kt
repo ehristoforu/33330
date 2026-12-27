@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.ui.theme.AppMotion
 
@@ -120,11 +121,12 @@ fun TabTransition(
                     fadeOut(tween(AppMotion.MID_MS, easing = AppMotion.standard))
             } else {
                 val forward = targetState > initialState
-                val spec = tween<Float>(AppMotion.COMMON_MS, easing = AppMotion.easeOut)
-                val enter = slideInHorizontally(spec) { width -> if (forward) width else -width } +
-                    fadeIn(spec)
-                val exit = slideOutHorizontally(spec) { width -> if (forward) -width else width } +
-                    fadeOut(spec)
+                val slideSpec = tween<IntOffset>(AppMotion.COMMON_MS, easing = AppMotion.easeOut)
+                val fadeSpec = tween<Float>(AppMotion.COMMON_MS, easing = AppMotion.easeOut)
+                val enter = slideInHorizontally(slideSpec) { width -> if (forward) width else -width } +
+                    fadeIn(fadeSpec)
+                val exit = slideOutHorizontally(slideSpec) { width -> if (forward) -width else width } +
+                    fadeOut(fadeSpec)
                 enter togetherWith exit
             }
         },
