@@ -701,30 +701,23 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val clientKey = ProtonService.ensureClientKey(this)
                     .getOrElse { error("Proton VPN: ${it.message ?: "сертификат не получен"}") }
                 if (baseStale(session)) return@thread
-                val probeProtocols = buildList {
-                    add(variants.first())
-                    if (variants.first() != ProtonProtocol.WG) add(ProtonProtocol.WG)
-                }
+                val probeProtocol = variants.first()
                 var picked: ProtonServer? = null
                 var pickedProtocol: ProtonProtocol? = null
-                for (probeProtocol in probeProtocols) {
-                    if (stopping || baseStale(session)) return@thread
-                    CoreController.log("[mode] Proton: подбор IP · ${candidates.size} серверов · ${probeProtocol.label}")
-                    val payloads = candidates.map { ProtonConfigBuilder.build(it, clientKey, s, probeProtocol) }
-                    val hit = ProtonProbe.probeMany(this, payloads, timeoutMs = 2400L, concurrency = 12) {
-                        stopping || baseStale(session)
-                    }.getOrNull()
-                    if (stopping || baseStale(session)) return@thread
-                    if (hit != null) {
-                        val found = candidates.getOrNull(hit.index)
-                        if (found != null) {
-                            picked = found
-                            pickedProtocol = probeProtocol
-                            CoreController.log(
-                                "[mode] Proton: отклик ${found.cleanName} · ${found.exitCountry} · ${hit.rttMs} мс · ${probeProtocol.label}",
-                            )
-                            break
-                        }
+                CoreController.log("[mode] Proton: подбор IP · ${candidates.size} серверов · ${probeProtocol.label}")
+                val payloads = candidates.map { ProtonConfigBuilder.build(it, clientKey, s, probeProtocol) }
+                val hit = ProtonProbe.probeMany(this, payloads, timeoutMs = 3000L, concurrency = 12) {
+                    stopping || baseStale(session)
+                }.getOrNull()
+                if (stopping || baseStale(session)) return@thread
+                if (hit != null) {
+                    val found = candidates.getOrNull(hit.index)
+                    if (found != null) {
+                        picked = found
+                        pickedProtocol = probeProtocol
+                        CoreController.log(
+                            "[mode] Proton: отклик ${found.cleanName} · ${found.exitCountry} · ${hit.rttMs} мс · ${probeProtocol.label}",
+                        )
                     }
                 }
                 val server = picked ?: error("Proton VPN: нет доступных серверов")
@@ -821,7 +814,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         break
                     }
                     CoreController.log("[mode] $label: ${protocol.label} · ожидание рукопожатия · $endpoint")
-                    val waitMs = if (index == 0) 6000L else 4000L
+                    val waitMs = if (index == 0) 8000L else 4000L
                     val deadline = System.currentTimeMillis() + waitMs
                     while (!handshakeSeen.get() && System.currentTimeMillis() < deadline &&
                         !stopping && !baseStale(session) && WarpEngine.isRunning()

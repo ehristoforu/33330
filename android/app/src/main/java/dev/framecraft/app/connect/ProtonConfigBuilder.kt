@@ -31,10 +31,18 @@ object ProtonConfigBuilder {
     const val DEFAULT_PORT = 51820
     val ports = listOf(51820, 443, 80, 500, 1194, 4500, 4569, 5060, 123, 88, 1224)
 
+    private val autoOrder = listOf(
+        ProtonProtocol.AWG20,
+        ProtonProtocol.AWG30,
+        ProtonProtocol.AWG31,
+        ProtonProtocol.AWG15,
+        ProtonProtocol.WG,
+    )
+
     fun protocols(setting: String): List<ProtonProtocol> {
         val key = BaseModeCatalog.normalizeProtonProtocol(setting)
-        if (key == "auto") return ProtonProtocol.entries.toList()
-        return ProtonProtocol.entries.filter { it.key == key }.ifEmpty { ProtonProtocol.entries.toList() }
+        if (key == "auto") return autoOrder
+        return ProtonProtocol.entries.filter { it.key == key }.ifEmpty { autoOrder }
     }
 
     fun addressV6(settings: AppSettings): String =
@@ -55,14 +63,10 @@ object ProtonConfigBuilder {
         protocol: ProtonProtocol,
         random: Random = Random.Default,
     ): JSONObject {
-        val host = hostFor(server.entryIp)
-        val selected = effectivePort(settings)
-        val orderedPorts = listOf(selected) + ports.filter { it != selected }
-        val endpoints = orderedPorts.map { "$host:$it" }
+        val endpoint = "${hostFor(server.entryIp)}:${effectivePort(settings)}"
         val awg = awgFor(settings, protocol, random)
         return JSONObject()
-            .put("endpoint", endpoints.first())
-            .put("endpoints", JSONArray(endpoints))
+            .put("endpoint", endpoint)
             .put("privateKey", key.privateKeyBase64)
             .put("peerPublicKey", server.publicKey)
             .put("presharedKey", "")
@@ -85,11 +89,8 @@ object ProtonConfigBuilder {
     )
 
     private fun awgFor(settings: AppSettings, protocol: ProtonProtocol, random: Random): AwgParams {
-        if (protocol == ProtonProtocol.WG) {
-            return AwgParams(h1 = 1, h2 = 2, h3 = 3, h4 = 4)
-        }
-        val junk = junkFor(settings)
-        val i1 = initialPacket(settings, protocol)
+        val junk = if (protocol == ProtonProtocol.WG) AwgJunk(0, 0, 0) else junkFor(settings)
+        val i1 = initialPacket(settings)
         val timed = protocol == ProtonProtocol.AWG30 || protocol == ProtonProtocol.AWG31
         val tp = if (timed) timings(random) else ProtonTimings()
         val advanced = protocol == ProtonProtocol.AWG31
@@ -118,7 +119,6 @@ object ProtonConfigBuilder {
     }
 
     private fun junkFor(settings: AppSettings): AwgJunk {
-        if (settings.awgJunkPreset == "off") return AwgJunk(0, 0, 0)
         return when (settings.protonJunkPreset) {
             "boost" -> AwgJunk(30, 10, 30)
             "off" -> AwgJunk(0, 0, 0)
@@ -132,18 +132,12 @@ object ProtonConfigBuilder {
         }
     }
 
-    private fun initialPacket(settings: AppSettings, protocol: ProtonProtocol): String {
-        if (protocol == ProtonProtocol.AWG15) return ""
+    private fun initialPacket(settings: AppSettings): String {
         settings.protonI1Packet.trim().takeIf { it.startsWith("<b ") && it.endsWith(">") && it.length <= 4096 }?.let { return it }
         settings.protonI1Domain.trim().takeIf { it.isNotEmpty() }?.let { domain ->
             ProtonI1.fromDomain(domain)?.let { return it }
         }
-        return when (settings.awgI1Preset) {
-            "auto" -> ProtonI1.defaultPacket()
-            "off" -> if (protocol == ProtonProtocol.AWG31) ProtonI1.defaultPacket() else ""
-            "compact", "full", "dynamic", "dual-dns", "dual-quic" -> BaseModeCatalog.i1For(settings.awgI1Preset)
-            else -> ProtonI1.defaultPacket()
-        }
+        return ProtonI1.defaultPacket()
     }
 
     private fun hostFor(raw: String): String {

@@ -84,7 +84,7 @@ class ProtonTest {
         val key = ProtonCrypto.derive(ByteArray(32) { it.toByte() })
         val settings = AppSettings()
         assertEquals(
-            listOf(ProtonProtocol.AWG31, ProtonProtocol.AWG30, ProtonProtocol.AWG20, ProtonProtocol.AWG15, ProtonProtocol.WG),
+            listOf(ProtonProtocol.AWG20, ProtonProtocol.AWG30, ProtonProtocol.AWG31, ProtonProtocol.AWG15, ProtonProtocol.WG),
             ProtonConfigBuilder.protocols("auto"),
         )
         assertEquals(listOf(ProtonProtocol.AWG20), ProtonConfigBuilder.protocols("awg20"))
@@ -94,19 +94,18 @@ class ProtonTest {
 
         val awg31 = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.AWG31)
         assertEquals("89.187.185.161:51820", awg31.getString("endpoint"))
-        assertEquals(ProtonConfigBuilder.ports.size, awg31.getJSONArray("endpoints").length())
+        assertFalse(awg31.has("endpoints"))
         assertEquals("10.2.0.2", awg31.getString("addressV4"))
         assertEquals("2a07:b944::2:2", awg31.getString("addressV6"))
         assertEquals(1420, awg31.getInt("mtu"))
         assertEquals(-1, awg31.getInt("keepalive"))
         assertEquals("https://warp-api.cfd", ProtonClient.API_BASE)
-        assertEquals("89.187.185.161:443", awg31.getJSONArray("endpoints").getString(1))
         assertFalse(awg31.getBoolean("awgStealth"))
         assertEquals(key.privateKeyBase64, awg31.getString("privateKey"))
         assertEquals(server.publicKey, awg31.getString("peerPublicKey"))
         val awg = awg31.getJSONObject("awg")
         assertTrue(awg.getInt("jc") > 0)
-        assertTrue(awg.getString("i1").isNotBlank())
+        assertEquals(ProtonI1.defaultPacket(), awg.getString("i1"))
         assertTrue(awg.getString("contentPaddingAddition").matches(Regex("\\d+-\\d+")))
         assertTrue(awg.getString("rekeyTimeout").matches(Regex("\\d+-\\d+")))
         assertFalse(awg.getBoolean("randomTrailers"))
@@ -118,21 +117,26 @@ class ProtonTest {
         assertFalse(awg30.getBoolean("disableCookies"))
 
         val awg20 = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.AWG20).getJSONObject("awg")
-        assertTrue(awg20.getString("i1").isNotBlank())
+        assertEquals(ProtonI1.defaultPacket(), awg20.getString("i1"))
         assertEquals("", awg20.getString("contentPaddingAddition"))
+        assertEquals(0, awg20.getInt("s1"))
+        assertEquals(1, awg20.getInt("h1"))
+        assertEquals(4, awg20.getInt("h4"))
 
         val awg15 = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.AWG15).getJSONObject("awg")
-        assertEquals("", awg15.getString("i1"))
+        assertEquals(ProtonI1.defaultPacket(), awg15.getString("i1"))
         assertTrue(awg15.getInt("jc") > 0)
+        assertEquals("", awg15.getString("contentPaddingAddition"))
 
         val wg = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.WG)
         assertFalse(wg.getBoolean("awgStealth"))
-        assertEquals("", wg.getJSONObject("awg").getString("i1"))
+        assertFalse(wg.has("endpoints"))
+        assertEquals(ProtonI1.defaultPacket(), wg.getJSONObject("awg").getString("i1"))
         assertEquals(0, wg.getJSONObject("awg").getInt("jc"))
 
-        val off = ProtonConfigBuilder.build(server, key, AppSettings(awgJunkPreset = "off"), ProtonProtocol.AWG20)
+        val off = ProtonConfigBuilder.build(server, key, AppSettings(protonJunkPreset = "off"), ProtonProtocol.AWG20)
         assertEquals(0, off.getJSONObject("awg").getInt("jc"))
-        assertTrue(off.getJSONObject("awg").getString("i1").isNotBlank())
+        assertEquals(ProtonI1.defaultPacket(), off.getJSONObject("awg").getString("i1"))
 
         val siteDefaults = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.AWG20).getJSONObject("awg")
         assertEquals(3, siteDefaults.getInt("jc"))
@@ -147,6 +151,7 @@ class ProtonTest {
             ProtonProtocol.AWG31,
         )
         assertEquals("89.187.185.161:443", tuned.getString("endpoint"))
+        assertFalse(tuned.has("endpoints"))
         assertEquals(1380, tuned.getInt("mtu"))
         assertEquals("", tuned.getString("addressV6"))
         assertEquals(25, tuned.getInt("keepalive"))

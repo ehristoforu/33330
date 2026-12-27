@@ -47,7 +47,6 @@ object ProtonService {
             updatedAtMs = now,
             servers = fetched.servers,
         )
-        ModeSecrets.clearProtonClientKey(app)
         ModeSecrets.saveProtonCache(app, cache)
         return cache
     }
