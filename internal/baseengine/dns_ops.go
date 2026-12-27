@@ -235,6 +235,15 @@ func isSpecificGooglevideoNode(host string) bool {
 	return strings.HasSuffix(h, ".googlevideo.com") && strings.Contains(h, "---sn-")
 }
 
+func isGooglevideoHost(host string) bool {
+	h := strings.ToLower(strings.TrimSuffix(host, "."))
+	return h == "googlevideo.com" || strings.HasSuffix(h, ".googlevideo.com")
+}
+
+func shouldResolveCleanVideo(host string, current, proxy netip.Addr) bool {
+	return isGooglevideoHost(host) && current.IsValid() && !proxy.IsValid()
+}
+
 func buildDNSQueryWire(host string) []byte {
 	name := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
 	if name == "" || len(name) > 253 {

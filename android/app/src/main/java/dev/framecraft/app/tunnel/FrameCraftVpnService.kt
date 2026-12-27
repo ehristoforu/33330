@@ -434,6 +434,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         nonBlocking: Boolean = false,
         allowSelf: Boolean = false,
         ipv6: Boolean = true,
+        respectPrivateDns: Boolean = true,
     ): ParcelFileDescriptor? {
         val builder = Builder()
             .setSession(sessionName)
@@ -447,7 +448,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 builder.addRoute("::", 0)
             }
         }
-        addTunDnsServers(builder, dns, addRoutes = virtualDns)
+        addTunDnsServers(builder, dns, addRoutes = virtualDns, respectPrivateDns = respectPrivateDns)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
@@ -456,7 +457,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             }
         }
         val routing = appSettings?.routing ?: cfg.settings.routing
-        applyRouting(builder, routing)
+        applyRouting(builder, routing, respectPrivateDns)
         val includeTargets = if (routing.mode == "include") {
             routing.packages.filter { it != packageName }.distinct()
         } else {
@@ -733,7 +734,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val v6 = ProtonConfigBuilder.addressV6(s)
                 val dns = ProtonConfigBuilder.dnsServers(s)
                 val mtu = ProtonConfigBuilder.mtu(s)
-                val fd = openModeTun("FrameCraft $label", address, v6.takeIf { it.isNotBlank() }, dns, mtu, cfg, ipv6 = v6.isNotBlank())
+                val fd = openModeTun(
+                    "FrameCraft $label",
+                    address,
+                    v6.takeIf { it.isNotBlank() },
+                    dns,
+                    mtu,
+                    cfg,
+                    ipv6 = v6.isNotBlank(),
+                    respectPrivateDns = false,
+                )
                 if (fd == null) {
                     if (!baseStale(session)) fatal("$label: TUN не поднялся")
                     return@thread
@@ -1312,7 +1322,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .setSession("FrameCraft Base")
             .setMtu(BASE_MTU)
             .addAddress("198.18.0.1", 32)
-        addTunDnsServers(builder, listOf("198.18.0.2"))
+        addTunDnsServers(builder, listOf("198.18.0.2"), respectPrivateDns = false)
         runCatching {
             builder.addAddress("fc00::1", 128)
             builder.addRoute("::", 0)
@@ -1325,7 +1335,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             }
         }
         val routing = appSettings?.routing ?: dev.framecraft.app.data.SplitTunnel()
-        applyRouting(builder, routing)
+        applyRouting(builder, routing, respectPrivateDns = false)
         applyRoutingPackages(builder, routing)
         applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
@@ -2449,8 +2459,13 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun systemPrivateDnsActive(): Boolean =
         runCatching { SystemPrivateDns.isActive(this) }.getOrDefault(false)
 
-    private fun addTunDnsServers(builder: Builder, servers: List<String>, addRoutes: Boolean = false) {
-        if (systemPrivateDnsActive()) {
+    private fun addTunDnsServers(
+        builder: Builder,
+        servers: List<String>,
+        addRoutes: Boolean = false,
+        respectPrivateDns: Boolean = true,
+    ) {
+        if (respectPrivateDns && systemPrivateDnsActive()) {
             CoreController.log("[dns] системный Private DNS: DNS туннеля отключён")
             return
         }
@@ -2465,9 +2480,17 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
-    private fun applyRouting(builder: Builder, split: dev.framecraft.app.data.SplitTunnel) {
+    private fun applyRouting(
+        builder: Builder,
+        split: dev.framecraft.app.data.SplitTunnel,
+        respectPrivateDns: Boolean = true,
+    ) {
         val resolved = runCatching { DomainRouteResolver.resolve(this, split.domains) }.getOrDefault(emptyList())
-        val privateDns = runCatching { SystemPrivateDns.bypassCidrs(this) }.getOrDefault(emptyList())
+        val privateDns = if (respectPrivateDns) {
+            runCatching { SystemPrivateDns.bypassCidrs(this) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
         val all = BypassRoutes.parseCidrs(split.cidrs + resolved + privateDns)
         val v4 = all.filter { it.family == 4 }
         val v6 = all.filter { it.family == 6 }

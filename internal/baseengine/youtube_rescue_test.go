@@ -56,3 +56,23 @@ func TestInvalidateYouTubeProxyMasksConfig(t *testing.T) {
 		t.Fatal("fallback group must parse")
 	}
 }
+
+func TestShouldResolveCleanGooglevideo(t *testing.T) {
+	cur := netip.MustParseAddr("142.251.155.10")
+	clean := netip.MustParseAddr("142.250.74.1")
+	if !shouldResolveCleanVideo("rr1---sn-abc.googlevideo.com", cur, netip.Addr{}) {
+		t.Fatal("throttled video host must resolve clean IP")
+	}
+	if shouldResolveCleanVideo("rr1---sn-abc.googlevideo.com", cur, clean) {
+		t.Fatal("verified proxy must be kept")
+	}
+	if shouldResolveCleanVideo("www.youtube.com", cur, netip.Addr{}) {
+		t.Fatal("non-googlevideo host must stay")
+	}
+	if shouldResolveCleanVideo("rr1---sn-abc.googlevideo.com", netip.Addr{}, netip.Addr{}) {
+		t.Fatal("missing dial IP must stay empty")
+	}
+	if !isGooglevideoHost("googlevideo.com") || isGooglevideoHost("notgooglevideo.com") {
+		t.Fatal("googlevideo suffix matcher")
+	}
+}

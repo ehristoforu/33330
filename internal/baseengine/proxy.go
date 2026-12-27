@@ -151,6 +151,11 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			}
 		}
 	}
+	if e.dns != nil && shouldResolveCleanVideo(host, target.effectiveIP(), e.youtubeProxyIP()) {
+		if ips := e.dns.resolveHostIPv4(host); len(ips) > 0 {
+			target.IP = ips[0]
+		}
+	}
 	ruleAction, hasRule := e.domainRuleAction(host)
 	if !hasRule && host == "" {
 		ruleAction, hasRule = e.domainRuleForIP(target.effectiveIP())
