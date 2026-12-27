@@ -28,7 +28,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -52,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.ui.theme.AppSurfaces
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -71,7 +69,6 @@ fun ProxyNavigationBar(
     if (navItems.isEmpty()) return
     val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
     val selectedIndex = navItems.indexOfFirst { it.id == selectedTab }.coerceAtLeast(0)
     val labelWidths = remember(navItems) { navItems.map { it.label.length * 5.4f } }
     val bottomInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp().value }
@@ -84,6 +81,8 @@ fun ProxyNavigationBar(
     val lens = remember { Animatable(selectedIndex.toFloat()) }
     val lensTravel = spring<Float>(dampingRatio = 0.68f, stiffness = 320f)
     var dragging by remember { mutableStateOf(false) }
+    var releaseFrom by remember { mutableFloatStateOf(Float.NaN) }
+    var releaseToken by remember { mutableIntStateOf(0) }
     var dragPosition by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
     var pressedIndex by remember { mutableIntStateOf(-1) }
     var jellyTarget by remember { mutableFloatStateOf(0f) }
@@ -102,8 +101,13 @@ fun ProxyNavigationBar(
         animationSpec = spring(dampingRatio = 0.4f, stiffness = 100f),
         label = "dock_jelly",
     )
-    LaunchedEffect(restPosition, dragging, navItems) {
-        if (!dragging) lens.animateTo(restPosition, lensTravel)
+    LaunchedEffect(restPosition, releaseToken, navItems) {
+        if (dragging) return@LaunchedEffect
+        if (!releaseFrom.isNaN()) {
+            lens.snapTo(releaseFrom)
+            releaseFrom = Float.NaN
+        }
+        lens.animateTo(restPosition, lensTravel)
     }
     val latestLayout = remember { arrayOfNulls<DockLayout>(1) }
     val latestItems = rememberUpdatedState(navItems)
@@ -117,7 +121,6 @@ fun ProxyNavigationBar(
         letterSpacing = 0.sp,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
-
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -197,6 +200,7 @@ fun ProxyNavigationBar(
                     modifier = Modifier
                         .fillMaxSize()
                         .drawWithContent {
+                            val outer = this
                             val left = lensRect.left.dp.toPx()
                             val top = lensRect.top.dp.toPx()
                             val w = max(lensRect.width, 1f).dp.toPx()
@@ -207,7 +211,7 @@ fun ProxyNavigationBar(
                                     RoundRect(Rect(left, top, left + w, top + h), CornerRadius(radius, radius)),
                                 )
                             }
-                            clipPath(path) { drawContent() }
+                            clipPath(path) { outer.drawContent() }
                         }
                         .graphicsLayer {
                             val scale = 1f + 0.16f * lift
@@ -260,15 +264,12 @@ fun ProxyNavigationBar(
                                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                     if (!change.pressed) {
                                         val commit = pressedIndex.coerceIn(0, items.lastIndex)
-                                        lens.snapTo(commit.toFloat())
+                                        releaseFrom = commit.toFloat()
+                                        releaseToken++
                                         dragging = false
                                         pressedIndex = -1
                                         jellyTarget = 0f
-                                        if (commit != latestSelected.value) {
-                                            latestSelect.value(commit)
-                                        } else {
-                                            scope.launch { lens.animateTo(commit.toFloat(), lensTravel) }
-                                        }
+                                        if (commit != latestSelected.value) latestSelect.value(commit)
                                         change.consume()
                                         break
                                     }
