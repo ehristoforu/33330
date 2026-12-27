@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -27,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.carrier.NativeField
 import dev.framecraft.app.carrier.NativeFieldKind
 import dev.framecraft.app.carrier.NativeSchema
@@ -127,7 +127,7 @@ private fun NativeFieldRow(
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { open = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.all(12.dp),
                         modifier = Modifier.fillMaxWidth().height(46.dp),
                     ) { Text(selectedLabel, maxLines = 1) }
                     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

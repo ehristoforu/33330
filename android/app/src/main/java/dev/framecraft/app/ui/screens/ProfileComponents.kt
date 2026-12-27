@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
@@ -34,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.bridgeLabel
@@ -64,7 +64,7 @@ internal fun GroupHeader(
     AppSectionCard(
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = AppShapes.all(18.dp),
         modifier = Modifier.clickable(onClick = onToggle),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -166,7 +166,7 @@ internal fun ProfileCard(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         border = if (isActive) BorderStroke(1.5.dp, colors.primary) else null,
-        shape = RoundedCornerShape(16.dp),
+        shape = AppShapes.all(16.dp),
         modifier = Modifier.clickable(onClick = onSelect),
     ) {
         Row(

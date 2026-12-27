@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -18,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.ui.components.LocalShowHints
 
 @Composable
@@ -32,7 +32,7 @@ internal fun SettingsSection(title: String) {
 
 @Composable
 internal fun AccountButton(text: String, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, shape = RoundedCornerShape(12.dp), modifier = modifier.height(44.dp)) {
+    OutlinedButton(onClick = onClick, shape = AppShapes.all(12.dp), modifier = modifier.height(44.dp)) {
         Text(text, maxLines = 1, fontWeight = FontWeight.SemiBold)
     }
 }

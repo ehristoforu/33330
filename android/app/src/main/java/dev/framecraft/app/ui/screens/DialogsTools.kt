@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -71,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.BuildConfig
@@ -108,7 +108,7 @@ fun DiagnosticsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                 }
                 diag.steps.forEach { step ->
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.all(12.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -236,7 +236,7 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.all(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
@@ -255,7 +255,7 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
                             cm.setPrimaryClip(ClipData.newPlainText("FrameCraft Link", uri))
                             Toast.makeText(ctx, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.all(12.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -264,7 +264,7 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
                     }
                     OutlinedButton(
                         onClick = { showQr = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.all(12.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))

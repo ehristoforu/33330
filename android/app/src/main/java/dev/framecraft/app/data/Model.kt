@@ -280,6 +280,9 @@ data class AppSettings(
     val theme: String = "system", // system|light|dark
     val palette: String = "indigo", // indigo|forest|espresso|mono
     val dynamicColor: Boolean = false,
+    val themeColor: Long = 0xFFF44847L,
+    val themeStyle: String = "vivid",
+    val pureBlack: Boolean = false,
     val interfaceRole: String = "admin", // admin|user
     val showHints: Boolean = false,
     val autoSwitchToLogs: Boolean = true,
@@ -481,6 +484,9 @@ data class AppConfig(
             put("theme", settings.theme)
             put("palette", settings.palette)
             put("dynamicColor", settings.dynamicColor)
+            put("themeColor", settings.themeColor)
+            put("themeStyle", settings.themeStyle)
+            put("pureBlack", settings.pureBlack)
             put("interfaceRole", settings.interfaceRole)
             put("showHints", settings.showHints)
             put("autoSwitchToLogs", settings.autoSwitchToLogs)
@@ -692,6 +698,13 @@ data class AppConfig(
                     theme = s.optString("theme", "system"),
                     palette = palette,
                     dynamicColor = s.optBoolean("dynamicColor", false),
+                    themeColor = dev.framecraft.app.ui.theme.FrameCraftPalette.normalizeColor(
+                        s.optLong("themeColor", dev.framecraft.app.ui.theme.FrameCraftPalette.DEFAULT_COLOR),
+                    ),
+                    themeStyle = dev.framecraft.app.ui.theme.FrameCraftPalette.normalizeStyle(
+                        s.optString("themeStyle", "vivid"),
+                    ),
+                    pureBlack = s.optBoolean("pureBlack", false),
                     interfaceRole = s.optString("interfaceRole", "admin"),
                     showHints = s.optBoolean("showHints", false),
                     autoSwitchToLogs = s.optBoolean("autoSwitchToLogs", true),

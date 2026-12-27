@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.framecraft.app.ui.theme.AppShapes
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -74,9 +74,8 @@ fun SettingsDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+            shape = AppShapes.all(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 0.dp,
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -138,7 +137,7 @@ fun SettingsDialog(
                                     cm?.setPrimaryClip(ClipData.newPlainText("framecraft_backup", raw))
                                     vm.notify("Резервная копия скопирована")
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppShapes.all(12.dp),
                                 modifier = Modifier.weight(1f).height(44.dp),
                             ) { Text("Экспорт", fontWeight = FontWeight.SemiBold) }
                             OutlinedButton(
@@ -147,7 +146,7 @@ fun SettingsDialog(
                                     val raw = cm?.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
                                     vm.notify(vm.importSettingsBackup(raw))
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppShapes.all(12.dp),
                                 modifier = Modifier.weight(1f).height(44.dp),
                             ) { Text("Импорт", fontWeight = FontWeight.SemiBold) }
                         }
@@ -155,7 +154,7 @@ fun SettingsDialog(
                         SettingsSection("Сброс")
                         OutlinedButton(
                             onClick = { confirmReset = true },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppShapes.all(12.dp),
                             modifier = Modifier.fillMaxWidth().height(44.dp),
                         ) { Text("Сбросить настройки", fontWeight = FontWeight.SemiBold) }
                         HintText("Профили, серверы и входы в аккаунты сохранятся.")
@@ -275,7 +274,7 @@ fun SettingsDialog(
                                 cm.setPrimaryClip(ClipData.newPlainText("FrameCraft System Report", report))
                                 Toast.makeText(ctx, "Системный отчёт скопирован", Toast.LENGTH_SHORT).show()
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppShapes.all(12.dp),
                             modifier = Modifier.fillMaxWidth().height(44.dp),
                         ) { Text("Скопировать системный отчёт") }
                     }
@@ -285,7 +284,7 @@ fun SettingsDialog(
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.all(12.dp),
                 ) { Text("Готово", fontWeight = FontWeight.Medium) }
             }
         }

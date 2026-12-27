@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -71,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.BuildConfig
@@ -102,7 +102,7 @@ internal fun TorProfileEditor(vm: AppViewModel, initial: Profile, onDismiss: () 
                 )
                 Text("Группа: ${initial.torBridgeGroup}", style = MaterialTheme.typography.bodySmall)
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.all(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 ) {
                     Text(

@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -29,13 +27,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.BuildConfig
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.tor.TorRouter
 import dev.framecraft.app.tunnel.CoreState
 import dev.framecraft.app.ui.screens.formatRate
+import dev.framecraft.app.ui.theme.AppShapes
+import dev.framecraft.app.ui.theme.AppSurfaces
 import dev.framecraft.app.ui.screens.formatUptime
 import dev.framecraft.app.ui.theme.FrameCraftColors
 
@@ -60,9 +59,7 @@ fun AppTopBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        color = colors.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.08f)),
-        shape = RoundedCornerShape(0.dp),
+        color = AppSurfaces.page(),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
@@ -77,8 +74,7 @@ fun AppTopBar(
                 FrameCraftMark(size = 28.dp)
                 Text(
                     "FrameCraft",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = colors.onSurface,
                     modifier = Modifier.weight(1f),
                 )
@@ -177,14 +173,12 @@ fun StatusStrip(
     }
 
     val colors = MaterialTheme.colorScheme
-    val stripColor = if (failed) colors.surfaceVariant else colors.background
+    val stripColor = if (failed) colors.errorContainer else AppSurfaces.card()
     Surface(
         color = stripColor,
-        shape = RoundedCornerShape(12.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.08f)),
+        shape = AppShapes.lg,
         tonalElevation = 0.dp,
-        modifier = Modifier
-            .fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         onClick = onOpenLogs,
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
@@ -197,8 +191,7 @@ fun StatusStrip(
                 Text(
                     stateText,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.onSurface,
+                    color = if (failed) colors.onErrorContainer else colors.onSurface,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )

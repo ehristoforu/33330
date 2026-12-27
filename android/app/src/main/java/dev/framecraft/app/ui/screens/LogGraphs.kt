@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.tunnel.ProbeState
 import dev.framecraft.app.tunnel.TelemetryState
 import dev.framecraft.app.ui.components.AppSectionCard
@@ -120,7 +120,7 @@ fun LogGraphsCard(
         }
 
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = AppShapes.all(12.dp),
             color = colors.surfaceVariant.copy(alpha = 0.35f),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -190,7 +190,7 @@ fun LogGraphsCard(
 private fun DetailTile(label: String, value: String, detail: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = AppShapes.all(12.dp),
         color = colors.surfaceVariant.copy(alpha = 0.35f),
         modifier = modifier,
     ) {

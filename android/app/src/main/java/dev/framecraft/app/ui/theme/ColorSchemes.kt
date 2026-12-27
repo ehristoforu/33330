@@ -1,197 +1,151 @@
 package dev.framecraft.app.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import kotlin.math.max
+import kotlin.math.min
 
-internal val IndigoLightColorScheme = lightColorScheme(
-    primary = Color(0xFF3654E8),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDDE4FF),
-    onPrimaryContainer = Color(0xFF0B1B63),
-    secondary = Color(0xFF0B8FA8),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFC7F3FB),
-    onSecondaryContainer = Color(0xFF042E38),
-    tertiary = Color(0xFFC2367C),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFD9E8),
-    onTertiaryContainer = Color(0xFF450A28),
-    background = Color(0xFFF4F6FC),
-    onBackground = Color(0xFF10131C),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF10131C),
-    surfaceVariant = Color(0xFFE4E8F6),
-    onSurfaceVariant = Color(0xFF4A5268),
-    outline = Color(0xFF7A84A0),
-    outlineVariant = Color(0xFFC7CEE4),
-)
+enum class FrameCraftColorStyle(val key: String) {
+  VIVID("vivid"),
+  TINTED("tinted"),
+  SOFT("soft"),
+  MONOCHROME("monochrome"),
+}
 
-internal val IndigoDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF8FA2FF),
-    onPrimary = Color(0xFF0A1550),
-    primaryContainer = Color(0xFF2A3CA8),
-    onPrimaryContainer = Color(0xFFE2E7FF),
-    secondary = Color(0xFF4FD8F2),
-    onSecondary = Color(0xFF04303A),
-    secondaryContainer = Color(0xFF115366),
-    onSecondaryContainer = Color(0xFFD2F7FF),
-    tertiary = Color(0xFFFF8FB8),
-    onTertiary = Color(0xFF4A0A26),
-    tertiaryContainer = Color(0xFF7A214A),
-    onTertiaryContainer = Color(0xFFFFD9E8),
-    background = Color(0xFF080C16),
-    onBackground = Color(0xFFE6EBF8),
-    surface = Color(0xFF101727),
-    onSurface = Color(0xFFE6EBF8),
-    surfaceVariant = Color(0xFF1B253A),
-    onSurfaceVariant = Color(0xFFB6C2DC),
-    outline = Color(0xFF7E8DAE),
-    outlineVariant = Color(0xFF283651),
-)
+object FrameCraftPalette {
+  const val DEFAULT_COLOR = 0xFFF44847L
 
-internal val ForestLightColorScheme = lightColorScheme(
-    primary = Color(0xFF0C8F63),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFCDF8E6),
-    onPrimaryContainer = Color(0xFF04261B),
-    secondary = Color(0xFF0E8C83),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFC9F4EF),
-    onSecondaryContainer = Color(0xFF032B28),
-    tertiary = Color(0xFFC4720B),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFE7C2),
-    onTertiaryContainer = Color(0xFF3E2100),
-    background = Color(0xFFF3FAF6),
-    onBackground = Color(0xFF0E1A15),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0E1A15),
-    surfaceVariant = Color(0xFFDDEFE6),
-    onSurfaceVariant = Color(0xFF41574C),
-    outline = Color(0xFF6D857A),
-    outlineVariant = Color(0xFFBCD8CA),
-)
+  val presets: List<Long> = listOf(
+      0xFFF44847L,
+      0xFF007AFFL,
+      0xFFCB30E0L,
+      0xFFFF2D55L,
+      0xFFFF8D28L,
+      0xFFFFCC00L,
+      0xFF34C759L,
+      0xFF8E8E93L,
+  )
 
-internal val ForestDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF4FE0AC),
-    onPrimary = Color(0xFF042718),
-    primaryContainer = Color(0xFF0B5E42),
-    onPrimaryContainer = Color(0xFFD3FCEB),
-    secondary = Color(0xFF4DD8CC),
-    onSecondary = Color(0xFF032B28),
-    secondaryContainer = Color(0xFF10514C),
-    onSecondaryContainer = Color(0xFFCEF8F4),
-    tertiary = Color(0xFFFFC766),
-    onTertiary = Color(0xFF422A00),
-    tertiaryContainer = Color(0xFF6B4500),
-    onTertiaryContainer = Color(0xFFFFE8C4),
-    background = Color(0xFF06120E),
-    onBackground = Color(0xFFDDF5E9),
-    surface = Color(0xFF0D1E18),
-    onSurface = Color(0xFFDDF5E9),
-    surfaceVariant = Color(0xFF1A3029),
-    onSurfaceVariant = Color(0xFFB0CBBE),
-    outline = Color(0xFF7C9E8F),
-    outlineVariant = Color(0xFF293F36),
-)
+  fun normalizeColor(value: Long): Long {
+    val rgb = value and 0xFFFFFFL
+    return if (rgb == 0L) DEFAULT_COLOR else 0xFF000000L or rgb
+  }
 
-internal val EspressoLightColorScheme = lightColorScheme(
-    primary = Color(0xFFB85C07),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFE8CC),
-    onPrimaryContainer = Color(0xFF3D1E00),
-    secondary = Color(0xFFC3421C),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFFFE0D3),
-    onSecondaryContainer = Color(0xFF451205),
-    tertiary = Color(0xFF0E7B74),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFCBEFEB),
-    onTertiaryContainer = Color(0xFF032F2C),
-    background = Color(0xFFFCF8F2),
-    onBackground = Color(0xFF1B140F),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1B140F),
-    surfaceVariant = Color(0xFFF0E4D7),
-    onSurfaceVariant = Color(0xFF5B493D),
-    outline = Color(0xFF8C7565),
-    outlineVariant = Color(0xFFDCC9B8),
-)
+  fun normalizeStyle(key: String): String =
+      FrameCraftColorStyle.entries.firstOrNull { it.key == key.trim().lowercase() }?.key ?: "vivid"
+}
 
-internal val EspressoDarkColorScheme = darkColorScheme(
-    primary = Color(0xFFFFC466),
-    onPrimary = Color(0xFF422500),
-    primaryContainer = Color(0xFF7D4700),
-    onPrimaryContainer = Color(0xFFFFE8C9),
-    secondary = Color(0xFFFF9E7A),
-    onSecondary = Color(0xFF4A1708),
-    secondaryContainer = Color(0xFF7B2F1A),
-    onSecondaryContainer = Color(0xFFFFE0D4),
-    tertiary = Color(0xFF5FDCD3),
-    onTertiary = Color(0xFF042F2C),
-    tertiaryContainer = Color(0xFF13534F),
-    onTertiaryContainer = Color(0xFFCCF5F1),
-    background = Color(0xFF14100C),
-    onBackground = Color(0xFFF3E8DC),
-    surface = Color(0xFF1F1812),
-    onSurface = Color(0xFFF3E8DC),
-    surfaceVariant = Color(0xFF30261D),
-    onSurfaceVariant = Color(0xFFD8C6B4),
-    outline = Color(0xFFA58E7C),
-    outlineVariant = Color(0xFF473A2E),
-)
+fun frameCraftColorScheme(
+    seedColor: Color,
+    dark: Boolean,
+    colorStyle: String,
+    pureBlack: Boolean,
+): ColorScheme {
+  val style = FrameCraftPalette.normalizeStyle(colorStyle)
+  val seed = seedColor.toLab()
+  val monochrome = style == "monochrome"
+  val hue = if (monochrome) 0.0 else seed.hue
+  val chroma = if (monochrome) 0.0 else seed.chroma
+  val surfaceChroma = when {
+    monochrome -> 0.0
+    style == "tinted" -> min(max(chroma * 0.16, 0.0), 6.0)
+    else -> min(max(chroma * 0.02, 0.0), 1.2)
+  }
+  val blackMode = dark && pureBlack
+  val bodyChroma = min(max(chroma * 0.05, 0.0), 4.5)
+  fun neutral(tone: Double, tint: Double = surfaceChroma): Color = labColor(tone, tint, hue)
+  fun text(tone: Double): Color = labColor(tone, bodyChroma, hue)
 
-internal val MonoLightColorScheme = lightColorScheme(
-    primary = Color(0xFF16181D),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE5E7EC),
-    onPrimaryContainer = Color(0xFF0A0B0E),
-    secondary = Color(0xFF3D424D),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFECEEF2),
-    onSecondaryContainer = Color(0xFF111318),
-    tertiary = Color(0xFF525866),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFE8EAF0),
-    onTertiaryContainer = Color(0xFF101216),
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF0F1013),
-    surface = Color(0xFFF7F8FA),
-    onSurface = Color(0xFF0F1013),
-    surfaceVariant = Color(0xFFE3E5EA),
-    onSurfaceVariant = Color(0xFF494E5A),
-    outline = Color(0xFF878D9B),
-    outlineVariant = Color(0xFFCFD3DC),
-    error = Color(0xFF16181D),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFE5E7EC),
-    onErrorContainer = Color(0xFF0A0B0E),
-)
+  val seedPrimary = when (style) {
+    "monochrome" -> labColor(if (dark) 93.0 else 10.0, 0.0, 0.0)
+    "soft" -> labColor(if (dark) 78.0 else 42.0, min(chroma * 0.55, 42.0), hue)
+    else -> labColor(
+        l = if (dark) (seed.l + 6.0).coerceIn(60.0, 82.0) else seed.l.coerceIn(42.0, 60.0),
+        chroma = min(chroma, 95.0),
+        hue = hue,
+    )
+  }
+  val onSeedPrimary = when (style) {
+    "monochrome" -> labColor(if (dark) 12.0 else 98.0, 0.0, 0.0)
+    else -> onColorFor(seedPrimary)
+  }
+  val containerChroma = min(chroma * 0.35, 24.0)
+  val primaryContainer = labColor(if (dark) 30.0 else 90.0, containerChroma, hue)
+  val onPrimaryContainer = labColor(if (dark) 90.0 else 20.0, min(chroma * 0.2, 14.0), hue)
+  val secondary = labColor(if (dark) 80.0 else 40.0, min(chroma * 0.4, 28.0), hue)
+  val onSecondary = onColorFor(secondary)
+  val secondaryContainer = labColor(if (dark) 30.0 else 90.0, min(chroma * 0.22, 18.0), hue)
+  val onSecondaryContainer = labColor(if (dark) 90.0 else 20.0, min(chroma * 0.1, 8.0), hue)
+  val tertiaryHue = if (monochrome) 0.0 else (hue + 60.0) % 360.0
+  val tertiary = labColor(if (dark) 80.0 else 40.0, min(chroma * 0.65, 42.0), tertiaryHue)
+  val onTertiary = onColorFor(tertiary)
+  val tertiaryContainer = labColor(if (dark) 30.0 else 90.0, min(chroma * 0.35, 22.0), tertiaryHue)
+  val onTertiaryContainer = labColor(if (dark) 90.0 else 20.0, min(chroma * 0.15, 10.0), tertiaryHue)
+  val page = if (blackMode) Color.Black else neutral(if (dark) 6.0 else 94.0)
+  val card = neutral(if (blackMode) 9.0 else if (dark) 15.0 else 98.0)
+  val surfaceBright = neutral(if (blackMode) 15.0 else if (dark) 21.0 else 98.0)
+  val surfaceContainerLowest = if (blackMode) Color.Black else neutral(if (dark) 3.0 else 100.0)
+  val surfaceContainerLow = neutral(if (blackMode) 5.0 else if (dark) 10.0 else 96.0)
+  val surfaceContainer = neutral(if (blackMode) 9.0 else if (dark) 15.0 else 94.0)
+  val surfaceContainerHigh = neutral(if (blackMode) 15.0 else if (dark) 21.0 else 92.0)
+  val surfaceContainerHighest = neutral(if (blackMode) 21.0 else if (dark) 27.0 else 90.0)
+  val inset = neutral(if (blackMode) 21.0 else if (dark) 27.0 else 90.0)
+  val onSurface = text(if (dark) 92.0 else 12.0)
+  val onSurfaceVariant = text(if (dark) 72.0 else 45.0)
+  val outline = neutral(if (dark) 58.0 else 60.0)
+  val outlineVariant = neutral(if (dark) 32.0 else 82.0)
+  val inverseSurface = neutral(if (dark) 92.0 else 20.0)
+  val inverseOnSurface = neutral(if (dark) 20.0 else 94.0)
+  val inversePrimary = if (dark) {
+    labColor(if (monochrome) 20.0 else 45.0, min(chroma * 0.6, 55.0), hue)
+  } else {
+    labColor(if (monochrome) 90.0 else 80.0, min(chroma * 0.65, 55.0), hue)
+  }
 
-internal val MonoDarkColorScheme = darkColorScheme(
-    primary = Color(0xFFF0F2F6),
-    onPrimary = Color(0xFF101216),
-    primaryContainer = Color(0xFF2B2F38),
-    onPrimaryContainer = Color(0xFFF0F2F6),
-    secondary = Color(0xFFC5CAD4),
-    onSecondary = Color(0xFF101216),
-    secondaryContainer = Color(0xFF2B2F38),
-    onSecondaryContainer = Color(0xFFEFF1F5),
-    tertiary = Color(0xFFAAB1BF),
-    onTertiary = Color(0xFF101216),
-    tertiaryContainer = Color(0xFF2F3440),
-    onTertiaryContainer = Color(0xFFEFF1F5),
-    background = Color(0xFF090A0D),
-    onBackground = Color(0xFFECEEF2),
-    surface = Color(0xFF14161C),
-    onSurface = Color(0xFFECEEF2),
-    surfaceVariant = Color(0xFF262A34),
-    onSurfaceVariant = Color(0xFFC3C8D2),
-    outline = Color(0xFF757B88),
-    outlineVariant = Color(0xFF363B47),
-    error = Color(0xFFF0F2F6),
-    onError = Color(0xFF101216),
-    errorContainer = Color(0xFF2B2F38),
-    onErrorContainer = Color(0xFFF0F2F6),
-)
+  val error = if (dark) Color(0xFFF2B8B5) else Color(0xFFB3261E)
+  val onError = if (dark) Color(0xFF601410) else Color(0xFFFFFFFF)
+  val errorContainer = if (dark) Color(0xFF8C1D18) else Color(0xFFFFDAD6)
+  val onErrorContainer = if (dark) Color(0xFFFFDAD6) else Color(0xFF410002)
+
+  val base = if (dark) darkColorScheme() else lightColorScheme()
+  return base.copy(
+      primary = seedPrimary,
+      onPrimary = onSeedPrimary,
+      primaryContainer = primaryContainer,
+      onPrimaryContainer = onPrimaryContainer,
+      inversePrimary = inversePrimary,
+      secondary = secondary,
+      onSecondary = onSecondary,
+      secondaryContainer = secondaryContainer,
+      onSecondaryContainer = onSecondaryContainer,
+      tertiary = tertiary,
+      onTertiary = onTertiary,
+      tertiaryContainer = tertiaryContainer,
+      onTertiaryContainer = onTertiaryContainer,
+      background = page,
+      onBackground = onSurface,
+      surface = card,
+      onSurface = onSurface,
+      surfaceVariant = inset,
+      onSurfaceVariant = onSurfaceVariant,
+      surfaceTint = seedPrimary,
+      inverseSurface = inverseSurface,
+      inverseOnSurface = inverseOnSurface,
+      error = error,
+      onError = onError,
+      errorContainer = errorContainer,
+      onErrorContainer = onErrorContainer,
+      outline = outline,
+      outlineVariant = outlineVariant,
+      scrim = Color.Black,
+      surfaceBright = surfaceBright,
+      surfaceDim = neutral(if (dark) 6.0 else 90.0),
+      surfaceContainer = surfaceContainer,
+      surfaceContainerHigh = surfaceContainerHigh,
+      surfaceContainerHighest = surfaceContainerHighest,
+      surfaceContainerLow = surfaceContainerLow,
+      surfaceContainerLowest = surfaceContainerLowest,
+  )
+}

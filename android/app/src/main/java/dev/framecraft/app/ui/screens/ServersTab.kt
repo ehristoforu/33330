@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.framecraft.app.ui.theme.AppShapes
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -240,7 +240,7 @@ private fun ServerListScreen(
                                 }
                                 if (h.version.isNotBlank()) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = AppShapes.all(10.dp),
                                         color = MaterialTheme.colorScheme.primaryContainer,
                                     ) {
                                         Text(
@@ -493,7 +493,7 @@ private fun AccessListScreen(
                 AppSectionCard(
                     contentPadding = PaddingValues(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = AppShapes.all(20.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -516,7 +516,7 @@ private fun AccessListScreen(
                             )
                         }
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = AppShapes.all(8.dp),
                             color = if (item.disabled) MaterialTheme.colorScheme.errorContainer else FrameCraftColors.connected.copy(alpha = 0.16f),
                         ) {
                             Text(
@@ -598,7 +598,7 @@ private fun AccessListScreen(
                             row.forEach { o ->
                                 OutlinedButton(
                                     onClick = { protocol = o },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = AppShapes.all(10.dp),
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(
                                         contentColor = if (protocol == o) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -615,7 +615,7 @@ private fun AccessListScreen(
                             row.forEach { o ->
                                 OutlinedButton(
                                     onClick = { method = o },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = AppShapes.all(10.dp),
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(
                                         contentColor = if (method == o) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

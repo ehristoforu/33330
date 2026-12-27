@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.tunnel.LogCategory
 import dev.framecraft.app.tunnel.LogEntry
 import dev.framecraft.app.tunnel.LogSeverity
@@ -182,7 +182,7 @@ internal fun ConnectionPipelineCard(pipeline: PipelineStatus, modifier: Modifier
         "TUN" to pipeline.tun,
     )
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.all(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         modifier = modifier.fillMaxWidth(),

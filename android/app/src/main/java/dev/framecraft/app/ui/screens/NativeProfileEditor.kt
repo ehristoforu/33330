@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.framecraft.app.ui.theme.AppShapes
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -285,7 +285,7 @@ fun NativeDetailsCard(profile: Profile, onEdit: () -> Unit) {
             }
             OutlinedButton(
                 onClick = onEdit,
-                shape = RoundedCornerShape(10.dp),
+                shape = AppShapes.all(10.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier.height(38.dp),
             ) { Text("Изменить", fontWeight = FontWeight.SemiBold) }
@@ -338,7 +338,7 @@ fun NativeProfileEditorDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding(),
-            shape = RoundedCornerShape(22.dp),
+            shape = AppShapes.all(22.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
         ) {
@@ -399,7 +399,7 @@ fun NativeProfileEditorDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { vm.saveProfile(builtProfile()); onDismiss() },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.all(14.dp),
                         modifier = Modifier.weight(1f).height(50.dp),
                     ) { Text("Сохранить", fontWeight = FontWeight.SemiBold) }
                     Button(
@@ -409,7 +409,7 @@ fun NativeProfileEditorDialog(
                             vm.setActive(updated.id)
                             onDismiss()
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.all(14.dp),
                         modifier = Modifier.weight(1f).height(50.dp),
                     ) { Text("Активировать", fontWeight = FontWeight.Medium) }
                 }

@@ -5,15 +5,13 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -24,57 +22,65 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 private fun Context.findActivity(): Activity? {
-    var ctx: Context? = this
-    while (ctx is ContextWrapper) {
-        if (ctx is Activity) return ctx
-        ctx = ctx.baseContext
-    }
-    return null
+  var ctx: Context? = this
+  while (ctx is ContextWrapper) {
+    if (ctx is Activity) return ctx
+    ctx = ctx.baseContext
+  }
+  return null
 }
 
 val FrameCraftShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(20.dp),
+    extraSmall = AppShapes.sm,
+    small = AppShapes.all(12.dp),
+    medium = AppShapes.md,
+    large = AppShapes.lg,
+    extraLarge = AppShapes.alert,
+)
+
+private fun textStyle(size: Int, leading: Int, weight: FontWeight) = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = leading.sp,
+    letterSpacing = 0.sp,
 )
 
 val FrameCraftTypography = Typography(
-    displayLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 48.sp, lineHeight = 54.sp, letterSpacing = (-0.4f).sp),
-    displayMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 38.sp, lineHeight = 44.sp, letterSpacing = (-0.3f).sp),
-    displaySmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 30.sp, lineHeight = 38.sp),
-    headlineLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 26.sp, lineHeight = 34.sp),
-    headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 22.sp, lineHeight = 30.sp),
-    headlineSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 20.sp, lineHeight = 28.sp),
-    titleLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp),
-    titleMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-    titleSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
-    bodyLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
-    bodyMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 17.sp),
-    labelLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
-    labelSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+    displayLarge = textStyle(40, 44, FontWeight.Bold),
+    displayMedium = textStyle(34, 41, FontWeight.Bold),
+    displaySmall = textStyle(28, 34, FontWeight.Bold),
+    headlineLarge = textStyle(24, 30, FontWeight.SemiBold),
+    headlineMedium = textStyle(22, 28, FontWeight.Bold),
+    headlineSmall = textStyle(20, 25, FontWeight.Normal),
+    titleLarge = textStyle(24, 30, FontWeight.SemiBold),
+    titleMedium = textStyle(17, 22, FontWeight.SemiBold),
+    titleSmall = textStyle(15, 20, FontWeight.SemiBold),
+    bodyLarge = textStyle(17, 22, FontWeight.Normal),
+    bodyMedium = textStyle(15, 20, FontWeight.Normal),
+    bodySmall = textStyle(13, 18, FontWeight.Normal),
+    labelLarge = textStyle(16, 21, FontWeight.Medium),
+    labelMedium = textStyle(13, 18, FontWeight.Medium),
+    labelSmall = textStyle(12, 16, FontWeight.Medium),
 )
 
 object FrameCraftColors {
-    val connected = Color(0xFF9AA0AC)
-    val warning = Color(0xFF6E7480)
-    val terminalBg = Color(0xFF111214)
+    val connected = Color(0xFF34C759)
+    val warning = Color(0xFFFF8D28)
+    val terminalBg = Color(0xFF151517)
     val terminalBgDark = Color(0xFF08090A)
-    val terminalText = Color(0xFFE6E8EC)
-    val terminalGreen = Color(0xFFD6D9DE)
-    val terminalBlue = Color(0xFFAEB3BC)
-    val terminalRed = Color(0xFF8B9098)
+    val terminalText = Color(0xFFF2F2F5)
+    val terminalGreen = Color(0xFF7AD98A)
+    val terminalBlue = Color(0xFF9CC4FF)
+    val terminalRed = Color(0xFFFF8A8A)
 }
-
-private fun getAppColorScheme(isDark: Boolean): ColorScheme =
-    if (isDark) MonoDarkColorScheme else MonoLightColorScheme
 
 @Composable
 fun FrameCraftTheme(
     themeMode: String = "system",
+    themeColor: Long = FrameCraftPalette.DEFAULT_COLOR,
+    colorStyle: String = "vivid",
+    pureBlack: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
@@ -82,18 +88,24 @@ fun FrameCraftTheme(
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    val colorScheme = getAppColorScheme(darkTheme)
+    val colorScheme = remember(themeColor, darkTheme, colorStyle, pureBlack) {
+        frameCraftColorScheme(
+            seedColor = Color(FrameCraftPalette.normalizeColor(themeColor).toInt()),
+            dark = darkTheme,
+            colorStyle = colorStyle,
+            pureBlack = pureBlack,
+        )
+    }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = view.context.findActivity()?.window ?: return@SideEffect
-            val navigationBarColor = if (darkTheme) Color.Transparent else lerp(colorScheme.background, colorScheme.surface, 0.55f)
             @Suppress("DEPRECATION")
             window.statusBarColor = Color.Transparent.toArgb()
             @Suppress("DEPRECATION")
-            window.navigationBarColor = navigationBarColor.toArgb()
+            window.navigationBarColor = Color.Transparent.toArgb()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                window.isNavigationBarContrastEnforced = false
+                window.isNavigationBarContrastEnforced = true
                 window.isStatusBarContrastEnforced = false
             }
             WindowCompat.getInsetsController(window, view).apply {

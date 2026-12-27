@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Send
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.base.TgRemoteParser
 import dev.framecraft.app.data.TgRemoteProxy
 import dev.framecraft.app.ui.Haptics
@@ -41,7 +41,7 @@ internal fun TgRemoteProxyRow(proxy: TgRemoteProxy, haptics: Haptics) {
     val ctx = LocalContext.current
     Surface(
         color = colors.surfaceVariant.copy(alpha = 0.35f),
-        shape = RoundedCornerShape(12.dp),
+        shape = AppShapes.all(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -50,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.data.SplitTunnel
 import org.json.JSONArray
 import org.json.JSONObject
@@ -91,7 +91,7 @@ fun ColumnScope.AppsPane(
     }
     Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = AppShapes.all(12.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -125,7 +125,7 @@ fun ColumnScope.AppsPane(
             items(filtered, key = { it.packageName }) { item ->
                 val checked = item.packageName in selectedSet
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.all(12.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                     modifier = Modifier.fillMaxWidth().clickable { onToggle(item.packageName) },
                 ) {
@@ -173,7 +173,7 @@ fun InputRow(value: String, onValue: (String) -> Unit, placeholder: String, onAd
 @Composable
 fun ListRow(value: String, onDelete: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = AppShapes.all(12.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
         modifier = Modifier.fillMaxWidth(),
     ) {
