@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -27,9 +28,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,7 +47,6 @@ private const val MODE_BASE = 0
 private const val MODE_TOR = 1
 private const val MODE_DNS = 2
 private const val MODE_TURN = 3
-private const val MODE_TG = 4
 
 @Composable
 fun NetModeSwitch(
@@ -63,86 +65,86 @@ fun NetModeSwitch(
         "dns" -> MODE_DNS
         else -> MODE_TURN
     }
-    val selectedIndex = if (tgOpen) MODE_TG else modeIndex
+    val options = listOf("Base", "Tor", "DNS", "Turn")
+    val buttons = listOf("base", "tor", "dns", "tunnel")
     val tgDot = when {
-        tgBusy -> MaterialTheme.colorScheme.primary
+        tgBusy -> if (tgOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
         tgRunning -> FrameCraftColors.connected
         else -> null
     }
-    val options = listOf("Base", "Tor", "DNS", "Turn", "TG")
-    val enabledOptions = listOf(enabled, enabled, enabled, enabled, true)
-    Surface(
-        shape = AppShapes.full,
-        color = AppSurfaces.block(),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth().height(44.dp),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(4.dp),
+        Surface(
+            shape = AppShapes.full,
+            color = AppSurfaces.block(),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
         ) {
-            val segment = maxWidth / options.size
-            val thumbOffset by animateDpAsState(
-                targetValue = segment * selectedIndex,
-                animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
-                label = "mode_thumb",
-            )
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .offset(x = thumbOffset)
-                    .width(segment)
-                    .fillMaxHeight()
-                    .shadow(
-                        elevation = 2.dp,
-                        shape = AppShapes.full,
-                        clip = false,
-                        ambientColor = Color.Black.copy(alpha = 0.05f),
-                        spotColor = Color.Black.copy(alpha = 0.06f),
-                    )
-                    .clip(AppShapes.full)
-                    .background(MaterialTheme.colorScheme.primary),
-            )
-            Row(modifier = Modifier.fillMaxSize()) {
-                options.forEachIndexed { index, label ->
-                    val selected = index == selectedIndex
-                    val optionEnabled = enabledOptions[index]
-                    val interaction = remember { MutableInteractionSource() }
-                    val fg by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = tween(AppMotion.MID_MS, easing = AppMotion.standard),
-                        label = "mode_fg",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .pressResponse(interaction, optionEnabled)
-                            .clip(AppShapes.full)
-                            .clickable(
-                                interactionSource = interaction,
-                                indication = null,
-                                enabled = optionEnabled,
-                            ) {
-                                haptics?.tick()
-                                when (index) {
-                                    MODE_BASE -> if (optionEnabled) onChange("base")
-                                    MODE_TOR -> if (optionEnabled) onChange("tor")
-                                    MODE_DNS -> if (optionEnabled) onChange("dns")
-                                    MODE_TURN -> if (optionEnabled) onChange("tunnel")
-                                    MODE_TG -> onTgClick()
-                                }
+                    .fillMaxSize()
+                    .padding(4.dp),
+            ) {
+                val segment = maxWidth / options.size
+                val thumbOffset by animateDpAsState(
+                    targetValue = segment * modeIndex,
+                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
+                    label = "mode_thumb",
+                )
+                val thumbAlpha by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (tgOpen) 0f else 1f,
+                    animationSpec = tween(AppMotion.MID_MS, easing = AppMotion.standard),
+                    label = "mode_thumb_alpha",
+                )
+                Box(
+                    modifier = Modifier
+                        .offset(x = thumbOffset)
+                        .width(segment)
+                        .fillMaxHeight()
+                        .alpha(thumbAlpha)
+                        .shadow(
+                            elevation = 2.dp,
+                            shape = AppShapes.full,
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = 0.05f),
+                            spotColor = Color.Black.copy(alpha = 0.06f),
+                        )
+                        .clip(AppShapes.full)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+                Row(modifier = Modifier.fillMaxSize()) {
+                    options.forEachIndexed { index, label ->
+                        val selected = !tgOpen && index == modeIndex
+                        val interaction = remember { MutableInteractionSource() }
+                        val fg by animateColorAsState(
+                            targetValue = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                            animationSpec = tween(AppMotion.MID_MS, easing = AppMotion.standard),
+                            label = "mode_fg",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .pressResponse(interaction, enabled)
+                                .clip(AppShapes.full)
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                    enabled = enabled,
+                                ) {
+                                    haptics?.tick()
+                                    if (enabled) onChange(buttons[index])
+                                },
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = label,
@@ -152,20 +154,104 @@ fun NetModeSwitch(
                                     letterSpacing = 0.sp,
                                 ),
                                 fontWeight = FontWeight.Medium,
-                                color = if (optionEnabled) fg else fg.copy(alpha = 0.4f),
+                                color = if (enabled) fg else fg.copy(alpha = 0.4f),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Clip,
                             )
-                            if (index == MODE_TG && tgDot != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(start = 4.dp)
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(tgDot),
-                                )
-                            }
+                        }
+                    }
+                }
+            }
+        }
+        Surface(
+            shape = AppShapes.full,
+            color = AppSurfaces.block(),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            modifier = Modifier.width(72.dp).fillMaxHeight(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(4.dp),
+            ) {
+                val interaction = remember { MutableInteractionSource() }
+                val tgScale by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (tgOpen) 1f else 0.86f,
+                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f),
+                    label = "tg_thumb_scale",
+                )
+                val tgAlpha by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (tgOpen) 1f else 0f,
+                    animationSpec = tween(AppMotion.MID_MS, easing = AppMotion.standard),
+                    label = "tg_thumb_alpha",
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (tgOpen) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = tween(AppMotion.MID_MS, easing = AppMotion.standard),
+                    label = "tg_fg",
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(tgAlpha)
+                        .graphicsLayer {
+                            scaleX = tgScale
+                            scaleY = tgScale
+                        }
+                        .shadow(
+                            elevation = 2.dp,
+                            shape = AppShapes.full,
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = 0.05f),
+                            spotColor = Color.Black.copy(alpha = 0.06f),
+                        )
+                        .clip(AppShapes.full)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pressResponse(interaction, true)
+                        .clip(AppShapes.full)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                        ) {
+                            haptics?.tick()
+                            onTgClick()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = "TG",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                                letterSpacing = 0.sp,
+                            ),
+                            fontWeight = FontWeight.Medium,
+                            color = fg,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        if (tgDot != null) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(tgDot),
+                            )
                         }
                     }
                 }
