@@ -62,6 +62,6 @@ class BaseDiagnosticsTest {
         assertEquals("не Discord HTML", BaseDiagnostics.errorLabel("not_discord_html"))
         assertTrue(BaseDiagnostics.errorLabel("http_403").contains("403"))
         assertEquals("OK", BaseDiagnostics.errorLabel(""))
-        assertEquals("статистика недоступна", BaseDiagnostics.formatStats(null))
+        assertEquals("нет статистики", BaseDiagnostics.formatStats(null))
     }
 }

@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-02-cascade-split"
 name = "Каскад split/disorder"
-description = "QUIC + MultiRec/disorder TLS-цепочка с анти-16KB без fake."
+description = "QUIC + MultiRec/disorder TLS-цепочка с анти-16KB без имитации."
 tags = ["tls", "quic", "youtube", "universal", "wifi", "mobile", "pq-tls", "16kb"]
 protocol = "any"
 sni = "www.google.com"

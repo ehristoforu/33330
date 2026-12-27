@@ -39,7 +39,7 @@ internal fun TgLocalLinkRow(
             modifier = Modifier.weight(1f),
         )
         AppSecondaryButton(
-            text = if (statsOpen) "Скрыть" else "Статистика",
+            text = if (statsOpen) "Свернуть" else "Статистика",
             onClick = onToggleStats,
             modifier = Modifier.weight(1f),
         )

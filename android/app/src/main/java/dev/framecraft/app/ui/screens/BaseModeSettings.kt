@@ -237,7 +237,7 @@ internal fun ModeAdvancedSettings(
                 onChange = { v -> onSave { it.copy(engineHrr = v) } },
             )
             SwitchRow(
-                title = "Запретить plaintext DNS",
+                title = "Не использовать plaintext DNS",
                 checked = settings.engineDnsNoFallback,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(engineDnsNoFallback = v) } },
@@ -283,7 +283,7 @@ internal fun ModeAdvancedSettings(
                 onImport = onImportAwg,
                 onClear = onClearAwg,
             )
-            ModeSectionLabel("Маскировка")
+            ModeSectionLabel("Профиль трафика")
             ChipRow(BaseModeCatalog.junkPresets, settings.awgJunkPreset, enabled) { key ->
                 onSave { it.copy(awgJunkPreset = key) }
             }

@@ -102,14 +102,14 @@ internal fun ProtonAdvancedSection(
         if (settings.protonJunkPreset == "custom") {
             JunkCustomRow(settings, enabled, onSave)
         }
-        Text("Маскировка I1", style = MaterialTheme.typography.labelSmall)
+        Text("Параметры I1", style = MaterialTheme.typography.labelSmall)
         OutlinedTextField(
             value = settings.protonI1Domain,
             onValueChange = { v ->
                 onSave { it.copy(protonI1Domain = v.trim().take(253), protonI1Packet = "") }
             },
             enabled = enabled,
-            label = { Text("Домен маскировки для I1") },
+            label = { Text("Домен для I1") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )

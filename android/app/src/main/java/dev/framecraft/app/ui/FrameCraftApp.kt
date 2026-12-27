@@ -178,7 +178,7 @@ fun FrameCraftApp(
             containerColor = Color.Transparent,
             topBar = {
                 AppTopBar(
-                    title = if (tgOpen) "TG-прокси" else if (selectedTab == 0) {
+                    title = if (tgOpen) "TG-сервис" else if (selectedTab == 0) {
                         "FrameCraft"
                     } else {
                         activeNavItems.firstOrNull { it.id == selectedTab }?.label ?: "FrameCraft"

@@ -100,7 +100,7 @@ object TorEngine {
         val plugin = spec.plugin
         if (plugin != null) {
             val c = controllerOnce(ctx) ?: throw IllegalStateException(
-                "IPtProxy не инициализировался (${ptVersions()})${TorBoot.logTail()}",
+                "IPtProxy не запустился (${ptVersions()})${TorBoot.logTail()}",
             )
             runCatching { c.stop(plugin) }
             if (plugin == IPtProxy.Snowflake) TorSpecWriter.configureSnowflake(c, spec)
@@ -123,7 +123,7 @@ object TorEngine {
         TorSpecWriter.writeTorrc(ctx, spec, p, ptPort, cfg.settings)
         bindTor(ctx, gen)
         checkCancel(gen)
-        val svc = torService ?: throw IllegalStateException("TorService недоступен")
+        val svc = torService ?: throw IllegalStateException("TorService не запущен")
         TorBoot.waitSocks(svc, { checkCancel(gen) }) { addr, port ->
             socksAddr = addr
             socksPort = port

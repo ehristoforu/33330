@@ -105,7 +105,7 @@ func (e *Engine) recordGroupWin(groupID int) {
 		return
 	}
 	if promoted, changed := e.preferred.recordWin(groupID); promoted && changed {
-		e.logLimited("promote", "DPI: группа #%d закреплена как основная", groupID)
+		e.logLimited("promote", "Маршрут: группа #%d закреплена как основная", groupID)
 	}
 }
 
@@ -114,6 +114,6 @@ func (e *Engine) demoteGroup(groupID int) {
 		return
 	}
 	if e.preferred.demote(groupID) {
-		e.logLimited("demote", "DPI: группа #%d снята с закрепления", groupID)
+		e.logLimited("demote", "Маршрут: группа #%d снята с закрепления", groupID)
 	}
 }

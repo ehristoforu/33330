@@ -159,7 +159,7 @@ fun BaseModeCard(
                 val libOk = remember { runCatching { MasqueNativeEngine.ensureLoaded() }.getOrDefault(false) }
                 val ready = !masqueIdentity.isNullOrBlank()
                 Text(
-                    "MASQUE: ${if (libOk) "готов" else "недоступен"} · профиль: ${if (ready) "готов" else "создаётся при подключении"}",
+                    "MASQUE: ${if (libOk) "готов" else "не работает"} · профиль: ${if (ready) "готов" else "создаётся при подключении"}",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (libOk) colors.primary else colors.error,
                     maxLines = 2,
@@ -218,7 +218,7 @@ fun BaseModeCard(
         }
 
         AppSecondaryButton(
-            text = if (expanded) "Скрыть настройки" else "Настройки",
+            text = if (expanded) "Свернуть настройки" else "Настройки",
             onClick = { expanded = !expanded },
             enabled = !running,
             modifier = Modifier.fillMaxWidth(),

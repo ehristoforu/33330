@@ -138,7 +138,7 @@ object TgProxyRemote {
                                             results[index] = SourceOutcome(parsed.proxies, parsed.updatedText, "")
                                             return@thread
                                         }
-                                        if (firstError.isBlank()) firstError = "В сообщении не найдены MTProto-прокси"
+                                        if (firstError.isBlank()) firstError = "В сообщении не найдены MTProto-узлы"
                                     } catch (cancel: TgRemoteCancelled) {
                                         throw cancel
                                     } catch (t: Throwable) {
@@ -146,7 +146,7 @@ object TgProxyRemote {
                                         if (firstError.isBlank()) firstError = t.message ?: t.javaClass.simpleName
                                     }
                                 }
-                                results[index] = SourceOutcome(emptyList(), "", firstError.ifBlank { "Сообщение недоступно" })
+                                results[index] = SourceOutcome(emptyList(), "", firstError.ifBlank { "Сообщение не загрузилось" })
                             } else {
                                 var firstError = ""
                                 var found: List<dev.framecraft.app.data.TgRemoteProxy> = emptyList()
@@ -159,7 +159,7 @@ object TgProxyRemote {
                                             found = parsed
                                             break
                                         }
-                                        if (firstError.isBlank()) firstError = "прокси не найдены"
+                                        if (firstError.isBlank()) firstError = "узлы не найдены"
                                     } catch (cancel: TgRemoteCancelled) {
                                         throw cancel
                                     } catch (t: Throwable) {
@@ -167,7 +167,7 @@ object TgProxyRemote {
                                         if (firstError.isBlank()) firstError = t.message ?: t.javaClass.simpleName
                                     }
                                 }
-                                results[index] = SourceOutcome(found, "", if (found.isEmpty()) firstError.ifBlank { "прокси не найдены" } else "")
+                                results[index] = SourceOutcome(found, "", if (found.isEmpty()) firstError.ifBlank { "узлы не найдены" } else "")
                             }
                         } catch (_: TgRemoteCancelled) {
                         } catch (t: Throwable) {
@@ -191,14 +191,14 @@ object TgProxyRemote {
                             okSources++
                         } else {
                             if (firstError.isBlank()) firstError = outcome.error
-                            CoreController.log("[tg] удалённый: сообщение недоступно, используются дополнительные источники")
+                            CoreController.log("[tg] удалённый: сообщение не загрузилось, используются дополнительные источники")
                         }
                     } else {
                         val host = runCatching { java.net.URI(source).host }.getOrNull().orEmpty().ifBlank { "источник" }
                         if (outcome.proxies.isNotEmpty()) {
                             outcome.proxies.forEach { parsedProxies.putIfAbsent(it.key, it) }
                             okSources++
-                            CoreController.log("[tg] удалённый: $host — ${outcome.proxies.size} прокси")
+                            CoreController.log("[tg] удалённый: $host — ${outcome.proxies.size} узлов")
                         } else {
                             val reason = outcome.error.take(80)
                             CoreController.log("[tg] удалённый: $host пропущен ($reason)")
@@ -206,7 +206,7 @@ object TgProxyRemote {
                     }
                 }
                 if (parsedProxies.isEmpty() || okSources == 0) {
-                    throw IOException(firstError.ifBlank { "Не удалось получить прокси ни из одного источника" })
+                    throw IOException(firstError.ifBlank { "Не удалось получить узлы ни из одного источника" })
                 }
                 val previous = cache.proxies.associateBy { it.key }
                 val merged = parsedProxies.values.map { proxy ->
@@ -229,7 +229,7 @@ object TgProxyRemote {
                 if (!check) {
                     _state.value = State(
                         busy = false,
-                        message = "Получено прокси: ${merged.size}",
+                        message = "Получено узлов: ${merged.size}",
                         total = merged.size,
                         completed = merged.size,
                         alive = merged.count { it.alive },
@@ -293,7 +293,7 @@ object TgProxyRemote {
             completed = 0,
             alive = proxies.count { it.alive },
         )
-        CoreController.log("[tg] удалённый: проверка $total прокси · таймаут $timeout с · потоков $concurrency")
+        CoreController.log("[tg] удалённый: проверка $total узлов · таймаут $timeout с · потоков $concurrency")
         var completed = 0
         var latest = cache
         io.runChecker(context, proxies, timeout, concurrency) { result ->

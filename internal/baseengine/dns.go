@@ -276,7 +276,7 @@ func (d *dnsResolver) resolveProcessed(query []byte) ([]byte, error) {
 			return nil, err
 		}
 		d.e.stats.dnsFallbackHit()
-		d.logLimited("DNS: шифрованный резолвер недоступен (%s), резерв UDP", err.Error())
+		d.logLimited("DNS: шифрованный резолвер не отвечает (%s), резерв UDP", err.Error())
 		resp, err = d.resolveRaw(query)
 		if err != nil {
 			d.e.stats.dnsFail()

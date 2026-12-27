@@ -36,7 +36,7 @@ object BaseModeCatalog {
         ModeOption(BASE, "Базовый", "Локальный движок со стратегиями"),
         ModeOption(AUTO, "Авто", "Выберет рабочий режим по проверке каналов"),
         ModeOption(HYBRID, "Гибрид", "Базовый сразу, WARP в фоне для выбранных сервисов"),
-        ModeOption(AUTOWARP, "WARP", "Автономный WARP: ключ, точка входа и маскировка сами"),
+        ModeOption(AUTOWARP, "WARP", "Автономный WARP: ключ и точка входа подбираются автоматически"),
         ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 или HTTP/2"),
         ModeOption(AETHER, "Aether", "WARP через Aether с выбором страны выхода"),
         ModeOption(PROTON, "Proton", "Бесплатные серверы Proton на 24 часа"),

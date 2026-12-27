@@ -42,7 +42,7 @@ object XrayRuntime {
             cache = result.cache
             nodes = cache.nodesFor(group)
         }
-        require(nodes.isNotEmpty()) { "нет доступных ключей" }
+        require(nodes.isNotEmpty()) { "нет подходящих ключей" }
         val socksPort = allocatePort()
         val (username, password) = freshCredentials()
         val probeIndex = store.loadProbeIndex()
@@ -69,7 +69,7 @@ object XrayRuntime {
         val group = current.group
         val cache = XrayStore(context).load()
         val nodes = cache.nodesFor(group)
-        require(nodes.isNotEmpty()) { "нет доступных ключей" }
+        require(nodes.isNotEmpty()) { "нет подходящих ключей" }
         val port = current.launch.socksPort
         val username = current.launch.username
         val password = current.launch.password

@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-06-fake-google-autottl"
-name = "Fake Google AutoTTL"
-description = "Fake Google TLS с padding, клоном ClientHello и ограниченным AutoTTL."
+name = "Google AutoTTL"
+description = "Google TLS с padding, клоном ClientHello и ограниченным AutoTTL."
 tags = ["tls", "universal", "youtube", "wifi", "mobile", "16kb", "pq-tls"]
 protocol = "tls"
 sni = "www.google.com"

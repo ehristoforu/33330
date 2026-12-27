@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-20-4pda-disorder-t5"
 name = "4PDA disorder T5"
-description = "Fake 4PDA, disorder SLD TTL 2 и анти-16KB."
+description = "Профиль 4PDA, disorder SLD TTL 2 и анти-16KB."
 tags = ["tls", "mobile", "universal", "lte", "5g", "16kb", "pq-tls"]
 protocol = "tls"
 sni = "www.4pda.to"

@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-18-fake-google3-anchors"
-name = "Fake Google3 anchors"
-description = "Fake Google3 с якорями SNI/SLD и безопасным AutoTTL."
+name = "Google3 anchors"
+description = "Google3-профиль с якорями SNI/SLD и безопасным AutoTTL."
 tags = ["tls", "youtube", "universal", "wifi", "mobile", "pq-tls"]
 protocol = "tls"
 sni = "www.youtube.com"

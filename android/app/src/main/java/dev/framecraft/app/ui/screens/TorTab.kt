@@ -299,7 +299,7 @@ fun TorTab(
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Маскировка Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text("Параметры Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text(
                         if (s.torMasking) "Padding, IAT-мусор и строгие порты" else "Выключена",
                         style = MaterialTheme.typography.bodySmall,
@@ -317,7 +317,7 @@ fun TorTab(
             if (s.torMasking) {
                 TorSwitchRow(
                     title = "Добавочный трафик",
-                    subtitle = "Маскирует размеры пакетов",
+                    subtitle = "Выравнивает размеры пакетов",
                     checked = s.torPadding,
                     onChange = { v -> vm.updateSettings { it.copy(torPadding = v) } },
                 )

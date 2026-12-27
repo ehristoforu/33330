@@ -35,13 +35,13 @@ object StrategyStudioCatalog {
             ),
         ),
         StrategyChipGroup(
-            "Подделка / клон",
+            "Имитация / клон",
             listOf(
-                StrategyChip("Fake split", "-f-1"),
+                StrategyChip("Имитация split", "-f-1"),
                 StrategyChip("Клон заголовка", "--chameleon"),
                 StrategyChip("HRR multi-record", "--hrr"),
-                StrategyChip("Подмена имени хоста", "--hostfakesplit midsld,disorder"),
-                StrategyChip("Подмена хоста, 3 части", "--hostfakesplit host,chunks=3"),
+                StrategyChip("Разделение имени хоста", "--hostfakesplit midsld,disorder"),
+                StrategyChip("Разделение хоста, 3 части", "--hostfakesplit host,chunks=3"),
                 StrategyChip("TTL 4", "-t4"),
                 StrategyChip("TTL 8", "-t8"),
                 StrategyChip("Orig CH", "-Q orig"),
@@ -67,7 +67,7 @@ object StrategyStudioCatalog {
                 StrategyChip("Drop QUIC", "--drop-quic"),
                 StrategyChip("QUIC upgrade", "--quic-upgrade"),
                 StrategyChip("QUIC rand", "--quic-rand"),
-                StrategyChip("UDP fake", "-a4"),
+                StrategyChip("UDP-имитация", "-a4"),
                 StrategyChip("UDP TTL 0", "--udp-ttl 0"),
                 StrategyChip("Ротация групп", "--circular"),
                 StrategyChip("Настройки ротации", "--circular-cfg 3:90"),
@@ -90,9 +90,9 @@ object StrategyStudioCatalog {
                 StrategyChip("Сохранить SACK", "--no-drop-sack"),
                 StrategyChip("TLS minor 2", "--tls-minor 2"),
                 StrategyChip("TLS mods", "--tls-mod orig,rand,dupsid,grease"),
-                StrategyChip("Fake SNI", "--fake-sni www.google.com"),
+                StrategyChip("SNI-имитация", "--fake-sni www.google.com"),
                 StrategyChip("Hosts long", "--hosts googlevideo.com,youtube.com"),
-                StrategyChip("UDP fake 4", "--udp-fake 4"),
+                StrategyChip("UDP-имитация 4", "--udp-fake 4"),
             ),
         ),
     )
@@ -102,7 +102,7 @@ object StrategyStudioCatalog {
             "wifi-fast-multirec",
             "Быстрый MultiRec для Wi-Fi",
             "-Kt -V443 -r1+s -r1+sm -s0+s -s0+sm -s0+se -At,r,s",
-            "Чистое разбиение записей без подделок и срочных байтов для домашней сети.",
+            "Чистое разбиение записей без имитации и срочных байтов для домашней сети.",
         ),
         StrategyTemplate(
             "rt-clean-host-split",
@@ -138,7 +138,7 @@ object StrategyStudioCatalog {
             "mno-mss-window-chain",
             "МТС и МегаФон: MultiRec и окно 16 КБ",
             "-Kt -V443 -r1+s -r1+sm -s0+s -s0+sm -s0+se -At,r,s -Kt -V443 -r1+s -r1+sm -d1 -s0+sm -s3+s --disorder-ttl 2 --no-drop-sack -At,r,s -Kt -V443 -r1+s -r1+sm -s0+s -s0+sm -s0+se --wssize 1024:2097152 --no-drop-sack -At,r,s -Kt -V443 -f-1 -r1+s --autottl 2:3-5 -n www.google.com -Q orig,rand,rndsni",
-            "Четыре группы: чистый MultiRec, HostFakeSplit, окно 16 КБ и клон ClientHello.",
+            "Четыре группы: чистый MultiRec, разделение хоста, окно 16 КБ и клон ClientHello.",
         ),
         StrategyTemplate(
             "vela-mobile-lte",
@@ -178,9 +178,9 @@ object StrategyStudioCatalog {
         ),
         StrategyTemplate(
             "fake-google",
-            "Подделка TLS под Google",
+            "Профиль TLS для Google",
             "-f-1 -t6 -Q orig,rand,dupsid --autottl 3:2-5 -n www.google.com",
-            "Копия ClientHello с ограниченным TTL и подменой параметров.",
+            "Копия ClientHello с ограниченным TTL и изменёнными параметрами.",
         ),
         StrategyTemplate(
             "tls-records",
@@ -192,7 +192,7 @@ object StrategyStudioCatalog {
             "quic-fallback",
             "Отключение QUIC с резервом",
             "--drop-quic --quic-upgrade --quic-rand -Kt -r1+s -s0+sm -At,r -Kt -f-1 -r1+s --autottl 3:2-5 -n www.google.com",
-            "Принудительный TCP/TLS и запасная подделка ClientHello.",
+            "Принудительный TCP/TLS и запасная имитация ClientHello.",
         ),
         StrategyTemplate(
             "disorder-sack",
@@ -210,7 +210,7 @@ object StrategyStudioCatalog {
             "youtube-chain",
             "YouTube: цепочка MultiRec",
             "-H googlevideo.com,youtube.com -r1+s -r1+sm -s0+s -s0+sm -At,r -f-1 -r1+s --autottl 2:2-4 -n www.google.com -Q orig,rand,rndsni --wssize 1024:2097152 --no-drop-sack",
-            "MultiRec, подделка и анти-16 КБ только для YouTube и видеодоменов.",
+            "MultiRec, имитация и анти-16 КБ только для YouTube и видеодоменов.",
         ),
         StrategyTemplate(
             "oob-fallback",
@@ -276,7 +276,7 @@ object StrategyStudioCatalog {
             "quic-discord-mix",
             "QUIC, Discord и запасной TLS",
             "-Kq --udp-ttl 0 --quic-rand -l {blob:quic_google2} -a4 --quic-upgrade --udp-pad 32:1200:300 -At,r,s -Kd --udp-ttl 0 -a6 -At,r,s -Kt -r1+s -s0+sm --autottl 2:2-4 -n www.google.com",
-            "QUIC fake/upgrade, Discord UDP и безопасный TLS-резерв.",
+            "QUIC-имитация и upgrade, Discord UDP и безопасный TLS-резерв.",
         ),
         StrategyTemplate(
             "unique-hrr-multirec",

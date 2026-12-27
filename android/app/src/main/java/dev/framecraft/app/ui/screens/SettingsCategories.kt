@@ -112,7 +112,7 @@ internal fun NetworkSettingsCategory(vm: AppViewModel, s: AppSettings) {
         SettingDivider()
         SettingSwitchRow(
             title = "Защита при обрыве",
-            subtitle = "Блокировать сеть при обрыве соединения",
+            subtitle = "Отключать сеть при обрыве соединения",
             checked = s.killSwitch,
             onCheckedChange = { v ->
                 vm.updateSettings { it.copy(killSwitch = v) }
@@ -136,7 +136,7 @@ internal fun NetworkSettingsCategory(vm: AppViewModel, s: AppSettings) {
         SettingDivider()
         SettingSwitchRow(
             title = "Удерживать в фоне",
-            subtitle = "Не отпускать блокировку во время работы",
+            subtitle = "Не снимать защиту во время работы",
             checked = s.wakeLockEnabled || s.wifiLockEnabled,
             onCheckedChange = { v -> vm.updateSettings { it.copy(wakeLockEnabled = v, wifiLockEnabled = v) } },
         )

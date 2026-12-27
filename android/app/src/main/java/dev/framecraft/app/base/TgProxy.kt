@@ -93,7 +93,7 @@ object TgProxy {
         }
         val secret = canonical
         if (!MirrlyEngine.available) {
-            val msg = "движок недоступен: ${MirrlyEngine.loadError.ifBlank { "библиотека не загружена" }}"
+            val msg = "движок не работает: ${MirrlyEngine.loadError.ifBlank { "библиотека не загружена" }}"
             running = false
             activePort = 0
             _status.value = _status.value.copy(

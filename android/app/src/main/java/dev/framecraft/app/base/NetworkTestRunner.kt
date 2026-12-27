@@ -55,12 +55,12 @@ object NetworkTestRunner {
     }
 
     fun recommendMode(baseOk: Boolean, awgOk: Boolean, masqueOk: Boolean, controlOk: Boolean): Pair<String, String> = when {
-        baseOk && awgOk -> BaseModeCatalog.HYBRID to "Базовый канал и WARP доступны одновременно"
+        baseOk && awgOk -> BaseModeCatalog.HYBRID to "Базовый канал и WARP работают одновременно"
         baseOk -> BaseModeCatalog.BASE to "Базовый канал работает"
-        awgOk -> BaseModeCatalog.AUTOWARP to "WARP доступен, базовый режим не сработал"
-        masqueOk -> BaseModeCatalog.MASQUE to "MASQUE доступен, остальные каналы недоступны"
-        controlOk -> BaseModeCatalog.HYBRID to "Прямые ресурсы доступны, нужен резервный туннель"
-        else -> BaseModeCatalog.AUTO to "Нет доступных каналов"
+        awgOk -> BaseModeCatalog.AUTOWARP to "WARP работает, базовый режим не сработал"
+        masqueOk -> BaseModeCatalog.MASQUE to "MASQUE работает, остальные каналы не отвечают"
+        controlOk -> BaseModeCatalog.HYBRID to "Прямые ресурсы работают, нужен резервный туннель"
+        else -> BaseModeCatalog.AUTO to "Нет рабочих каналов"
     }
 
     fun isValidDnsReply(reply: ByteArray, length: Int): Boolean {
@@ -137,7 +137,7 @@ object NetworkTestRunner {
                 }
             }
         }
-        return NetworkChannelResult("control", "Прямой канал", false, 0L, "недоступен")
+        return NetworkChannelResult("control", "Прямой канал", false, 0L, "не работает")
     }
 
     private fun probeDns(): NetworkChannelResult {

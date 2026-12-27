@@ -169,7 +169,7 @@ fun SettingsDialog(
                         )
                         SettingSwitchRow(
                             title = "Защита при обрыве",
-                            subtitle = "Останавливать доступ при обрыве соединения",
+                            subtitle = "Останавливать соединение при обрыве",
                             checked = s.killSwitch,
                             onCheckedChange = { v ->
                                 vm.updateSettings { it.copy(killSwitch = v) }
@@ -205,7 +205,7 @@ fun SettingsDialog(
                         )
                         SettingSwitchRow(
                             title = "Проверка сети после подключения",
-                            subtitle = "Проверка доступности и скорости",
+                            subtitle = "Проверка связи и скорости",
                             checked = s.probeEnabled,
                             onCheckedChange = { v ->
                                 vm.updateSettings { it.copy(probeEnabled = v, autoProbeAfterConnect = v) }

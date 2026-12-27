@@ -752,7 +752,7 @@ object NativeCarrierRegistry {
             "auto", "webrtc_zoom_v3", "quic_https_v2", "webrtc_yandex_telemost_v1",
             "webrtc_vk_teams_v1", "webrtc_sberjazz_v1", "telegram_calls_v1", "whatsapp_voip_v1",
             "vk_video_v1", "sber_salute_v1", "avito_api_v1",
-        )) { "AI-профиль: неизвестная маска" }
+        )) { "AI-профиль: неизвестный профиль трафика" }
         val adaptive = o.optInt("adaptive_level", 0)
         require(adaptive in 0..3) { "AI-профиль: неверный уровень адаптации" }
         val admin = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }

@@ -53,8 +53,8 @@ object XrayScheduler {
                 updatedSources = result.updatedSources,
                 failedSources = result.failedSources,
                 error = when {
-                    result.updatedSources == 0 && result.cache.nodes.isEmpty() -> "Нет доступных источников"
-                    result.updatedSources == 0 && result.failedSources > 0 -> "Источники недоступны"
+                    result.updatedSources == 0 && result.cache.nodes.isEmpty() -> "Нет рабочих источников"
+                    result.updatedSources == 0 && result.failedSources > 0 -> "Источники не отвечают"
                     else -> ""
                 },
             )

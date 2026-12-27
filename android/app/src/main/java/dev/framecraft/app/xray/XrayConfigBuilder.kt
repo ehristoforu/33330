@@ -73,7 +73,7 @@ object XrayConfigBuilder {
         password: String,
         allocatePort: ((MutableSet<Int>, Int) -> Int)? = null,
     ): Result<XrayGeneratedConfig> = runCatching {
-        require(nodes.isNotEmpty()) { "нет доступных ключей" }
+        require(nodes.isNotEmpty()) { "нет подходящих ключей" }
         require(socksPort in 1..65535) { "некорректный порт" }
         val usedPorts = HashSet<Int>()
         val allocator = allocatePort ?: ::allocateBridgePort

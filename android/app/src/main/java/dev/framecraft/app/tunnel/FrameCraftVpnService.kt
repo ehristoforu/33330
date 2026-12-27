@@ -792,7 +792,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val s = FrameCraftStore(this).load().settings
                 CoreController.log("[mode] Proton: сессия и серверы Free")
                 val cache = ProtonService.ensureFresh(this)
-                    .getOrElse { error("Proton: ${it.message ?: "сессия недоступна"}") }
+                    .getOrElse { error("Proton: ${it.message ?: "сессия не создана"}") }
                 if (baseStale(session)) return@thread
                 val candidates = ProtonService.serverCandidates(cache, s)
                 if (candidates.isEmpty()) error("Proton: нет серверов Free")
@@ -819,7 +819,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         )
                     }
                 }
-                val server = picked ?: error("Proton: нет доступных серверов")
+                val server = picked ?: error("Proton: нет подходящих серверов")
                 val firstProtocol = pickedProtocol ?: variants.first()
                 ProtonService.markServerOk(server.id)
                 CoreController.log(
@@ -1190,7 +1190,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     ?: preferred
                     ?: BaseStrategies.candidates(this).firstOrNull { it.enabled && it.args.isNotEmpty() }
                 if (strategy == null) {
-                    failBaseOrHybrid("нет доступных стратегий")
+                    failBaseOrHybrid("нет подходящих стратегий")
                     return@thread
                 }
                 if (baseStale(session)) return@thread
@@ -1292,7 +1292,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             val enrolled = WarpEngine.enroll(this, Build.MODEL ?: "Android", 30000L).getOrNull()
             if (enrolled == null) {
                 hybridEnrollStarted = false
-                CoreController.log("[mode] Гибрид: WARP недоступен, базовый режим без разделения")
+                CoreController.log("[mode] Гибрид: WARP не отвечает, базовый режим без разделения")
                 return@thread
             }
             ModeSecrets.saveWarpIdentity(this, enrolled)
@@ -1330,7 +1330,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             CoreController.log("[mode] Гибрид: получение ключа WARP")
             val enrolled = WarpEngine.enroll(this, Build.MODEL ?: "Android", 8000L)
                 .getOrElse { err ->
-                    CoreController.log("[mode] Гибрид: WARP недоступен · ${err.message ?: "ошибка"}")
+                    CoreController.log("[mode] Гибрид: WARP не отвечает · ${err.message ?: "ошибка"}")
                     return dev.framecraft.app.connect.HybridWarpConfig.args(s, file)
                 }
             ModeSecrets.saveWarpIdentity(this, enrolled)
@@ -1921,7 +1921,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         onBalancer = { alive, total -> onXrayBalancer(alive, total) },
                     )
                     if (switched.isFailure) {
-                        fatal("Ray: ${switched.exceptionOrNull()?.message ?: "проверка соединения недоступна"}")
+                        fatal("Ray: ${switched.exceptionOrNull()?.message ?: "проверка соединения не выполнена"}")
                         break
                     }
                     xraySession = switched.getOrNull()
@@ -1930,7 +1930,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     continue
                 }
                 xrayProbeFailures++
-                CoreController.log("[ray] нет ответа через прокси · попытка $xrayProbeFailures")
+                CoreController.log("[ray] нет ответа через узел · попытка $xrayProbeFailures")
                 if (xrayProbeFailures >= 2) {
                     xrayForceRefresh = true
                     scheduleReconnect("Ray: соединения не отвечают", fast = true)
@@ -2010,7 +2010,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 startDnsHealthWatch(session, connected, auto)
             }.onFailure { e ->
                 if (e !is DnsRouter.Cancelled && !dnsStale(session)) {
-                    fatal("DNS: ${e.message ?: "нет доступных ключей"}")
+                    fatal("DNS: ${e.message ?: "нет подходящих ключей"}")
                 }
             }
         }
@@ -2040,7 +2040,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         val socksPort = CarrierManager.currentSocksPort()
         if (socksPort !in 1..65535) {
-            return Result.failure(IllegalStateException("carrier ${p.protocol}: порт SOCKS5 недоступен"))
+            return Result.failure(IllegalStateException("carrier ${p.protocol}: порт SOCKS5 не открыт"))
         }
         val opened = openNativeTunResult(p, cfg, socksPort)
         if (opened.isFailure) {
@@ -2152,7 +2152,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     startDnsHealthWatch(session, connected, auto = true)
                 }.onFailure { e ->
                     if (e !is DnsRouter.Cancelled && !dnsStale(session)) {
-                        fatal("DNS: ${e.message ?: "нет доступных ключей"}")
+                        fatal("DNS: ${e.message ?: "нет подходящих ключей"}")
                     }
                 }
             } finally {
@@ -2268,17 +2268,17 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
 
     private fun startDnsHttpProxy(listenPort: Int, socksPort: Int, userName: String, password: String) {
         val started = LocalHttpProxy.start(listenPort, socksPort, userName, password) { message ->
-            CoreController.log("[proxy] $message")
+            CoreController.log("[gateway] $message")
         }
         if (started) {
-            CoreController.log("[proxy] HTTP-прокси 127.0.0.1:$listenPort → SOCKS5 127.0.0.1:$socksPort")
+            CoreController.log("[gateway] HTTP-шлюз 127.0.0.1:$listenPort → SOCKS5 127.0.0.1:$socksPort")
         }
     }
 
     private fun stopDnsHttpProxy() {
         if (!LocalHttpProxy.isRunning()) return
         runCatching { LocalHttpProxy.stop() }
-        CoreController.log("[proxy] HTTP-прокси остановлен")
+        CoreController.log("[gateway] HTTP-шлюз остановлен")
     }
 
     private fun startTorStats() {
@@ -2837,11 +2837,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         )
         return Notification.Builder(this, CHANNEL)
             .setContentTitle("FrameCraft")
-            .setContentText("Доступ приостановлен: соединение выключено")
+            .setContentText("Защита приостановлена: соединение выключено")
             .setSmallIcon(R.drawable.ic_framecraft_notify)
             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, R.drawable.ic_framecraft_large))
             .setContentIntent(pi)
-            .addAction(Notification.Action.Builder(null, "Возобновить доступ", unlock).build())
+            .addAction(Notification.Action.Builder(null, "Возобновить защиту", unlock).build())
             .setOngoing(true)
             .build()
     }

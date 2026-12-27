@@ -83,7 +83,7 @@ object TorRouter {
         if (mode == TorTransport.AUTO) TorBridges.refreshAutoAsync(ctx, cfg)
 
         val baseSpecs = candidates(ctx, cfg, profile, mode)
-        if (baseSpecs.isEmpty()) throw IllegalStateException("нет доступных транспортов")
+        if (baseSpecs.isEmpty()) throw IllegalStateException("нет подходящих транспортов")
         val specs = orderSpecs(baseSpecs, mode)
         CoreController.setTorProgress(-1)
         _state.value = State(

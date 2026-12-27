@@ -89,7 +89,7 @@ func (e *Engine) dialTCP(parent context.Context, g *Group, target targetAddr) (*
 		var ne net.Error
 		if g != nil && e.deadIPs != nil && errors.As(err, &ne) && ne.Timeout() {
 			if e.deadIPs.noteSynTimeout(ipKey, time.Now()) {
-				e.logLimited("deadip", "DPI: IP %s в карантине после SYN-таймаутов", ipKey)
+				e.logLimited("deadip", "Маршрут: IP %s в карантине после SYN-таймаутов", ipKey)
 			}
 		}
 		return nil, err
@@ -219,7 +219,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			usedDirect = true
 			e.recordFlow(host, target, "tcp", "direct", -1)
 			if failure != 0 {
-				e.logLimited("direct", "DPI: группы исчерпаны, прямое соединение · %s:%d", host, target.Port)
+				e.logLimited("direct", "Маршрут: группы исчерпаны, прямое соединение · %s:%d", host, target.Port)
 			}
 			remote, derr := e.dialTCP(nil, nil, target)
 			if derr != nil {
@@ -274,7 +274,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			e.stats.groupFail(g.ID)
 			e.stats.cascadeFail()
 			e.demoteGroup(g.ID)
-			e.logLimited("gconn", "DPI: группа #%d не соединилась · %s:%d · %v", g.ID, host, target.Port, derr)
+			e.logLimited("gconn", "Маршрут: группа #%d не соединилась · %s:%d · %v", g.ID, host, target.Port, derr)
 			failure = DetectConn
 			continue
 		}
@@ -284,7 +284,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			e.stats.groupFail(g.ID)
 			e.stats.cascadeFail()
 			e.demoteGroup(g.ID)
-			e.logLimited("gsend", "DPI: группа #%d ошибка отправки · %s:%d · %v", g.ID, host, target.Port, serr)
+			e.logLimited("gsend", "Маршрут: группа #%d ошибка отправки · %s:%d · %v", g.ID, host, target.Port, serr)
 			failure = DetectConn
 			continue
 		}
@@ -296,14 +296,14 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 				if e.deadIPs != nil {
 					ip := target.effectiveIP()
 					if e.deadIPs.noteTLSBlackhole(ip, time.Now()) {
-						e.logLimited("deadip", "DPI: TLS-чёрная дыра %s · карантин 45 с", ip)
+						e.logLimited("deadip", "Маршрут: TLS-чёрная дыра %s · карантин 45 с", ip)
 					}
 				}
 				_ = remote.Close()
 				e.stats.groupFail(g.ID)
 				e.stats.cascadeFail()
 				e.demoteGroup(g.ID)
-				e.logLimited("gdetect", "DPI: группа #%d отклонена (%s) · %s:%d", g.ID, detectLabel(detect), hostOrIP(host, target), target.Port)
+				e.logLimited("gdetect", "Маршрут: группа #%d отклонена (%s) · %s:%d", g.ID, detectLabel(detect), hostOrIP(host, target), target.Port)
 				if isYouTubeEcosystem(host) && e.hasCascade(target.effectiveIP(), target.Port, initial, host, g.ID) == false {
 					e.triggerYouTubeRescue()
 				}
@@ -312,7 +312,7 @@ func (e *Engine) proxyConn(client net.Conn, target targetAddr) {
 			}
 		}
 		if failure != 0 {
-			e.logLimited("gwin", "DPI: соединение через группу #%d · %s:%d", g.ID, hostOrIP(host, target), target.Port)
+			e.logLimited("gwin", "Маршрут: соединение через группу #%d · %s:%d", g.ID, hostOrIP(host, target), target.Port)
 		}
 		if e.deadIPs != nil {
 			e.deadIPs.markOK(target.effectiveIP(), time.Now())
@@ -342,9 +342,9 @@ func hostOrIP(host string, target targetAddr) string {
 func detectLabel(detect int) string {
 	switch detect {
 	case DetectTLS:
-		return "TLS-подмена"
+		return "TLS-отклонение"
 	case DetectHTTP:
-		return "HTTP-блок"
+		return "HTTP-ограничение"
 	case DetectTO:
 		return "таймаут"
 	case DetectConn:

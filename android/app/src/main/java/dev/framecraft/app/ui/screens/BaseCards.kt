@@ -86,7 +86,7 @@ fun BaseStrategyCard(
             AppSecondaryButton(text = "Диагностика", onClick = onDiagnostics, enabled = diagEnabled, modifier = Modifier.weight(1f))
         }
         AppSecondaryButton(
-            text = if (showCustom) "Скрыть свою команду" else "Своя команда",
+            text = if (showCustom) "Свернуть свою команду" else "Своя команда",
             onClick = { showCustom = !showCustom },
             enabled = customEnabled,
             modifier = Modifier.fillMaxWidth(),

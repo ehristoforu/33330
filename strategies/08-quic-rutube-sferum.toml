@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-08-quic-rutube-sferum"
 name = "QUIC Rutube + Sferum"
-description = "QUIC Rutube и fake TLS Sferum с безопасным AutoTTL."
+description = "QUIC Rutube и TLS-профиль Sferum с безопасным AutoTTL."
 tags = ["quic", "udp", "tls", "wifi", "mobile", "pq-tls"]
 protocol = "any"
 sni = "rutube.ru"

@@ -156,7 +156,7 @@ internal fun FatalErrorCard(
             IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
                 Icon(
                     Icons.Filled.Close,
-                    contentDescription = "Скрыть",
+                    contentDescription = "Свернуть",
                     tint = colors.onErrorContainer,
                     modifier = Modifier.size(18.dp),
                 )

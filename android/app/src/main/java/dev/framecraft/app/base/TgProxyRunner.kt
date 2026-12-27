@@ -82,8 +82,8 @@ class TgProxyRunner(
         }
         if (!TgProxy.available) {
             val why = TgProxy.unavailableReason.ifBlank { "библиотека не загружена" }
-            CoreController.log("[tg] локальный: ошибка: движок недоступен — $why")
-            TgProxyNotify.update(context, "Движок Telegram-сервиса недоступен: $why")
+            CoreController.log("[tg] локальный: ошибка: движок не работает — $why")
+            TgProxyNotify.update(context, "Движок Telegram-сервиса не работает: $why")
             return
         }
         if (!forceRestart && TgProxy.isHealthyStable()) {

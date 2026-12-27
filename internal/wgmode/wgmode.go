@@ -250,7 +250,7 @@ func denReason(resp string) string {
 	case "device_mismatch":
 		return "FATAL_AUTH: пароль привязан к другому устройству"
 	default:
-		return "FATAL_AUTH: доступ запрещён (" + reason + ")"
+		return "FATAL_AUTH: подключение отклонено (" + reason + ")"
 	}
 }
 

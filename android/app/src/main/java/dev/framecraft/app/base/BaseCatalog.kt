@@ -102,6 +102,6 @@ object BaseCatalog {
             attempt.onSuccess { return Result.success(it) }
             last = attempt.exceptionOrNull()
         }
-        return Result.failure(last ?: IOException("каталог недоступен"))
+        return Result.failure(last ?: IOException("каталог не загружен"))
     }
 }

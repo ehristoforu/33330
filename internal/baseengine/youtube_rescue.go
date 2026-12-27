@@ -93,7 +93,7 @@ func (e *Engine) invalidateYouTubeProxy(ip netip.Addr) {
 	if e.dns != nil {
 		e.dns.purgeYouTubeCache()
 	}
-	e.logf("YouTube: прокси %s не отвечает, ищем новый", ip)
+	e.logf("YouTube: узел %s не отвечает, ищем новый", ip)
 }
 
 func (d *dnsResolver) purgeYouTubeCache() {
@@ -141,11 +141,11 @@ func (e *Engine) triggerYouTubeRescue() {
 		}()
 		ip := e.rescueYouTubeProxy()
 		if !ip.IsValid() {
-			e.logLimited("yt-rescue", "YouTube: SNI-прокси не найден")
+			e.logLimited("yt-rescue", "YouTube: SNI-узел не найден")
 			return
 		}
 		e.setYouTubeProxyIP(ip)
-		e.logf("YouTube: найден рабочий SNI-прокси %s", ip)
+		e.logf("YouTube: найден рабочий SNI-узел %s", ip)
 	}()
 }
 

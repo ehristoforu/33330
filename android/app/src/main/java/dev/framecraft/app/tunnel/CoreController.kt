@@ -34,7 +34,7 @@ enum class LogCategory(val title: String) {
     BASE("Base"),
     AETHER("Aether"),
     XRAY("Ray"),
-    TGPROXY("TG-прокси"),
+    TGPROXY("TG-сервис"),
     SCAN("Сканер"),
     SPEED("Скорость"),
     ROUTING("Маршрутизация"),

@@ -372,7 +372,7 @@ private val csqttFields = listOf(
         default = "vkcalls",
     ),
     choice("captcha_mode", "Обработка капчи", "Транспорт", captchaOptions, "auto"),
-    slider("workers", "Потоки", "Потоки", "Доступно 5 или 10..100 с шагом 10."),
+    slider("workers", "Потоки", "Потоки", "Значения: 5 или 10..100 с шагом 10."),
     text("client_ids", "Client ID VK", "Дополнительно", placeholder = "8202606,6287487"),
     text("custom_turn_ips", "Серверы TURN", "Дополнительно"),
     text("device_id", "Идентификатор устройства", "Дополнительно"),
@@ -465,7 +465,7 @@ private val mrttFields = listOf(
     number("client_port", "Локальный порт", "Транспорт", min = 1, max = 65535, default = "9000"),
     text("device_id", "Идентификатор устройства", "Дополнительно"),
     secret("diag_key", "Ключ диагностики", "Дополнительно"),
-    jsonField("server_access", "Доступ сервера (JSON)", "Дополнительно"),
+    jsonField("server_access", "Параметры сервера (JSON)", "Дополнительно"),
     jsonField("binding", "Привязка сервера (JSON)", "Дополнительно"),
 )
 
@@ -569,7 +569,7 @@ private val openFluxKeyFields = listOf(
         visible = { it.optString("transport", "yandex") == "max" },
     ),
     text("control_url", "Control URL", "Протокол"),
-    secret("key_token", "Ключ доступа", "Протокол"),
+    secret("key_token", "Ключ подключения", "Протокол"),
     boolField("e2e_encryption", "Сквозное шифрование ключом", "Протокол"),
 )
 
@@ -622,15 +622,15 @@ private val olcrtcFields = listOf(
 
 private fun dnsBackendFields(typeProvider: () -> String) = listOf(
     choice(
-        "backend.type", "Сервис на сервере", "Серверный доступ",
+        "backend.type", "Сервис на сервере", "Серверное подключение",
         options = backendTypes, default = "socks",
         visible = { typeProvider() !in setOf("masterdns", "cottendns", "soar") },
     ),
-    text("backend.user", "Логин", "Серверный доступ", visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") in setOf("socks", "ssh") }),
-    secret("backend.password", "Пароль", "Серверный доступ", visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") in setOf("socks", "ssh", "shadowsocks") }),
-    multiline("backend.pk", "Приватный ключ SSH", "Серверный доступ", visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") == "ssh" }),
+    text("backend.user", "Логин", "Серверное подключение", visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") in setOf("socks", "ssh") }),
+    secret("backend.password", "Пароль", "Серверное подключение", visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") in setOf("socks", "ssh", "shadowsocks") }),
+    multiline("backend.pk", "Приватный ключ SSH", "Серверное подключение", visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") == "ssh" }),
     choice(
-        "backend.method", "Метод шифрования", "Серверный доступ",
+        "backend.method", "Метод шифрования", "Серверное подключение",
         options = choices(
             "chacha20-ietf-poly1305" to "ChaCha20-IETF-Poly1305",
             "aes-256-gcm" to "AES-256-GCM",
@@ -777,7 +777,7 @@ private val cottendnsBaseFields = listOf(
         default = "total",
     ),
     choice(
-        "cotten.timingMask", "Маскировка таймингов", "CottenDNS",
+        "cotten.timingMask", "Настройка таймингов", "CottenDNS",
         options = choices("off" to "Выключена", "light" to "Лёгкая", "strong" to "Сильная"),
         default = "off",
     ),
@@ -913,8 +913,8 @@ private val s3Fields = listOf(
 private val aivpnFields = listOf(
     text("name", "Название профиля"),
     text("key", "Ключ подключения (aivpn://…)", "Протокол"),
-    choice("mask", "Маска трафика", "Протокол", aivpnMasks, "auto"),
-    boolField("polymorphic", "Полиморфная маска на основе выбранной", "Протокол"),
+    choice("mask", "Профиль трафика", "Протокол", aivpnMasks, "auto"),
+    boolField("polymorphic", "Полиморфный профиль на основе выбранного", "Протокол"),
     number("adaptive_level", "Уровень адаптации", "Протокол", default = "0", min = 0, max = 3),
     text("dns", "DNS через запятую", "Протокол", placeholder = "1.1.1.1,8.8.8.8"),
 )

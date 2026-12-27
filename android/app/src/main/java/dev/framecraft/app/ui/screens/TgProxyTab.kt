@@ -71,7 +71,7 @@ fun TgProxyTab(vm: AppViewModel) {
     ) {
         AppScreenHeader(
             showTitle = false,
-            title = "Telegram-прокси",
+            title = "Telegram-сервис",
             subtitle = when (mode) {
                 "remote" -> "Удалённый MTProto-список"
                 else -> "Локальный сервис · 127.0.0.1:$localPort"
@@ -111,7 +111,7 @@ fun TgProxyTab(vm: AppViewModel) {
         }
 
         Text(
-            "Режим Telegram-прокси работает параллельно с активным соединением и не меняет выбранный режим сети.",
+            "Telegram-сервис работает параллельно с активным соединением и не меняет выбранный режим сети.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Normal,

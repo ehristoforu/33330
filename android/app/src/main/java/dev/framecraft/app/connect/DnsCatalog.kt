@@ -39,7 +39,7 @@ object DnsCatalog {
         DnsProvider(
             key = "adguard",
             label = "AdGuard",
-            note = "Блокировка рекламы",
+            note = "Фильтр рекламы",
             plain = listOf("94.140.14.14", "94.140.15.15"),
             doh = "https://dns.adguard-dns.com/dns-query",
             dohIp = "94.140.14.14",
@@ -69,7 +69,7 @@ object DnsCatalog {
         DnsProvider(
             key = "comss",
             label = "Comss",
-            note = "Обход геоблока · AI и обновления",
+            note = "Глобальные сервисы · AI и обновления",
             plain = listOf("83.220.169.155", "212.109.195.93", "195.133.25.16"),
             doh = "https://dns.comss.one/dns-query",
             dohIp = "91.107.124.176",
@@ -79,7 +79,7 @@ object DnsCatalog {
         DnsProvider(
             key = "webshift",
             label = "WebShift",
-            note = "Обход геоблока · SMART DNS",
+            note = "Глобальные сервисы · SMART DNS",
             plain = listOf("31.31.207.68"),
             doh = "https://d.webshiftvpn.ru/dns-query",
             dohIp = "31.31.207.68",
@@ -89,7 +89,7 @@ object DnsCatalog {
         DnsProvider(
             key = "magicdns",
             label = "MagicDNS",
-            note = "Обход геоблока",
+            note = "Глобальные сервисы",
             plain = listOf("109.120.177.170", "45.88.163.92"),
             doh = "https://api.magicdns.ru/sync",
             dohIp = "109.120.177.170",
@@ -99,7 +99,7 @@ object DnsCatalog {
         DnsProvider(
             key = "wlrus",
             label = "Wlrus",
-            note = "Обход геоблока · Xbox и ТВ",
+            note = "Глобальные сервисы · Xbox и ТВ",
             plain = listOf("95.85.240.254", "138.124.254.134"),
             doh = "https://dns.wlrus.cfd/dns-query",
             dohIp = "95.85.240.254",
@@ -108,8 +108,8 @@ object DnsCatalog {
         ),
         DnsProvider(
             key = "zapret",
-            label = "Zapret.moe",
-            note = "Обход геоблока",
+            label = "MoeDNS",
+            note = "Глобальные сервисы",
             plain = listOf("83.217.211.149"),
             doh = "https://dns.zapret.moe/dns-query",
             dohIp = "83.217.211.149",
@@ -119,7 +119,7 @@ object DnsCatalog {
         DnsProvider(
             key = "dnsai",
             label = "DNS AI",
-            note = "Обход геоблока · AI-домены",
+            note = "Глобальные сервисы · AI-домены",
             plain = listOf("192.144.59.14", "186.246.49.127"),
             doh = "https://dns.dns-ai.ru/dns-query",
             dohIp = "192.144.59.14",
@@ -129,7 +129,7 @@ object DnsCatalog {
         DnsProvider(
             key = "geohide",
             label = "Geohide",
-            note = "Обход геоблока · RU",
+            note = "Глобальные сервисы · RU",
             plain = listOf("193.233.112.67", "193.233.112.68"),
             doh = "https://geohide.ru/dns-query",
             dohIp = "193.233.112.67",
@@ -139,7 +139,7 @@ object DnsCatalog {
         DnsProvider(
             key = "geodema",
             label = "Geodema",
-            note = "Обход геоблока",
+            note = "Глобальные сервисы",
             plain = listOf("179.236.130.10", "179.236.130.11"),
             doh = "https://dns.geodema.love/dns-query",
             dohIp = "179.236.130.10",
@@ -149,7 +149,7 @@ object DnsCatalog {
         DnsProvider(
             key = "semqka",
             label = "Semqka",
-            note = "Обход геоблока",
+            note = "Глобальные сервисы",
             plain = listOf("31.77.59.46"),
             doh = "https://dns.semqka.xyz/dns-query",
             dohIp = "31.77.59.46",
@@ -159,7 +159,7 @@ object DnsCatalog {
         DnsProvider(
             key = "meoww",
             label = "Meoww",
-            note = "Обход геоблока · SMART DNS",
+            note = "Глобальные сервисы · SMART DNS",
             plain = listOf("80.87.195.231"),
             doh = "https://dns.meoww.cfd/dns-query",
             dohIp = "80.87.195.231",
@@ -169,7 +169,7 @@ object DnsCatalog {
         DnsProvider(
             key = "dagami",
             label = "Dagami",
-            note = "Обход геоблока",
+            note = "Глобальные сервисы",
             plain = listOf("185.149.145.6"),
             doh = "https://dns.dagami.ru/dns-query",
             dohIp = "185.149.145.6",
@@ -179,7 +179,7 @@ object DnsCatalog {
         DnsProvider(
             key = "tamaev",
             label = "Tamaev",
-            note = "Обход геоблока",
+            note = "Глобальные сервисы",
             plain = listOf("2.26.80.94"),
             doh = "https://tamaev-gifts.xyz/dns-query",
             dohIp = "2.26.80.94",
@@ -189,7 +189,7 @@ object DnsCatalog {
         DnsProvider(
             key = "shecan",
             label = "Shecan",
-            note = "Обход геоблока",
+            note = "Глобальные сервисы",
             plain = listOf("185.51.200.2", "178.22.122.100"),
             doh = "https://free.shecan.ir/dns-query",
             dohIp = "185.51.200.2",
@@ -205,7 +205,7 @@ object DnsCatalog {
         ),
         DnsProvider(
             key = "nullsproxy",
-            label = "NullsProxy",
+            label = "Nulls DNS",
             note = "Игры Supercell · DoT",
             dotHost = "dns.nullsproxy.com",
         ),

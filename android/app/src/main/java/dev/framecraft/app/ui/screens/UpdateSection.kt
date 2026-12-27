@@ -101,7 +101,7 @@ internal fun UpdatesSettingsCategory() {
                 }
                 when {
                     checking && releases.isEmpty() -> Pill("Проверка", tone = colors.onSurfaceVariant)
-                    hasUpdate && target != null -> Pill("Доступно ${target.version}")
+                    hasUpdate && target != null -> Pill("Новое ${target.version}")
                     latest != null || releases.isNotEmpty() -> Pill("Актуально", tone = FrameCraftColors.connected)
                 }
             }
@@ -117,7 +117,7 @@ internal fun UpdatesSettingsCategory() {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "Доступно обновление",
+                                "Есть обновление",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),

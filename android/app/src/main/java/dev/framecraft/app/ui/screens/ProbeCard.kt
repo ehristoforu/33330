@@ -40,7 +40,7 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
                 Text(
                     when {
                         running -> "Идёт проверка…"
-                        probe.error == "unsupported" -> "Недоступно в этом режиме"
+                        probe.error == "unsupported" -> "Не поддерживается в этом режиме"
                         probe.error.isNotBlank() -> probe.error
                         probe.hasResult -> "Готово"
                         else -> "Запустится после подключения"

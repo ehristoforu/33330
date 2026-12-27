@@ -121,7 +121,7 @@ object UpdateCenter {
                     val sel = _selected.value
                     _message.value = when {
                         sel == null -> "Релизы с APK не найдены"
-                        AppUpdate.isNewerVersion(sel.version, current) -> "Доступно обновление ${sel.version}"
+                        AppUpdate.isNewerVersion(sel.version, current) -> "Есть обновление ${sel.version}"
                         else -> "Установлена последняя версия"
                     }
                 }.onFailure {

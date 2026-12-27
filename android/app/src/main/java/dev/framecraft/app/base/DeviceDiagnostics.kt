@@ -8,7 +8,7 @@ object DeviceDiagnostics {
         val engine = when {
             TgProxy.running -> "работает · ${TgProxy.activePort} · ${TgProxyQueries.diagnosticSummary()}"
             TgProxy.available -> "готов"
-            else -> "недоступен: ${TgProxy.unavailableReason.ifBlank { "не загружен" }}"
+            else -> "не работает: ${TgProxy.unavailableReason.ifBlank { "не загружен" }}"
         }
         val transports = listOf(Build.MANUFACTURER, Build.MODEL, "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
             .map { it.trim() }

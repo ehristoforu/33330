@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-23-quic-google-pad-anchors"
 name = "QUIC Google + SLD"
-description = "QUIC fake/upgrade Google и MultiRec по SLD."
+description = "QUIC-имитация и upgrade Google, MultiRec по SLD."
 tags = ["quic", "youtube", "tls", "wifi", "mobile", "pq-tls"]
 protocol = "any"
 sni = "www.youtube.com"

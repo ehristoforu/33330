@@ -26,7 +26,7 @@ later (`LICENSE`); сторонние компоненты — см. `THIRD-PART
 ```
 cmd/framecraft-core     клиентское ядро (libframecraft.so, -mode raw|wg)
 cmd/framecraft-base     Go-движок Base (libframecraft_base.so, SOCKS5/TUN)
-cmd/framecraft-tgcheck  проверка MTProto-прокси (libframecraft_tgcheck.so)
+cmd/framecraft-tgcheck  проверка MTProto-узлов (libframecraft_tgcheck.so)
 cmd/framecraft-server   серверный узел (raw TUN, NAT, DTLS, admin API)
 internal/baseengine     движок Base: netstack, стратегии, автопатчинг пакетов
 internal/provider       TURN-креды провайдеров и кэш

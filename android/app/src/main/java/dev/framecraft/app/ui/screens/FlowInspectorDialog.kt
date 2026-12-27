@@ -24,6 +24,13 @@ private fun flowRuleAction(flow: BaseFlow): String = when {
     else -> "dpi"
 }
 
+private fun flowActionLabel(action: String): String = when {
+    action.startsWith("direct") -> "напрямую"
+    action == "block" -> "ограничение"
+    action == "dpi" -> "профиль"
+    else -> action
+}
+
 private fun flowTarget(flow: BaseFlow): String {
     val host = flow.host.trim()
     if (host.isNotEmpty()) return host
@@ -35,7 +42,7 @@ private fun flowLine(flow: BaseFlow): String {
     val port = if (flow.port > 0) ":${flow.port}" else ""
     val group = if (flow.groupId >= 0) " · #${flow.groupId}" else ""
     val transport = flow.transport.ifBlank { "tcp" }
-    return "$transport $target$port → ${flow.action}$group"
+    return "$transport $target$port → ${flowActionLabel(flow.action)}$group"
 }
 
 @Composable

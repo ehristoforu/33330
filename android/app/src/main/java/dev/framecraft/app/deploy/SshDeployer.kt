@@ -58,7 +58,7 @@ object SshDeployer {
             exec(session, "mkdir -p $staged && chmod 700 $staged")
 
             val sftp = session.openChannel("sftp") as? ChannelSftp
-                ?: return DeployResult(false, log = out.toString(), error = "SSH: канал sftp недоступен")
+                ?: return DeployResult(false, log = out.toString(), error = "SSH: канал sftp не открылся")
             sftp.connect(15000)
             ctx.assets.open("install.sh").use { sftp.put(it, "$staged/install.sh") }
             val binBytes = ctx.assets.open(asset).use { it.readBytes() }
@@ -115,7 +115,7 @@ object SshDeployer {
             val staged = "/tmp/framecraft-uninstall-" + System.currentTimeMillis()
             exec(session, "mkdir -p $staged && chmod 700 $staged")
             val sftp = session.openChannel("sftp") as? ChannelSftp
-                ?: return DeployResult(false, error = "SSH: канал sftp недоступен")
+                ?: return DeployResult(false, error = "SSH: канал sftp не открылся")
             sftp.connect(15000)
             ctx.assets.open("install.sh").use { sftp.put(it, "$staged/install.sh") }
             sftp.disconnect()
@@ -154,7 +154,7 @@ object SshDeployer {
 
     internal fun exec(session: Session, cmd: String): String {
         val ch = session.openChannel("exec") as? ChannelExec
-            ?: throw IllegalStateException("SSH: канал exec недоступен")
+            ?: throw IllegalStateException("SSH: канал exec не открылся")
         ch.setCommand(cmd)
         val out = ByteArrayOutputStream()
         ch.setOutputStream(out)

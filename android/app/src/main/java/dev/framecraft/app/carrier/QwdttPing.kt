@@ -113,7 +113,7 @@ object QwdttPing {
             while (started.isAlive) {
                 val now = System.nanoTime()
                 val handshake = handshakeDeadline.get()
-                if (handshake == 0L && now > authDeadline) error("VK не выдал доступ к звонку вовремя")
+                if (handshake == 0L && now > authDeadline) error("VK не подтвердил звонок вовремя")
                 if (handshake != 0L && now > handshake) error("TURN/DTLS handshake timed out")
                 Thread.sleep(100)
             }

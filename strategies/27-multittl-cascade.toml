@@ -1,7 +1,7 @@
 [[strategy]]
 id = "multittl-cascade"
 name = "Multi-TTL каскад"
-description = "Каскад с QUIC-fake2, fake TTL, disorder и анти-16KB."
+description = "Каскад с QUIC-имитацией 2, имитацией TTL, disorder и анти-16KB."
 tags = ["tls", "quic", "universal", "wifi", "mobile", "pq-tls", "16kb"]
 protocol = "any"
 sni = "www.google.com"

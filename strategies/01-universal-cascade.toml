@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-01-universal-cascade"
 name = "Универсальный каскад"
-description = "QUIC, Discord UDP, HTTP и TLS-каскад с OOB, disorder и fake/autottl."
+description = "QUIC, Discord UDP, HTTP и TLS-каскад с OOB, disorder и имитацией/autottl."
 tags = ["tls", "quic", "udp", "universal", "wifi", "mobile", "operator"]
 protocol = "any"
 sni = "www.google.com"

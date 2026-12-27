@@ -43,7 +43,7 @@ internal fun TgSettingsAccordion(
     if (!expanded) return
 
     TgGroupLabel("Сеть")
-    TgSwitchRow("Доступ из локальной сети", "Слушать 0.0.0.0 — подключение других устройств в сети", s.tgProxyLan) { v ->
+    TgSwitchRow("Подключение из локальной сети", "Слушать 0.0.0.0 — подключение других устройств в сети", s.tgProxyLan) { v ->
         onApply { it.copy(tgProxyLan = v) }
     }
     TgSwitchRow("HTTP 80 транспорт", "Основной канал через порт 80: стабильнее для фото и видео", s.tgProxyHttp80) { v ->
@@ -52,7 +52,7 @@ internal fun TgSettingsAccordion(
     TgSwitchRow("TLS-обёртка", "Защищённое соединение вместо открытого (если HTTP 80 выключен)", s.tgProxyTls) { v ->
         onApply { it.copy(tgProxyTls = v) }
     }
-    TgSwitchRow("Резерв HTTP 80", "Дополнительный HTTP-канал на случай недоступности TLS", s.tgProxyPort80) { v ->
+    TgSwitchRow("Резерв HTTP 80", "Дополнительный HTTP-канал, если TLS не работает", s.tgProxyPort80) { v ->
         onApply { it.copy(tgProxyPort80 = v) }
     }
     TgSwitchRow("Cloudflare / Flowseal Anycast", "Вкл — облачный маршрут или Anycast; выкл — прямое соединение", s.tgProxyCf) { v ->

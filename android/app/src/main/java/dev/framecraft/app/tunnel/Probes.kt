@@ -181,7 +181,7 @@ object ProbeRunner {
                 }
             }
             val pingMs = ping ?: fallbackPing
-                ?: throw (lastError ?: IOException("HTTP недоступен"))
+                ?: throw (lastError ?: IOException("HTTP не отвечает"))
             val trace = runCatching {
                 request(ProbePolicy.traceUrl, 8192, 15_000L)
             }.getOrNull()

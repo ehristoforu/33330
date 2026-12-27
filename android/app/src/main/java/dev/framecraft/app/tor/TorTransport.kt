@@ -174,7 +174,7 @@ object TorPlanner {
         "snowflake" -> IPtProxy.Snowflake
         "meek" -> IPtProxy.MeekLite
         "vanilla" -> null
-        "dnstt" -> throw IllegalStateException("dnstt не поддержан этой сборкой IPtProxy")
+        "dnstt" -> throw IllegalStateException("dnstt не поддерживается этой сборкой IPtProxy")
         else -> null
     }
 

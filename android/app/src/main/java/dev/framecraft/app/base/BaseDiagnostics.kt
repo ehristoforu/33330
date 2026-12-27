@@ -97,7 +97,7 @@ object BaseDiagnostics {
     }
 
     fun formatStats(stats: DesyncStats?): String {
-        if (stats == null) return "статистика недоступна"
+        if (stats == null) return "нет статистики"
         val top = stats.groups.maxByOrNull { it.calls }
         val topText = top?.let { " · группа #${it.id}: ${it.calls} выз., ${it.fails} ош." } ?: ""
         val extra = buildList {
@@ -176,7 +176,7 @@ object BaseDiagnostics {
         val stats = if (launched) parseStats(BaseEngine.statsJson()) else null
         if (launched && !wasRunning) BaseEngine.stop()
         val lines = ArrayList<String>()
-        lines += "движок Base: ${if (BaseEngine.available(context)) "загружен" else "недоступен"}"
+        lines += "движок Base: ${if (BaseEngine.available(context)) "загружен" else "не загружен"}"
         lines += "стратегия: ${strategy?.label ?: "не выбрана"}"
         lines += "SOCKS 127.0.0.1:${BaseEngine.PORT}: ${if (wasRunning) "уже запущен" else if (launched) "поднялся" else "не поднялся"}"
         if (startError.isNotBlank()) lines += "старт: $startError"

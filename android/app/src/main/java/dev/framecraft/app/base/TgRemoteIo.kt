@@ -77,7 +77,7 @@ internal class TgRemoteIo {
         onResult: (TgCheckResult) -> Unit,
     ) {
         val binary = File(context.applicationInfo.nativeLibraryDir, "libframecraft_tgcheck.so")
-        if (!binary.exists()) throw IOException("Проверщик недоступен: libframecraft_tgcheck.so не найден")
+        if (!binary.exists()) throw IOException("Проверщик не запущен: libframecraft_tgcheck.so не найден")
         val process = try {
             ProcessBuilder(binary.absolutePath, "-timeout", timeout.toString(), "-concurrency", concurrency.toString())
                 .redirectErrorStream(false)

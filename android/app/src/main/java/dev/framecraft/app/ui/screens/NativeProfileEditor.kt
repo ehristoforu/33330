@@ -182,7 +182,7 @@ fun nativeProfileSummary(profile: Profile): List<Pair<String, String>> {
             if (cfg.optString("pubkey").isNotBlank()) add("Публичный ключ", "сохранён")
             if (cfg.optString("mkey").isNotBlank()) add("Ключ шифрования", "сохранён")
             val backend = cfg.optJSONObject("backend")?.optString("type").orEmpty()
-            if (backend.isNotBlank()) add("Серверный доступ", backend)
+            if (backend.isNotBlank()) add("Серверное подключение", backend)
             val resolvers = cfg.optJSONArray("resolvers")
             if (resolvers != null && resolvers.length() > 0) add("Резолверов", resolvers.length().toString())
             add("DNS", profile.dns.joinToString(", "))
@@ -229,8 +229,8 @@ fun nativeProfileSummary(profile: Profile): List<Pair<String, String>> {
         }
         "aivpn" -> {
             add("Ключ", if (cfg.optString("key").isNotBlank()) "сохранён" else "")
-            add("Маска", cfg.optString("mask", "auto"))
-            if (cfg.optBoolean("polymorphic")) add("Полиморфная маска", "да")
+            add("Профиль трафика", cfg.optString("mask", "auto"))
+            if (cfg.optBoolean("polymorphic")) add("Полиморфный профиль", "да")
             add("Сервер", profile.server.host)
         }
         "tots" -> {

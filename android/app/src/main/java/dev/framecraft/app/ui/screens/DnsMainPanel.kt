@@ -161,7 +161,7 @@ private fun DnsProxyCard(vm: AppViewModel, cfg: AppConfig) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "HTTP-прокси",
+                    "HTTP-шлюз",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                 )
@@ -205,7 +205,7 @@ private fun DnsProxyCard(vm: AppViewModel, cfg: AppConfig) {
                     onClick = {
                         if (parsed != null) {
                             vm.updateSettings { it.copy(dnsHttpProxyPort = parsed.coerceIn(1024, 65535)) }
-                            vm.notify("Порт HTTP-прокси: ${parsed.coerceIn(1024, 65535)}")
+                            vm.notify("Порт HTTP-шлюза: ${parsed.coerceIn(1024, 65535)}")
                         }
                     },
                     enabled = parsed != null && parsed in 1024..65535 && parsed != s.dnsHttpProxyPort,

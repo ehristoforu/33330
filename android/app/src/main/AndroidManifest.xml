@@ -56,7 +56,7 @@
             android:theme="@style/Theme.FrameCraft" />
 
         <!-- Тот же процесс: TorService отдаёт LocalBinder, с локальным сервисом из :tor
-             control-соединение и SocksPort недоступны. -->
+             control-соединение и SocksPort не открываются. -->
         <service
             android:name="org.torproject.jni.TorService"
             tools:node="merge" />

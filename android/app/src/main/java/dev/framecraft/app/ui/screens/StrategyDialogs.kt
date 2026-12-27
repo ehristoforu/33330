@@ -186,8 +186,8 @@ fun StrategyCreateDialog(
                     if (showHelp) {
                         Text(
                             "Split/Disorder: -s -d -o -q -r (якоря +h +sd +sl +nm +se +he)\n" +
-                                "Fake: -f -t -Q -O -l -n --chameleon --autottl --disorder-ttl\n" +
-                                "HostFake: --hostfakesplit midsld,disorder; HTTP: -M --methodeol\n" +
+                                "Имитация: -f -t -Q -O -l -n --chameleon --autottl --disorder-ttl\n" +
+                                "Разделение хоста: --hostfakesplit midsld,disorder; HTTP: -M --methodeol\n" +
                                 "Окно/16KB: -W --wssize --anti-16kb -Y --rcvbuf --mss; --circular\n" +
                                 "Параметры: -K -H -V -A -L -T -N --new",
                             style = MaterialTheme.typography.labelSmall,

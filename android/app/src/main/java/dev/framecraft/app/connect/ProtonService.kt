@@ -55,7 +55,7 @@ object ProtonService {
         val first = ProtonClient.fetchServers(session)
         if (first.isSuccess) return first.getOrThrow()
         val error = first.exceptionOrNull()
-        if (!ProtonClient.isAuth(error)) throw error ?: IllegalStateException("серверы недоступны")
+        if (!ProtonClient.isAuth(error)) throw error ?: IllegalStateException("серверы не отвечают")
         val second = ProtonClient.createSession().getOrThrow()
         return ProtonClient.fetchServers(second).getOrThrow()
     }

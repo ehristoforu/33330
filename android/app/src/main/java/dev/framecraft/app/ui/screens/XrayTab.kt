@@ -61,7 +61,7 @@ fun XrayTab(
         haptics.tick()
         vm.refreshXray(force = true) { ok ->
             scope.launch(Dispatchers.Main) {
-                status = if (ok) "Ключи обновлены" else "Источники недоступны"
+                status = if (ok) "Ключи обновлены" else "Источники не отвечают"
                 if (ok) haptics.confirm() else haptics.reject()
             }
         }

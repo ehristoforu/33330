@@ -68,7 +68,7 @@ internal fun XrayModeCard(
 
         if (XrayCatalog.normalizeMode(settings.xrayMode) != XrayCatalog.MODE_WIFI) {
             SwitchRow(
-                title = "Yandex-прокси для LTE",
+                title = "Yandex-канал для LTE",
                 checked = settings.xrayYandexProxy,
                 enabled = enabled,
                 onChange = onYandexProxy,

@@ -76,9 +76,9 @@ internal fun TgRemoteProxyRow(proxy: TgRemoteProxy, haptics: Haptics) {
                 }
                 IconButton(
                     onClick = {
-                        copyToClipboard(ctx, "FrameCraft TG proxy", TgRemoteParser.buildLink(proxy))
+                        copyToClipboard(ctx, "FrameCraft TG link", TgRemoteParser.buildLink(proxy))
                         haptics.confirm()
-                        Toast.makeText(ctx, "Ссылка на прокси скопирована", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, "Ссылка на узел скопирована", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.size(32.dp),
                 ) {
@@ -110,9 +110,9 @@ private fun openInTelegram(ctx: Context, proxy: TgRemoteProxy, haptics: Haptics)
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.isSuccess
     if (!opened) {
-        copyToClipboard(ctx, "FrameCraft TG proxy", link)
+        copyToClipboard(ctx, "FrameCraft TG link", link)
         haptics.confirm()
-        Toast.makeText(ctx, "Telegram недоступен — ссылка скопирована", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, "Telegram не открылся — ссылка скопирована", Toast.LENGTH_SHORT).show()
     }
 }
 

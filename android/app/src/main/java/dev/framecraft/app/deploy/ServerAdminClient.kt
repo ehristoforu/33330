@@ -234,7 +234,7 @@ object ServerAdminClient {
 
     private fun requestHttps(host: ManagedHost, method: String, path: String, jsonBody: String?): String {
         val port = host.adminPort.takeIf { it > 0 } ?: 56002
-        require(host.adminToken.isNotBlank()) { "Требуется Admin token или SSH-доступ" }
+        require(host.adminToken.isNotBlank()) { "Требуются Admin token или SSH-подключение" }
         val builder = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)

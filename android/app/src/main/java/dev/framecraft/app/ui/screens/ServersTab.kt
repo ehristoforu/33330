@@ -322,7 +322,7 @@ private fun ServerOverviewScreen(
                 Text("Аптайм: ${formatUptime(sInfo.uptimeSec * 1000L)}", style = MaterialTheme.typography.bodySmall)
                 Text("Подсеть: ${sInfo.subnet} · TUN: ${sInfo.tun}", style = MaterialTheme.typography.bodySmall)
                 Text("Листенеры: ${sInfo.listen} / raw ${sInfo.rawListen}", style = MaterialTheme.typography.bodySmall)
-                Text("Доступы: ${sInfo.accessCount} · Устройства: ${sInfo.deviceCount}", style = MaterialTheme.typography.bodySmall)
+                Text("Ключи: ${sInfo.accessCount} · Устройства: ${sInfo.deviceCount}", style = MaterialTheme.typography.bodySmall)
                 if (sInfo.protocols.isNotEmpty()) {
                     Text("Протоколы: ${sInfo.protocols.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
                 }
@@ -374,7 +374,7 @@ private fun ServerOverviewScreen(
                 )
             }
             AppSecondaryButton(
-                text = if (showLogs) "Скрыть логи сервера" else "Логи сервера",
+                text = if (showLogs) "Свернуть логи сервера" else "Логи сервера",
                 onClick = {
                     if (showLogs) { showLogs = false } else { showLogs = true; vm.loadServerLogs(host) }
                 },
@@ -396,7 +396,7 @@ private fun ServerOverviewScreen(
                 }
             }
             AppPrimaryButton(
-                text = "Управление доступами и ссылками",
+                text = "Управление ключами и ссылками",
                 onClick = onOpenAccess,
                 icon = Icons.Filled.People,
                 modifier = Modifier.fillMaxWidth(),
@@ -471,12 +471,12 @@ private fun AccessListScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AppBackHeader(title = "Доступы VPS", onBack = onBack) {
+        AppBackHeader(title = "Ключи VPS", onBack = onBack) {
             IconButton(onClick = { vm.refreshServerAdmin(host) }) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Обновить")
             }
             IconButton(onClick = { showCreate = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Добавить доступ")
+                Icon(Icons.Filled.Add, contentDescription = "Добавить ключ")
             }
         }
 
@@ -581,11 +581,11 @@ private fun AccessListScreen(
         val methodOptions = listOf("", "raw", "dtls", "wg", "socks", "ws", "turn", "s3", "webrtc", "probe")
         AlertDialog(
             onDismissRequest = { showCreate = false },
-            title = { Text("Новый доступ") },
+            title = { Text("Новый ключ") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(label, { label = it }, label = { Text("Имя / метка") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(password, { password = it }, label = { Text("Пароль доступа") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(password, { password = it }, label = { Text("Пароль подключения") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(
                         maxDev,
                         { maxDev = it.filter(Char::isDigit) },
@@ -651,7 +651,7 @@ private fun AccessListScreen(
 
     qrPayload?.let { uri ->
         QrCodeDialog(
-            title = "Ссылка доступа fctt://",
+            title = "Ссылка подключения fctt://",
             payload = uri,
             onCopy = {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

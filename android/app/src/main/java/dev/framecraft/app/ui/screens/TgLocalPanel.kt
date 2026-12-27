@@ -69,7 +69,7 @@ fun TgLocalPanel(vm: AppViewModel) {
     val statusMessage = statusLine.ifBlank {
         if (status.error.isNotBlank()) "Ошибка: ${status.error}" else status.message
     }
-    val statusIsError = statusMessage.contains("Ошибка", true) || statusMessage.contains("недоступ", true)
+    val statusIsError = statusMessage.contains("Ошибка", true) || statusMessage.contains("не работает", true)
 
     LaunchedEffect(Unit) {
         val current = vm.cfg.value.settings
@@ -195,7 +195,7 @@ fun TgLocalPanel(vm: AppViewModel) {
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Локальный Telegram-прокси", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text("Локальный Telegram-сервис", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text(
                         "$displayHost:$displayPort · " +
                             when {
@@ -220,7 +220,7 @@ fun TgLocalPanel(vm: AppViewModel) {
             }
             if (!available) {
                 Text(
-                    "Движок недоступен: ${MirrlyEngine.loadError.ifBlank { "библиотека не загружена" }}",
+                    "Движок не работает: ${MirrlyEngine.loadError.ifBlank { "библиотека не загружена" }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

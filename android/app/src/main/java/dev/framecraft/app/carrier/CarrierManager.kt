@@ -152,7 +152,7 @@ object CarrierManager {
         isCancelled: () -> Boolean,
         onEvent: (CarrierRaceEvent) -> Unit,
     ): Result<Profile> = runCatching {
-        if (profiles.isEmpty()) error("DNS-ключи недоступны")
+        if (profiles.isEmpty()) error("DNS-ключи не найдены")
         stop()
         val total = profiles.size
         val workers = concurrency.coerceIn(1, 4)

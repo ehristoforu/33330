@@ -172,13 +172,13 @@ install_server() {
   fi
   local pwfile="$CONFIG_DIR/password"
   if [[ -n "${FRAMECRAFT_PASSWORD_FILE:-}" ]]; then
-    [[ -r "$FRAMECRAFT_PASSWORD_FILE" ]] || die "файл пароля недоступен для чтения" 55 "Передайте FRAMECRAFT_PASSWORD_FILE с правами 0600"
+    [[ -r "$FRAMECRAFT_PASSWORD_FILE" ]] || die "файл пароля не читается" 55 "Передайте FRAMECRAFT_PASSWORD_FILE с правами 0600"
     install -m 0600 "$FRAMECRAFT_PASSWORD_FILE" "$pwfile"
-    log "пароль доступа установлен из файла"
+    log "пароль подключения установлен из файла"
   elif [[ -n "${FRAMECRAFT_PASSWORD:-}" ]]; then
     printf '%s\n' "$FRAMECRAFT_PASSWORD" >"$pwfile"
     chmod 0600 "$pwfile"
-    log "пароль доступа установлен"
+    log "пароль подключения установлен"
   fi
 }
 

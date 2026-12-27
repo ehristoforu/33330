@@ -174,7 +174,7 @@ object DnsRouter {
         checkCancelled(run)
         val winner = race.getOrElse { e ->
             if (e is CarrierCancelled) throw Cancelled()
-            val message = e.message?.takeIf { it.isNotBlank() } ?: _state.value.lastError.ifBlank { "DNS-ключи недоступны" }
+            val message = e.message?.takeIf { it.isNotBlank() } ?: _state.value.lastError.ifBlank { "DNS-ключи не найдены" }
             lastGoodId = ""
             _state.value = _state.value.copy(phase = Phase.FAILED, message = message, lastError = message)
             throw IllegalStateException(message)

@@ -215,7 +215,7 @@ fun ProfileEditorDialog(
                         }
                     } else {
                         Text(
-                            "Для ${carrierLabel(p.carrier)} доступен только сырой IP (raw).",
+                            "Для ${carrierLabel(p.carrier)} используется только сырой IP (raw).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

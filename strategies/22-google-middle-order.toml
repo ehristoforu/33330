@@ -1,7 +1,7 @@
 [[strategy]]
 id = "real-22-google-middle-order"
 name = "Google middle SNI"
-description = "Fake Google с OOB/split по середине SNI и клоном ClientHello."
+description = "Профиль Google с OOB/split по середине SNI и клоном ClientHello."
 tags = ["tls", "universal", "youtube", "wifi", "mobile", "pq-tls"]
 protocol = "tls"
 sni = "www.google.com"

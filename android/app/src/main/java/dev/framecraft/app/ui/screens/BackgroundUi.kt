@@ -99,7 +99,7 @@ fun BackgroundOnboardingDialog(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Чтобы Telegram-прокси и соединение стабильно работали в фоне, разрешите уведомления, работу без ограничений батареи и автозапуск.",
+                    "Чтобы Telegram-сервис и соединение стабильно работали в фоне, разрешите уведомления, работу без ограничений батареи и автозапуск.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

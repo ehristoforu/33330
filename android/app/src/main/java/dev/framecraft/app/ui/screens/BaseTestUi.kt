@@ -120,7 +120,7 @@ fun BaseTestResultView(
                 )
             }
             ProtocolChip(
-                if (expanded) "Скрыть" else "Детали (${result.passed}/${result.total})",
+                if (expanded) "Свернуть" else "Детали (${result.passed}/${result.total})",
                 expanded,
             ) { expanded = !expanded }
         }

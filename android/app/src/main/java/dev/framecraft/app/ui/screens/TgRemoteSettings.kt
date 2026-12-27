@@ -64,7 +64,7 @@ internal fun TgRemoteSettingsAccordion(
     TgGroupLabel("Автообновление")
     TgSwitchRow(
         title = "Автообновление",
-        subtitle = "Периодически перечитывать сообщение и проверять прокси",
+        subtitle = "Периодически перечитывать сообщение и проверять узлы",
         checked = s.tgRemoteAutoRefresh,
     ) { value ->
         onTick()
@@ -81,7 +81,7 @@ internal fun TgRemoteSettingsAccordion(
     }
     TgSwitchRow(
         title = "Проверять после обновления",
-        subtitle = "Сразу запускать MTProto-проверку найденных прокси",
+        subtitle = "Сразу запускать MTProto-проверку найденных узлов",
         checked = s.tgRemoteAutoCheck,
     ) { value ->
         onTick()
@@ -89,7 +89,7 @@ internal fun TgRemoteSettingsAccordion(
     }
 
     TgGroupLabel("Проверка MTProto")
-    Text("Таймаут на прокси", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Таймаут проверки", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf(3, 5, 8, 12).forEach { sec ->
             ProtocolChip("$sec с", s.tgRemoteTimeoutSec == sec, modifier = Modifier.weight(1f)) {
@@ -108,8 +108,8 @@ internal fun TgRemoteSettingsAccordion(
         }
     }
     TgSwitchRow(
-        title = "Скрывать мёртвые",
-        subtitle = "Показывать только живые и ещё не проверенные прокси",
+        title = "Убирать нерабочие",
+        subtitle = "Показывать только живые и ещё не проверенные узлы",
         checked = s.tgRemoteHideDead,
     ) { value ->
         onTick()

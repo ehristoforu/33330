@@ -63,13 +63,13 @@ object Moat {
     ): T {
         val direct = runCatching { block(directClient(timeoutMs)) }
         if (direct.isSuccess) return direct.getOrThrow()
-        val directError = direct.exceptionOrNull() ?: IllegalStateException("Moat недоступен")
+        val directError = direct.exceptionOrNull() ?: IllegalStateException("Moat не отвечает")
         if (!allowMeek) {
-            throw IllegalStateException("Moat недоступен: ${directError.message ?: directError.javaClass.simpleName}")
+            throw IllegalStateException("Moat не отвечает: ${directError.message ?: directError.javaClass.simpleName}")
         }
         return runCatching { withMeek(ctx, timeoutMs, block) }.getOrElse { meekError ->
             throw IllegalStateException(
-                "Moat недоступен: ${directError.message ?: directError.javaClass.simpleName}; " +
+                "Moat не отвечает: ${directError.message ?: directError.javaClass.simpleName}; " +
                     "meek: ${meekError.message ?: meekError.javaClass.simpleName}",
             )
         }
@@ -87,7 +87,7 @@ object Moat {
 
     private fun <T> withMeek(ctx: Context, timeoutMs: Int, block: (OkHttpClient) -> T): T {
         val controller = TorEngine.sharedController(ctx)
-            ?: throw IllegalStateException("IPtProxy не инициализировался")
+            ?: throw IllegalStateException("IPtProxy не запустился")
         runCatching { controller.stop(IPtProxy.MeekLite) }
         controller.start(IPtProxy.MeekLite, null)
         val port = waitPort(controller, IPtProxy.MeekLite, timeoutMs)

@@ -492,7 +492,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             _pinging.value = _pinging.value - list.map { it.id }.toSet()
             val ok = results.count { it.second.isSuccess }
-            notify("Проверено ${list.size}: доступно $ok")
+            notify("Проверено ${list.size}: отвечают $ok")
         }
     }
 
@@ -1001,7 +1001,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ServerAdminClient.createAccess(host, label, password, maxDevices, protocols, methods)
             }
             res.onSuccess {
-                _message.value = "Доступ создан"
+                _message.value = "Ключ создан"
                 refreshServerAdmin(host)
             }.onFailure {
                 _message.value = "Ошибка: ${it.message}"
@@ -1045,7 +1045,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _adminBusy.value = true
             val res = withContext(Dispatchers.IO) { ServerAdminClient.deleteAccess(host, id) }
             res.onSuccess {
-                _message.value = "Доступ удалён"
+                _message.value = "Ключ удалён"
                 refreshServerAdmin(host)
             }.onFailure {
                 _message.value = "Ошибка: ${it.message}"

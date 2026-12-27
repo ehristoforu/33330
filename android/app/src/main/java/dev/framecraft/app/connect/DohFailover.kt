@@ -91,7 +91,7 @@ class DohFailover(
             }
             breaker.failure(p.id)
         }
-        return Result.failure(last ?: IOException("все DoH-провайдеры недоступны"))
+        return Result.failure(last ?: IOException("ни один DoH-провайдер не ответил"))
     }
 
     fun resolveAll(host: String): Result<List<DohAnswer>> {
@@ -111,7 +111,7 @@ class DohFailover(
             }
             breaker.failure(p.id)
         }
-        return Result.failure(last ?: IOException("все DoH-провайдеры недоступны"))
+        return Result.failure(last ?: IOException("ни один DoH-провайдер не ответил"))
     }
 
     fun healthy(): List<String> = providers.filter { breaker.available(it.id) }.map { it.id }

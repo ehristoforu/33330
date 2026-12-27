@@ -71,7 +71,7 @@ internal fun UpdateVersionDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            if (checking) "Загрузка списка версий…" else "Список версий недоступен",
+                            if (checking) "Загрузка списка версий…" else "Не удалось загрузить список версий",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )

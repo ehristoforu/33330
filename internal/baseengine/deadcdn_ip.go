@@ -127,7 +127,7 @@ func (e *Engine) noteDeadCDNFailure(host string, ip netip.Addr) bool {
 		return false
 	}
 	if e.deadCDNIP.noteFailure(ip, time.Now()) {
-		e.logLimited("deadcdn", "DPI: мёртвый видео-CDN IP %s · быстрый отказ 300 с", ip)
+		e.logLimited("deadcdn", "Маршрут: мёртвый видео-CDN IP %s · быстрый отказ 300 с", ip)
 		return true
 	}
 	return false

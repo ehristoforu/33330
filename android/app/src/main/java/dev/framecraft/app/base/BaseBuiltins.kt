@@ -39,7 +39,7 @@ object BaseBuiltins {
         BaseStrategy(
             id = "preset-balanced",
             name = "Сбалансированная",
-            description = "Каскад: YouTube-профиль, чистый MultiRec, подмена имени хоста, окно 16 КБ и клон ClientHello",
+            description = "Каскад: YouTube-профиль, чистый MultiRec, разделение имени хоста, окно 16 КБ и клон ClientHello",
             tags = listOf("preset", "tls", "youtube", "universal", "wifi"),
             protocol = "any",
             sni = "www.youtube.com",
@@ -51,7 +51,7 @@ object BaseBuiltins {
         BaseStrategy(
             id = "preset-mobile",
             name = "Мобильная",
-            description = "Мобильный каскад: YouTube-профиль, HostFakeSplit, disorder с TTL 1, клон и срочный байт",
+            description = "Мобильный каскад: YouTube-профиль, разделение хоста, disorder с TTL 1, клон и срочный байт",
             tags = listOf("preset", "tls", "youtube", "universal", "mobile"),
             protocol = "any",
             sni = "www.youtube.com",
@@ -67,7 +67,7 @@ object BaseBuiltins {
         BaseStrategy(
             id = "preset-home",
             name = "Домашняя",
-            description = "Домашний каскад: YouTube-профиль, MultiRec, окно 16 КБ, HostFakeSplit mail.ru и анти-16 КБ",
+            description = "Домашний каскад: YouTube-профиль, MultiRec, окно 16 КБ, разделение хоста mail.ru и анти-16 КБ",
             tags = listOf("preset", "tls", "youtube", "universal", "wifi"),
             protocol = "any",
             sni = "www.youtube.com",
@@ -123,7 +123,7 @@ object BaseBuiltins {
         BaseStrategy(
             id = "preset-quic",
             name = "QUIC + TLS",
-            description = "Отключение QUIC с подменой, UDP-правила, YouTube-профиль и чистый TLS-резерв",
+            description = "Отключение QUIC с имитацией, UDP-правила, YouTube-профиль и чистый TLS-резерв",
             tags = listOf("preset", "quic", "udp", "universal"),
             protocol = "any",
             sni = "www.youtube.com",
