@@ -21,6 +21,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.framecraft.app.carrier.VkTokenRefresh
@@ -62,6 +63,12 @@ class AuthActivity : Activity() {
             textSize = 16f
             setPadding(12, 8, 12, 8)
         }
+        val iconSize = (32 * resources.displayMetrics.density).toInt()
+        val iconPad = (4 * resources.displayMetrics.density).toInt()
+        bar.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_framecraft_large)
+            setPadding(iconPad, iconPad, iconPad, iconPad)
+        }, LinearLayout.LayoutParams(iconSize, iconSize))
         bar.addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(Button(this).apply {
             text = "Повтор"

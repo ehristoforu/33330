@@ -24,6 +24,7 @@ import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import dev.framecraft.app.MainActivity
+import dev.framecraft.app.R
 import dev.framecraft.app.base.BaseCatalog
 import dev.framecraft.app.base.BaseDiagnostics
 import dev.framecraft.app.base.BaseEngine
@@ -2751,7 +2752,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         return Notification.Builder(this, CHANNEL)
             .setContentTitle("FrameCraft")
             .setContentText("Доступ приостановлен: соединение выключено")
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_framecraft_notify)
+            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, R.drawable.ic_framecraft_large))
             .setContentIntent(pi)
             .addAction(Notification.Action.Builder(null, "Возобновить доступ", unlock).build())
             .setOngoing(true)
@@ -3108,7 +3110,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         return Notification.Builder(this, CHANNEL)
             .setContentTitle("FrameCraft")
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_framecraft_notify)
+            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, R.drawable.ic_framecraft_large))
             .setContentIntent(pi)
             .setDeleteIntent(KeepAliveReceiver.buildVpnRevivePendingIntent(this))
             .addAction(Notification.Action.Builder(null, "Стоп", stop).build())
