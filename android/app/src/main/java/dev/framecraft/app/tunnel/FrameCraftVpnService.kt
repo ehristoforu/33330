@@ -657,7 +657,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 var ready = false
                 val deadline = System.currentTimeMillis() + 90_000L
                 while (!stopping && !baseStale(session) && launch.process.isAlive && System.currentTimeMillis() < deadline) {
-                    if (AetherEngine.portOpen(port)) {
+                    if (AetherEngine.socksReady(port)) {
                         ready = true
                         break
                     }

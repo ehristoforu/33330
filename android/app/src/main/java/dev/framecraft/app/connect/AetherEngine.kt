@@ -22,10 +22,15 @@ object AetherEngine {
 
     fun reservePort(): Int = ServerSocket(0).use { it.localPort }
 
-    fun portOpen(port: Int): Boolean = runCatching {
+    fun socksReady(port: Int): Boolean = runCatching {
         Socket().use { socket ->
-            socket.connect(InetSocketAddress("127.0.0.1", port), 300)
-            true
+            socket.connect(InetSocketAddress("127.0.0.1", port), 400)
+            socket.soTimeout = 600
+            val out = socket.getOutputStream()
+            out.write(byteArrayOf(0x05, 0x01, 0x00))
+            out.flush()
+            val input = socket.getInputStream()
+            input.read() == 0x05 && input.read() == 0x00
         }
     }.getOrDefault(false)
 
