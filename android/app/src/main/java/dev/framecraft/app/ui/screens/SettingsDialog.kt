@@ -47,7 +47,9 @@ import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.BuildConfig
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.ui.components.FrameCraftMark
+import dev.framecraft.app.ui.components.BlurBehindWindow
 import dev.framecraft.app.ui.components.dialogEnter
+import dev.framecraft.app.ui.components.glassPanelColor
 import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.LocalShowHints
 import dev.framecraft.app.ui.components.ProtocolChip
@@ -73,10 +75,11 @@ fun SettingsDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        BlurBehindWindow()
         Surface(
             modifier = Modifier.dialogEnter().fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding(),
             shape = AppShapes.all(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = glassPanelColor(MaterialTheme.colorScheme.surfaceContainerHigh),
             tonalElevation = 0.dp,
         ) {
             Column(modifier = Modifier.padding(14.dp)) {

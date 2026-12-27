@@ -42,7 +42,9 @@ import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.carrier.NativeSchema
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.BlurBehindWindow
 import dev.framecraft.app.ui.components.dialogEnter
+import dev.framecraft.app.ui.components.glassPanelColor
 import dev.framecraft.app.ui.components.HintText
 import org.json.JSONObject
 
@@ -334,6 +336,7 @@ fun NativeProfileEditorDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        BlurBehindWindow()
         Surface(
             modifier = Modifier
                 .dialogEnter()
@@ -341,7 +344,7 @@ fun NativeProfileEditorDialog(
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding(),
             shape = AppShapes.all(22.dp),
-            color = MaterialTheme.colorScheme.surface,
+            color = glassPanelColor(MaterialTheme.colorScheme.surface),
             tonalElevation = 6.dp,
         ) {
             Column(modifier = Modifier.padding(20.dp)) {

@@ -22,7 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import dev.framecraft.app.ui.components.BlurBehindWindow
 import dev.framecraft.app.ui.components.dialogEnter
+import dev.framecraft.app.ui.components.glassPanelColor
 import dev.framecraft.app.update.AppUpdate
 import dev.framecraft.app.update.ReleaseInfo
 import dev.framecraft.app.update.UpdateDownloadState
@@ -38,9 +40,10 @@ internal fun UpdateVersionDialog(
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
+        BlurBehindWindow()
         Surface(
             shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
+            color = glassPanelColor(MaterialTheme.colorScheme.surface),
             tonalElevation = 3.dp,
             modifier = Modifier.dialogEnter().fillMaxWidth(),
         ) {

@@ -37,6 +37,7 @@ fun DragSheet(
     if (!visible) return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = !partiallyExpanded)
     val scope = rememberCoroutineScope()
+    val glass = rememberWindowBlurAvailable()
     val close: () -> Unit = {
         scope.launch { sheetState.hide() }.invokeOnCompletion {
             if (!sheetState.isVisible) onDismiss()
@@ -47,13 +48,18 @@ fun DragSheet(
         sheetState = sheetState,
         sheetMaxWidth = 640.dp,
         shape = AppShapes.all(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = if (glass) {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
-        scrimColor = Color.Black.copy(alpha = 0.42f),
+        scrimColor = Color.Black.copy(alpha = if (glass) 0.22f else 0.42f),
         dragHandle = { SheetHandle() },
         contentWindowInsets = { WindowInsets.navigationBars.only(WindowInsetsSides.Bottom) },
     ) {
+        if (glass) BlurBehindWindow(radius = 32.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
