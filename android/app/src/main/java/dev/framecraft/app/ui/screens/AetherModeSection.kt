@@ -23,11 +23,17 @@ internal fun AetherModeSection(
 ) {
     val ctx = LocalContext.current
     val ready = remember { AetherEngine.available(ctx) }
-    val protocol = BaseModeCatalog.aetherProtocols
-        .firstOrNull { it.key == BaseModeCatalog.normalizeAetherProtocol(settings.aetherProtocol) }?.label ?: "Gool"
+    val protocolKey = BaseModeCatalog.normalizeAetherProtocol(settings.aetherProtocol)
+    val parts = buildList {
+        add(BaseModeCatalog.aetherProtocolLabel(protocolKey))
+        if (protocolKey == "gool" || protocolKey == "mim") {
+            add("NAT64 " + BaseModeCatalog.aetherNat64Label(settings.aetherNat64))
+        }
+        add(BaseModeCatalog.aetherScanLabel(settings.aetherScan))
+    }
     val location = BaseExitPolicy.spec(settings.baseExitCountries, settings.baseExitCountriesExclude).ifBlank { "Авто" }
     Text(
-        "Aether: ${if (ready) "готов" else "модуль не установлен"} · $protocol · выход: $location",
+        "Aether: ${if (ready) "готов" else "модуль не установлен"} · ${parts.joinToString(" · ")} · выход: $location",
         style = MaterialTheme.typography.labelSmall,
         color = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
         maxLines = 2,

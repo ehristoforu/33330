@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.BuildConfig
+import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.tor.TorRouter
 import dev.framecraft.app.tunnel.CoreState
 import dev.framecraft.app.ui.screens.formatRate
@@ -41,6 +42,7 @@ import dev.framecraft.app.ui.theme.FrameCraftColors
 @Composable
 fun AppTopBar(
     netMode: String,
+    baseMode: String,
     running: Boolean,
     core: CoreState,
     tor: TorRouter.State,
@@ -104,7 +106,7 @@ fun AppTopBar(
                 onTgClick = onTgClick,
             )
 
-            StatusStrip(core, netMode, tor, torProgress, speedBps, upSpeedBps, probe, onOpenLogs)
+            StatusStrip(core, netMode, baseMode, tor, torProgress, speedBps, upSpeedBps, probe, onOpenLogs)
         }
     }
 }
@@ -113,6 +115,7 @@ fun AppTopBar(
 fun StatusStrip(
     core: CoreState,
     netMode: String,
+    baseMode: String,
     tor: TorRouter.State,
     torProgress: Int,
     speedBps: Float,
@@ -152,7 +155,7 @@ fun StatusStrip(
             val t = tor.transport.ifBlank { "Авто" }
             "Tor · $t" + if (tor.bridgeCount > 0) " (${tor.bridgeCount})" else ""
         }
-        isBase -> "Base · локальный профиль"
+        isBase -> if (BaseModeCatalog.normalize(baseMode) == BaseModeCatalog.AETHER) "Base · Aether" else "Base · локальный профиль"
         isRay -> "Ray · " + core.activeProvider.ifBlank { "Авто" }
         isDns -> "DNS · туннель"
         else -> {

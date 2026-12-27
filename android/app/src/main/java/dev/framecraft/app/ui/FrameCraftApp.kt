@@ -182,6 +182,7 @@ fun FrameCraftApp(
             topBar = {
                 AppTopBar(
                     netMode = cfg.settings.netMode,
+                    baseMode = cfg.settings.baseMode,
                     running = core.running || core.connected,
                     core = core,
                     tor = torRouter,

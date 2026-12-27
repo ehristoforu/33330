@@ -142,6 +142,15 @@ object BaseModeCatalog {
     fun normalizeAetherScan(key: String): String =
         aetherScans.firstOrNull { it.key == key.trim().lowercase() }?.key ?: "balanced"
 
+    fun aetherProtocolLabel(key: String): String =
+        aetherProtocols.firstOrNull { it.key == normalizeAetherProtocol(key) }?.label ?: "Gool"
+
+    fun aetherNat64Label(key: String): String =
+        aetherNat64.firstOrNull { it.key == normalizeAetherNat64(key) }?.label ?: "Авто"
+
+    fun aetherScanLabel(key: String): String =
+        aetherScans.firstOrNull { it.key == normalizeAetherScan(key) }?.label ?: "Balanced"
+
     val dnsPresets = listOf(
         PresetOption("auto", "Авто"),
         PresetOption("cloudflare", "Cloudflare"),

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.carrier.NativeCarrierRegistry
+import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.tunnel.LogSeverity
 import dev.framecraft.app.ui.components.AppScreenHeader
@@ -83,7 +84,11 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
         else -> "Turn"
     }
     val protocolLabel = when (cfg.settings.netMode) {
-        "base" -> "Base"
+        "base" -> if (BaseModeCatalog.normalize(cfg.settings.baseMode) == BaseModeCatalog.AETHER) {
+            "Aether · " + BaseModeCatalog.aetherProtocolLabel(cfg.settings.aetherProtocol)
+        } else {
+            "Base"
+        }
         "xray" -> "Ray · " + dev.framecraft.app.xray.XrayCatalog.label(cfg.settings.xrayMode)
         "tor" -> listOfNotNull("Tor", activeProfile?.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
         "dns" -> activeProfile?.let { "${it.protocol} · ${it.name}" } ?: core.activeCarrier.ifBlank { "DNS" }
