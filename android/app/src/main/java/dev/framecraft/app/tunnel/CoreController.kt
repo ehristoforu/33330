@@ -208,8 +208,8 @@ object CoreController {
             }
             val updated = if (i >= 0) {
                 cur.toMutableList().also { list ->
-                    val e = list[i]
-                    list[i] = e.copy(count = e.count + 1, lastAtMs = now)
+                    val e = list.removeAt(i)
+                    list.add(e.copy(count = e.count + 1, lastAtMs = now))
                 }
             } else {
                 (cur + LogEntry(
