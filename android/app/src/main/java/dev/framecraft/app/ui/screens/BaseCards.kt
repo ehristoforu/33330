@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +18,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
@@ -58,7 +58,7 @@ fun BaseStrategyCard(
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("Авто-стратегия", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                Switch(checked = auto, enabled = autoEnabled, onCheckedChange = onAutoChange)
+                AppSwitch(checked = auto, enabled = autoEnabled, onCheckedChange = onAutoChange)
             }
         }
         Text(

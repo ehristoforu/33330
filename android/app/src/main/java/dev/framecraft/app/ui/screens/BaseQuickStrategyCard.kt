@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -15,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
@@ -59,7 +59,7 @@ fun BaseQuickStrategyCard(
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("Авто", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                Switch(checked = auto, enabled = autoEnabled, onCheckedChange = onAutoChange)
+                AppSwitch(checked = auto, enabled = autoEnabled, onCheckedChange = onAutoChange)
             }
         }
         Row(

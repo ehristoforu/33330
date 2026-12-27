@@ -138,10 +138,11 @@ fun ExceptionsTab(vm: AppViewModel) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AppScreenHeader(
+            showTitle = false,
             title = "Маршрутизация",
             subtitle = "Приложения, IP и домены мимо туннеля",
         ) {

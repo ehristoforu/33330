@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.DnsResolverPreset
@@ -186,7 +186,7 @@ private fun DnsProxyCard(vm: AppViewModel, cfg: AppConfig) {
                     color = if (s.dnsHttpProxyEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
+            AppSwitch(
                 checked = s.dnsHttpProxyEnabled,
                 onCheckedChange = { enabled -> vm.updateSettings { it.copy(dnsHttpProxyEnabled = enabled) } },
             )

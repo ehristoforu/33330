@@ -63,10 +63,10 @@ fun BaseTabMain(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AppScreenHeader(title = "Base", subtitle = "$modeLabel · $netLabel")
+        AppScreenHeader(title = "Base", subtitle = "$modeLabel · $netLabel", showTitle = false)
 
         ConnectionHeroCard(
             title = heroTitle,

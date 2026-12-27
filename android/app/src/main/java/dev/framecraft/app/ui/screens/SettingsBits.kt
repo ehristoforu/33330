@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -17,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.ui.components.LocalShowHints
 
@@ -57,7 +57,7 @@ internal fun SettingSwitchRow(
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = Modifier.scale(0.95f))
+        AppSwitch(checked = checked, onCheckedChange = onCheckedChange, modifier = Modifier.scale(0.95f))
     }
 }
 

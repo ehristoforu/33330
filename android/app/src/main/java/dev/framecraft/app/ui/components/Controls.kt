@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import dev.framecraft.app.ui.theme.AppMotion
@@ -52,15 +54,17 @@ fun SegmentedModeSwitch(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = AppShapes.lg,
+        shape = AppShapes.full,
         color = AppSurfaces.block(),
-        modifier = modifier.fillMaxWidth(),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = modifier.fillMaxWidth().height(44.dp),
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             options.forEach { opt ->
                 val active = opt.value == selected
@@ -71,18 +75,20 @@ fun SegmentedModeSwitch(
                     label = "seg_bg",
                 )
                 val fg by animateColorAsState(
-                    targetValue = if (active) colors.onPrimary else colors.onSurface,
+                    targetValue = if (active) colors.onPrimary else colors.onSurfaceVariant,
                     animationSpec = tween(AppMotion.MID_MS, easing = AppMotion.standard),
                     label = "seg_fg",
                 )
                 Surface(
-                    shape = AppShapes.md,
+                    shape = AppShapes.full,
                     color = bg,
+                    tonalElevation = 0.dp,
+                    shadowElevation = if (active) 2.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .height(42.dp)
-                        .pressResponse(interaction, enabled, sparkleColor = fg)
-                        .clip(AppShapes.md)
+                        .fillMaxHeight()
+                        .pressResponse(interaction, enabled)
+                        .clip(AppShapes.full)
                         .clickable(
                             interactionSource = interaction,
                             indication = null,
@@ -95,9 +101,13 @@ fun SegmentedModeSwitch(
                     ) {
                         Text(
                             text = opt.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (enabled) fg else fg.copy(alpha = 0.5f),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                                letterSpacing = 0.sp,
+                            ),
+                            fontWeight = FontWeight.Medium,
+                            color = if (enabled) fg else fg.copy(alpha = 0.4f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -134,7 +144,7 @@ fun ProtocolChip(
         targetValue = when {
             isError -> colors.onErrorContainer
             selected -> colors.onPrimary
-            else -> colors.onSurface
+            else -> colors.onSurfaceVariant
         },
         animationSpec = tween(AppMotion.MID_MS, easing = AppMotion.standard),
         label = "chip_fg",
@@ -143,8 +153,8 @@ fun ProtocolChip(
         shape = AppShapes.full,
         color = bg,
         modifier = modifier
-            .heightIn(min = 44.dp)
-            .pressResponse(interaction, enabled, sparkleColor = fg)
+            .heightIn(min = 40.dp)
+            .pressResponse(interaction, enabled)
             .clip(AppShapes.full)
             .clickable(
                 interactionSource = interaction,
@@ -154,12 +164,12 @@ fun ProtocolChip(
             ),
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (enabled) fg else fg.copy(alpha = 0.45f),
                 maxLines = 1,

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.AppSecondaryButton
@@ -126,7 +126,7 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Switch(
+            AppSwitch(
                 checked = cfg.settings.autoProbeAfterConnect,
                 onCheckedChange = { v -> vm.updateSettings { it.copy(autoProbeAfterConnect = v) } },
             )

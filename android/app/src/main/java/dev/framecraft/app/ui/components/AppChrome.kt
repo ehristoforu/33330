@@ -53,6 +53,7 @@ import dev.framecraft.app.ui.theme.FrameCraftColors
 fun AppTopBar(
     title: String,
     onOpenSettings: () -> Unit,
+    showMark: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -64,6 +65,9 @@ fun AppTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (showMark) {
+            FrameCraftMark(size = 28.dp)
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.headlineLarge,
@@ -98,7 +102,7 @@ fun RoundIconButton(
         shadowElevation = 0.dp,
         modifier = modifier
             .size(44.dp)
-            .pressScale(interaction, pressedScale = 1.06f, sparkleColor = contentColor)
+            .pressScale(interaction, pressedScale = 1.06f)
             .clip(AppShapes.full)
             .clickable(
                 interactionSource = interaction,
@@ -189,7 +193,7 @@ fun StatusStrip(
         modifier = Modifier.fillMaxWidth(),
         onClick = onOpenLogs,
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusDot(color = animatedDot, pulse = connecting)
                 Text(

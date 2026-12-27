@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.AuthActivity
 import dev.framecraft.app.data.AutoBridgeCache
@@ -154,10 +154,11 @@ fun TorTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AppScreenHeader(
+            showTitle = false,
             title = "Tor",
             subtitle = "Транспорт ${TorTransport.label(transport)} · ${exitCountryLabel(s.torExit)}",
         )
@@ -322,7 +323,7 @@ fun TorTab(
                         color = colors.onSurfaceVariant,
                     )
                 }
-                Switch(
+                AppSwitch(
                     checked = s.torMasking,
                     onCheckedChange = { v ->
                         haptics.tick()
@@ -382,6 +383,6 @@ private fun TorSwitchRow(
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             HintText(subtitle, maxLines = 2)
         }
-        Switch(checked = checked, enabled = enabled, onCheckedChange = onChange)
+        AppSwitch(checked = checked, enabled = enabled, onCheckedChange = onChange)
     }
 }

@@ -176,10 +176,11 @@ private fun ServerListScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AppScreenHeader(
+            showTitle = false,
             title = "Серверы",
             subtitle = "Свой VPS и управление сервером",
         ) {

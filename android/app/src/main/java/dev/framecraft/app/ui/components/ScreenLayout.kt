@@ -47,21 +47,24 @@ fun AppScreenHeader(
     title: String,
     subtitle: String = "",
     modifier: Modifier = Modifier,
+    showTitle: Boolean = true,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (showTitle) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (subtitle.isNotBlank()) {
                 Text(
                     subtitle,
@@ -84,7 +87,7 @@ fun AppBackHeader(
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -114,7 +117,7 @@ fun AppPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    height: Dp = 48.dp,
+    height: Dp = 44.dp,
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
 ) {
@@ -149,7 +152,7 @@ fun AppSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    height: Dp = 48.dp,
+    height: Dp = 44.dp,
     toneError: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -233,8 +236,8 @@ fun ConnectionHeroCard(
 ) {
     AppSectionCard(
         modifier = modifier,
-        shape = AppShapes.card,
-        shadowElevation = 6.dp,
+        shape = AppShapes.all(34.dp),
+        shadowElevation = 4.dp,
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

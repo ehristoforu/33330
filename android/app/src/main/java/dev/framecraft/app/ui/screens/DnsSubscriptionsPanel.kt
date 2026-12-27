@@ -16,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.data.DnsSubscription
 import dev.framecraft.app.data.DnsSubscriptions
@@ -191,7 +191,7 @@ private fun DnsSubscriptionCard(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.weight(1f),
             )
-            Switch(checked = sub.autoUpdate, onCheckedChange = onAuto)
+            AppSwitch(checked = sub.autoUpdate, onCheckedChange = onAuto)
         }
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.ui.theme.AppShapes
+import dev.framecraft.app.ui.theme.AppSurfaces
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,9 +50,9 @@ fun DragSheet(
         sheetMaxWidth = 640.dp,
         shape = AppShapes.all(28.dp),
         containerColor = if (glass) {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f)
+            AppSurfaces.page().copy(alpha = 0.84f)
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            AppSurfaces.page()
         },
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,

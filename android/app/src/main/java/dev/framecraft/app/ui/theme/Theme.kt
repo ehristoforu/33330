@@ -31,11 +31,11 @@ private fun Context.findActivity(): Activity? {
 }
 
 val FrameCraftShapes = Shapes(
-    extraSmall = SuperellipseCornerShape(8.dp),
-    small = SuperellipseCornerShape(12.dp),
-    medium = SuperellipseCornerShape(16.dp),
-    large = SuperellipseCornerShape(20.dp),
-    extraLarge = SuperellipseCornerShape(26.dp),
+    extraSmall = SuperellipseCornerShape(16.dp),
+    small = SuperellipseCornerShape(16.dp),
+    medium = SuperellipseCornerShape(20.dp),
+    large = SuperellipseCornerShape(24.dp),
+    extraLarge = SuperellipseCornerShape(34.dp),
 )
 
 private fun textStyle(size: Int, leading: Int, weight: FontWeight) = TextStyle(
@@ -51,15 +51,15 @@ val FrameCraftTypography = Typography(
     displayMedium = textStyle(34, 41, FontWeight.Bold),
     displaySmall = textStyle(28, 34, FontWeight.Bold),
     headlineLarge = textStyle(24, 30, FontWeight.SemiBold),
-    headlineMedium = textStyle(22, 28, FontWeight.SemiBold),
-    headlineSmall = textStyle(20, 25, FontWeight.Normal),
-    titleLarge = textStyle(24, 30, FontWeight.SemiBold),
-    titleMedium = textStyle(17, 22, FontWeight.SemiBold),
+    headlineMedium = textStyle(20, 25, FontWeight.SemiBold),
+    headlineSmall = textStyle(17, 22, FontWeight.SemiBold),
+    titleLarge = textStyle(20, 25, FontWeight.SemiBold),
+    titleMedium = textStyle(15, 20, FontWeight.SemiBold),
     titleSmall = textStyle(15, 20, FontWeight.SemiBold),
-    bodyLarge = textStyle(17, 22, FontWeight.Normal),
+    bodyLarge = textStyle(16, 21, FontWeight.Normal),
     bodyMedium = textStyle(15, 20, FontWeight.Normal),
     bodySmall = textStyle(13, 18, FontWeight.Normal),
-    labelLarge = textStyle(16, 21, FontWeight.Medium),
+    labelLarge = textStyle(14, 18, FontWeight.Medium),
     labelMedium = textStyle(12, 16, FontWeight.Medium),
     labelSmall = textStyle(11, 13, FontWeight.Medium),
 )

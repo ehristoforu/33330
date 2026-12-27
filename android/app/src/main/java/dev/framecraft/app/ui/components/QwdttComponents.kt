@@ -23,8 +23,8 @@ import dev.framecraft.app.ui.theme.AppSurfaces
 @Composable
 fun AppSectionCard(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
-    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(12.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
     border: BorderStroke? = null,
     color: Color? = null,
     shadowElevation: androidx.compose.ui.unit.Dp? = null,

@@ -196,9 +196,12 @@ fun FrameCraftApp(
             containerColor = Color.Transparent,
             topBar = {
                 AppTopBar(
-                    title = if (tgOpen) "TG-прокси" else {
-                        activeNavItems.firstOrNull { it.id == selectedTab }?.label ?: "Соединение"
+                    title = if (tgOpen) "TG-прокси" else if (selectedTab == 0) {
+                        "FrameCraft"
+                    } else {
+                        activeNavItems.firstOrNull { it.id == selectedTab }?.label ?: "FrameCraft"
                     },
+                    showMark = !tgOpen && selectedTab == 0,
                     onOpenSettings = { showSettings = true },
                 )
             },
@@ -320,10 +323,7 @@ fun FrameCraftApp(
                         .graphicsLayer {
                             val active = dragTargetIndex >= 0
                             val limit = size.width * 0.2f
-                            translationX = (settledDrag * 0.28f * (if (active) 1f else 0.3f)).coerceIn(-limit, limit)
-                            val scale = 1f - 0.035f * dragProgress
-                            scaleX = scale
-                            scaleY = scale
+                            translationX = (settledDrag * 0.32f * (if (active) 1f else 0.3f)).coerceIn(-limit, limit)
                         }
                         .padding(bottom = if (tgOpen) safeBottomInset + 24.dp else navOverlayReserve),
                 ) { tab ->

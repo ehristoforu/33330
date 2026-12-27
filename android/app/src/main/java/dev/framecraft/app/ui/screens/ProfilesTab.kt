@@ -107,10 +107,10 @@ fun ProfilesTab(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AppScreenHeader(title = "Профили", subtitle = subtitle) {
+            AppScreenHeader(title = "Профили", subtitle = subtitle, showTitle = false) {
                 androidx.compose.material3.TextButton(onClick = { vm.pingAllProfiles() }) {
                     Text("Тест", fontWeight = FontWeight.SemiBold)
                 }
