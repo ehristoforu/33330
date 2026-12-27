@@ -158,7 +158,7 @@ fun ExceptionsTab(vm: AppViewModel) {
             }) { Text("Импорт") }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ProtocolChip("Весь трафик", mode == "off", modifier = Modifier.weight(1f)) { updateMode("off") }
             ProtocolChip("Только выбранные", mode == "include", modifier = Modifier.weight(1f)) { updateMode("include") }
             ProtocolChip("Кроме выбранных", mode == "exclude", modifier = Modifier.weight(1f)) { updateMode("exclude") }
@@ -166,7 +166,7 @@ fun ExceptionsTab(vm: AppViewModel) {
 
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Пресеты", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -175,7 +175,7 @@ fun ExceptionsTab(vm: AppViewModel) {
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ProtocolChip("Приложения (${selectedApps.size})", pane == "apps", modifier = Modifier.weight(1f)) { pane = "apps" }
             ProtocolChip("IP (${cidrs.size})", pane == "ip", modifier = Modifier.weight(1f)) { pane = "ip" }
             ProtocolChip("Домены (${domains.size})", pane == "domains", modifier = Modifier.weight(1f)) { pane = "domains" }

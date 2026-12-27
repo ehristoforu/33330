@@ -24,14 +24,14 @@ fun BackgroundAccessBanner(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             "Система ограничивает фоновую работу — сервис может остановиться после сворачивания.",
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppPrimaryButton(
                 text = "Разрешить фон",
                 onClick = { TgProxyBackground.requestBackgroundAccess(ctx) },
@@ -60,7 +60,7 @@ fun BackgroundAccessSection(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppPrimaryButton(
                 text = "Разрешить фон",
                 onClick = { TgProxyBackground.requestBackgroundAccess(ctx) },
@@ -73,7 +73,7 @@ fun BackgroundAccessSection(modifier: Modifier = Modifier) {
             )
         }
         if (!TgProxyBackground.isNotificationPermissionGranted(ctx)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppSecondaryButton(
                     text = "Разрешить уведомления",
                     onClick = { TgProxyBackground.openNotificationSettings(ctx) },

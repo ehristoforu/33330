@@ -57,7 +57,6 @@ import dev.framecraft.app.ui.screens.ExceptionsTab
 import dev.framecraft.app.ui.screens.ExportProfileDialog
 import dev.framecraft.app.ui.screens.LogsTab
 import dev.framecraft.app.ui.screens.ProfileEditorDialog
-import dev.framecraft.app.ui.rememberHaptics
 import dev.framecraft.app.ui.screens.ProfilesTab
 import dev.framecraft.app.ui.screens.ServersTab
 import dev.framecraft.app.ui.screens.SettingsDialog
@@ -94,7 +93,6 @@ fun FrameCraftApp(
     val snack = remember { SnackbarHostState() }
     val context = LocalContext.current
     val density = LocalDensity.current
-    val haptics = rememberHaptics(cfg.settings.hapticsEnabled)
 
     val isAdmin = cfg.settings.interfaceRole != "user"
     val isBase = cfg.settings.netMode == "base"
@@ -217,7 +215,6 @@ fun FrameCraftApp(
                             tgBusy = tgRemoteState.busy,
                             onChange = { mode ->
                                 if (mode != cfg.settings.netMode) {
-                                    haptics.tick()
                                     vm.setNetMode(mode)
                                 }
                                 if (tgOpen) {
@@ -226,26 +223,23 @@ fun FrameCraftApp(
                                 }
                             },
                             onTgClick = {
-                                haptics.tick()
                                 tgOpen = !tgOpen
                             },
                         )
-                        if (!tgOpen && selectedTab == 0) {
-                            StatusStrip(
-                                core = core,
-                                netMode = netMode,
-                                baseMode = cfg.settings.baseMode,
-                                tor = torRouter,
-                                torProgress = torProgress,
-                                speedBps = telemetry.downBps.toFloat(),
-                                upSpeedBps = telemetry.upBps.toFloat(),
-                                probe = probe,
-                                onOpenLogs = {
-                                    tgOpen = false
-                                    selectedTab = 4
-                                },
-                            )
-                        }
+                        StatusStrip(
+                            core = core,
+                            netMode = netMode,
+                            baseMode = cfg.settings.baseMode,
+                            tor = torRouter,
+                            torProgress = torProgress,
+                            speedBps = telemetry.downBps.toFloat(),
+                            upSpeedBps = telemetry.upBps.toFloat(),
+                            probe = probe,
+                            onOpenLogs = {
+                                tgOpen = false
+                                selectedTab = 4
+                            },
+                        )
                     }
                     TabTransition(
                         target = if (tgOpen) -1 else selectedTab,
@@ -323,7 +317,6 @@ fun FrameCraftApp(
                         onTabSelected = { visualIdx ->
                             val tabId = activeNavItems.getOrNull(visualIdx)?.id ?: return@ProxyNavigationBar
                             if (selectedTab != tabId) {
-                                haptics.tick()
                                 selectedTab = tabId
                             }
                         },

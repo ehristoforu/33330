@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.tunnel.ConnectionCooldown
 import dev.framecraft.app.tunnel.CoreState
+import dev.framecraft.app.ui.LocalHaptics
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.ui.theme.AppSurfaces
 import dev.framecraft.app.ui.theme.FrameCraftColors
@@ -122,8 +123,12 @@ fun AppPrimaryButton(
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val haptics = LocalHaptics.current
     Button(
-        onClick = onClick,
+        onClick = {
+            haptics?.impact()
+            onClick()
+        },
         enabled = enabled,
         interactionSource = interaction,
         shape = AppShapes.full,
@@ -157,10 +162,14 @@ fun AppSecondaryButton(
 ) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
+    val haptics = LocalHaptics.current
     val container = if (toneError) colors.errorContainer else AppSurfaces.block()
     val content = if (toneError) colors.onErrorContainer else colors.onSurface
     Button(
-        onClick = onClick,
+        onClick = {
+            haptics?.tick()
+            onClick()
+        },
         enabled = enabled,
         interactionSource = interaction,
         shape = AppShapes.full,
@@ -236,7 +245,7 @@ fun ConnectionHeroCard(
 ) {
     AppSectionCard(
         modifier = modifier,
-        shape = AppShapes.all(34.dp),
+        shape = AppShapes.alert,
         shadowElevation = 4.dp,
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

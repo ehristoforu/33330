@@ -46,9 +46,9 @@ fun AutopilotPanel(
         "all_blocked" -> "Нет доступных каналов"
         "clean" -> "Чистая сеть"
         "sni_blackhole" -> "Нет ответа по SNI"
-        "sni_rst" -> "Соединение прервано при рукопожатии"
-        "zero_eof" -> "Пустой ответ при рукопожатии"
-        "tls_alert" -> "TLS alert от промежуточного узла"
+        "sni_rst" -> "Соединение сбрасывается при запуске"
+        "zero_eof" -> "Пустой ответ при запуске"
+        "tls_alert" -> "Ошибка TLS при соединении"
         "http_redirect" -> "Переадресация HTTP-запроса"
         "16kb_shaper" -> "Снижение скорости после 16 КБ"
         "hard_block" -> "Доступность ниже обычной"
@@ -72,7 +72,7 @@ fun AutopilotPanel(
         Text(diagnosis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.tspuProfile.isNotBlank()) {
             Text(
-                "Профиль: ${AutopilotAnalyzer.profileLabel(state.tspuProfile)}",
+                "Профиль сети: ${AutopilotAnalyzer.profileLabel(state.tspuProfile)}",
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -80,7 +80,7 @@ fun AutopilotPanel(
         }
         if (state.genomeGeneration > 0) {
             Text(
-                "Подстройка: вариант ${state.genomeGeneration}" + (if (state.genomeNote.isNotBlank()) " · ${state.genomeNote}" else ""),
+                "Вариант автоподбора: ${state.genomeGeneration}" + (if (state.genomeNote.isNotBlank()) " · ${state.genomeNote}" else ""),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )

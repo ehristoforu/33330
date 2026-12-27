@@ -62,8 +62,8 @@ fun BaseStrategyCard(
             }
         }
         Text(
-            if (auto) "Авто: стратегия подбирается и меняется при сбое и смене сети"
-            else "Ручной выбор: выберите стратегию (ML — первая в списке)",
+            if (auto) "Подбор и смена стратегии при сбое и смене сети"
+            else "Ручной выбор стратегии",
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant,
             maxLines = 2,
@@ -81,7 +81,7 @@ fun BaseStrategyCard(
             enabled = customEnabled,
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppSecondaryButton(text = "Создать", onClick = onCreate, enabled = customEnabled, modifier = Modifier.weight(1f))
             AppSecondaryButton(text = "Диагностика", onClick = onDiagnostics, enabled = diagEnabled, modifier = Modifier.weight(1f))
         }

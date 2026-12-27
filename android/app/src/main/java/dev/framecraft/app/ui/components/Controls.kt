@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import dev.framecraft.app.ui.LocalHaptics
 import dev.framecraft.app.ui.theme.AppMotion
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.ui.theme.AppSurfaces
@@ -53,6 +54,7 @@ fun SegmentedModeSwitch(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val haptics = LocalHaptics.current
     Surface(
         shape = AppShapes.full,
         color = AppSurfaces.block(),
@@ -93,7 +95,10 @@ fun SegmentedModeSwitch(
                             interactionSource = interaction,
                             indication = null,
                             enabled = enabled,
-                        ) { onSelect(opt.value) },
+                        ) {
+                            haptics?.tick()
+                            onSelect(opt.value)
+                        },
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
@@ -129,6 +134,7 @@ fun ProtocolChip(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val haptics = LocalHaptics.current
     val interaction = remember { MutableInteractionSource() }
     val neutralFill = AppSurfaces.block()
     val bg by animateColorAsState(
@@ -160,7 +166,10 @@ fun ProtocolChip(
                 interactionSource = interaction,
                 indication = null,
                 enabled = enabled,
-                onClick = onClick,
+                onClick = {
+                    haptics?.toggle()
+                    onClick()
+                },
             ),
     ) {
         Box(

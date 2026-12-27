@@ -102,8 +102,9 @@ internal fun TorProfileEditor(vm: AppViewModel, initial: Profile, onDismiss: () 
                 )
                 Text("Группа: ${initial.torBridgeGroup}", style = MaterialTheme.typography.bodySmall)
                 Surface(
-                    shape = AppShapes.all(12.dp),
+                    shape = AppShapes.md,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     Text(
                         initial.torBridges,

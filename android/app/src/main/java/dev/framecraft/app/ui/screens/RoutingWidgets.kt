@@ -1,5 +1,7 @@
 package dev.framecraft.app.ui.screens
 
+import dev.framecraft.app.ui.components.tactileClick
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -89,10 +91,11 @@ fun ColumnScope.AppsPane(
                 (q.isEmpty() || it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q))
         }.sortedWith(compareByDescending<AppListItem> { it.packageName in selectedSet }.thenBy { it.label.lowercase() })
     }
-    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
-            shape = AppShapes.all(12.dp),
+            shape = AppShapes.lg,
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp)) {
@@ -125,9 +128,10 @@ fun ColumnScope.AppsPane(
             items(filtered, key = { it.packageName }) { item ->
                 val checked = item.packageName in selectedSet
                 Surface(
-                    shape = AppShapes.all(12.dp),
+                    shape = AppShapes.lg,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                    modifier = Modifier.fillMaxWidth().clickable { onToggle(item.packageName) },
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth().tactileClick { onToggle(item.packageName) },
                 ) {
                     Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (item.icon != null) {
@@ -173,8 +177,9 @@ fun InputRow(value: String, onValue: (String) -> Unit, placeholder: String, onAd
 @Composable
 fun ListRow(value: String, onDelete: () -> Unit) {
     Surface(
-        shape = AppShapes.all(12.dp),
+        shape = AppShapes.lg,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

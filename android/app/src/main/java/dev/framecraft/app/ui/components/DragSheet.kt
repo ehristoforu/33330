@@ -17,12 +17,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.LocalHaptics
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.ui.theme.AppSurfaces
 import kotlinx.coroutines.launch
@@ -39,7 +41,10 @@ fun DragSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = !partiallyExpanded)
     val scope = rememberCoroutineScope()
     val glass = rememberWindowBlurAvailable()
+    val haptics = LocalHaptics.current
+    LaunchedEffect(Unit) { haptics?.tick() }
     val close: () -> Unit = {
+        haptics?.tick()
         scope.launch { sheetState.hide() }.invokeOnCompletion {
             if (!sheetState.isVisible) onDismiss()
         }
@@ -48,7 +53,7 @@ fun DragSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = 640.dp,
-        shape = AppShapes.all(28.dp),
+        shape = AppShapes.xxl,
         containerColor = if (glass) {
             AppSurfaces.page().copy(alpha = 0.84f)
         } else {
@@ -64,7 +69,7 @@ fun DragSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         ) {
             content(close)
         }

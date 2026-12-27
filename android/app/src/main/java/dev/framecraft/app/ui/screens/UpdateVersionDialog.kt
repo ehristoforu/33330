@@ -1,5 +1,7 @@
 package dev.framecraft.app.ui.screens
 
+import dev.framecraft.app.ui.components.tactileClick
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,8 @@ import androidx.compose.ui.window.Dialog
 import dev.framecraft.app.ui.components.BlurBehindWindow
 import dev.framecraft.app.ui.components.dialogEnter
 import dev.framecraft.app.ui.components.glassPanelColor
+import dev.framecraft.app.ui.components.AppSecondaryButton
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.update.AppUpdate
 import dev.framecraft.app.update.ReleaseInfo
 import dev.framecraft.app.update.UpdateDownloadState
@@ -42,12 +46,13 @@ internal fun UpdateVersionDialog(
     Dialog(onDismissRequest = onDismiss) {
         BlurBehindWindow()
         Surface(
-            shape = MaterialTheme.shapes.large,
-            color = glassPanelColor(MaterialTheme.colorScheme.surface),
-            tonalElevation = 3.dp,
-            modifier = Modifier.dialogEnter().fillMaxWidth(),
+            shape = AppShapes.alert,
+            color = glassPanelColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 0.dp,
+            modifier = Modifier.dialogEnter().fillMaxWidth().padding(horizontal = 16.dp),
         ) {
-            Column(Modifier.padding(14.dp)) {
+            Column(Modifier.padding(16.dp)) {
                 Text("Выбор версии", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(8.dp))
                 if (releases.isEmpty()) {
@@ -68,10 +73,12 @@ internal fun UpdateVersionDialog(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                    Text("Закрыть")
-                }
+                Spacer(Modifier.height(10.dp))
+                AppSecondaryButton(
+                    text = "Закрыть",
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -80,7 +87,7 @@ internal fun UpdateVersionDialog(
 @Composable
 private fun VersionRow(release: ReleaseInfo, current: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().tactileClick(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {

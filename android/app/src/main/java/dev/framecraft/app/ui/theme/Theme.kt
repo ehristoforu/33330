@@ -5,10 +5,12 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -115,6 +117,9 @@ fun FrameCraftTheme(
         colorScheme = colorScheme,
         typography = FrameCraftTypography,
         shapes = FrameCraftShapes,
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+            content()
+        }
+    }
 }

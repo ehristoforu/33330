@@ -127,7 +127,7 @@ private fun NativeFieldRow(
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { open = true },
-                        shape = AppShapes.all(12.dp),
+                        shape = AppShapes.md,
                         modifier = Modifier.fillMaxWidth().height(46.dp),
                     ) { Text(selectedLabel, maxLines = 1) }
                     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

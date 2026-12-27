@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.framecraft.app.ui.components.AppPrimaryButton
+import dev.framecraft.app.ui.components.AppSecondaryButton
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.update.AppUpdate
 import dev.framecraft.app.update.UpdateCenter
 import dev.framecraft.app.update.UpdateDownloader
@@ -45,6 +46,7 @@ internal fun UpdateSection() {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty()
         }.getOrDefault("")
     }
+    val colors = MaterialTheme.colorScheme
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -57,61 +59,61 @@ internal fun UpdateSection() {
         UpdateCenter.refresh(ctx, current)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
+            AppSecondaryButton(
+                text = "Проверить",
                 onClick = { refresh() },
                 enabled = !checking && !download.active,
                 modifier = Modifier.weight(1f),
-            ) { Text("Проверить") }
-            OutlinedButton(
+            )
+            AppSecondaryButton(
+                text = if (releases.isEmpty()) "Версии" else "Версии (${releases.size})",
                 onClick = {
                     showVersions = true
                     if (releases.isEmpty() && !checking) refresh()
                 },
                 enabled = !download.active,
                 modifier = Modifier.weight(1f),
-            ) { Text(if (releases.isEmpty()) "Версии" else "Версии (${releases.size})") }
+            )
         }
 
         val active = download.release ?: selected
-        if (active != null) {
-            Text(
+        Text(
+            if (active != null) {
                 "Версия ${active.version}${if (AppUpdate.isNewerVersion(active.version, current)) " · доступно обновление" else ""}" +
-                    if (active.prerelease) " · pre-release" else "",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-            )
-        } else {
-            Text(
-                "Установлено: $current",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+                    if (active.prerelease) " · pre-release" else ""
+            } else {
+                "Установлено: $current"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = if (active != null) colors.onSurface else colors.onSurfaceVariant,
+        )
 
         when (download.phase) {
             UpdatePhase.RUNNING, UpdatePhase.VERIFYING -> {
                 LinearProgressIndicator(
                     progress = { download.progress / 100f },
                     modifier = Modifier.fillMaxWidth(),
+                    color = colors.primary,
+                    trackColor = colors.surfaceContainerHighest,
                 )
-                Text(
-                    downloadStatusText(download),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Button(
+                Text(downloadStatusText(download), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                AppPrimaryButton(
+                    text = "Пауза",
                     onClick = { UpdateDownloader.pause() },
                     enabled = download.phase == UpdatePhase.RUNNING,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Пауза") }
+                )
             }
             UpdatePhase.PAUSED -> {
                 if (download.total > 0L) {
                     LinearProgressIndicator(
                         progress = { download.progress / 100f },
                         modifier = Modifier.fillMaxWidth(),
+                        color = colors.primary,
+                        trackColor = colors.surfaceContainerHighest,
                     )
                 }
                 val status = download.error.ifBlank {
@@ -121,9 +123,10 @@ internal fun UpdateSection() {
                         "Пауза"
                     }
                 }
-                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(status, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
+                    AppPrimaryButton(
+                        text = "Продолжить",
                         onClick = {
                             val release = download.release
                             if (release != null && release.apkUrl != active?.apkUrl) {
@@ -133,66 +136,68 @@ internal fun UpdateSection() {
                             }
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text("Продолжить") }
-                    OutlinedButton(
+                    )
+                    AppSecondaryButton(
+                        text = "Отменить",
                         onClick = { UpdateDownloader.cancel(ctx) },
                         modifier = Modifier.weight(1f),
-                    ) { Text("Отменить") }
+                    )
                 }
             }
             UpdatePhase.READY -> {
                 Text(
                     "Скачано · ${download.release?.version.orEmpty()} · ${formatBytes(download.downloaded)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
+                    AppPrimaryButton(
+                        text = "Установить",
                         onClick = {
                             val file = File(download.filePath)
                             if (!file.isFile) {
                                 UpdateCenter.setMessage("Файл обновления не найден")
-                                return@Button
+                                return@AppPrimaryButton
                             }
                             runCatching { AppUpdate.install(ctx, file) }
                                 .onFailure { UpdateCenter.setMessage("Установка: ${it.message}") }
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text("Установить") }
-                    OutlinedButton(
+                    )
+                    AppSecondaryButton(
+                        text = "Удалить",
                         onClick = {
                             UpdateDownloader.cancel(ctx)
                             UpdateCenter.setMessage("")
                         },
                         modifier = Modifier.weight(1f),
-                    ) { Text("Удалить") }
+                    )
                 }
             }
             else -> {
-                Button(
+                AppPrimaryButton(
+                    text = "Скачать и установить",
                     onClick = { active?.let { UpdateDownloader.start(ctx, it) } },
                     enabled = active != null && !download.active,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Скачать и установить") }
+                )
             }
         }
 
         if (message.isNotBlank()) {
-            Text(
-                message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
 
         val notesRelease = download.release ?: selected
         val notes = notesRelease?.notes?.trim().orEmpty()
         if (notes.isNotBlank() && notes != "null") {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                color = colors.surfaceContainerHighest.copy(alpha = 0.5f),
+                contentColor = colors.onSurface,
+                shape = AppShapes.md,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         "Что нового · ${notesRelease?.version.orEmpty()}",
                         style = MaterialTheme.typography.bodySmall,
@@ -201,7 +206,7 @@ internal fun UpdateSection() {
                     Text(
                         formatReleaseNotes(notes),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.onSurfaceVariant,
                         lineHeight = 18.sp,
                     )
                 }

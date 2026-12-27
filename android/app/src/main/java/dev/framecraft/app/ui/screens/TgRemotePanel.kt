@@ -210,7 +210,7 @@ fun TgRemotePanel(vm: AppViewModel) {
                         haptics.tick()
                         openUrlOrCopy(ctx, cache.sourceUrl.ifBlank { s.tgRemoteSourceUrl })
                     },
-                    height = 42.dp,
+                    height = 44.dp,
                     modifier = Modifier.weight(1f),
                 )
                 AppSecondaryButton(
@@ -221,7 +221,7 @@ fun TgRemotePanel(vm: AppViewModel) {
                         haptics.confirm()
                         Toast.makeText(ctx, "Ссылка на источник скопирована", Toast.LENGTH_SHORT).show()
                     },
-                    height = 42.dp,
+                    height = 44.dp,
                     modifier = Modifier.weight(1f),
                 )
             }

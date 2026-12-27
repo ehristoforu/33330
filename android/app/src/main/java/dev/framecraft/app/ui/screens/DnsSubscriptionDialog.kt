@@ -62,7 +62,7 @@ fun DnsSubscriptionDialog(
                     )
                 }
                 Text(
-                    "Поддерживаются списки ссылок или base64 (1–128 DNS-профилей, до 1 МиБ). HTTPS-подписка не может перенаправлять на HTTP.",
+                    "Списки ссылок или base64: от 1 до 128 DNS-профилей, до 1 МиБ. HTTPS-подписка не может вести на HTTP.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

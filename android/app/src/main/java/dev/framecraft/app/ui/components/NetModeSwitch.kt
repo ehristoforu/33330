@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.framecraft.app.ui.LocalHaptics
 import dev.framecraft.app.ui.theme.AppMotion
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.ui.theme.AppSurfaces
@@ -55,6 +56,7 @@ fun NetModeSwitch(
     onChange: (String) -> Unit,
     onTgClick: () -> Unit = {},
 ) {
+    val haptics = LocalHaptics.current
     val modeIndex = when (mode) {
         "base" -> MODE_BASE
         "tor" -> MODE_TOR
@@ -127,6 +129,7 @@ fun NetModeSwitch(
                                 indication = null,
                                 enabled = optionEnabled,
                             ) {
+                                haptics?.tick()
                                 when (index) {
                                     MODE_BASE -> if (optionEnabled) onChange("base")
                                     MODE_TOR -> if (optionEnabled) onChange("tor")

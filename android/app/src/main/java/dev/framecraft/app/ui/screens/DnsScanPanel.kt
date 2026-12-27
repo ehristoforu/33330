@@ -82,13 +82,13 @@ fun DnsScanPanel(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
         )
-        HintText("Проверяет, какие DNS-резолверы реально работают с выбранным движком. Для CottenDNS и StormDNS используется родной сканер путей, для остальных — UDP-запрос.")
+        HintText("Проверяет, какие резолверы реально отвечают. Для CottenDNS и StormDNS используется встроенный сканер.")
         Text(
             "Движок проверки (по умолчанию быстрый UDP)",
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ProtocolChip("UDP", scanProfile == null, modifier = Modifier.weight(1f)) { scanProfileId = "" }
             engineProfiles.take(2).forEach { profile ->
                 ProtocolChip(
@@ -99,7 +99,7 @@ fun DnsScanPanel(
             }
         }
         if (engineProfiles.isEmpty()) {
-            HintText("CottenDNS/StormDNS профили не найдены: используется быстрая UDP-проверка. Для движкового сканирования импортируйте cottendns:// или stormdns:// профиль.")
+            HintText("Профили CottenDNS/StormDNS не найдены — используется быстрая UDP-проверка.")
         }
         OutlinedTextField(
             value = resolversText,

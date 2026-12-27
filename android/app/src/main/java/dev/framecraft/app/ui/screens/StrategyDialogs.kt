@@ -1,5 +1,7 @@
 package dev.framecraft.app.ui.screens
 
+import dev.framecraft.app.ui.components.tactileClick
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -137,7 +139,7 @@ fun StrategyCreateDialog(
                     OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(description, { description = it }, label = { Text("Описание") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf("tls", "quic", "any").forEach { p ->
                             ProtocolChip(p, protocol == p, modifier = Modifier.weight(1f)) { protocol = p }
                         }
@@ -154,7 +156,7 @@ fun StrategyCreateDialog(
                     if (validation.errors.isNotEmpty()) {
                         Text(validation.errors.joinToString("\n"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(onClick = { showTemplates = !showTemplates }, modifier = Modifier.weight(1f)) {
                             Text("Шаблоны")
                         }
@@ -168,7 +170,7 @@ fun StrategyCreateDialog(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable {
+                                        .tactileClick {
                                             args = template.args
                                             if (name.isBlank()) name = template.name
                                             if (description.isBlank()) description = template.description

@@ -283,11 +283,11 @@ fun TgLocalPanel(vm: AppViewModel) {
         }
 
         if (TgProxyBackground.isRestricted(ctx)) {
-            AppSectionCard(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 BackgroundAccessBanner()
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppSecondaryButton(
                     text = "Настройки фона",
                     onClick = { TgProxyBackground.openAutostartSettings(ctx) },

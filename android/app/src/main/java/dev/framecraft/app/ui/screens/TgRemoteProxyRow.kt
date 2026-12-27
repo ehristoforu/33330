@@ -41,14 +41,15 @@ internal fun TgRemoteProxyRow(proxy: TgRemoteProxy, haptics: Haptics) {
     val ctx = LocalContext.current
     Surface(
         color = colors.surfaceVariant.copy(alpha = 0.35f),
-        shape = AppShapes.all(12.dp),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = AppShapes.lg,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         "${proxy.server}:${proxy.port}",

@@ -101,7 +101,7 @@ internal fun TgSettingsAccordion(
         "cloudflare" to "Cloudflare",
         "google" to "Google",
     ).chunked(2).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             row.forEach { (id, label) ->
                 ProtocolChip(label, s.tgProxyDohMode == id, modifier = Modifier.weight(1f)) {
                     onTick()
@@ -116,7 +116,7 @@ internal fun TgSettingsAccordion(
         "yandex" to "Yandex",
         "comss" to "Comss",
     ).chunked(2).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             row.forEach { (id, label) ->
                 ProtocolChip(label, s.tgProxyDohMode == id, modifier = Modifier.weight(1f)) {
                     onTick()
@@ -125,7 +125,7 @@ internal fun TgSettingsAccordion(
             }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         ProtocolChip("Свой DoH", s.tgProxyDohMode == "custom", modifier = Modifier.weight(1f)) {
             onTick()
             onApply { it.copy(tgProxyDohMode = "custom") }

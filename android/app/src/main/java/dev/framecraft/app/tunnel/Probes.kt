@@ -1,5 +1,6 @@
 package dev.framecraft.app.tunnel
 
+import dev.framecraft.app.data.AppSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.IOException
@@ -17,6 +18,21 @@ data class ProbeState(
     val updatedAtMs: Long = 0L,
 ) {
     val hasResult: Boolean get() = internet != null || exitIp.isNotBlank() || pingMs != null
+}
+
+object AutoProbe {
+    fun run(settings: AppSettings, socksPort: Int = 0, user: String = "", pass: String = "") {
+        if (!settings.probeEnabled || !settings.autoProbeAfterConnect) return
+        if (socksPort > 0) ProbeRunner.runTor(socksPort, user, pass) else ProbeRunner.runDirect()
+    }
+
+    fun runDirectDelayed(settings: AppSettings, delayMs: Long = 1800L) {
+        if (!settings.probeEnabled || !settings.autoProbeAfterConnect) return
+        Thread({
+            runCatching { Thread.sleep(delayMs) }
+            ProbeRunner.runDirect()
+        }, "framecraft-auto-probe").apply { isDaemon = true }.start()
+    }
 }
 
 object ProbeRunner {

@@ -129,7 +129,7 @@ internal fun FatalErrorCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 "Ошибка",
@@ -182,8 +182,9 @@ internal fun ConnectionPipelineCard(pipeline: PipelineStatus, modifier: Modifier
         "TUN" to pipeline.tun,
     )
     Surface(
-        shape = AppShapes.all(14.dp),
+        shape = AppShapes.lg,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         modifier = modifier.fillMaxWidth(),
     ) {

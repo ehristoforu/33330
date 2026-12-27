@@ -74,7 +74,7 @@ internal fun TgRemoteSettingsAccordion(
         onApply { it.copy(tgRemoteAutoRefresh = value) }
     }
     Text("Интервал обновления", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf(15, 30, 60, 180).forEach { minutes ->
             ProtocolChip("$minutes мин", s.tgRemoteIntervalMin == minutes, modifier = Modifier.weight(1f)) {
                 onTick()
@@ -93,7 +93,7 @@ internal fun TgRemoteSettingsAccordion(
 
     TgGroupLabel("Проверка MTProto")
     Text("Таймаут на прокси", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf(3, 5, 8, 12).forEach { sec ->
             ProtocolChip("$sec с", s.tgRemoteTimeoutSec == sec, modifier = Modifier.weight(1f)) {
                 onTick()
@@ -102,7 +102,7 @@ internal fun TgRemoteSettingsAccordion(
         }
     }
     Text("Одновременных проверок", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf(8, 16, 32, 50).forEach { n ->
             ProtocolChip("$n", s.tgRemoteConcurrency == n, modifier = Modifier.weight(1f)) {
                 onTick()

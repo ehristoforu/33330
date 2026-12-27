@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.LocalHaptics
 import dev.framecraft.app.ui.theme.AppMotion
 import dev.framecraft.app.ui.theme.AppShapes
 
@@ -37,6 +38,7 @@ fun AppSwitch(
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
+    val haptics = LocalHaptics.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val position by animateFloatAsState(
@@ -73,7 +75,10 @@ fun AppSwitch(
                 indication = null,
                 enabled = enabled && onCheckedChange != null,
                 role = Role.Switch,
-            ) { onCheckedChange?.invoke(!checked) },
+            ) {
+                haptics?.toggle()
+                onCheckedChange?.invoke(!checked)
+            },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(

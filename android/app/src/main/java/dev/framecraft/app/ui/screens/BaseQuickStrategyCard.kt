@@ -64,7 +64,7 @@ fun BaseQuickStrategyCard(
         }
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             presets.forEach { preset ->
                 ProtocolChip(
@@ -101,13 +101,13 @@ fun BaseQuickStrategyCard(
                 onClick = onAll,
                 enabled = presetsEnabled,
                 modifier = Modifier.weight(1f),
-                height = 42.dp,
+                height = 44.dp,
             )
             AppSecondaryButton(
                 text = "Ещё",
                 onClick = onMore,
                 modifier = Modifier.weight(1f),
-                height = 42.dp,
+                height = 44.dp,
             )
         }
     }

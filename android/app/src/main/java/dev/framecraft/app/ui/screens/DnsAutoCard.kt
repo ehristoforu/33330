@@ -118,7 +118,7 @@ fun DnsAutoCard(
                 color = if (failed) colors.error else colors.primary,
             )
         }
-        HintText("Сам загружает stormdns, masterdns, slipnet, cottendns и другие ключи, пробует их по очереди и переключается при сбое.")
+        HintText("Загружает публичные ключи DNS и переключает их при сбое.")
         AppPrimaryButton(
             text = if (cache.keys.isEmpty()) "Получить" else "Обновить",
             onClick = {

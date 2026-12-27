@@ -1,5 +1,7 @@
 package dev.framecraft.app.ui.screens
 
+import dev.framecraft.app.ui.components.tactileClick
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -55,7 +57,7 @@ internal fun LogRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable {
+            .tactileClick {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("FrameCraft Log", entry.message))
                 Toast.makeText(context, "Строка скопирована", Toast.LENGTH_SHORT).show()

@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.LocalHaptics
 import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.data.AppConfig
@@ -152,9 +153,9 @@ private fun DnsSpeedCard(speedMode: String, onSelect: (String) -> Unit) {
         }
         HintText(
             when (speedMode) {
-                "fast" -> "Быстрый: больше параллельных запросов. Применяется при следующем подключении."
-                "turbo" -> "Максимум: повышенная пропускная способность и FEC-восстановление. Применяется при следующем подключении."
-                else -> "Обычный: сбалансированные параметры."
+                "fast" -> "Больше параллельных запросов."
+                "turbo" -> "Максимальная пропускная способность."
+                else -> "Баланс скорости и нагрузки."
             },
         )
     }
@@ -224,19 +225,26 @@ private fun DnsProxyCard(vm: AppViewModel, cfg: AppConfig) {
                     height = 46.dp,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(8080, 8888, 10809).forEach { port ->
                     ProtocolChip("$port", s.dnsHttpProxyPort == port, modifier = Modifier.weight(1f)) {
                         vm.updateSettings { it.copy(dnsHttpProxyPort = port) }
                     }
                 }
             }
-            HintText("Работает поверх SOCKS5-туннеля DNS-ядра. Подключите приложения к http://127.0.0.1:${s.dnsHttpProxyPort}. Порт меняется при следующем подключении.")
+            HintText("Локальный прокси для приложений: http://127.0.0.1:${s.dnsHttpProxyPort}. Новый порт применится после переподключения.")
         }
     }
 }
 
-private fun Modifier.clickableText(onClick: () -> Unit): Modifier = clickable(onClick = onClick)
+@Composable
+private fun Modifier.clickableText(onClick: () -> Unit): Modifier {
+    val haptics = LocalHaptics.current
+    return clickable {
+        haptics?.toggle()
+        onClick()
+    }
+}
 
 private fun profileSummary(profile: Profile): String = buildString {
     append(profile.protocol)

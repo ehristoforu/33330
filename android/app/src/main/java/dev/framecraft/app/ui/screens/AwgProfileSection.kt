@@ -34,19 +34,19 @@ internal fun AwgProfileSection(
                 onClick = onImport,
                 enabled = enabled,
                 modifier = Modifier.weight(1f),
-                height = 42.dp,
+                height = 44.dp,
             )
             AppSecondaryButton(
                 text = "Сбросить",
                 onClick = onClear,
                 enabled = enabled,
                 modifier = Modifier.weight(1f),
-                height = 42.dp,
+                height = 44.dp,
             )
         }
     } else {
         Text(
-            "Ключ WARP получается автоматически",
+            "Ключ WARP создаётся автоматически",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -56,8 +56,8 @@ internal fun AwgProfileSection(
             onClick = onImport,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
-            height = 42.dp,
+            height = 44.dp,
         )
     }
-    HintText("WireGuard и AmneziaWG (.conf). Свой профиль заменяет автополучение ключа и точку входа.", maxLines = 2)
+    HintText("Поддерживаются WireGuard и AmneziaWG (.conf). Свой профиль заменяет автоматический ключ и точку входа.", maxLines = 2)
 }

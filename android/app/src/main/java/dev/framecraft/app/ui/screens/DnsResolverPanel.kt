@@ -100,13 +100,13 @@ fun DnsResolverPanel(
     }
     AppSectionCard(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             "Как это работает",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
-        HintText("Выбранный список передаётся движку при подключении. Для CottenDNS и StormDNS доступно сканирование резолверов на вкладке «Сканер».")
+        HintText("Список применяется при подключении. Для CottenDNS и StormDNS доступно сканирование на вкладке «Сканер».")
     }
 }

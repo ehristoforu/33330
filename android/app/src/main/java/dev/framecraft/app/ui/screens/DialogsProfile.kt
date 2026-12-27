@@ -122,8 +122,9 @@ fun ProfileEditorDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding(),
-            shape = AppShapes.all(22.dp),
+            shape = AppShapes.alert,
             color = glassPanelColor(MaterialTheme.colorScheme.surface),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 6.dp,
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -189,7 +190,7 @@ fun ProfileEditorDialog(
 
                     Text("Транспорт до сервера", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                     Box {
-                        OutlinedButton(onClick = { carrierMenu = true }, shape = AppShapes.all(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { carrierMenu = true }, shape = AppShapes.lg, modifier = Modifier.fillMaxWidth()) {
                             Text(carrierLabel(p.carrier))
                         }
                         DropdownMenu(carrierMenu, { carrierMenu = false }) {
@@ -226,7 +227,7 @@ fun ProfileEditorDialog(
                     if (p.carrier == "turn") {
                         Text("Провайдер TURN", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         Box {
-                            OutlinedButton(onClick = { providerMenu = true }, shape = AppShapes.all(14.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = { providerMenu = true }, shape = AppShapes.lg, modifier = Modifier.fillMaxWidth()) {
                                 Text(providerLabel(p.provider))
                             }
                             DropdownMenu(providerMenu, { providerMenu = false }) {
@@ -242,13 +243,13 @@ fun ProfileEditorDialog(
                             ProtocolChip("Аккаунт VK", true, modifier = Modifier.fillMaxWidth()) {
                                 p = p.copy(authMode = "account")
                             }
-                            OutlinedButton(onClick = onVkLogin, shape = AppShapes.all(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = onVkLogin, shape = AppShapes.md, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (p.vkAccessToken.isNotBlank() || globalVk) "VK токен сохранён (обновить)" else "Войти в VK")
                             }
                             OutlinedTextField(p.vkAccessToken, { p = p.copy(vkAccessToken = it) }, label = { Text("VK access_token (необяз. если вошли глобально)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         }
                         if (p.provider == "max") {
-                            OutlinedButton(onClick = onMaxLogin, shape = AppShapes.all(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = onMaxLogin, shape = AppShapes.md, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (p.maxToken.isNotBlank() || globalMax) "MAX токен сохранён (обновить)" else "Войти в MAX")
                             }
                             OutlinedTextField(p.maxToken, { p = p.copy(maxToken = it) }, label = { Text("MAX token (необяз. если вошли глобально)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -294,7 +295,7 @@ fun ProfileEditorDialog(
                             "mrtt" -> "MRTT"; "csqtt" -> "CSQTT"; "framecraft" -> "FrameCraft (legacy)"; else -> "WDTT / qWDTT / TurnPlus"
                         }
                         Box {
-                            OutlinedButton(onClick = { saltMenu = true }, shape = AppShapes.all(14.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = { saltMenu = true }, shape = AppShapes.lg, modifier = Modifier.fillMaxWidth()) {
                                 Text("Соль: $saltLabel")
                             }
                             DropdownMenu(saltMenu, { saltMenu = false }) {
@@ -354,12 +355,12 @@ fun ProfileEditorDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { vm.saveProfile(p); onDismiss() },
-                        shape = AppShapes.all(12.dp),
+                        shape = AppShapes.md,
                         modifier = Modifier.weight(1f).height(44.dp),
                     ) { Text("Сохранить", fontWeight = FontWeight.SemiBold) }
                     Button(
                         onClick = { vm.saveProfile(p); vm.setActive(p.id); onDismiss() },
-                        shape = AppShapes.all(12.dp),
+                        shape = AppShapes.md,
                         modifier = Modifier.weight(1f).height(44.dp),
                     ) { Text("Активировать", fontWeight = FontWeight.Medium) }
                 }

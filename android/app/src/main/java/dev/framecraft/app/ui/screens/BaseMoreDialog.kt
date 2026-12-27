@@ -97,7 +97,7 @@ fun BaseMoreDialog(
                     value = if (auto) "" else customDraft,
                     onValueChange = { customDraft = it },
                     enabled = !coreRunning && !auto,
-                    label = { Text("Своя команда (хост ${host.ifBlank { "www.youtube.com" }})") },
+                    label = { Text("Команда вручную (хост ${host.ifBlank { "www.youtube.com" }})") },
                     placeholder = { Text("-s1+s -d3+s --autottl 2:3-12") },
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth(),
@@ -108,7 +108,7 @@ fun BaseMoreDialog(
                     onClick = { onCustomApply(customDraft) },
                     enabled = !coreRunning && !auto && customDraft.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
-                    height = 42.dp,
+                    height = 44.dp,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppSecondaryButton(
@@ -116,14 +116,14 @@ fun BaseMoreDialog(
                         onClick = onPick,
                         enabled = !coreRunning,
                         modifier = Modifier.weight(1f),
-                        height = 42.dp,
+                        height = 44.dp,
                     )
                     AppSecondaryButton(
                         text = "Создать",
                         onClick = onCreate,
                         enabled = !coreRunning,
                         modifier = Modifier.weight(1f),
-                        height = 42.dp,
+                        height = 44.dp,
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -132,14 +132,14 @@ fun BaseMoreDialog(
                         onClick = onImport,
                         enabled = !coreRunning,
                         modifier = Modifier.weight(1f),
-                        height = 42.dp,
+                        height = 44.dp,
                     )
                     AppSecondaryButton(
                         text = "Диагностика",
                         onClick = onDiagnostics,
                         enabled = diagAllowed,
                         modifier = Modifier.weight(1f),
-                        height = 42.dp,
+                        height = 44.dp,
                     )
                 }
                 AppSecondaryButton(
@@ -147,7 +147,7 @@ fun BaseMoreDialog(
                     onClick = onFlows,
                     enabled = true,
                     modifier = Modifier.fillMaxWidth(),
-                    height = 42.dp,
+                    height = 44.dp,
                 )
                 Text("Проверка стратегии", style = MaterialTheme.typography.labelMedium)
                 BaseStrategyTestControl(

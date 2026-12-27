@@ -2,6 +2,8 @@
 
 package dev.framecraft.app.ui.screens
 
+import dev.framecraft.app.ui.components.tactileClick
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,8 +75,8 @@ internal fun GroupHeader(
     AppSectionCard(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
-        shape = AppShapes.all(18.dp),
-        modifier = Modifier.clickable(onClick = onToggle),
+        shape = AppShapes.lg,
+        modifier = Modifier.tactileClick(onClick = onToggle),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Icon(
@@ -117,7 +119,7 @@ internal fun BridgeRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onSelect)
+            .tactileClick(onClick = onSelect)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -173,10 +175,10 @@ internal fun ProfileCard(
     val isBridge = profile.torBridgeGroup.isNotBlank()
     AppSectionCard(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         border = if (isActive) BorderStroke(1.5.dp, colors.primary) else null,
-        shape = AppShapes.all(16.dp),
-        modifier = Modifier.clickable(onClick = onSelect),
+        shape = AppShapes.md,
+        modifier = Modifier.tactileClick(onClick = onSelect),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -214,7 +216,7 @@ internal fun ProfileCard(
         }
 
         androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (isBridge) {

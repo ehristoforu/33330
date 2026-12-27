@@ -612,6 +612,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 CoreController.setTunReady(address, dns.firstOrNull().orEmpty(), mtu)
                 updateNotification("$label подключён")
                 CoreController.log("[mode] $label подключён · $endpointSeen · $address")
+                AutoProbe.run(s)
                 watchdog = thread(name = "framecraft-mode-watch", isDaemon = true) {
                     while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
                         if (!sleepQuietly(1500)) break
@@ -682,6 +683,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 updateNotification("Aether подключён")
                 CoreController.log("[mode] Aether подключён · SOCKS 127.0.0.1:$port")
+                AutoProbe.run(s, port)
                 startAetherWatchdog(session)
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
@@ -778,7 +780,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         thread(name = "framecraft-proton", isDaemon = true) {
             try {
-                CoreController.markConnecting("Proton VPN", BaseModeCatalog.PROTON, "proton")
+                CoreController.markConnecting("Proton", BaseModeCatalog.PROTON, "proton")
                 CoreController.beginPipeline(
                     cfg.settings.connectionPipelineEnabled,
                     provider = PipelineStepState.RUNNING,
@@ -790,13 +792,13 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val s = FrameCraftStore(this).load().settings
                 CoreController.log("[mode] Proton: сессия и серверы Free")
                 val cache = ProtonService.ensureFresh(this)
-                    .getOrElse { error("Proton VPN: ${it.message ?: "сессия недоступна"}") }
+                    .getOrElse { error("Proton: ${it.message ?: "сессия недоступна"}") }
                 if (baseStale(session)) return@thread
                 val candidates = ProtonService.serverCandidates(cache, s)
-                if (candidates.isEmpty()) error("Proton VPN: нет серверов Free")
+                if (candidates.isEmpty()) error("Proton: нет серверов Free")
                 val variants = ProtonConfigBuilder.protocols(s.protonProtocol)
                 val clientKey = ProtonService.ensureClientKey(this)
-                    .getOrElse { error("Proton VPN: ${it.message ?: "сертификат не получен"}") }
+                    .getOrElse { error("Proton: ${it.message ?: "сертификат не получен"}") }
                 if (baseStale(session)) return@thread
                 val probeProtocol = variants.first()
                 var picked: ProtonServer? = null
@@ -817,14 +819,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         )
                     }
                 }
-                val server = picked ?: error("Proton VPN: нет доступных серверов")
+                val server = picked ?: error("Proton: нет доступных серверов")
                 val firstProtocol = pickedProtocol ?: variants.first()
                 ProtonService.markServerOk(server.id)
                 CoreController.log(
                     "[mode] Proton: ${server.cleanName} · ${server.city} · ${server.exitCountry} · нагрузка ${server.load}%",
                 )
                 val orderedVariants = listOf(firstProtocol) + variants.filter { it != firstProtocol }
-                val label = "Proton VPN · ${server.cleanName}"
+                val label = "Proton · ${server.cleanName}"
                 val address = ProtonConfigBuilder.ADDRESS_V4
                 val v6 = ProtonConfigBuilder.addressV6(s)
                 val dns = ProtonConfigBuilder.dnsServers(s)
@@ -954,6 +956,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 CoreController.setTunReady(address, dns.first(), mtu)
                 updateNotification("$label подключён")
                 CoreController.log("[mode] $label подключён · ${connected.label} · $chosenEndpoint · $address")
+                AutoProbe.run(cfg.settings)
                 watchdog = thread(name = "framecraft-proton-watch", isDaemon = true) {
                     while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
                         if (!sleepQuietly(1500)) break
@@ -965,7 +968,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 CoreController.log("[mode] Proton ошибка: $message")
-                if (!baseStale(session)) fatal("Proton VPN: $message")
+                if (!baseStale(session)) fatal("Proton: $message")
             }
         }
     }
@@ -1039,7 +1042,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 updateNotification("MASQUE подключён")
                 CoreController.log("[mode] MASQUE · $v4 · транспорт ${s.masqueTransport}")
                 startMasqueStats(session)
-                if (s.probeEnabled && s.autoProbeAfterConnect) scheduleDirectProbe()
+                AutoProbe.runDirectDelayed(s)
                 watchdog = thread(name = "framecraft-masque-watch", isDaemon = true) {
                     while (!stopping && modeOn && !baseStale(session)) {
                         if (!sleepQuietly(3000)) break
@@ -1061,13 +1064,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 CoreController.log("[mode] MASQUE ошибка: $message")
                 if (!baseStale(session)) failMasqueOrHybrid("MASQUE: $message")
             }
-        }
-    }
-
-    private fun scheduleDirectProbe() {
-        thread(name = "framecraft-probe-direct-delay", isDaemon = true) {
-            if (!sleepQuietly(1800)) return@thread
-            if (!stopping && modeOn) ProbeRunner.runDirect()
         }
     }
 
@@ -1436,9 +1432,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         CoreController.log("[base] TUN готов · ${strategy.label}")
         startBaseStats()
         startBaseWatchdog()
-        if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
-            ProbeRunner.runTor(dev.framecraft.app.base.BaseEngine.PORT)
-        }
+        AutoProbe.run(cfg.settings, dev.framecraft.app.base.BaseEngine.PORT)
     }
 
     private fun startBaseStats() {
@@ -1710,9 +1704,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         CoreController.log("[tor] TUN готов · SOCKS5 127.0.0.1:${dev.framecraft.app.tor.TorEngine.socksPort}")
         startTorWatchdog()
         startTorStats()
-        if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
-            ProbeRunner.runTor(dev.framecraft.app.tor.TorEngine.socksPort)
-        }
+        AutoProbe.run(cfg.settings, dev.framecraft.app.tor.TorEngine.socksPort)
     }
 
     private fun startTots(p: Profile, cfg: dev.framecraft.app.data.AppConfig) {
@@ -1764,6 +1756,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             CoreController.setTunReady(launch.virtualIp, dns.firstOrNull().orEmpty(), launch.mtu)
             updateNotification("ToTS подключён · ${launch.virtualIp}")
             CoreController.log("[tots] подключено · IP ${launch.virtualIp}, MTU ${launch.mtu}")
+            AutoProbe.run(cfg.settings)
             thread(name = "framecraft-tots-watch", isDaemon = true) {
                 while (!stopping && TotsRunner.isRunning() && tun === fd) {
                     if (!sleepQuietly(1000)) return@thread
@@ -1814,9 +1807,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
             CoreController.log("[ray] подключено · ${session.label}")
             updateNotification("Ray · ${session.label} подключён")
-            if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
-                ProbeRunner.runTor(session.launch.socksPort, session.launch.username, session.launch.password)
-            }
+            AutoProbe.run(cfg.settings, session.launch.socksPort, session.launch.username, session.launch.password)
             startXrayWatchdog()
         }
     }
@@ -2262,9 +2253,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         updateNotification("${p.protocol} подключён")
         CoreController.log("[$tag] ${p.protocol}: TUN готов · MTU $mtu")
         startTorStats()
-        if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
-            ProbeRunner.runTor(socksPort, creds?.username.orEmpty(), creds?.password.orEmpty())
-        }
+        AutoProbe.run(cfg.settings, socksPort, creds?.username.orEmpty(), creds?.password.orEmpty())
         Result.success(Unit)
     }
 

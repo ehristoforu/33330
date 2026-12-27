@@ -56,11 +56,11 @@ internal fun ProtonModeSection(
 
     fun refresh() {
         if (running || ui.refreshing) return
-        onStatus("Proton: обновление сессии…")
+        onStatus("Proton: обновление сервера…")
         scope.launch {
             val result = withContext(Dispatchers.IO) { ProtonService.refresh(ctx) }
             val message = result.fold(
-                onSuccess = { "Proton: серверов ${it.servers.size} · сессия на 24 ч" },
+                onSuccess = { "Proton: серверов ${it.servers.size}" },
                 onFailure = { "Proton: ${it.message ?: "ошибка обновления"}" },
             )
             onStatus(message)
@@ -79,37 +79,38 @@ internal fun ProtonModeSection(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val sessionText = when {
-            cache == null || !cache.hasSession -> "Сессия: не получена"
+            cache == null || !cache.hasSession -> "Сессия не получена"
             cache.expiresAtMs > now -> "Сессия: ${formatRemaining(cache.expiresAtMs - now)}"
             else -> "Сессия истекла"
         }
-        Text(
-            sessionText,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (cache != null && cache.expiresAtMs > now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         val servers = cache?.servers.orEmpty()
         val server = cache?.let { ProtonService.selectServer(it, settings) }
-        Text(
-            when {
-                server != null && settings.protonServerId.isBlank() -> "Авто: ${server.displayName}"
-                server != null -> "Сервер: ${server.displayName}"
-                ui.refreshing -> "Получение серверов Free…"
-                else -> "Серверы не загружены"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = if (server != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-        )
-        if (servers.isNotEmpty()) {
-            Text(
-                "Free-серверов: ${servers.size} · стран: ${cache?.countries()?.size ?: 0} · нагрузка и город в списке",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-            )
+        val serverText = when {
+            server != null && settings.protonServerId.isBlank() -> "Авто: ${server.displayName}"
+            server != null -> "Сервер: ${server.displayName}"
+            ui.refreshing -> "Загрузка серверов…"
+            else -> "Серверы не загружены"
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    serverText,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (server != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                )
+                Text(
+                    if (servers.isNotEmpty()) "$sessionText · серверов ${servers.size}" else sessionText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                )
+            }
         }
         if (ui.error.isNotBlank()) {
             Text(ui.error, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 3)
@@ -128,28 +129,6 @@ internal fun ProtonModeSection(
                 modifier = Modifier.weight(1f),
             )
         }
-        Text("Протокол", style = MaterialTheme.typography.labelMedium)
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BaseModeCatalog.protonProtocols.forEach { option ->
-                ProtocolChip(option.label, settings.protonProtocol == option.key, enabled = !running) {
-                    vm.updateSettings { it.copy(protonProtocol = option.key) }
-                }
-            }
-        }
-        Text(
-            "AWG 3.1/3.0/2.0/1.5 и WireGuard без MASQUE: при отказе протокола пробуется следующий, ключ клиента сохраняется между сессиями",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 3,
-        )
-        ProtonAdvancedSection(
-            settings = settings,
-            enabled = !running,
-            onSave = { update -> vm.updateSettings(update) },
-        )
     }
 
     if (picker && cache != null) {
@@ -175,6 +154,38 @@ internal fun ProtonModeSection(
 }
 
 @Composable
+internal fun ProtonModeSettings(
+    vm: AppViewModel,
+    settings: AppSettings,
+    enabled: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ModeSectionLabel("Протокол")
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BaseModeCatalog.protonProtocols.forEach { option ->
+                ProtocolChip(option.label, settings.protonProtocol == option.key, enabled = enabled) {
+                    vm.updateSettings { it.copy(protonProtocol = option.key) }
+                }
+            }
+        }
+        Text(
+            "Если протокол не отвечает, пробуется следующий. Ключ клиента сохраняется.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+        )
+        ProtonAdvancedSection(
+            settings = settings,
+            enabled = enabled,
+            onSave = { update -> vm.updateSettings(update) },
+        )
+    }
+}
+
+@Composable
 private fun ProtonServerDialog(
     cache: ProtonCache,
     settings: AppSettings,
@@ -188,7 +199,7 @@ private fun ProtonServerDialog(
     val servers = remember(cache.servers, country) { cache.serversFor(country) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Серверы Proton Free", fontWeight = FontWeight.Medium) },
+        title = { Text("Серверы Proton", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(

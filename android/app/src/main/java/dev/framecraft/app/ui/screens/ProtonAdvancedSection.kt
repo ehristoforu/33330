@@ -36,7 +36,7 @@ internal fun ProtonAdvancedSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Параметры подключения", style = MaterialTheme.typography.labelMedium)
-        Text("Порт endpoint", style = MaterialTheme.typography.labelSmall)
+        Text("Порт", style = MaterialTheme.typography.labelSmall)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -77,18 +77,18 @@ internal fun ProtonAdvancedSection(
         )
         Text("AWG 3.1", style = MaterialTheme.typography.labelSmall)
         SwitchRow(
-            title = "Random trailers",
+            title = "Случайные дополнения пакетов",
             checked = settings.protonRandomTrailers,
             enabled = enabled,
             onChange = { v -> onSave { it.copy(protonRandomTrailers = v) } },
         )
         SwitchRow(
-            title = "Disable cookies",
+            title = "Отключить cookies",
             checked = settings.protonDisableCookies,
             enabled = enabled,
             onChange = { v -> onSave { it.copy(protonDisableCookies = v) } },
         )
-        Text("AWG 1.0 · Jc/Jmin/Jmax", style = MaterialTheme.typography.labelSmall)
+        Text("Фрагментация пакетов", style = MaterialTheme.typography.labelSmall)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -102,7 +102,7 @@ internal fun ProtonAdvancedSection(
         if (settings.protonJunkPreset == "custom") {
             JunkCustomRow(settings, enabled, onSave)
         }
-        Text("Пакет I1", style = MaterialTheme.typography.labelSmall)
+        Text("Маскировка I1", style = MaterialTheme.typography.labelSmall)
         OutlinedTextField(
             value = settings.protonI1Domain,
             onValueChange = { v ->

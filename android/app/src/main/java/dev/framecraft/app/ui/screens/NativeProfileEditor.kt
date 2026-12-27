@@ -288,7 +288,7 @@ fun NativeDetailsCard(profile: Profile, onEdit: () -> Unit) {
             }
             OutlinedButton(
                 onClick = onEdit,
-                shape = AppShapes.all(10.dp),
+                shape = AppShapes.sm,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier.height(38.dp),
             ) { Text("Изменить", fontWeight = FontWeight.SemiBold) }
@@ -343,8 +343,9 @@ fun NativeProfileEditorDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding(),
-            shape = AppShapes.all(22.dp),
+            shape = AppShapes.alert,
             color = glassPanelColor(MaterialTheme.colorScheme.surface),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 6.dp,
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
@@ -398,13 +399,13 @@ fun NativeProfileEditorDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    HintText("Параметры из импортированной ссылки сохраняются. Изменения применяются при следующем подключении.")
+                    HintText("Параметры из ссылки сохранены. Изменения применятся после переподключения.")
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { vm.saveProfile(builtProfile()); onDismiss() },
-                        shape = AppShapes.all(14.dp),
+                        shape = AppShapes.lg,
                         modifier = Modifier.weight(1f).height(44.dp),
                     ) { Text("Сохранить", fontWeight = FontWeight.SemiBold) }
                     Button(
@@ -414,7 +415,7 @@ fun NativeProfileEditorDialog(
                             vm.setActive(updated.id)
                             onDismiss()
                         },
-                        shape = AppShapes.all(14.dp),
+                        shape = AppShapes.lg,
                         modifier = Modifier.weight(1f).height(44.dp),
                     ) { Text("Активировать", fontWeight = FontWeight.Medium) }
                 }

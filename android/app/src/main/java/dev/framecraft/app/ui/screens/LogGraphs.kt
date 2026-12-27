@@ -120,8 +120,9 @@ fun LogGraphsCard(
         }
 
         Surface(
-            shape = AppShapes.all(12.dp),
+            shape = AppShapes.lg,
             color = colors.surfaceVariant.copy(alpha = 0.35f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
@@ -190,8 +191,9 @@ fun LogGraphsCard(
 private fun DetailTile(label: String, value: String, detail: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = AppShapes.all(12.dp),
+        shape = AppShapes.lg,
         color = colors.surfaceVariant.copy(alpha = 0.35f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
     ) {
         Column(

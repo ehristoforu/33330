@@ -43,7 +43,7 @@ internal fun TgSettingsEngineSection(
         onApply { it.copy(tgProxyTcpNoDelay = v) }
     }
     Text("Режим разделения TLS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf("auto" to "Авто", "multisplit" to "MultiSplit", "sni_mid" to "SNI Mid").forEach { (id, label) ->
             ProtocolChip(label, s.tgProxySplitMode == id, modifier = Modifier.weight(1f)) {
                 onTick()
@@ -59,7 +59,7 @@ internal fun TgSettingsEngineSection(
     }
     Text("Профиль TLS-отпечатка", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     listOf("auto", "chrome155", "chrome", "firefox", "safari", "randomized").chunked(3).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             row.forEach { fp ->
                 ProtocolChip(fp, s.tgProxyFingerprint == fp, modifier = Modifier.weight(1f)) {
                     onTick()
@@ -90,7 +90,7 @@ internal fun TgSettingsEngineSection(
         onApply { it.copy(tgProxyHappyEyeballsMs = v) }
     }
     Text("Семейство адресов", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf("auto" to "Авто", "ipv4_only" to "IPv4", "ipv6_first" to "IPv6-first").forEach { (id, label) ->
             ProtocolChip(label, s.tgProxyIpFamily == id, modifier = Modifier.weight(1f)) {
                 onTick()
@@ -110,7 +110,7 @@ internal fun TgSettingsEngineSection(
         onApply { it.copy(tgProxyPowerSave = v) }
     }
     Text("Медиа-шлюз", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf(0 to "Авто", 1 to "Flowseal 220", 2 to "Passthrough").forEach { (id, label) ->
             ProtocolChip(label, s.tgProxyMediaGateway == id, modifier = Modifier.weight(1f)) {
                 onTick()
@@ -119,7 +119,7 @@ internal fun TgSettingsEngineSection(
         }
     }
     Text("Фоновая QoS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf("auto" to "Авто", "off" to "Выкл", "moderate" to "Средняя", "severe" to "Сильная").forEach { (id, label) ->
             ProtocolChip(label, s.tgProxyBatteryQos == id, modifier = Modifier.weight(1f)) {
                 onTick()
@@ -131,7 +131,7 @@ internal fun TgSettingsEngineSection(
         onApply { it.copy(tgProxySocksOptimistic = v) }
     }
     Text("Канал SOCKS5", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf(-1 to "Авто", 1 to "Anycast", 0 to "Worker").forEach { (id, label) ->
             ProtocolChip(label, s.tgProxyUplinkMode == id, modifier = Modifier.weight(1f)) {
                 onTick()
@@ -175,7 +175,7 @@ internal fun TgSettingsEngineSection(
     TgSwitchRow("Подробные логи", "Записывать диагностику движка в журнал", s.tgProxyVerbose) { v ->
         onApply { it.copy(tgProxyVerbose = v) }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         ProtocolChip("Новый секрет", false, modifier = Modifier.weight(1f)) {
             onTick()
             onRotateSecret()

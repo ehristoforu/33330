@@ -48,8 +48,8 @@ fun BaseTestProfileSelector(
     val s = cfg.settings
     val selected = s.baseTestProfile.ifBlank { BaseTestProfiles.ID_QUICK }
     var customText by remember(s.baseTestDomains) { mutableStateOf(s.baseTestDomains.joinToString("\n")) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             listOf(BaseTestProfiles.QUICK, BaseTestProfiles.YOUTUBE, BaseTestProfiles.FULL).forEach { p ->
                 ProtocolChip(
                     p.label,
@@ -59,7 +59,7 @@ fun BaseTestProfileSelector(
                 ) { vm.updateSettings { it.copy(baseTestProfile = p.id) } }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ProtocolChip(
                 "Свой (до ${BaseTestProfiles.MAX_CUSTOM})",
                 selected == BaseTestProfiles.ID_CUSTOM,
@@ -130,7 +130,7 @@ fun BaseTestResultView(
                 result.domains.forEach { d ->
                     DomainLine(d)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppSecondaryButton(
                         text = "Копировать отчёт",
                         onClick = {

@@ -254,7 +254,7 @@ fun TorTab(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
-                HintText("Сам собирает мосты из Moat, РЕПО и сайта, сначала пробует добытые, затем остальные транспорты и переключается при недоступности.")
+                HintText("Собирает мосты из Moat, РЕПО и сайта, пробует их и переключает при недоступности.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppPrimaryButton(
                         text = if (auto.bridges.isEmpty()) "Получить" else "Обновить",
@@ -316,7 +316,7 @@ fun TorTab(
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Транспорт Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text("Маскировка Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text(
                         if (s.torMasking) "Padding, IAT-мусор и строгие порты" else "Выключена",
                         style = MaterialTheme.typography.bodySmall,
@@ -332,28 +332,28 @@ fun TorTab(
                 )
             }
             if (s.torMasking) {
-                HintText("Padding добавляет случайный трафик; IAT меняет интервалы obfs4.")
+                HintText("Добавочный трафик маскирует размеры пакетов, случайные задержки меняют интервалы obfs4.")
                 TorSwitchRow(
-                    title = "Padding соединений",
-                    subtitle = "ConnectionPadding 1",
+                    title = "Добавочный трафик",
+                    subtitle = "Маскирует размеры пакетов",
                     checked = s.torPadding,
                     onChange = { v -> vm.updateSettings { it.copy(torPadding = v) } },
                 )
                 TorSwitchRow(
-                    title = "Экономить padding",
-                    subtitle = "ReducedConnectionPadding: меньше трафика",
+                    title = "Экономить трафик",
+                    subtitle = "Меньше служебных пакетов",
                     checked = s.torReducedPadding,
                     onChange = { v -> vm.updateSettings { it.copy(torReducedPadding = v) } },
                 )
                 TorSwitchRow(
                     title = "Только порты 80/443",
-                    subtitle = "Только порты 80/443",
+                    subtitle = "Разрешить только 80 и 443",
                     checked = s.torFirewallPorts,
                     onChange = { v -> vm.updateSettings { it.copy(torFirewallPorts = v) } },
                 )
                 TorSwitchRow(
-                    title = "obfs4 IAT-мусор",
-                    subtitle = "iat-mode=2: случайные задержки и вставки",
+                    title = "Случайные задержки",
+                    subtitle = "Меняет интервалы обмена obfs4",
                     checked = s.torIatJunk,
                     onChange = { v -> vm.updateSettings { it.copy(torIatJunk = v) } },
                 )

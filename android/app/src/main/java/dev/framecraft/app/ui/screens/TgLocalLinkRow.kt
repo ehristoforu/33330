@@ -26,7 +26,7 @@ internal fun TgLocalLinkRow(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         AppPrimaryButton(
             text = "Ссылка",
             onClick = onCopy,

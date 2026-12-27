@@ -61,7 +61,7 @@ internal fun ProfileResolversSection(
         if (dnsProfiles.isEmpty()) {
             AppSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
                 Text("DNS-профили", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                HintText("Импортируйте DNS-ключ (например soar://, cottendns://, stormdns://) — пресет резолверов создастся автоматически.")
+                HintText("Импортируйте DNS-ключ (soar://, cottendns://, stormdns://) — пресет резолверов создастся сам.")
             }
         }
         DnsResolverPanel(
@@ -81,7 +81,7 @@ internal fun ProfileResolversSection(
                 }
             },
         )
-        AppSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AppSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Проверка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             Text(
                 if (selectedProfile == null) "Выберите DNS-профиль"
@@ -89,7 +89,7 @@ internal fun ProfileResolversSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            HintText("Проверку резолверов и пинг профилей запускайте кнопками в шапке и во вкладке «Сканер» на экране DNS.")
+            HintText("Проверка резолверов и пинг профилей — кнопками в шапке и на вкладке «Сканер».")
         }
     }
 

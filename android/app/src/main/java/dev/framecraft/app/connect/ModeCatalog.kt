@@ -33,13 +33,13 @@ object BaseModeCatalog {
     const val AUTO = "auto"
 
     val options = listOf(
-        ModeOption(BASE, "Базовый", "Локальный движок со стратегиями обработки трафика"),
-        ModeOption(AUTOWARP, "Авто WARP", "Сам получает ключ, подбирает точку входа и маскировку; при недоступности UDP переходит на MASQUE"),
-        ModeOption(AETHER, "Aether", "WARP через Aether: gool/NAT64, контроль страны выхода"),
-        ModeOption(PROTON, "Proton VPN", "Временная сессия 24 ч, серверы Free с нагрузкой и страной, AWG/WG без MASQUE"),
-        ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 с переходом на HTTP/2"),
-        ModeOption(HYBRID, "Гибрид", "Base сразу: WARP/AWG подключается в фоне, выбранные сервисы через WARP, при сбое Base — Авто WARP"),
-        ModeOption(AUTO, "Авто", "Проверка каналов и выбор подходящего режима"),
+        ModeOption(BASE, "Базовый", "Локальный движок со стратегиями"),
+        ModeOption(AUTO, "Авто", "Выберет рабочий режим по проверке каналов"),
+        ModeOption(HYBRID, "Гибрид", "Базовый сразу, WARP в фоне для выбранных сервисов"),
+        ModeOption(AUTOWARP, "WARP", "Автономный WARP: ключ, точка входа и маскировка сами"),
+        ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 или HTTP/2"),
+        ModeOption(AETHER, "Aether", "WARP через Aether с выбором страны выхода"),
+        ModeOption(PROTON, "Proton", "Бесплатные серверы Proton на 24 часа"),
     )
 
     fun normalize(key: String): String = when (key.trim().lowercase()) {
@@ -124,9 +124,9 @@ object BaseModeCatalog {
     )
 
     val aetherScans = listOf(
-        PresetOption("turbo", "Turbo"),
-        PresetOption("balanced", "Balanced"),
-        PresetOption("thorough", "Thorough"),
+        PresetOption("turbo", "Быстро"),
+        PresetOption("balanced", "Обычно"),
+        PresetOption("thorough", "Тщательно"),
     )
 
     fun normalizeAetherProtocol(key: String): String =
@@ -149,7 +149,7 @@ object BaseModeCatalog {
         aetherNat64.firstOrNull { it.key == normalizeAetherNat64(key) }?.label ?: "Авто"
 
     fun aetherScanLabel(key: String): String =
-        aetherScans.firstOrNull { it.key == normalizeAetherScan(key) }?.label ?: "Balanced"
+        aetherScans.firstOrNull { it.key == normalizeAetherScan(key) }?.label ?: "Обычно"
 
     val dnsPresets = listOf(
         PresetOption("auto", "Авто"),

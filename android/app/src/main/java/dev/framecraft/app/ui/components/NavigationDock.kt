@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.framecraft.app.ui.LocalHaptics
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.ui.theme.AppSurfaces
 import dev.framecraft.app.ui.theme.FrameCraftColors
@@ -66,6 +67,7 @@ fun ProxyNavigationBar(
 ) {
     if (navItems.isEmpty()) return
     val colors = MaterialTheme.colorScheme
+    val haptics = LocalHaptics.current
     val selectedIndex = navItems.indexOfFirst { it.id == selectedTab }.coerceAtLeast(0)
     val indicatorColor = AppSurfaces.floatingNext()
     val labelStyle = MaterialTheme.typography.labelMedium.copy(
@@ -113,7 +115,10 @@ fun ProxyNavigationBar(
                             interactionSource = interaction,
                             indication = null,
                             role = Role.Tab,
-                        ) { onTabSelected(index) },
+                        ) {
+                            haptics?.tick()
+                            onTabSelected(index)
+                        },
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

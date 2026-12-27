@@ -1,5 +1,7 @@
 package dev.framecraft.app.ui.screens
 
+import dev.framecraft.app.ui.components.tactileClick
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -214,8 +216,8 @@ private fun ServerListScreen(
                     items(hosts, key = { it.id }) { h ->
                         AppSectionCard(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.clickable { onOpen(h.id) },
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.tactileClick { onOpen(h.id) },
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -241,7 +243,7 @@ private fun ServerListScreen(
                                 }
                                 if (h.version.isNotBlank()) {
                                     Surface(
-                                        shape = AppShapes.all(10.dp),
+                                        shape = AppShapes.md,
                                         color = MaterialTheme.colorScheme.primaryContainer,
                                     ) {
                                         Text(
@@ -293,7 +295,7 @@ private fun ServerOverviewScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AppBackHeader(
             title = host.name.ifBlank { host.host },
@@ -493,8 +495,8 @@ private fun AccessListScreen(
             items(list, key = { it.id }) { item ->
                 AppSectionCard(
                     contentPadding = PaddingValues(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    shape = AppShapes.all(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    shape = AppShapes.lg,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -517,8 +519,9 @@ private fun AccessListScreen(
                             )
                         }
                         Surface(
-                            shape = AppShapes.all(8.dp),
+                            shape = AppShapes.sm,
                             color = if (item.disabled) MaterialTheme.colorScheme.errorContainer else FrameCraftColors.connected.copy(alpha = 0.16f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
                         ) {
                             Text(
                                 text = if (item.disabled) "выкл" else "активен",
@@ -530,7 +533,7 @@ private fun AccessListScreen(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppSecondaryButton(
@@ -595,11 +598,11 @@ private fun AccessListScreen(
                     )
                     Text("Протокол ключа", style = MaterialTheme.typography.labelMedium)
                     protocolOptions.chunked(3).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             row.forEach { o ->
                                 OutlinedButton(
                                     onClick = { protocol = o },
-                                    shape = AppShapes.all(10.dp),
+                                    shape = AppShapes.md,
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(
                                         contentColor = if (protocol == o) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -612,11 +615,11 @@ private fun AccessListScreen(
                     }
                     Text("Метод", style = MaterialTheme.typography.labelMedium)
                     methodOptions.chunked(3).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             row.forEach { o ->
                                 OutlinedButton(
                                     onClick = { method = o },
-                                    shape = AppShapes.all(10.dp),
+                                    shape = AppShapes.md,
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(
                                         contentColor = if (method == o) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -682,7 +685,7 @@ private fun ServerDeployScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AppBackHeader(
             title = if (initial.host.isBlank()) "Новый VPS" else "Деплой ${initial.host}",

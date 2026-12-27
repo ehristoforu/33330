@@ -13,12 +13,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.MasqueSmartDns
 import dev.framecraft.app.connect.ParsedVpnConfig
 import dev.framecraft.app.connect.PresetOption
 import dev.framecraft.app.data.AppSettings
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 
@@ -30,10 +30,23 @@ internal fun SwitchRow(
     onChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
-        Text(title, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         AppSwitch(checked = checked, enabled = enabled, onCheckedChange = onChange)
     }
+}
+
+@Composable
+internal fun ModeSectionLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -41,15 +54,55 @@ internal fun ModeAdvancedSettings(
     mode: String,
     settings: AppSettings,
     enabled: Boolean,
-    showAwg: Boolean,
     onSave: ((AppSettings) -> AppSettings) -> Unit,
     awgProfile: ParsedVpnConfig? = null,
     onImportAwg: () -> Unit = {},
     onClearAwg: () -> Unit = {},
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (mode == BaseModeCatalog.HYBRID) {
+            ModeSectionLabel("Гибрид")
+            SwitchRow(
+                title = "Переход на WARP при сбое",
+                checked = settings.hybridWarpFallback,
+                enabled = enabled,
+                onChange = { v -> onSave { it.copy(hybridWarpFallback = v) } },
+            )
+            SwitchRow(
+                title = "Выбранные сервисы через WARP",
+                checked = settings.hybridWarpSplit,
+                enabled = enabled,
+                onChange = { v -> onSave { it.copy(hybridWarpSplit = v) } },
+            )
+            if (settings.hybridWarpSplit) {
+                SwitchRow(
+                    title = "YouTube через WARP",
+                    checked = settings.hybridYoutubeWarp,
+                    enabled = enabled,
+                    onChange = { v -> onSave { it.copy(hybridYoutubeWarp = v) } },
+                )
+                OutlinedTextField(
+                    value = settings.hybridSplitDomains,
+                    onValueChange = { v -> onSave { it.copy(hybridSplitDomains = v.take(1024)) } },
+                    enabled = enabled,
+                    label = { Text("Домены через WARP (через запятую)") },
+                    singleLine = false,
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = settings.hybridBypassDomains,
+                    onValueChange = { v -> onSave { it.copy(hybridBypassDomains = v.take(1024)) } },
+                    enabled = enabled,
+                    label = { Text("Домены напрямую (через запятую)") },
+                    singleLine = false,
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
         if (mode != BaseModeCatalog.BASE && mode != BaseModeCatalog.AUTO && mode != BaseModeCatalog.AETHER) {
-            Text("Точка входа", style = MaterialTheme.typography.labelMedium)
+            ModeSectionLabel("Точка входа")
             val endpoints = if (mode == BaseModeCatalog.MASQUE) {
                 BaseModeCatalog.endpoints.filter { it.key == "auto" || it.key == "custom" }
             } else {
@@ -71,24 +124,24 @@ internal fun ModeAdvancedSettings(
                     value = settings.customWarpEndpoint,
                     onValueChange = { v -> onSave { it.copy(customWarpEndpoint = v.trim()) } },
                     enabled = enabled,
-                    label = { Text(if (mode == BaseModeCatalog.MASQUE) "IPv4 или IPv4:443" else "host:port · 162.159.192.1:500") },
+                    label = { Text(if (mode == BaseModeCatalog.MASQUE) "Адрес или IP:порт" else "Адрес: host:port") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
         if (mode == BaseModeCatalog.AETHER) {
-            Text("Протокол", style = MaterialTheme.typography.labelMedium)
+            ModeSectionLabel("Протокол")
             ChipRow(BaseModeCatalog.aetherProtocols, BaseModeCatalog.normalizeAetherProtocol(settings.aetherProtocol), enabled) { key ->
                 onSave { it.copy(aetherProtocol = key) }
             }
             if (BaseModeCatalog.normalizeAetherProtocol(settings.aetherProtocol) == "gool" || BaseModeCatalog.normalizeAetherProtocol(settings.aetherProtocol) == "mim") {
-                Text("NAT64", style = MaterialTheme.typography.labelMedium)
+                ModeSectionLabel("NAT64")
                 ChipRow(BaseModeCatalog.aetherNat64, BaseModeCatalog.normalizeAetherNat64(settings.aetherNat64), enabled) { key ->
                     onSave { it.copy(aetherNat64 = key) }
                 }
             }
-            Text("Сканирование", style = MaterialTheme.typography.labelMedium)
+            ModeSectionLabel("Сканирование")
             ChipRow(BaseModeCatalog.aetherScans, BaseModeCatalog.normalizeAetherScan(settings.aetherScan), enabled) { key ->
                 onSave { it.copy(aetherScan = key) }
             }
@@ -101,10 +154,10 @@ internal fun ModeAdvancedSettings(
                 onExclude = { value -> onSave { it.copy(baseExitCountriesExclude = value) } },
                 onCheckSeconds = { value -> onSave { it.copy(baseExitCheckSeconds = value) } },
             )
-            HintText("gool + NAT64 даёт выход NL, GB, FI и US; остальные страны подбираются переподключением.", maxLines = 2)
+            HintText("NAT64 задаёт страну выхода для Gool и MASQUE×2.", maxLines = 2)
         }
         if (mode == BaseModeCatalog.MASQUE) {
-            Text("Транспорт", style = MaterialTheme.typography.labelMedium)
+            ModeSectionLabel("Транспорт")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 BaseModeCatalog.masqueTransports.forEach { t ->
                     ProtocolChip(t.label, settings.masqueTransport == t.key, enabled = enabled, modifier = Modifier.weight(1f)) {
@@ -121,13 +174,13 @@ internal fun ModeAdvancedSettings(
                 modifier = Modifier.fillMaxWidth(),
             )
             SwitchRow(
-                title = "Умный DNS (Smart DNS)",
+                title = "Умный DNS",
                 checked = settings.masqueSmartDns,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(masqueSmartDns = v) } },
             )
             if (settings.masqueSmartDns) {
-                Text("Категории Smart DNS", style = MaterialTheme.typography.labelMedium)
+                ModeSectionLabel("Категории")
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -145,7 +198,7 @@ internal fun ModeAdvancedSettings(
                     value = settings.masqueSmartDomains,
                     onValueChange = { v -> onSave { it.copy(masqueSmartDomains = v.take(1024)) } },
                     enabled = enabled,
-                    label = { Text("Свои домены Smart DNS (через запятую)") },
+                    label = { Text("Свои домены (через запятую)") },
                     singleLine = false,
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
@@ -153,21 +206,21 @@ internal fun ModeAdvancedSettings(
             }
         }
         if (mode == BaseModeCatalog.BASE || mode == BaseModeCatalog.HYBRID) {
-            Text("Движок", style = MaterialTheme.typography.labelMedium)
+            ModeSectionLabel("Движок")
             SwitchRow(
-                title = "Гонка групп (Happy Eyeballs)",
+                title = "Соединения параллельно",
                 checked = settings.engineRaceGroups,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(engineRaceGroups = v) } },
             )
             SwitchRow(
-                title = "HRR multi-record split",
+                title = "Разделение DNS-ответов (HRR)",
                 checked = settings.engineHrr,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(engineHrr = v) } },
             )
             SwitchRow(
-                title = "DNS без plaintext fallback",
+                title = "Запретить plaintext DNS",
                 checked = settings.engineDnsNoFallback,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(engineDnsNoFallback = v) } },
@@ -176,7 +229,7 @@ internal fun ModeAdvancedSettings(
                 value = settings.engineYoutubeProxyIp,
                 onValueChange = { v -> onSave { it.copy(engineYoutubeProxyIp = v.trim().take(64)) } },
                 enabled = enabled,
-                label = { Text("Быстрый YouTube IP (необязательно)") },
+                label = { Text("IP для YouTube (необязательно)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -192,7 +245,7 @@ internal fun ModeAdvancedSettings(
                 value = settings.engineGameDnsIp,
                 onValueChange = { v -> onSave { it.copy(engineGameDnsIp = v.trim().take(64)) } },
                 enabled = enabled,
-                label = { Text("IP для игровых сервисов (необязательно)") },
+                label = { Text("IP для игр (необязательно)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -213,19 +266,17 @@ internal fun ModeAdvancedSettings(
                 onImport = onImportAwg,
                 onClear = onClearAwg,
             )
-        }
-        if (showAwg && (mode == BaseModeCatalog.AUTOWARP || (mode == BaseModeCatalog.HYBRID && settings.hybridWarpSplit))) {
-            Text("Обфускация", style = MaterialTheme.typography.labelMedium)
+            ModeSectionLabel("Маскировка")
             ChipRow(BaseModeCatalog.junkPresets, settings.awgJunkPreset, enabled) { key ->
                 onSave { it.copy(awgJunkPreset = key) }
             }
-            Text("Пакет I1", style = MaterialTheme.typography.labelMedium)
+            ModeSectionLabel("Пакет I1")
             ChipRow(BaseModeCatalog.i1Presets, settings.awgI1Preset, enabled) { key ->
                 onSave { it.copy(awgI1Preset = key) }
             }
         }
         if (mode != BaseModeCatalog.AETHER) {
-            Text("DNS", style = MaterialTheme.typography.labelMedium)
+            ModeSectionLabel("DNS")
             ChipRow(BaseModeCatalog.dnsPresets, settings.warpDnsPreset, enabled) { key ->
                 onSave { it.copy(warpDnsPreset = key) }
             }
@@ -236,7 +287,7 @@ internal fun ModeAdvancedSettings(
                 onChange = { v -> onSave { it.copy(warpIpv4Only = v) } },
             )
         }
-        HintText("Изменения применяются при следующем подключении.", maxLines = 2)
+        HintText("Применится при следующем подключении.", maxLines = 1)
     }
 }
 

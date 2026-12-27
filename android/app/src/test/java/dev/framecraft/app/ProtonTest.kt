@@ -88,7 +88,7 @@ class ProtonTest {
             ProtonConfigBuilder.protocols("auto"),
         )
         assertEquals(listOf(ProtonProtocol.AWG20), ProtonConfigBuilder.protocols("awg20"))
-        assertEquals("Proton VPN", BaseModeCatalog.label("proton"))
+        assertEquals("Proton", BaseModeCatalog.label("proton"))
         assertEquals(BaseModeCatalog.PROTON, BaseModeCatalog.normalize("proton-vpn"))
         assertEquals("auto", BaseModeCatalog.normalizeProtonProtocol("bad"))
 

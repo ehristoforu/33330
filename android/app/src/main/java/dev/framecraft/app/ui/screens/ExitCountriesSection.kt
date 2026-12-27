@@ -46,8 +46,8 @@ internal fun ExitCountriesSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Страны выхода", style = MaterialTheme.typography.labelMedium)
         HintText(
-            if (exclude) "Авто — без ограничений. Выбранные страны исключаются из выхода, проверка идёт через туннель."
-            else "Авто — без ограничений. Выход только в выбранных странах, проверка идёт через туннель.",
+            if (exclude) "Авто — без ограничений. Выбранные страны исключаются из выхода."
+            else "Авто — без ограничений. Выход только в выбранных странах.",
             maxLines = 2,
         )
         Row(

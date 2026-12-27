@@ -76,7 +76,7 @@ fun DnsSubscriptionsPanel(vm: AppViewModel) {
             modifier = Modifier.fillMaxWidth(),
             icon = Icons.Filled.Add,
         )
-        HintText("Списки профилей по ссылке: автообновление по интервалу сервера, квоты трафика и срок действия. Адреса подписок хранятся в зашифрованном виде.")
+        HintText("Списки профилей по ссылке с автообновлением. Адреса подписок хранятся в зашифрованном виде.")
     }
 
     if (subscriptions.isEmpty()) {
@@ -114,7 +114,7 @@ private fun DnsSubscriptionCard(
     val colors = MaterialTheme.colorScheme
     AppSectionCard(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {

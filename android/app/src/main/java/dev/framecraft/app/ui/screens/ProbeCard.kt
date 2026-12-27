@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,117 +16,91 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.AppViewModel
-import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.AppSecondaryButton
-import dev.framecraft.app.ui.components.CountryBadge
-import dev.framecraft.app.ui.components.HintText
+import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.ui.components.countryName
 
 @Composable
 fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val probe by vm.probes.collectAsStateWithLifecycle()
+    val colors = MaterialTheme.colorScheme
     val running = probe.running
 
-    AppSectionCard(modifier = modifier) {
+    AppSectionCard(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Проверка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Проверка сети", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
                     when {
                         running -> "Идёт проверка…"
-                        probe.error == "unsupported" -> "Не поддерживается"
+                        probe.error == "unsupported" -> "Недоступно в этом режиме"
                         probe.error.isNotBlank() -> probe.error
-                        probe.hasResult -> "Проверено"
-                        else -> "После подключения"
+                        probe.hasResult -> "Готово"
+                        else -> "Запустится после подключения"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (probe.error.isNotBlank() && !running) colors.error else colors.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (running) {
-                Text(
-                    "Выполняется…",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            } else {
-                AppSecondaryButton(
-                    text = "Проверить",
-                    onClick = { vm.rerunProbes() },
-                    height = 44.dp,
-                )
-            }
+            AppSecondaryButton(
+                text = if (running) "Идёт…" else "Проверить",
+                onClick = { vm.rerunProbes() },
+                enabled = !running,
+                height = 44.dp,
+            )
         }
 
         if (probe.hasResult) {
-            ProbeRow("Интернет", if (probe.internet == true) "работает" else "нет")
-            ProbeRow("Пинг", probe.pingMs?.let { "$it мс" }.orEmpty())
-            if (probe.exitIp.isNotBlank()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ProbeLabel("Exit IP")
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f, fill = false)) {
-                        Text(
-                            probe.exitIp,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (probe.exitCountry.isNotBlank()) {
-                            CountryBadge(probe.exitCountry, modifier = Modifier)
-                            Text(
-                                " " + countryName(probe.exitCountry),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProbeRow("Интернет", if (probe.internet == true) "Есть" else "Нет")
+                ProbeRow("Задержка", probe.pingMs?.let { "$it мс" }.orEmpty())
+                if (probe.exitIp.isNotBlank()) {
+                    val place = if (probe.exitCountry.isNotBlank()) {
+                        "${probe.exitCountry} · ${countryName(probe.exitCountry)}"
+                    } else {
+                        ""
+                    }
+                    ProbeRow("IP", listOf(probe.exitIp, place).filter { it.isNotBlank() }.joinToString(" · "))
+                }
+                val speed = buildString {
+                    probe.downMbps?.let { append("↓ %.1f Мбит/с".format(it)) }
+                    probe.upMbps?.let {
+                        if (isNotEmpty()) append("  ")
+                        append("↑ %.1f Мбит/с".format(it))
                     }
                 }
-            }
-            if (probe.downMbps != null || probe.upMbps != null) {
-                ProbeRow(
-                    "Скорость",
-                    buildString {
-                        probe.downMbps?.let { append("↓ %.1f Мбит/с".format(it)) }
-                        probe.upMbps?.let { if (isNotEmpty()) append("  "); append("↑ %.1f Мбит/с".format(it)) }
-                    },
-                )
-            }
-            if (probe.bestTestServer.isNotBlank()) {
-                ProbeRow("Лучший тест-сервер", probe.bestTestServer)
+                ProbeRow("Скорость", speed)
+                if (probe.bestTestServer.isNotBlank()) ProbeRow("Сервер", probe.bestTestServer)
             }
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                "Авто-тест",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Автопроба", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(
+                    "IP, задержка и скорость после подключения",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
             AppSwitch(
                 checked = cfg.settings.autoProbeAfterConnect,
-                onCheckedChange = { v -> vm.updateSettings { it.copy(autoProbeAfterConnect = v) } },
+                onCheckedChange = { v ->
+                    vm.updateSettings { it.copy(autoProbeAfterConnect = v, probeEnabled = v || it.probeEnabled) }
+                },
             )
         }
     }
@@ -139,9 +111,15 @@ private fun ProbeRow(label: String, value: String) {
     if (value.isBlank()) return
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ProbeLabel(label, Modifier.weight(1f))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(0.32f),
+        )
         Text(
             value,
             style = MaterialTheme.typography.bodyMedium,
@@ -149,17 +127,7 @@ private fun ProbeRow(label: String, value: String) {
             textAlign = TextAlign.End,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(0.68f),
         )
     }
-}
-
-@Composable
-private fun ProbeLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier,
-    )
 }

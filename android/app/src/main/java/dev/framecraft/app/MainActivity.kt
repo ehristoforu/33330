@@ -21,7 +21,9 @@ import dev.framecraft.app.tunnel.ConnectionCooldown
 import dev.framecraft.app.tunnel.CoreController
 import dev.framecraft.app.tunnel.FrameCraftVpnService
 import dev.framecraft.app.ui.FrameCraftApp
+import dev.framecraft.app.ui.LocalHaptics
 import dev.framecraft.app.ui.components.LocalShowHints
+import dev.framecraft.app.ui.rememberHaptics
 import dev.framecraft.app.ui.theme.FrameCraftTheme
 
 class MainActivity : ComponentActivity() {
@@ -66,8 +68,12 @@ class MainActivity : ComponentActivity() {
         dev.framecraft.app.base.TgProxyService.ensureStarted(this)
         setContent {
             val cfg by vm.cfg.collectAsStateWithLifecycle()
+            val haptics = rememberHaptics(cfg.settings.hapticsEnabled)
             FrameCraftTheme(themeMode = cfg.settings.theme) {
-                CompositionLocalProvider(LocalShowHints provides cfg.settings.showHints) {
+                CompositionLocalProvider(
+                    LocalShowHints provides cfg.settings.showHints,
+                    LocalHaptics provides haptics,
+                ) {
                     FrameCraftApp(
                         vm = vm,
                         onConnect = { startSession() },

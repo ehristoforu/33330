@@ -108,8 +108,9 @@ fun DiagnosticsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                 }
                 diag.steps.forEach { step ->
                     Surface(
-                        shape = AppShapes.all(12.dp),
+                        shape = AppShapes.lg,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -236,8 +237,9 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Surface(
-                    shape = AppShapes.all(12.dp),
+                    shape = AppShapes.lg,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Text(
@@ -255,7 +257,7 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
                             cm.setPrimaryClip(ClipData.newPlainText("FrameCraft Link", uri))
                             Toast.makeText(ctx, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
                         },
-                        shape = AppShapes.all(12.dp),
+                        shape = AppShapes.lg,
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -264,7 +266,7 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
                     }
                     OutlinedButton(
                         onClick = { showQr = true },
-                        shape = AppShapes.all(12.dp),
+                        shape = AppShapes.lg,
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))

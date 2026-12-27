@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.base.TgStatsPoint
+import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.base.TgStatsRaw
 import java.util.Locale
 
@@ -37,7 +38,8 @@ internal fun TgStatsPanel(
     val latest = samples.lastOrNull()
     Surface(
         color = colors.surfaceVariant.copy(alpha = 0.35f),
-        shape = MaterialTheme.shapes.medium,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = AppShapes.lg,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(

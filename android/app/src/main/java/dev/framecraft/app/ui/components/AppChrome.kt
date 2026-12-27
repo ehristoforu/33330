@@ -45,6 +45,7 @@ import dev.framecraft.app.tor.TorRouter
 import dev.framecraft.app.tunnel.CoreState
 import dev.framecraft.app.ui.screens.formatRate
 import dev.framecraft.app.ui.screens.formatUptime
+import dev.framecraft.app.ui.LocalHaptics
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.ui.theme.AppSurfaces
 import dev.framecraft.app.ui.theme.FrameCraftColors
@@ -94,6 +95,7 @@ fun RoundIconButton(
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val haptics = LocalHaptics.current
     Surface(
         shape = AppShapes.full,
         color = containerColor,
@@ -107,7 +109,10 @@ fun RoundIconButton(
             .clickable(
                 interactionSource = interaction,
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    haptics?.impact()
+                    onClick()
+                },
             ),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -187,6 +192,7 @@ fun StatusStrip(
     val stripColor = if (failed) colors.errorContainer else AppSurfaces.card()
     Surface(
         color = stripColor,
+        contentColor = if (failed) colors.onErrorContainer else colors.onSurface,
         shape = AppShapes.listGroup,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
