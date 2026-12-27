@@ -4,7 +4,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
-import kotlin.math.max
 import kotlin.math.min
 
 enum class FrameCraftColorStyle(val key: String) {
@@ -48,71 +47,75 @@ fun frameCraftColorScheme(
   val monochrome = style == "monochrome"
   val hue = if (monochrome) 0.0 else seed.hue
   val chroma = if (monochrome) 0.0 else seed.chroma
-  val surfaceChroma = when {
+  val vivid = style == "vivid" || style == "tinted"
+  val tintChroma = when {
     monochrome -> 0.0
-    style == "tinted" -> min(max(chroma * 0.16, 0.0), 6.0)
-    else -> min(max(chroma * 0.02, 0.0), 1.2)
+    style == "tinted" -> min(chroma / 6.0, 10.0)
+    else -> null
   }
-  val blackMode = dark && pureBlack
-  val bodyChroma = min(max(chroma * 0.05, 0.0), 4.5)
-  fun neutral(tone: Double, tint: Double = surfaceChroma): Color = labColor(tone, tint, hue)
-  fun text(tone: Double): Color = labColor(tone, bodyChroma, hue)
 
-  val seedPrimary = when (style) {
-    "monochrome" -> labColor(if (dark) 93.0 else 10.0, 0.0, 0.0)
-    "soft" -> labColor(if (dark) 78.0 else 42.0, min(chroma * 0.55, 42.0), hue)
-    else -> labColor(
-        l = if (dark) (seed.l + 6.0).coerceIn(60.0, 82.0) else seed.l.coerceIn(42.0, 60.0),
-        chroma = min(chroma, 95.0),
-        hueDeg = hue,
-    )
+  fun neutral(tone: Double, maxChroma: Double = 3.0): Color {
+    val c = tintChroma ?: if (monochrome) 0.0 else maxChroma
+    return labColor(tone, c, hue)
   }
-  val onSeedPrimary = when (style) {
-    "monochrome" -> labColor(if (dark) 12.0 else 98.0, 0.0, 0.0)
-    else -> onColorFor(seedPrimary)
+
+  val shift = if (dark && pureBlack) 6.0 else 0.0
+  fun tone(base: Double): Double =
+      if (dark) (base - shift).coerceAtLeast(0.0) else base
+
+  val primaryTone = if (dark) (seed.l + 3.0).coerceIn(50.0, 75.0) else seed.l.coerceIn(35.0, 60.0)
+  val primary = when (style) {
+    "monochrome" -> labColor(if (dark) 90.0 else 10.0, 0.0, 0.0)
+    "soft" -> labColor(if (dark) 80.0 else 40.0, min(chroma * 0.55, 42.0), hue)
+    else -> labColor(primaryTone, min(chroma, 95.0), hue)
   }
-  val containerChroma = min(chroma * 0.35, 24.0)
+  val onPrimary = when (style) {
+    "monochrome" -> labColor(if (dark) 10.0 else 90.0, 0.0, 0.0)
+    "soft" -> onColorFor(primary)
+    else -> if (primaryTone <= 60.0) Color.White else labColor(10.0, min(chroma, 90.0), hue)
+  }
+  val containerChroma = min(chroma, 48.0)
   val primaryContainer = labColor(if (dark) 30.0 else 90.0, containerChroma, hue)
-  val onPrimaryContainer = labColor(if (dark) 90.0 else 20.0, min(chroma * 0.2, 14.0), hue)
-  val secondary = labColor(if (dark) 80.0 else 40.0, min(chroma * 0.4, 28.0), hue)
+  val onPrimaryContainer = labColor(if (dark) 90.0 else 30.0, min(containerChroma * 0.25, 12.0), hue)
+  val secondaryTone = if (dark) 80.0 else 40.0
+  val secondaryChroma = if (monochrome) 0.0 else if (vivid) min(chroma, 16.0) else min(chroma * 0.5, 16.0)
+  val secondary = labColor(secondaryTone, secondaryChroma, hue)
   val onSecondary = onColorFor(secondary)
-  val secondaryContainer = labColor(if (dark) 30.0 else 90.0, min(chroma * 0.22, 18.0), hue)
-  val onSecondaryContainer = labColor(if (dark) 90.0 else 20.0, min(chroma * 0.1, 8.0), hue)
+  val secondaryContainer = labColor(if (dark) 30.0 else 90.0, secondaryChroma, hue)
+  val onSecondaryContainer = labColor(if (dark) 90.0 else 10.0, min(secondaryChroma * 0.5, 8.0), hue)
   val tertiaryHue = if (monochrome) 0.0 else (hue + 60.0) % 360.0
-  val tertiary = labColor(if (dark) 80.0 else 40.0, min(chroma * 0.65, 42.0), tertiaryHue)
+  val tertiaryChroma = if (monochrome) 0.0 else if (vivid) min(chroma, 24.0) else min(chroma * 0.6, 24.0)
+  val tertiaryTone = if (dark) 80.0 else 40.0
+  val tertiary = labColor(tertiaryTone, tertiaryChroma, tertiaryHue)
   val onTertiary = onColorFor(tertiary)
-  val tertiaryContainer = labColor(if (dark) 30.0 else 90.0, min(chroma * 0.35, 22.0), tertiaryHue)
-  val onTertiaryContainer = labColor(if (dark) 90.0 else 20.0, min(chroma * 0.15, 10.0), tertiaryHue)
-  val page = if (blackMode) Color.Black else neutral(if (dark) 6.0 else 94.0)
-  val card = neutral(if (blackMode) 9.0 else if (dark) 15.0 else 98.0)
-  val surfaceBright = neutral(if (blackMode) 15.0 else if (dark) 21.0 else 98.0)
-  val surfaceContainerLowest = if (blackMode) Color.Black else neutral(if (dark) 3.0 else 100.0)
-  val surfaceContainerLow = neutral(if (blackMode) 5.0 else if (dark) 10.0 else 96.0)
-  val surfaceContainer = neutral(if (blackMode) 9.0 else if (dark) 15.0 else 94.0)
-  val surfaceContainerHigh = neutral(if (blackMode) 15.0 else if (dark) 21.0 else 92.0)
-  val surfaceContainerHighest = neutral(if (blackMode) 21.0 else if (dark) 27.0 else 90.0)
-  val inset = neutral(if (blackMode) 21.0 else if (dark) 27.0 else 90.0)
-  val onSurface = text(if (dark) 92.0 else 12.0)
-  val onSurfaceVariant = text(if (dark) 72.0 else 45.0)
-  val outline = neutral(if (dark) 58.0 else 60.0)
-  val outlineVariant = neutral(if (dark) 32.0 else 82.0)
-  val inverseSurface = neutral(if (dark) 92.0 else 20.0)
-  val inverseOnSurface = neutral(if (dark) 20.0 else 94.0)
-  val inversePrimary = if (dark) {
-    labColor(if (monochrome) 20.0 else 45.0, min(chroma * 0.6, 55.0), hue)
-  } else {
-    labColor(if (monochrome) 90.0 else 80.0, min(chroma * 0.65, 55.0), hue)
-  }
+  val tertiaryContainer = labColor(if (dark) 30.0 else 90.0, tertiaryChroma, tertiaryHue)
+  val onTertiaryContainer = labColor(if (dark) 90.0 else 10.0, min(tertiaryChroma * 0.4, 10.0), tertiaryHue)
+  val inversePrimary = labColor(if (dark) 40.0 else 80.0, min(chroma, 95.0), hue)
+
+  val surface = neutral(tone(if (dark) 6.0 else 98.0), if (dark) 3.0 else 1.5)
+  val surfaceBright = neutral(tone(if (dark) 24.0 else 98.0), if (dark) 3.0 else 1.5)
+  val surfaceDim = neutral(tone(if (dark) 6.0 else 90.0))
+  val surfaceContainerLowest = neutral(tone(if (dark) 4.0 else 100.0))
+  val surfaceContainerLow = neutral(tone(if (dark) 10.0 else 96.0))
+  val surfaceContainer = neutral(tone(if (dark) 15.0 else 94.0))
+  val surfaceContainerHigh = neutral(tone(if (dark) 21.0 else 92.0))
+  val surfaceContainerHighest = neutral(tone(if (dark) 27.0 else 90.0))
+  val onSurface = neutral(if (dark) 97.0 else 10.0)
+  val onSurfaceVariant = neutral(if (dark) 76.0 else 46.0)
+  val outline = neutral(if (dark) 52.0 else 50.0)
+  val outlineVariant = neutral(if (dark) 30.0 else 80.0)
+  val inverseSurface = neutral(if (dark) 90.0 else 20.0)
+  val inverseOnSurface = neutral(if (dark) 20.0 else 96.0)
 
   val error = if (dark) Color(0xFFF2B8B5) else Color(0xFFB3261E)
   val onError = if (dark) Color(0xFF601410) else Color(0xFFFFFFFF)
   val errorContainer = if (dark) Color(0xFF8C1D18) else Color(0xFFFFDAD6)
-  val onErrorContainer = if (dark) Color(0xFFFFDAD6) else Color(0xFF410002)
+  val onErrorContainer = if (dark) Color(0xFFF9DEDC) else Color(0xFF410002)
 
   val base = if (dark) darkColorScheme() else lightColorScheme()
   return base.copy(
-      primary = seedPrimary,
-      onPrimary = onSeedPrimary,
+      primary = primary,
+      onPrimary = onPrimary,
       primaryContainer = primaryContainer,
       onPrimaryContainer = onPrimaryContainer,
       inversePrimary = inversePrimary,
@@ -124,13 +127,13 @@ fun frameCraftColorScheme(
       onTertiary = onTertiary,
       tertiaryContainer = tertiaryContainer,
       onTertiaryContainer = onTertiaryContainer,
-      background = page,
+      background = if (dark) surface else surfaceContainer,
       onBackground = onSurface,
-      surface = card,
+      surface = surface,
       onSurface = onSurface,
-      surfaceVariant = inset,
+      surfaceVariant = surfaceContainerHighest,
       onSurfaceVariant = onSurfaceVariant,
-      surfaceTint = seedPrimary,
+      surfaceTint = primary,
       inverseSurface = inverseSurface,
       inverseOnSurface = inverseOnSurface,
       error = error,
@@ -141,7 +144,7 @@ fun frameCraftColorScheme(
       outlineVariant = outlineVariant,
       scrim = Color.Black,
       surfaceBright = surfaceBright,
-      surfaceDim = neutral(if (dark) 6.0 else 90.0),
+      surfaceDim = surfaceDim,
       surfaceContainer = surfaceContainer,
       surfaceContainerHigh = surfaceContainerHigh,
       surfaceContainerHighest = surfaceContainerHighest,

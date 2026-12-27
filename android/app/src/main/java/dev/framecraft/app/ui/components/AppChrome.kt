@@ -9,6 +9,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,94 +24,95 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.framecraft.app.BuildConfig
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.tor.TorRouter
 import dev.framecraft.app.tunnel.CoreState
 import dev.framecraft.app.ui.screens.formatRate
+import dev.framecraft.app.ui.screens.formatUptime
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.ui.theme.AppSurfaces
-import dev.framecraft.app.ui.screens.formatUptime
 import dev.framecraft.app.ui.theme.FrameCraftColors
 
 @Composable
 fun AppTopBar(
-    netMode: String,
-    baseMode: String,
-    running: Boolean,
-    core: CoreState,
-    tor: TorRouter.State,
-    torProgress: Int,
-    speedBps: Float,
-    upSpeedBps: Float,
-    probe: dev.framecraft.app.tunnel.ProbeState,
-    tgOpen: Boolean,
-    tgRunning: Boolean,
-    tgBusy: Boolean,
-    onModeChange: (String) -> Unit,
-    onTgClick: () -> Unit,
+    title: String,
     onOpenSettings: () -> Unit,
-    onOpenLogs: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .height(72.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineLarge,
+            color = colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        RoundIconButton(
+            icon = Icons.Outlined.Settings,
+            contentDescription = "Настройки",
+            onClick = onOpenSettings,
+        )
+    }
+}
+
+@Composable
+fun RoundIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = AppSurfaces.inset(),
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    val interaction = remember { MutableInteractionSource() }
     Surface(
-        color = AppSurfaces.page(),
+        shape = AppShapes.full,
+        color = containerColor,
+        contentColor = contentColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier
+            .size(44.dp)
+            .pressScale(interaction, pressedScale = 1.06f, sparkleColor = contentColor)
+            .clip(AppShapes.full)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
     ) {
-        Column(
-            modifier = Modifier
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FrameCraftMark(size = 28.dp)
-                Text(
-                    "FrameCraft",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = colors.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "v" + BuildConfig.VERSION_NAME,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
-                    color = colors.onSurfaceVariant,
-                )
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        Icons.Outlined.Settings,
-                        contentDescription = "Настройки",
-                        tint = colors.onSurfaceVariant,
-                    )
-                }
-            }
-
-            NetModeSwitch(
-                mode = netMode,
-                enabled = !running,
-                tgOpen = tgOpen,
-                tgRunning = tgRunning,
-                tgBusy = tgBusy,
-                onChange = onModeChange,
-                onTgClick = onTgClick,
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(22.dp),
             )
-
-            StatusStrip(core, netMode, baseMode, tor, torProgress, speedBps, upSpeedBps, probe, onOpenLogs)
         }
     }
 }
@@ -152,7 +155,6 @@ fun StatusStrip(
         animationSpec = spring(stiffness = 700f, dampingRatio = 0.8f),
         label = "status_progress",
     )
-
     val modeText = when {
         isTor -> {
             val t = tor.transport.ifBlank { "Авто" }
@@ -166,7 +168,6 @@ fun StatusStrip(
             "Turn · $carrier"
         }
     }
-
     val stateText = when {
         connected -> "Подключено"
         failed -> core.error
@@ -178,37 +179,38 @@ fun StatusStrip(
     } else {
         ""
     }
-
     val colors = MaterialTheme.colorScheme
     val stripColor = if (failed) colors.errorContainer else AppSurfaces.card()
     Surface(
         color = stripColor,
-        shape = AppShapes.lg,
+        shape = AppShapes.listGroup,
         tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
         onClick = onOpenLogs,
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusDot(color = animatedDot, pulse = connecting)
                 Text(
                     stateText,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     color = if (failed) colors.onErrorContainer else colors.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (uptime.isNotBlank()) {
                     Text(
                         uptime,
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = colors.onSurfaceVariant,
                     )
                 }
             }
             Text(
                 modeText,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
             )
@@ -227,7 +229,7 @@ fun StatusStrip(
                 Text(
                     if (parts.isEmpty()) "Проверка соединения…" else parts.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
@@ -236,7 +238,7 @@ fun StatusStrip(
                     progress = { animatedProgress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp)
+                        .padding(top = 6.dp)
                         .height(2.dp),
                     strokeCap = StrokeCap.Round,
                 )

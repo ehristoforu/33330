@@ -116,6 +116,7 @@ object AppShapes {
   val lg: Shape = SuperellipseShape(20.dp)
   val xl: Shape = SuperellipseShape(24.dp)
   val xxl: Shape = SuperellipseShape(28.dp)
+  val listGroup: Shape = SuperellipseShape(26.dp)
   val card: Shape = SuperellipseShape(32.dp)
   val alert: Shape = SuperellipseShape(34.dp)
   val full: Shape = SuperellipseShape(1000.dp)
@@ -132,10 +133,14 @@ object AppMotion {
 
 object AppSurfaces {
   @Composable
-  fun page(): Color = MaterialTheme.colorScheme.background
+  fun page(): Color = MaterialTheme.colorScheme.let { scheme ->
+    if (scheme.isDarkScheme()) scheme.surface else scheme.surfaceContainer
+  }
 
   @Composable
-  fun card(): Color = MaterialTheme.colorScheme.surface
+  fun card(): Color = MaterialTheme.colorScheme.let { scheme ->
+    if (scheme.isDarkScheme()) scheme.surfaceContainer else scheme.surfaceBright
+  }
 
   @Composable
   fun block(): Color = MaterialTheme.colorScheme.let { scheme ->
@@ -143,17 +148,20 @@ object AppSurfaces {
   }
 
   @Composable
-  fun inset(): Color = MaterialTheme.colorScheme.surfaceVariant
+  fun inset(): Color = MaterialTheme.colorScheme.surfaceContainerHighest
 
   @Composable
   fun floating(): Color = MaterialTheme.colorScheme.let { scheme ->
-    if (scheme.isDarkScheme()) scheme.surfaceContainerHigh else scheme.surface
+    if (scheme.isDarkScheme()) scheme.surfaceContainerHigh else scheme.surfaceBright
   }
 
   @Composable
-  fun floatingIndicator(): Color = MaterialTheme.colorScheme.let { scheme ->
+  fun floatingNext(): Color = MaterialTheme.colorScheme.let { scheme ->
     if (scheme.isDarkScheme()) scheme.surfaceContainerHighest else scheme.surfaceContainer
   }
+
+  @Composable
+  fun floatingIndicator(): Color = floatingNext()
 }
 
 private fun ColorScheme.isDarkScheme(): Boolean = background.luminance() < 0.5f

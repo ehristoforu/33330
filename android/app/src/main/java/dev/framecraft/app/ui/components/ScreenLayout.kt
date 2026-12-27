@@ -132,7 +132,7 @@ fun AppPrimaryButton(
         ),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        modifier = modifier.height(height).pressScale(interaction, enabled),
+        modifier = modifier.height(height).pressResponse(interaction, enabled),
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -169,7 +169,7 @@ fun AppSecondaryButton(
         ),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        modifier = modifier.height(height).pressScale(interaction, enabled),
+        modifier = modifier.height(height).pressResponse(interaction, enabled),
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))

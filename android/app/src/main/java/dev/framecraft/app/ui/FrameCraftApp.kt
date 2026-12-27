@@ -4,11 +4,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -47,7 +50,8 @@ import dev.framecraft.app.ui.components.AppBackdrop
 import dev.framecraft.app.ui.components.AppTopBar
 import dev.framecraft.app.ui.components.NavItem
 import dev.framecraft.app.ui.components.ProxyNavigationBar
-import dev.framecraft.app.ui.components.TabDragPreview
+import dev.framecraft.app.ui.components.NetModeSwitch
+import dev.framecraft.app.ui.components.StatusStrip
 import dev.framecraft.app.ui.components.TabTransition
 import dev.framecraft.app.base.TgProxyBackground
 import dev.framecraft.app.ui.screens.AddImportDialog
@@ -192,37 +196,10 @@ fun FrameCraftApp(
             containerColor = Color.Transparent,
             topBar = {
                 AppTopBar(
-                    netMode = cfg.settings.netMode,
-                    baseMode = cfg.settings.baseMode,
-                    running = core.running || core.connected,
-                    core = core,
-                    tor = torRouter,
-                    torProgress = torProgress,
-                    speedBps = telemetry.downBps.toFloat(),
-                    upSpeedBps = telemetry.upBps.toFloat(),
-                    probe = probe,
-                    tgOpen = tgOpen,
-                    tgRunning = cfg.settings.tgProxyEnabled && (tgStatus.running || TgProxy.running),
-                    tgBusy = tgRemoteState.busy,
-                    onModeChange = { mode ->
-                        if (mode != cfg.settings.netMode) {
-                            haptics.tick()
-                            vm.setNetMode(mode)
-                        }
-                        if (tgOpen) {
-                            tgOpen = false
-                            selectedTab = 0
-                        }
-                    },
-                    onTgClick = {
-                        haptics.tick()
-                        tgOpen = !tgOpen
+                    title = if (tgOpen) "TG-прокси" else {
+                        activeNavItems.firstOrNull { it.id == selectedTab }?.label ?: "Соединение"
                     },
                     onOpenSettings = { showSettings = true },
-                    onOpenLogs = {
-                        tgOpen = false
-                        selectedTab = 4
-                    },
                 )
             },
             snackbarHost = {
@@ -285,6 +262,57 @@ fun FrameCraftApp(
                         },
                     ),
             ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (!tgOpen && selectedTab == 0) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .padding(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            NetModeSwitch(
+                                mode = netMode,
+                                enabled = !(core.running || core.connected),
+                                tgOpen = tgOpen,
+                                tgRunning = cfg.settings.tgProxyEnabled && (tgStatus.running || TgProxy.running),
+                                tgBusy = tgRemoteState.busy,
+                                onChange = { mode ->
+                                    if (mode != cfg.settings.netMode) {
+                                        haptics.tick()
+                                        vm.setNetMode(mode)
+                                    }
+                                    if (tgOpen) {
+                                        tgOpen = false
+                                        selectedTab = 0
+                                    }
+                                },
+                                onTgClick = {
+                                    haptics.tick()
+                                    tgOpen = !tgOpen
+                                },
+                            )
+                            StatusStrip(
+                                core = core,
+                                netMode = netMode,
+                                baseMode = cfg.settings.baseMode,
+                                tor = torRouter,
+                                torProgress = torProgress,
+                                speedBps = telemetry.downBps.toFloat(),
+                                upSpeedBps = telemetry.upBps.toFloat(),
+                                probe = probe,
+                                onOpenLogs = {
+                                    tgOpen = false
+                                    selectedTab = 4
+                                },
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
                 TabTransition(
                     target = if (tgOpen) -1 else selectedTab,
                     modifier = Modifier
@@ -355,6 +383,8 @@ fun FrameCraftApp(
                     }
                     }
                 }
+                    }
+                }
 
                 if (!tgOpen) {
                     ProxyNavigationBar(
@@ -374,17 +404,8 @@ fun FrameCraftApp(
                             dragProgress = 0f
                         },
                         modifier = Modifier.align(Alignment.BottomCenter),
+                        onHaptic = { haptics.tick() },
                     )
-                    val previewItem = activeNavItems.getOrNull(dragTargetIndex)
-                    if (previewItem != null && dragProgress > 0.01f) {
-                        TabDragPreview(
-                            item = previewItem,
-                            progress = dragProgress,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = navOverlayReserve + 6.dp),
-                        )
-                    }
                 }
             }
         }

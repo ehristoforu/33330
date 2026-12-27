@@ -65,33 +65,37 @@ fun Modifier.pressScale(
         scaleY = scale
     }.drawWithContent {
         drawContent()
-        val progress = sparkle.value
-        if (progress < 1f && tint.alpha > 0f) {
-            val envelope = (progress / 0.12f).coerceIn(0f, 1f) * (1f - progress)
-            val eased = 1f - (1f - progress) * (1f - progress)
-            val extent = size.minDimension * 0.72f + 6.dp.toPx()
-            val origin = center
-            val current = seed[0]
-            repeat(8) { index ->
-                val angle = ((index * 45f + current * 37f) % 360f) * (PI / 180.0)
-                val reach = 0.48f + ((index * 29 + current * 17) % 52) / 100f
-                val radius = extent * reach * eased
-                val direction = Offset(cos(angle).toFloat(), sin(angle).toFloat() * 0.78f)
-                val dot = (1.5.dp.toPx() + (index % 3) * 0.5.dp.toPx()) * (1f - progress * 0.4f)
-                val color = tint.copy(alpha = (tint.alpha * envelope * 0.9f).coerceIn(0f, 1f))
-                val position = origin + direction * radius
-                drawCircle(color = color, radius = dot, center = position)
-                if (index % 3 == 0) {
-                    drawLine(
-                        color = color.copy(alpha = color.alpha * 0.6f),
-                        start = position + direction * dot,
-                        end = position + direction * (dot * 2.6f),
-                        strokeWidth = dot * 0.75f,
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
+        drawSparkle(sparkle.value, seed[0], tint)
+    }
+}
+
+@Composable
+fun Modifier.pressResponse(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true,
+    sparkleColor: Color? = null,
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val dim by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.86f else 1f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 600f),
+        label = "press_dim",
+    )
+    val tint = sparkleColor ?: LocalContentColor.current
+    val sparkle = remember { Animatable(1f) }
+    val seed = remember { intArrayOf(0) }
+    LaunchedEffect(pressed, enabled) {
+        if (pressed && enabled) {
+            seed[0]++
+            sparkle.snapTo(0f)
+            sparkle.animateTo(1f, tween(520, easing = LinearEasing))
         }
+    }
+    return graphicsLayer {
+        alpha = dim
+    }.drawWithContent {
+        drawContent()
+        drawSparkle(sparkle.value, seed[0], tint)
     }
 }
 
@@ -154,17 +158,47 @@ fun TabTransition(
             } else {
                 val forward = targetState > initialState
                 val enterShift = slideInHorizontally(
-                    animationSpec = tween(AppMotion.COMMON_MS, easing = AppMotion.emphasizedDecelerate),
-                ) { width -> if (forward) width / 6 else -width / 6 }
+                    animationSpec = tween(AppMotion.COMMON_MS, easing = AppMotion.standard),
+                ) { width -> if (forward) width else -width }
                 val exitShift = slideOutHorizontally(
-                    animationSpec = tween(AppMotion.MID_MS, easing = AppMotion.standard),
-                ) { width -> if (forward) -width / 8 else width / 8 }
-                (enterShift + fadeIn(tween(AppMotion.MID_MS))) togetherWith
-                    (exitShift + fadeOut(tween(160)))
+                    animationSpec = tween(AppMotion.COMMON_MS, easing = AppMotion.standard),
+                ) { width -> if (forward) -width else width }
+                enterShift togetherWith exitShift
             }
         },
         label = "tab_transition",
     ) { tab ->
         content(tab)
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSparkle(
+    progress: Float,
+    current: Int,
+    tint: Color,
+) {
+    if (progress >= 1f || tint.alpha <= 0f) return
+    val envelope = (progress / 0.12f).coerceIn(0f, 1f) * (1f - progress)
+    val eased = 1f - (1f - progress) * (1f - progress)
+    val extent = size.minDimension * 0.72f + 6.dp.toPx()
+    val origin = center
+    repeat(8) { index ->
+        val angle = ((index * 45f + current * 37f) % 360f) * (PI / 180.0)
+        val reach = 0.48f + ((index * 29 + current * 17) % 52) / 100f
+        val radius = extent * reach * eased
+        val direction = Offset(cos(angle).toFloat(), sin(angle).toFloat() * 0.78f)
+        val dot = (1.5.dp.toPx() + (index % 3) * 0.5.dp.toPx()) * (1f - progress * 0.4f)
+        val color = tint.copy(alpha = (tint.alpha * envelope * 0.9f).coerceIn(0f, 1f))
+        val position = origin + direction * radius
+        drawCircle(color = color, radius = dot, center = position)
+        if (index % 3 == 0) {
+            drawLine(
+                color = color.copy(alpha = color.alpha * 0.6f),
+                start = position + direction * dot,
+                end = position + direction * (dot * 2.6f),
+                strokeWidth = dot * 0.75f,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 }

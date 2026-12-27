@@ -29,7 +29,7 @@ fun AppSectionCard(
     color: Color? = null,
     shadowElevation: androidx.compose.ui.unit.Dp? = null,
     tonalElevation: androidx.compose.ui.unit.Dp? = null,
-    shape: Shape = AppShapes.lg,
+    shape: Shape = AppShapes.listGroup,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
