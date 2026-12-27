@@ -102,12 +102,12 @@ func (m *udpManager) createFlow(key udpFlowKey, payload []byte, write func([]byt
 		decision = routeWarp
 	}
 	warp := m.e.warpRouter()
-	if decision == routeWarp && warp != nil {
+	if decision == routeWarp && warp != nil && warp.dialer != nil && warp.dialer.Ready() {
 		ctx, cancel := context.WithTimeout(m.ctx, 6*time.Second)
 		wc, err := warp.dialUDP(ctx, key.dst.Addr(), int(key.dst.Port()))
 		cancel()
 		if err != nil {
-			m.e.logf("WARP split: UDP %s:%d: %v", key.dst.Addr(), key.dst.Port(), err)
+			m.e.logLimited("warpudp", "WARP split: UDP %s:%d: %v", key.dst.Addr(), key.dst.Port(), err)
 		} else {
 			conn = wc
 		}

@@ -32,6 +32,7 @@ type WarpDialer struct {
 	cancel    context.CancelFunc
 	closeOnce sync.Once
 	closed    atomic.Bool
+	ready     atomic.Bool
 	hasV6     bool
 	logf      func(string, ...any)
 }
@@ -114,9 +115,9 @@ func StartDialer(parent context.Context, cfg Config, logf func(string, ...any)) 
 		logf("WARP split: туннель запущен · %s", cfg.Endpoint)
 	}
 	done := make(chan struct{})
-	go endpointLoop(done, dev, cfg, bind, logf, nil)
-	go dialerHandshakeLog(done, dev, cfg, logf)
 	d := &WarpDialer{cfg: cfg, dev: dev, ep: ep, stack: s, tun: mt, ctx: ctx, cancel: cancel, hasV6: hasV6, logf: logf}
+	go endpointLoop(done, dev, cfg, bind, logf, nil)
+	go dialerHandshakeLog(done, dev, cfg, d)
 	go func() {
 		<-ctx.Done()
 		close(done)
@@ -149,10 +150,7 @@ func parseDialerAddr(raw string, wantV6 bool) (netip.Addr, error) {
 	return addr, nil
 }
 
-func dialerHandshakeLog(done <-chan struct{}, dev *device.Device, cfg Config, logf func(string, ...any)) {
-	if logf == nil {
-		return
-	}
+func dialerHandshakeLog(done <-chan struct{}, dev *device.Device, cfg Config, d *WarpDialer) {
 	started := time.Now()
 	reportedUp := false
 	reportedSlow := false
@@ -169,17 +167,26 @@ func dialerHandshakeLog(done <-chan struct{}, dev *device.Device, cfg Config, lo
 			continue
 		}
 		if handshakeSeen(raw) {
+			d.ready.Store(true)
 			if !reportedUp {
 				reportedUp = true
-				logf("WARP split: рукопожатие установлено")
+				if d.logf != nil {
+					d.logf("WARP split: рукопожатие установлено")
+				}
 			}
 			continue
 		}
 		if !reportedSlow && time.Since(started) > 12*time.Second {
 			reportedSlow = true
-			logf("WARP split: рукопожатие не завершено · %s", cfg.Endpoint)
+			if d.logf != nil {
+				d.logf("WARP split: рукопожатие не завершено · %s", cfg.Endpoint)
+			}
 		}
 	}
+}
+
+func (d *WarpDialer) Ready() bool {
+	return d != nil && !d.closed.Load() && d.ready.Load()
 }
 
 func (d *WarpDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {

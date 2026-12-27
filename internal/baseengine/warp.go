@@ -3,6 +3,7 @@ package baseengine
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
@@ -50,7 +51,6 @@ func (e *Engine) watchWarpConfig() {
 			if r != nil {
 				last = append(last[:0], raw...)
 				e.setWarpRouter(r)
-				e.logf("WARP split: подключён в фоне")
 			}
 		}
 		select {
@@ -119,7 +119,21 @@ func newWarpRouterFromRaw(e *Engine, cfg *Config, raw []byte) *warpRouter {
 		e.logLimited("warpcfg", "WARP split: конфиг: %v", err)
 		return nil
 	}
-	dialer, err := awgmode.StartDialer(e.ctx, awgCfg, e.logf)
+	dialer, err := awgmode.StartDialer(e.ctx, awgCfg, func(format string, args ...any) {
+		msg := fmt.Sprintf(format, args...)
+		switch {
+		case strings.HasPrefix(msg, "PHASE|"), strings.HasPrefix(msg, "HANDSHAKE|"), strings.HasPrefix(msg, "STATS|"):
+			return
+		case strings.HasPrefix(msg, "LOG|endpoint ") && !strings.Contains(msg, ": "):
+			return
+		case strings.HasPrefix(msg, "LOG|"):
+			msg = strings.TrimPrefix(msg, "LOG|")
+		}
+		if !strings.HasPrefix(msg, "WARP split: ") {
+			msg = "WARP split: " + msg
+		}
+		e.logf("%s", msg)
+	})
 	if err != nil {
 		e.logLimited("warpcfg", "WARP split: запуск: %v", err)
 		return nil
@@ -291,7 +305,7 @@ func (r *warpRouter) dialUDP(ctx context.Context, ip netip.Addr, port int) (net.
 
 func (e *Engine) tryWarpTCP(client net.Conn, target targetAddr, initial []byte) bool {
 	warp := e.warpRouter()
-	if warp == nil || warp.dialer == nil {
+	if warp == nil || warp.dialer == nil || !warp.dialer.Ready() {
 		return false
 	}
 	ip := target.effectiveIP()
@@ -302,7 +316,7 @@ func (e *Engine) tryWarpTCP(client net.Conn, target targetAddr, initial []byte) 
 	defer cancel()
 	remote, err := warp.dialTCP(ctx, ip, target.Port)
 	if err != nil {
-		e.logf("WARP split: TCP %s:%d: %v", ip, target.Port, err)
+		e.logLimited("warptcp", "WARP split: TCP %s:%d: %v", ip, target.Port, err)
 		return false
 	}
 	if _, err := remote.Write(initial); err != nil {
