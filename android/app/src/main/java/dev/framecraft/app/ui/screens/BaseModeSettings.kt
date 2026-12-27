@@ -19,7 +19,6 @@ import dev.framecraft.app.connect.ParsedVpnConfig
 import dev.framecraft.app.connect.PresetOption
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.AppSwitch
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 
 @Composable
@@ -154,7 +153,6 @@ internal fun ModeAdvancedSettings(
                 onExclude = { value -> onSave { it.copy(baseExitCountriesExclude = value) } },
                 onCheckSeconds = { value -> onSave { it.copy(baseExitCheckSeconds = value) } },
             )
-            HintText("NAT64 задаёт страну выхода для Gool и MASQUE×2.", maxLines = 2)
         }
         if (mode == BaseModeCatalog.MASQUE) {
             ModeSectionLabel("Транспорт")
@@ -287,7 +285,6 @@ internal fun ModeAdvancedSettings(
                 onChange = { v -> onSave { it.copy(warpIpv4Only = v) } },
             )
         }
-        HintText("Применится при следующем подключении.", maxLines = 1)
     }
 }
 

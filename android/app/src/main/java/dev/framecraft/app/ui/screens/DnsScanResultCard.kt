@@ -22,7 +22,6 @@ import dev.framecraft.app.dns.DnsScanState
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
 
 @Composable
 internal fun DnsScanResultCard(
@@ -117,7 +116,6 @@ internal fun DnsScanResultCard(
                 )
             }
             val profileName = selectedProfile?.let { it.name.ifBlank { it.protocol } } ?: "не выбран"
-            HintText("«Применить» заменит список резолверов у выбранного DNS-профиля: $profileName.")
         }
     }
 }

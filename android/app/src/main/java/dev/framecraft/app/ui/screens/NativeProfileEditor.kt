@@ -45,7 +45,6 @@ import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.BlurBehindWindow
 import dev.framecraft.app.ui.components.dialogEnter
 import dev.framecraft.app.ui.components.glassPanelColor
-import dev.framecraft.app.ui.components.HintText
 import org.json.JSONObject
 
 private val nativeProtocolTitles = mapOf(
@@ -399,7 +398,6 @@ fun NativeProfileEditorDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    HintText("Параметры из ссылки сохранены. Изменения применятся после переподключения.")
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

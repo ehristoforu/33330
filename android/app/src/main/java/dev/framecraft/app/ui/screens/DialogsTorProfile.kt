@@ -79,8 +79,6 @@ import dev.framecraft.app.data.ProfileCompat
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.QrCodeDialog
-import dev.framecraft.app.ui.components.HintText
-import dev.framecraft.app.ui.components.LocalShowHints
 import dev.framecraft.app.ui.components.SegmentedModeSwitch
 import dev.framecraft.app.ui.components.SwitchOption
 import dev.framecraft.app.ui.theme.FrameCraftColors

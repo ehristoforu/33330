@@ -25,7 +25,6 @@ import dev.framecraft.app.dns.DnsAutoKeys
 import dev.framecraft.app.dns.DnsRouter
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 
 @Composable
@@ -49,13 +48,6 @@ fun DnsAutoModeCard(
             ProtocolChip("Вручную", !auto, modifier = Modifier.weight(1f)) { onSelect(false) }
             ProtocolChip("Авто", auto, modifier = Modifier.weight(1f)) { onSelect(true) }
         }
-        HintText(
-            if (auto) {
-                "Автоподбор и переключение между ключами из публичных коллекторов."
-            } else {
-                "Ручной выбор DNS-профиля и списка резолверов."
-            },
-        )
     }
 }
 
@@ -100,15 +92,6 @@ fun DnsAutoCard(
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
-        if (cache.skippedLocked > 0) {
-            HintText(
-                if (SlipnetCrypto.isConfigured()) {
-                    "slipnet-enc: ${cache.skippedLocked} не удалось расшифровать или разобрать."
-                } else {
-                    "slipnet-enc: ${cache.skippedLocked} зашифрованы; ключ сборки CONFIG_ENCRYPTION_KEY не задан."
-                },
-            )
-        }
         if (router.message.isNotBlank()) {
             val failed = router.phase == DnsRouter.Phase.FAILED
             val text = if (failed && router.lastError.isNotBlank()) "Ошибка: ${router.lastError}" else router.message
@@ -118,7 +101,6 @@ fun DnsAutoCard(
                 color = if (failed) colors.error else colors.primary,
             )
         }
-        HintText("Загружает публичные ключи DNS и переключает их при сбое.")
         AppPrimaryButton(
             text = if (cache.keys.isEmpty()) "Получить" else "Обновить",
             onClick = {

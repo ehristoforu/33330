@@ -44,7 +44,6 @@ import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.ConnectionHeroCard
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.connectionStatus
 import dev.framecraft.app.ui.components.rememberConnectCooldown
@@ -217,17 +216,6 @@ fun TorTab(
                     choose(TorTransport.DIRECT)
                 }
             }
-            if (transport.hasBuiltinBridges || transport == TorTransport.DIRECT) {
-                HintText(
-                    when (transport) {
-                        TorTransport.SNOWFLAKE -> "Встроенные snowflake-мосты, обновляются автоматически."
-                        TorTransport.SNOWFLAKE_AMP -> "Snowflake через AMP-кэш и fronts www.google.com."
-                        TorTransport.OBFS4 -> "Встроенные obfs4-мосты."
-                        TorTransport.MEEK -> "Встроенный meek_lite-мост."
-                        else -> "Direct: Tor подключается без мостов."
-                    },
-                )
-            }
         }
 
         if (transport == TorTransport.AUTO) {
@@ -254,7 +242,6 @@ fun TorTab(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
-                HintText("Собирает мосты из Moat, РЕПО и сайта, пробует их и переключает при недоступности.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppPrimaryButton(
                         text = if (auto.bridges.isEmpty()) "Получить" else "Обновить",
@@ -289,19 +276,15 @@ fun TorTab(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
-                if (bridgeGroups.isEmpty()) {
-                    HintText("Своих мостов нет. Добавьте группу во вкладке «Профили».")
-                } else {
-                    bridgeGroups.forEach { (group, list) ->
-                        ProtocolChip(
-                            label = "$group · ${list.size}",
-                            selected = group == activeGroup,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            haptics.tick()
-                            list.firstOrNull()?.let { p -> vm.setActive(p.id) }
-                            vm.setTorTransport("custom")
-                        }
+                bridgeGroups.forEach { (group, list) ->
+                    ProtocolChip(
+                        label = "$group · ${list.size}",
+                        selected = group == activeGroup,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        haptics.tick()
+                        list.firstOrNull()?.let { p -> vm.setActive(p.id) }
+                        vm.setTorTransport("custom")
                     }
                 }
                 AppSecondaryButton(
@@ -332,7 +315,6 @@ fun TorTab(
                 )
             }
             if (s.torMasking) {
-                HintText("Добавочный трафик маскирует размеры пакетов, случайные задержки меняют интервалы obfs4.")
                 TorSwitchRow(
                     title = "Добавочный трафик",
                     subtitle = "Маскирует размеры пакетов",
@@ -381,7 +363,6 @@ private fun TorSwitchRow(
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            HintText(subtitle, maxLines = 2)
         }
         AppSwitch(checked = checked, enabled = enabled, onCheckedChange = onChange)
     }

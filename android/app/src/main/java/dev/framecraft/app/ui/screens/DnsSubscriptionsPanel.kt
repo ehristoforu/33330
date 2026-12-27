@@ -35,7 +35,6 @@ import dev.framecraft.app.data.DnsSubscriptions
 import dev.framecraft.app.dns.formatBytes as formatDnsBytes
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -76,23 +75,16 @@ fun DnsSubscriptionsPanel(vm: AppViewModel) {
             modifier = Modifier.fillMaxWidth(),
             icon = Icons.Filled.Add,
         )
-        HintText("Списки профилей по ссылке с автообновлением. Адреса подписок хранятся в зашифрованном виде.")
     }
 
-    if (subscriptions.isEmpty()) {
-        AppSectionCard {
-            HintText("Добавьте HTTPS-подписку на DNS-профили или используйте вкладку «Профили» → «Импорт».")
-        }
-    } else {
-        subscriptions.forEach { sub ->
-            DnsSubscriptionCard(
-                sub = sub,
-                busy = sub.id in busy,
-                onRefresh = { vm.refreshDnsSubscription(sub.id) },
-                onAuto = { enabled -> vm.setDnsSubscriptionAuto(sub.id, enabled) },
-                onDelete = { vm.removeDnsSubscription(sub.id) },
-            )
-        }
+    subscriptions.forEach { sub ->
+        DnsSubscriptionCard(
+            sub = sub,
+            busy = sub.id in busy,
+            onRefresh = { vm.refreshDnsSubscription(sub.id) },
+            onAuto = { enabled -> vm.setDnsSubscriptionAuto(sub.id, enabled) },
+            onDelete = { vm.removeDnsSubscription(sub.id) },
+        )
     }
 
     if (addOpen) {

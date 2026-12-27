@@ -39,7 +39,6 @@ import dev.framecraft.app.dns.DnsScanState
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import java.util.UUID
 
@@ -82,7 +81,6 @@ fun DnsScanPanel(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
         )
-        HintText("Проверяет, какие резолверы реально отвечают. Для CottenDNS и StormDNS используется встроенный сканер.")
         Text(
             "Движок проверки (по умолчанию быстрый UDP)",
             style = MaterialTheme.typography.labelSmall,
@@ -97,9 +95,6 @@ fun DnsScanPanel(
                     modifier = Modifier.weight(1f),
                 ) { scanProfileId = profile.id }
             }
-        }
-        if (engineProfiles.isEmpty()) {
-            HintText("Профили CottenDNS/StormDNS не найдены — используется быстрая UDP-проверка.")
         }
         OutlinedTextField(
             value = resolversText,

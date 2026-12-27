@@ -35,7 +35,6 @@ import dev.framecraft.app.base.BaseStrategies
 import dev.framecraft.app.base.BaseStrategy
 import dev.framecraft.app.base.BaseStrategyBuilder
 import dev.framecraft.app.base.BaseToml
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 
 @Composable
@@ -180,7 +179,6 @@ fun StrategyCreateDialog(
                                         .padding(vertical = 5.dp),
                                 ) {
                                     Text(template.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                    HintText(template.description, maxLines = 2)
                                 }
                             }
                         }

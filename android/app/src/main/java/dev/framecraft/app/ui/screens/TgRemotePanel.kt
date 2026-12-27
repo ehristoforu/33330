@@ -32,7 +32,6 @@ import dev.framecraft.app.base.TgRemoteParser
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.Pill
 import dev.framecraft.app.ui.rememberHaptics
 import dev.framecraft.app.ui.theme.FrameCraftColors
@@ -165,7 +164,6 @@ fun TgRemotePanel(vm: AppViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            HintText("Открытые источники проверяются вместе; если GitHub недоступен, используется зеркало. Прокси проверяются подключением к Telegram и сортируются по ping.")
         }
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -251,36 +249,30 @@ fun TgRemotePanel(vm: AppViewModel) {
                     )
                 }
             }
-            when {
-                total == 0 -> HintText("Нажмите «Обновить и проверить», чтобы получить список из сообщения.")
-                sorted.isEmpty() -> HintText("Живых прокси пока нет. Проверьте список позже или отключите скрытие мёртвых.")
-                else -> {
-                    shown.forEach { proxy ->
-                        TgRemoteProxyRow(proxy = proxy, haptics = haptics)
-                    }
-                    if (sorted.size > visibleCount) {
-                        AppSecondaryButton(
-                            text = "Показать ещё ${min(PROXY_PAGE_SIZE, sorted.size - visibleCount)}",
-                            onClick = {
-                                haptics.tick()
-                                visibleCount += PROXY_PAGE_SIZE
-                            },
-                            height = 40.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    if (visibleCount > PROXY_PAGE_SIZE) {
-                        AppSecondaryButton(
-                            text = "Свернуть",
-                            onClick = {
-                                haptics.tick()
-                                visibleCount = PROXY_PAGE_SIZE
-                            },
-                            height = 40.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
+            shown.forEach { proxy ->
+                TgRemoteProxyRow(proxy = proxy, haptics = haptics)
+            }
+            if (sorted.size > visibleCount) {
+                AppSecondaryButton(
+                    text = "Показать ещё ${min(PROXY_PAGE_SIZE, sorted.size - visibleCount)}",
+                    onClick = {
+                        haptics.tick()
+                        visibleCount += PROXY_PAGE_SIZE
+                    },
+                    height = 40.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (visibleCount > PROXY_PAGE_SIZE) {
+                AppSecondaryButton(
+                    text = "Свернуть",
+                    onClick = {
+                        haptics.tick()
+                        visibleCount = PROXY_PAGE_SIZE
+                    },
+                    height = 40.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {

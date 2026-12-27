@@ -24,7 +24,6 @@ import dev.framecraft.app.data.DnsResolverPreset
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 
 @Composable
@@ -60,33 +59,29 @@ fun DnsResolverPanel(
                 Icon(Icons.Filled.Add, contentDescription = "Добавить резолверы", tint = MaterialTheme.colorScheme.primary)
             }
         }
-        if (catalog.resolvers.isEmpty()) {
-            HintText("Списков пока нет. Добавьте адреса резолверов вручную или через сканер.")
-        } else {
-            catalog.resolvers.forEach { item ->
-                val on = selectedResolverId == item.id
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        ProtocolChip(item.name, on, modifier = Modifier.fillMaxWidth()) { onSelect(item) }
-                        Text(
-                            "${item.servers.size} серверов · ${item.servers.take(3).joinToString(", ")}" +
-                                if (item.servers.size > 3) " …" else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(onClick = { onEdit(item) }) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Изменить")
-                    }
-                    IconButton(onClick = { onDelete(item) }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Удалить")
-                    }
+        catalog.resolvers.forEach { item ->
+            val on = selectedResolverId == item.id
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    ProtocolChip(item.name, on, modifier = Modifier.fillMaxWidth()) { onSelect(item) }
+                    Text(
+                        "${item.servers.size} серверов · ${item.servers.take(3).joinToString(", ")}" +
+                            if (item.servers.size > 3) " …" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = { onEdit(item) }) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Изменить")
+                }
+                IconButton(onClick = { onDelete(item) }) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Удалить")
                 }
             }
         }
@@ -107,6 +102,5 @@ fun DnsResolverPanel(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
-        HintText("Список применяется при подключении. Для CottenDNS и StormDNS доступно сканирование на вкладке «Сканер».")
     }
 }

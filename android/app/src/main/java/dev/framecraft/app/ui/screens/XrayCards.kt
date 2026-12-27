@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.AppSecondaryButton
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.xray.XrayCatalog
 import dev.framecraft.app.xray.XrayRefreshState
@@ -74,7 +73,6 @@ internal fun XrayModeCard(
                 enabled = enabled,
                 onChange = onYandexProxy,
             )
-            HintText("Зарубежные списки загружаются через translated.turbopages.org; российские домены напрямую.")
         }
 
         SwitchRow(
@@ -95,7 +93,6 @@ internal fun XrayModeCard(
                 modifier = Modifier.weight(1f),
             )
         }
-        HintText("Балансировщик сам проверяет ключи настоящими запросами и переключается при отвале.")
     }
 }
 

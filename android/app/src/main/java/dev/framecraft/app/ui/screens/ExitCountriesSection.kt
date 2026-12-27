@@ -26,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.connect.BaseExitPolicy
 import dev.framecraft.app.ui.components.DragSheet
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import java.util.Locale
 
@@ -45,11 +44,6 @@ internal fun ExitCountriesSection(
     var intervalText by remember(checkSeconds) { mutableStateOf(checkSeconds.toString()) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Страны выхода", style = MaterialTheme.typography.labelMedium)
-        HintText(
-            if (exclude) "Авто — без ограничений. Выбранные страны исключаются из выхода."
-            else "Авто — без ограничений. Выход только в выбранных странах.",
-            maxLines = 2,
-        )
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

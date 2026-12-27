@@ -45,7 +45,6 @@ import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.ConnectionHeroCard
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.connectionStatus
 import dev.framecraft.app.ui.components.rememberConnectCooldown
@@ -300,7 +299,6 @@ fun TunnelTab(
                         if (n != active.workers) vm.saveProfile(active.copy(workers = n))
                     },
                 )
-                HintText("Провайдер и потоки применяются при следующем подключении.", maxLines = 2)
             }
         }
 
@@ -420,7 +418,6 @@ fun TunnelTab(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                HintText("Параметры применяются при следующем подключении.", maxLines = 2)
             }
         }
 

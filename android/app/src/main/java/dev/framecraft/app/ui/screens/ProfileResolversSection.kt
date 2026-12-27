@@ -25,7 +25,6 @@ import dev.framecraft.app.data.DnsCatalogData
 import dev.framecraft.app.data.DnsResolverPreset
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
 
 @Composable
 internal fun ProfileResolversSection(
@@ -61,7 +60,6 @@ internal fun ProfileResolversSection(
         if (dnsProfiles.isEmpty()) {
             AppSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
                 Text("DNS-профили", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                HintText("Импортируйте DNS-ключ (soar://, cottendns://, stormdns://) — пресет резолверов создастся сам.")
             }
         }
         DnsResolverPanel(
@@ -89,7 +87,6 @@ internal fun ProfileResolversSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            HintText("Проверка резолверов и пинг профилей — кнопками в шапке и на вкладке «Сканер».")
         }
     }
 

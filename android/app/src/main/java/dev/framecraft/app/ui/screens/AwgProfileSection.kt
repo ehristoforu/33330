@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.connect.ParsedVpnConfig
 import dev.framecraft.app.ui.components.AppSecondaryButton
-import dev.framecraft.app.ui.components.HintText
 
 @Composable
 internal fun AwgProfileSection(
@@ -59,5 +58,4 @@ internal fun AwgProfileSection(
             height = 44.dp,
         )
     }
-    HintText("Поддерживаются WireGuard и AmneziaWG (.conf). Свой профиль заменяет автоматический ключ и точку входа.", maxLines = 2)
 }

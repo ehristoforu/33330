@@ -194,10 +194,6 @@ fun ProfilesTab(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    dev.framecraft.app.ui.components.HintText(
-                        if (dnsMode) "Импортируйте DNS-ключ — пресет резолверов создастся автоматически"
-                        else "fctt://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, tots://, jorey://, TURN"
-                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         AppSecondaryButton(
                             text = "Импорт",

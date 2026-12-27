@@ -79,7 +79,6 @@ import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.components.QrCodeDialog
 import dev.framecraft.app.ui.theme.FrameCraftColors
@@ -199,7 +198,6 @@ private fun ServerListScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    HintText("Debian/Ubuntu/Fedora/Arch: загрузка framecraft-server, NAT, systemd и клиентский профиль.")
                     AppPrimaryButton(
                         text = "Развернуть VPS",
                         onClick = onAdd,

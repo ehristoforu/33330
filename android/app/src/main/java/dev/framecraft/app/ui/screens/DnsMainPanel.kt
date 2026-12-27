@@ -31,7 +31,6 @@ import dev.framecraft.app.dns.DnsRouter
 import dev.framecraft.app.proxy.LocalHttpProxy
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 
 @Composable
@@ -72,25 +71,21 @@ fun DnsMainPanel(
                         .clickableText { onOpenProfiles() },
                 )
             }
-            if (profiles.isEmpty()) {
-                HintText("Импортируйте DNS-ключ во вкладке «Профили».")
-            } else {
-                profiles.forEach { profile ->
-                    val on = selectedProfile?.id == profile.id
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        ProtocolChip(
-                            profile.name.ifBlank { profile.server.host },
-                            on,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { onSelectProfile(profile) }
-                        Text(
-                            profileSummary(profile),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+            profiles.forEach { profile ->
+                val on = selectedProfile?.id == profile.id
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    ProtocolChip(
+                        profile.name.ifBlank { profile.server.host },
+                        on,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { onSelectProfile(profile) }
+                    Text(
+                        profileSummary(profile),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -151,13 +146,6 @@ private fun DnsSpeedCard(speedMode: String, onSelect: (String) -> Unit) {
             ProtocolChip("Быстрый", speedMode == "fast", modifier = Modifier.weight(1f)) { onSelect("fast") }
             ProtocolChip("Максимум", speedMode == "turbo", modifier = Modifier.weight(1f)) { onSelect("turbo") }
         }
-        HintText(
-            when (speedMode) {
-                "fast" -> "Больше параллельных запросов."
-                "turbo" -> "Максимальная пропускная способность."
-                else -> "Баланс скорости и нагрузки."
-            },
-        )
     }
 }
 
@@ -232,7 +220,6 @@ private fun DnsProxyCard(vm: AppViewModel, cfg: AppConfig) {
                     }
                 }
             }
-            HintText("Локальный прокси для приложений: http://127.0.0.1:${s.dnsHttpProxyPort}. Новый порт применится после переподключения.")
         }
     }
 }

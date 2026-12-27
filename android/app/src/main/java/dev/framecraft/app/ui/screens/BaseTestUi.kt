@@ -33,7 +33,6 @@ import dev.framecraft.app.base.BaseStrategyTestResult
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.ExpandableSection
 import dev.framecraft.app.ui.components.AppSecondaryButton
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -218,9 +217,6 @@ fun BaseStrategyTestControl(
             enabled = !running && !engineBusy,
             modifier = Modifier.fillMaxWidth(),
         )
-        if (engineBusy) {
-            HintText("Тест недоступен во время активного подключения", maxLines = 2)
-        }
         if (progress.isNotBlank()) {
             Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 2)
         }

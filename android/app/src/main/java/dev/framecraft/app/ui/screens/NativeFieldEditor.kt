@@ -31,7 +31,6 @@ import dev.framecraft.app.carrier.NativeField
 import dev.framecraft.app.carrier.NativeFieldKind
 import dev.framecraft.app.carrier.NativeSchema
 import dev.framecraft.app.data.Profile
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -100,7 +99,6 @@ private fun NativeFieldRow(
                             steps = (values.size - 2).coerceAtLeast(0),
                         )
                     }
-                    HintText(field.hint, maxLines = 2)
                 }
             }
         }
@@ -112,7 +110,6 @@ private fun NativeFieldRow(
                     selected = checked,
                     modifier = Modifier.fillMaxWidth(),
                 ) { update(if (checked) "false" else "true") }
-                HintText(field.hint, maxLines = 2)
             }
         }
         NativeFieldKind.CHOICE -> {
@@ -142,7 +139,6 @@ private fun NativeFieldRow(
                         }
                     }
                 }
-                HintText(field.hint, maxLines = 2)
             }
         }
         else -> {
@@ -180,7 +176,6 @@ private fun NativeFieldRow(
                     minLines = if (field.kind == NativeFieldKind.MULTILINE || field.kind == NativeFieldKind.JSON) 3 else 1,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                HintText(field.hint, maxLines = 2)
             }
         }
     }

@@ -66,7 +66,6 @@ import dev.framecraft.app.data.SplitTunnel
 import dev.framecraft.app.tunnel.BypassRoutes
 import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -181,14 +180,6 @@ fun ExceptionsTab(vm: AppViewModel) {
             ProtocolChip("Домены (${domains.size})", pane == "domains", modifier = Modifier.weight(1f)) { pane = "domains" }
         }
 
-        HintText(
-            when (mode) {
-                "include" -> "В туннель идут только выбранные приложения. Списки IP и доменов дополнительно исключаются."
-                "exclude" -> "Выбранные приложения, IP и домены идут напрямую, остальное — через туннель."
-                else -> "Через туннель идут все приложения, кроме перечисленных IP и доменов."
-            },
-            maxLines = 2,
-        )
 
         if (pane == "apps") AppsPane(
             apps = apps,

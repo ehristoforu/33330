@@ -49,12 +49,6 @@ internal fun GeneralSettingsCategory(
             checked = s.hapticsEnabled,
             onCheckedChange = { vm.setHaptics(it) },
         )
-        SettingSwitchRow(
-            title = "Подсказки",
-            subtitle = "Пояснения к параметрам",
-            checked = s.showHints,
-            onCheckedChange = { v -> vm.updateSettings { it.copy(showHints = v) } },
-        )
     }
     SettingsCard("Интерфейс") {
         SettingChoiceRow(

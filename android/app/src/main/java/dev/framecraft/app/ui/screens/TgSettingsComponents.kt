@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.ui.components.AppSwitch
-import dev.framecraft.app.ui.components.HintText
 
 @Composable
 internal fun TgGroupLabel(text: String) {
@@ -60,7 +59,6 @@ internal fun TgAccordionHeader(
         )
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            HintText(summary, maxLines = 2)
         }
     }
 }
@@ -75,7 +73,6 @@ internal fun TgSwitchRow(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            HintText(subtitle, maxLines = 2)
         }
         AppSwitch(checked = checked, onCheckedChange = onChange)
     }

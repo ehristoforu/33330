@@ -284,7 +284,6 @@ data class AppSettings(
     val themeStyle: String = "monochrome",
     val pureBlack: Boolean = false,
     val interfaceRole: String = "admin", // admin|user
-    val showHints: Boolean = false,
     val autoSwitchToLogs: Boolean = true,
     val connectionPipelineEnabled: Boolean = true,
     val autoConnect: Boolean = false,
@@ -488,7 +487,6 @@ data class AppConfig(
             put("themeStyle", settings.themeStyle)
             put("pureBlack", settings.pureBlack)
             put("interfaceRole", settings.interfaceRole)
-            put("showHints", settings.showHints)
             put("autoSwitchToLogs", settings.autoSwitchToLogs)
             put("connectionPipelineEnabled", settings.connectionPipelineEnabled)
             put("autoConnect", settings.autoConnect)
@@ -706,7 +704,6 @@ data class AppConfig(
                     ),
                     pureBlack = s.optBoolean("pureBlack", false),
                     interfaceRole = s.optString("interfaceRole", "admin"),
-                    showHints = s.optBoolean("showHints", false),
                     autoSwitchToLogs = s.optBoolean("autoSwitchToLogs", true),
                     connectionPipelineEnabled = s.optBoolean("connectionPipelineEnabled", true),
                     autoConnect = s.optBoolean("autoConnect", false),

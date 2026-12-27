@@ -14,7 +14,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.data.AppSettings
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
 
 @Composable
@@ -48,7 +47,6 @@ internal fun TgRemoteSettingsAccordion(
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
     )
-    HintText("Нужна ссылка вида https://t.me/… с публичным MTProto-списком.")
 
     TgGroupLabel("Дополнительные источники")
     OutlinedTextField(
@@ -62,7 +60,6 @@ internal fun TgRemoteSettingsAccordion(
         minLines = 2,
         maxLines = 4,
     )
-    HintText("Помимо сообщения всегда проверяются встроенные публичные списки MTProto. Недоступный источник быстро пропускается, список собирается из остальных.")
 
     TgGroupLabel("Автообновление")
     TgSwitchRow(
@@ -110,7 +107,6 @@ internal fun TgRemoteSettingsAccordion(
             }
         }
     }
-    HintText("Больше потоков — быстрее проверка, выше нагрузка на сеть.")
     TgSwitchRow(
         title = "Скрывать мёртвые",
         subtitle = "Показывать только живые и ещё не проверенные прокси",
@@ -119,7 +115,6 @@ internal fun TgRemoteSettingsAccordion(
         onTick()
         onApply { it.copy(tgRemoteHideDead = value) }
     }
-    HintText("Проверка выполняется MTProto-подключением к Telegram.")
 }
 
 private fun validSourceUrl(url: String): Boolean =

@@ -20,7 +20,6 @@ import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.Pill
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.rememberHaptics
@@ -103,13 +102,6 @@ fun TgProxyTab(vm: AppViewModel) {
                     }
                 }
             }
-            HintText(
-                if (mode == "remote") {
-                    "Загружает открытое сообщение Telegram, проверяет MTProto-ссылки и предлагает добавить живые в Telegram."
-                } else {
-                    "Локальный прокси работает на 127.0.0.1 в отдельном фоновом сервисе и не зависит от выбранного режима сети."
-                },
-            )
         }
 
         if (mode == "remote") {
