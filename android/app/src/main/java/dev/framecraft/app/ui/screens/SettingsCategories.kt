@@ -32,9 +32,6 @@ internal fun GeneralSettingsCategory(
     onRequestReset: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    SettingsCard("Обновления") {
-        UpdateSection()
-    }
     SettingsCard("Оформление") {
         SettingChoiceRow(
             title = "Тема",

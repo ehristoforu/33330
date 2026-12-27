@@ -1,5 +1,6 @@
 package dev.framecraft.app.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,205 +12,228 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.framecraft.app.BuildConfig
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
+import dev.framecraft.app.ui.components.Pill
 import dev.framecraft.app.ui.theme.AppShapes
+import dev.framecraft.app.ui.theme.FrameCraftColors
 import dev.framecraft.app.update.AppUpdate
 import dev.framecraft.app.update.UpdateCenter
+import dev.framecraft.app.update.UpdateDownloadState
 import dev.framecraft.app.update.UpdateDownloader
 import dev.framecraft.app.update.UpdatePhase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
-internal fun UpdateSection() {
+internal fun UpdatesSettingsCategory() {
     val ctx = LocalContext.current
-    val download by UpdateDownloader.state.collectAsState()
-    val releases by UpdateCenter.releases.collectAsState()
-    val selected by UpdateCenter.selected.collectAsState()
-    val checking by UpdateCenter.checking.collectAsState()
-    val message by UpdateCenter.message.collectAsState()
+    val current = BuildConfig.VERSION_NAME
+    val download by UpdateDownloader.state.collectAsStateWithLifecycle()
+    val releases by UpdateCenter.releases.collectAsStateWithLifecycle()
+    val selected by UpdateCenter.selected.collectAsStateWithLifecycle()
+    val checking by UpdateCenter.checking.collectAsStateWithLifecycle()
+    val error by UpdateCenter.error.collectAsStateWithLifecycle()
+    val lastCheckedAt by UpdateCenter.lastCheckedAt.collectAsStateWithLifecycle()
     var showVersions by remember { mutableStateOf(false) }
-    val current = remember {
-        runCatching {
-            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty()
-        }.getOrDefault("")
-    }
+    var actionMessage by remember { mutableStateOf("") }
     val colors = MaterialTheme.colorScheme
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             runCatching { UpdateDownloader.restore(ctx) }
-            runCatching { UpdateCenter.restore(ctx) }
+            val restored = UpdateDownloader.state.value.release
+            if (restored != null && !AppUpdate.isNewerVersion(restored.version, current)) {
+                runCatching { UpdateDownloader.cancel(ctx) }
+            }
+            runCatching { UpdateCenter.restore(ctx, current) }
+        }
+        UpdateCenter.ensureFresh(ctx, current)
+        while (isActive) {
+            delay(180_000L)
+            UpdateCenter.refresh(ctx, current)
         }
     }
 
-    fun refresh() {
-        UpdateCenter.refresh(ctx, current)
-    }
+    val latest = remember(releases) { releases.firstOrNull { !it.prerelease } ?: releases.firstOrNull() }
+    val target = selected ?: latest
+    val hasUpdate = target != null && AppUpdate.isNewerVersion(target.version, current)
+    val matches = target != null && download.release?.apkUrl == target.apkUrl
+    val dl = if (matches) download else UpdateDownloadState()
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            AppSecondaryButton(
-                text = "Проверить",
-                onClick = { refresh() },
-                enabled = !checking && !download.active,
-                modifier = Modifier.weight(1f),
-            )
-            AppSecondaryButton(
-                text = if (releases.isEmpty()) "Версии" else "Версии (${releases.size})",
-                onClick = {
-                    showVersions = true
-                    if (releases.isEmpty() && !checking) refresh()
-                },
-                enabled = !download.active,
-                modifier = Modifier.weight(1f),
-            )
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        SettingsCard("Обновления") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Установлена версия",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Text(
+                        current,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                when {
+                    checking && releases.isEmpty() -> Pill("Проверка", tone = colors.onSurfaceVariant)
+                    hasUpdate && target != null -> Pill("Доступно ${target.version}")
+                    latest != null || releases.isNotEmpty() -> Pill("Актуально", tone = FrameCraftColors.connected)
+                }
+            }
 
-        val active = download.release ?: selected
-        Text(
-            if (active != null) {
-                "Версия ${active.version}${if (AppUpdate.isNewerVersion(active.version, current)) " · доступно обновление" else ""}" +
-                    if (active.prerelease) " · pre-release" else ""
-            } else {
-                "Установлено: $current"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = if (active != null) colors.onSurface else colors.onSurfaceVariant,
-        )
+            if (hasUpdate && target != null) {
+                SettingDivider()
+                Surface(
+                    color = colors.surfaceContainerHighest.copy(alpha = 0.45f),
+                    contentColor = colors.onSurface,
+                    shape = AppShapes.md,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Доступно обновление",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (target.prerelease) Pill("pre-release")
+                        }
+                        Text(
+                            "Версия ${target.version}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        val date = releaseDateLabel(target.publishedAt)
+                        if (date.isNotBlank()) {
+                            Text(
+                                "Опубликована $date",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (dl.phase == UpdatePhase.IDLE || dl.phase == UpdatePhase.FAILED) {
+                    AppPrimaryButton(
+                        text = "Скачать и установить",
+                        onClick = {
+                            actionMessage = ""
+                            UpdateDownloader.start(ctx, target)
+                        },
+                        enabled = !download.active,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else if (!checking && releases.isNotEmpty()) {
+                SettingDivider()
+                Text(
+                    "Установлена последняя версия",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else if (!checking && releases.isEmpty() && error.isBlank()) {
+                SettingDivider()
+                Text(
+                    "Нажмите «Проверить», чтобы узнать о новых версиях",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
 
-        when (download.phase) {
-            UpdatePhase.RUNNING, UpdatePhase.VERIFYING -> {
+            if (checking) {
                 LinearProgressIndicator(
-                    progress = { download.progress / 100f },
                     modifier = Modifier.fillMaxWidth(),
                     color = colors.primary,
                     trackColor = colors.surfaceContainerHighest,
                 )
-                Text(downloadStatusText(download), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                AppPrimaryButton(
-                    text = "Пауза",
-                    onClick = { UpdateDownloader.pause() },
-                    enabled = download.phase == UpdatePhase.RUNNING,
-                    modifier = Modifier.fillMaxWidth(),
+            }
+            when {
+                error.isNotBlank() -> Text(
+                    "Ошибка проверки: $error",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
                 )
-            }
-            UpdatePhase.PAUSED -> {
-                if (download.total > 0L) {
-                    LinearProgressIndicator(
-                        progress = { download.progress / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = colors.primary,
-                        trackColor = colors.surfaceContainerHighest,
-                    )
-                }
-                val status = download.error.ifBlank {
-                    if (download.total > 0L) {
-                        "Пауза · ${download.progress}% · ${formatBytes(download.downloaded)} из ${formatBytes(download.total)}"
-                    } else {
-                        "Пауза"
-                    }
-                }
-                Text(status, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    AppPrimaryButton(
-                        text = "Продолжить",
-                        onClick = {
-                            val release = download.release
-                            if (release != null && release.apkUrl != active?.apkUrl) {
-                                UpdateDownloader.start(ctx, release)
-                            } else {
-                                UpdateDownloader.resume(ctx)
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    AppSecondaryButton(
-                        text = "Отменить",
-                        onClick = { UpdateDownloader.cancel(ctx) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            UpdatePhase.READY -> {
-                Text(
-                    "Скачано · ${download.release?.version.orEmpty()} · ${formatBytes(download.downloaded)}",
+                !checking && lastCheckedAt > 0L -> Text(
+                    "Проверено в ${timeFormat.format(Date(lastCheckedAt))}",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    AppPrimaryButton(
-                        text = "Установить",
-                        onClick = {
-                            val file = File(download.filePath)
-                            if (!file.isFile) {
-                                UpdateCenter.setMessage("Файл обновления не найден")
-                                return@AppPrimaryButton
-                            }
-                            runCatching { AppUpdate.install(ctx, file) }
-                                .onFailure { UpdateCenter.setMessage("Установка: ${it.message}") }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    AppSecondaryButton(
-                        text = "Удалить",
-                        onClick = {
-                            UpdateDownloader.cancel(ctx)
-                            UpdateCenter.setMessage("")
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
             }
-            else -> {
-                AppPrimaryButton(
-                    text = "Скачать и установить",
-                    onClick = { active?.let { UpdateDownloader.start(ctx, it) } },
-                    enabled = active != null && !download.active,
-                    modifier = Modifier.fillMaxWidth(),
+            if (actionMessage.isNotBlank()) {
+                Text(
+                    actionMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                AppSecondaryButton(
+                    text = if (checking) "Проверка…" else "Проверить",
+                    onClick = {
+                        actionMessage = ""
+                        UpdateCenter.refresh(ctx, current)
+                    },
+                    enabled = !checking,
+                    modifier = Modifier.weight(1f),
+                )
+                AppSecondaryButton(
+                    text = if (releases.isEmpty()) "Версии" else "Версии (${releases.size})",
+                    onClick = {
+                        showVersions = true
+                        if (releases.isEmpty() && !checking) UpdateCenter.refresh(ctx, current)
+                    },
+                    enabled = !checking || releases.isNotEmpty(),
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
 
-        if (message.isNotBlank()) {
-            Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        if (dl.phase != UpdatePhase.IDLE) {
+            SettingsCard("Загрузка") {
+                DownloadControls(
+                    ctx = ctx,
+                    state = dl,
+                    onMessage = { actionMessage = it },
+                )
+            }
         }
 
-        val notesRelease = download.release ?: selected
+        val notesRelease = if (matches && dl.phase == UpdatePhase.READY) dl.release else target
         val notes = notesRelease?.notes?.trim().orEmpty()
         if (notes.isNotBlank() && notes != "null") {
-            Surface(
-                color = colors.surfaceContainerHighest.copy(alpha = 0.5f),
-                contentColor = colors.onSurface,
-                shape = AppShapes.md,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        "Что нового · ${notesRelease?.version.orEmpty()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        formatReleaseNotes(notes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        lineHeight = 18.sp,
-                    )
-                }
+            SettingsCard("Что нового · ${notesRelease?.version.orEmpty()}") {
+                Text(
+                    formatReleaseNotes(notes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    lineHeight = 18.sp,
+                )
             }
         }
     }
@@ -218,13 +242,125 @@ internal fun UpdateSection() {
         UpdateVersionDialog(
             releases = releases,
             current = current,
-            selectedVersion = selected?.version.orEmpty(),
+            selectedVersion = target?.version.orEmpty(),
             checking = checking,
             onSelect = {
+                actionMessage = ""
                 UpdateCenter.select(ctx, it)
                 showVersions = false
             },
             onDismiss = { showVersions = false },
         )
+    }
+}
+
+@Composable
+private fun DownloadControls(
+    ctx: Context,
+    state: UpdateDownloadState,
+    onMessage: (String) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    when (state.phase) {
+        UpdatePhase.RUNNING, UpdatePhase.VERIFYING -> {
+            LinearProgressIndicator(
+                progress = { if (state.phase == UpdatePhase.VERIFYING) 1f else state.progress / 100f },
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.primary,
+                trackColor = colors.surfaceContainerHighest,
+            )
+            Text(
+                downloadStatusText(state),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                AppPrimaryButton(
+                    text = "Пауза",
+                    onClick = { UpdateDownloader.pause() },
+                    enabled = state.phase == UpdatePhase.RUNNING,
+                    modifier = Modifier.weight(1f),
+                )
+                AppSecondaryButton(
+                    text = "Отменить",
+                    onClick = { UpdateDownloader.cancel(ctx) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        UpdatePhase.PAUSED -> {
+            if (state.total > 0L) {
+                LinearProgressIndicator(
+                    progress = { state.progress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.primary,
+                    trackColor = colors.surfaceContainerHighest,
+                )
+            }
+            val status = state.error.ifBlank {
+                if (state.total > 0L) {
+                    "Пауза · ${state.progress}% · ${formatBytes(state.downloaded)} из ${formatBytes(state.total)}"
+                } else {
+                    "Пауза"
+                }
+            }
+            Text(
+                status,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (state.error.isNotBlank()) colors.error else colors.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                AppPrimaryButton(
+                    text = "Продолжить",
+                    onClick = { UpdateDownloader.resume(ctx) },
+                    modifier = Modifier.weight(1f),
+                )
+                AppSecondaryButton(
+                    text = "Отменить",
+                    onClick = { UpdateDownloader.cancel(ctx) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        UpdatePhase.READY -> {
+            Text(
+                "Скачано · ${state.release?.version.orEmpty()} · ${formatBytes(state.downloaded)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                AppPrimaryButton(
+                    text = "Установить",
+                    onClick = {
+                        val file = File(state.filePath)
+                        if (!file.isFile) {
+                            onMessage("Файл обновления не найден")
+                            return@AppPrimaryButton
+                        }
+                        runCatching { AppUpdate.install(ctx, file) }
+                            .onFailure { onMessage("Установка: ${it.message}") }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                AppSecondaryButton(
+                    text = "Удалить",
+                    onClick = { UpdateDownloader.cancel(ctx) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        UpdatePhase.FAILED -> {
+            Text(
+                state.error.ifBlank { "Загрузка не удалась" },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.error,
+            )
+            AppSecondaryButton(
+                text = "Отменить",
+                onClick = { UpdateDownloader.cancel(ctx) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        else -> Unit
     }
 }

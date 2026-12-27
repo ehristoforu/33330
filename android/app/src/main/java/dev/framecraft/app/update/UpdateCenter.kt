@@ -20,6 +20,7 @@ object UpdateCenter {
     private const val KEY_APK_URL = "apk_url"
     private const val KEY_SHA_URL = "sha_url"
     private const val KEY_PUBLISHED = "published_at"
+    private const val FRESH_MS = 60_000L
 
     private val _releases = MutableStateFlow<List<ReleaseInfo>>(emptyList())
     val releases: StateFlow<List<ReleaseInfo>> = _releases.asStateFlow()
@@ -33,14 +34,24 @@ object UpdateCenter {
     private val _message = MutableStateFlow("")
     val message: StateFlow<String> = _message.asStateFlow()
 
+    private val _error = MutableStateFlow("")
+    val error: StateFlow<String> = _error.asStateFlow()
+
+    private val _lastCheckedAt = MutableStateFlow(0L)
+    val lastCheckedAt: StateFlow<Long> = _lastCheckedAt.asStateFlow()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun restore(ctx: Context) {
+    fun restore(ctx: Context, current: String = "") {
         if (_selected.value != null) return
         val prefs = prefs(ctx)
         val version = prefs.getString(KEY_VERSION, "").orEmpty()
         val apkUrl = prefs.getString(KEY_APK_URL, "").orEmpty()
         if (version.isBlank() || apkUrl.isBlank()) return
+        if (current.isNotBlank() && !AppUpdate.isNewerVersion(version, current)) {
+            prefs.edit().clear().apply()
+            return
+        }
         _selected.value = ReleaseInfo(
             version = version,
             tag = prefs.getString(KEY_TAG, "").orEmpty(),
@@ -65,35 +76,58 @@ object UpdateCenter {
             .putString(KEY_SHA_URL, info.shaUrl)
             .putString(KEY_PUBLISHED, info.publishedAt)
             .apply()
+        val download = UpdateDownloader.state.value
+        if (download.phase != UpdatePhase.IDLE && download.release?.apkUrl != info.apkUrl) {
+            UpdateDownloader.cancel(ctx)
+        }
     }
 
     fun applyReleases(ctx: Context, list: List<ReleaseInfo>, current: String) {
-        _releases.value = list
-        val existing = _selected.value
-        val kept = existing?.let { sel -> list.firstOrNull { it.version == sel.version } }
-        val picked = kept
-            ?: list.firstOrNull { !it.prerelease && AppUpdate.isNewerVersion(it.version, current) }
-            ?: list.firstOrNull { !it.prerelease }
-            ?: list.firstOrNull()
-        if (picked != null) select(ctx, picked)
+        val sorted = list.sortedWith(Comparator { a, b -> AppUpdate.compareVersions(b.version, a.version) })
+        _releases.value = sorted
+        val existing = _selected.value?.let { sel -> sorted.firstOrNull { it.version == sel.version } }
+        val existingUsable = existing?.takeIf { AppUpdate.isNewerVersion(it.version, current) }
+        val preferred = sorted.firstOrNull { !it.prerelease && AppUpdate.isNewerVersion(it.version, current) }
+        val picked = when {
+            preferred != null && existingUsable != null && !AppUpdate.isNewerVersion(preferred.version, existingUsable.version) -> existingUsable
+            preferred != null -> preferred
+            existingUsable != null -> existingUsable
+            else -> sorted.firstOrNull { !it.prerelease } ?: sorted.firstOrNull()
+        }
+        if (picked != null) {
+            select(ctx, picked)
+        } else {
+            _selected.value = null
+            prefs(ctx).edit().clear().apply()
+        }
+    }
+
+    fun ensureFresh(ctx: Context, current: String) {
+        val fresh = _releases.value.isNotEmpty() && System.currentTimeMillis() - _lastCheckedAt.value < FRESH_MS
+        if (!fresh) refresh(ctx, current)
     }
 
     fun refresh(ctx: Context, current: String) {
         if (_checking.value) return
         _checking.value = true
-        _message.value = "Проверяю GitHub…"
+        _error.value = ""
+        _message.value = "Проверяю обновления…"
         val appCtx = ctx.applicationContext
         scope.launch {
             try {
                 AppUpdate.fetchReleases().onSuccess { list ->
                     applyReleases(appCtx, list, current)
+                    _lastCheckedAt.value = System.currentTimeMillis()
                     val sel = _selected.value
                     _message.value = when {
                         sel == null -> "Релизы с APK не найдены"
-                        AppUpdate.isNewerVersion(sel.version, current) -> "Доступна ${sel.version}"
-                        else -> "Установлена последняя версия ($current)"
+                        AppUpdate.isNewerVersion(sel.version, current) -> "Доступно обновление ${sel.version}"
+                        else -> "Установлена последняя версия"
                     }
-                }.onFailure { _message.value = "Ошибка проверки: ${it.message}" }
+                }.onFailure {
+                    _error.value = it.message?.takeIf { msg -> msg.isNotBlank() } ?: "нет соединения"
+                    _message.value = ""
+                }
             } finally {
                 _checking.value = false
             }

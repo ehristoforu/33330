@@ -53,7 +53,7 @@ fun SettingsDialog(
         ?: cfg.profiles.firstOrNull { it.compatibleWithMode(cfg.settings.netMode) }
     val vkOk = s.vkAccountToken.isNotBlank() || active?.vkAccessToken?.isNotBlank() == true
     val maxOk = s.maxAccountToken.isNotBlank() || active?.maxToken?.isNotBlank() == true
-    val categories = listOf("Общие", "Сеть", "TG", "Аккаунты", "Инфо")
+    val categories = listOf("Общие", "Сеть", "TG", "Аккаунты", "Обновления", "Инфо")
     val effectiveTheme = if (s.theme == "system") {
         if (isSystemInDarkTheme()) "dark" else "light"
     } else {
@@ -133,6 +133,7 @@ fun SettingsDialog(
                             onVkLogin = { onDismiss(); onVkLogin() },
                             onMaxLogin = { onDismiss(); onMaxLogin() },
                         )
+                        4 -> UpdatesSettingsCategory()
                         else -> InfoSettingsCategory()
                     }
                 }

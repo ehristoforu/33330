@@ -2,8 +2,8 @@ package dev.framecraft.app.ui.screens
 
 import dev.framecraft.app.ui.components.tactileClick
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,20 +14,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.BlurBehindWindow
+import dev.framecraft.app.ui.components.Pill
 import dev.framecraft.app.ui.components.dialogEnter
 import dev.framecraft.app.ui.components.glassPanelColor
-import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.update.AppUpdate
 import dev.framecraft.app.update.ReleaseInfo
@@ -43,31 +44,58 @@ internal fun UpdateVersionDialog(
     onSelect: (ReleaseInfo) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val newerCount = remember(releases, current) {
+        releases.count { AppUpdate.isNewerVersion(it.version, current) }
+    }
     Dialog(onDismissRequest = onDismiss) {
         BlurBehindWindow()
         Surface(
             shape = AppShapes.alert,
-            color = glassPanelColor(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            color = glassPanelColor(colors.surfaceContainerHigh),
+            contentColor = colors.onSurface,
             tonalElevation = 0.dp,
             modifier = Modifier.dialogEnter().fillMaxWidth().padding(horizontal = 16.dp),
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text("Выбор версии", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(8.dp))
+                Text("Версии", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                Text(
+                    "Установлена $current",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
                 if (releases.isEmpty()) {
-                    Text(
-                        if (checking) "Загрузка списка релизов…" else "Список пуст. Нажмите «Проверить».",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(120.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (checking) "Загрузка списка версий…" else "Список версий недоступен",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
                 } else {
-                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    if (newerCount == 0) {
+                        Text(
+                            "Новых версий нет",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         items(releases, key = { it.version }) { release ->
                             VersionRow(
                                 release = release,
                                 current = current,
                                 selected = selectedVersion == release.version,
+                                installable = AppUpdate.isNewerVersion(release.version, current),
+                                latest = release.version == releases.firstOrNull()?.version,
                                 onClick = { onSelect(release) },
                             )
                         }
@@ -85,35 +113,84 @@ internal fun UpdateVersionDialog(
 }
 
 @Composable
-private fun VersionRow(release: ReleaseInfo, current: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().tactileClick(onClick = onClick).padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+private fun VersionRow(
+    release: ReleaseInfo,
+    current: String,
+    selected: Boolean,
+    installable: Boolean,
+    latest: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val installed = release.version == current
+    val dimmed = !installable && !installed
+    Surface(
+        shape = AppShapes.md,
+        color = if (selected) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainerHighest.copy(alpha = 0.45f),
+        contentColor = colors.onSurface,
+        tonalElevation = 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .tactileClick(enabled = installable) { onClick() },
     ) {
-        Column(Modifier.weight(1f)) {
-            val tags = buildList {
-                if (release.version == current) add("установлена")
-                if (AppUpdate.isNewerVersion(release.version, current)) add("новее")
-                if (release.prerelease) add("pre-release")
-                if (selected) add("выбрана")
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        "v${release.version}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (dimmed) colors.onSurfaceVariant else colors.onSurface,
+                    )
+                    if (release.prerelease) Pill("pre-release")
+                }
+                val badges = buildList {
+                    if (installed) add("установлена")
+                    if (latest) add("новейшая")
+                    if (selected) add("выбрана")
+                    if (!installable && !installed) add("старее установленной")
+                }
+                val date = releaseDateLabel(release.publishedAt)
+                val details = listOfNotNull(
+                    date.takeIf { it.isNotBlank() },
+                    badges.joinToString(" · ").takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (details.isNotBlank()) {
+                    Text(
+                        details,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            Text(release.version, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            val date = release.publishedAt.take(10)
-            val details = listOfNotNull(date.takeIf { it.length == 10 }, tags.joinToString(" · ").takeIf { it.isNotBlank() })
-                .joinToString(" · ")
-            if (details.isNotBlank()) {
+            if (selected) {
+                Text("✓", color = colors.primary)
+            } else if (installable) {
                 Text(
-                    details,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    "Выбрать",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary,
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
         }
-        if (selected) Text("✓", color = MaterialTheme.colorScheme.primary)
     }
+}
+
+internal fun releaseDateLabel(raw: String): String {
+    val date = raw.take(10)
+    if (date.length != 10) return ""
+    val parts = date.split('-')
+    if (parts.size != 3) return date
+    return "${parts[2]}.${parts[1]}.${parts[0]}"
 }
 
 internal fun downloadStatusText(state: UpdateDownloadState): String = when (state.phase) {

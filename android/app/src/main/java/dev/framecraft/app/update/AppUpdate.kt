@@ -28,14 +28,17 @@ object AppUpdate {
     const val RELEASES_API = "https://api.github.com/repos/$REPO/releases?per_page=50"
     const val APK_NAME = "framecraft.apk"
 
-    fun isNewerVersion(candidate: String, current: String): Boolean {
-        val a = parseVersion(candidate) ?: return false
-        val b = parseVersion(current) ?: return false
+    fun compareVersions(a: String, b: String): Int {
+        val va = parseVersion(a) ?: return 0
+        val vb = parseVersion(b) ?: return 0
         for (i in 0..2) {
-            if (a[i] != b[i]) return a[i] > b[i]
+            if (va[i] != vb[i]) return va[i].compareTo(vb[i])
         }
-        return false
+        return 0
     }
+
+    fun isNewerVersion(candidate: String, current: String): Boolean =
+        compareVersions(candidate, current) > 0
 
     fun parseVersion(raw: String): List<Int>? {
         val core = raw.trim().removePrefix("v").substringBefore('-').substringBefore('+')
@@ -86,6 +89,7 @@ object AppUpdate {
             if (item.optBoolean("draft", false)) continue
             parseRelease(item.toString())?.let { out += it }
         }
+        out.sortWith(Comparator { a, b -> compareVersions(b.version, a.version) })
         return out
     }
 

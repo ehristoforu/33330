@@ -63,8 +63,13 @@ object UpdateDownloader {
 
     fun start(ctx: Context, release: ReleaseInfo) {
         synchronized(lock) {
-            if (worker?.isAlive == true) return
             val current = _state.value
+            val alive = worker?.isAlive == true
+            if (alive && current.release?.apkUrl == release.apkUrl && current.active) return
+            if (alive) {
+                paused = true
+                runCatching { call?.cancel() }
+            }
             val part = UpdateDownloadStore.partFile(ctx, release)
             val samePart = current.release?.apkUrl == release.apkUrl && part.isFile && part.length() > 0L
             if (!samePart) {
@@ -82,52 +87,68 @@ object UpdateDownloader {
     }
 
     fun resume(ctx: Context) {
-        synchronized(lock) {
-            if (worker?.isAlive == true) return
-            val release = _state.value.release ?: return
-            val part = UpdateDownloadStore.partFile(ctx, release)
-            if (!part.isFile || part.length() <= 0L) {
-                start(ctx, release)
-                return
-            }
-            paused = false
-            _state.value = _state.value.copy(phase = UpdatePhase.RUNNING, downloaded = part.length(), error = "")
-            UpdateDownloadStore.persist(ctx, release, UpdatePhase.RUNNING, _state.value.total, "")
-            launch(ctx, release)
-            UpdateService.launch(ctx)
-        }
+        val state = _state.value
+        val release = state.release ?: return
+        if (state.phase != UpdatePhase.PAUSED && state.phase != UpdatePhase.FAILED) return
+        start(ctx, release)
     }
 
     fun pause() {
-        val current = _state.value
-        if (!current.active) return
-        paused = true
-        _state.value = current.copy(phase = UpdatePhase.PAUSED)
-        runCatching { call?.cancel() }
+        synchronized(lock) {
+            val current = _state.value
+            if (!current.active) return
+            paused = true
+            _state.value = current.copy(phase = UpdatePhase.PAUSED)
+            runCatching { call?.cancel() }
+        }
     }
 
     fun cancel(ctx: Context) {
-        paused = true
-        runCatching { call?.cancel() }
-        _state.value.release?.let { release ->
-            UpdateDownloadStore.partFile(ctx, release).delete()
-            UpdateDownloadStore.finalFile(ctx, release).delete()
+        synchronized(lock) {
+            paused = true
+            runCatching { call?.cancel() }
+            _state.value.release?.let { release ->
+                UpdateDownloadStore.partFile(ctx, release).delete()
+                UpdateDownloadStore.finalFile(ctx, release).delete()
+            }
+            _state.value = UpdateDownloadState()
+            UpdateDownloadStore.clear(ctx)
         }
-        _state.value = UpdateDownloadState()
-        UpdateDownloadStore.clear(ctx)
     }
 
     private fun launch(ctx: Context, release: ReleaseInfo) {
         val appCtx = ctx.applicationContext
-        worker = thread(name = "framecraft-update-download", isDaemon = true) {
+        val t = thread(start = false, name = "framecraft-update-download", isDaemon = true) {
             try {
                 runDownload(appCtx, release)
             } finally {
-                call = null
                 synchronized(lock) {
-                    if (worker === Thread.currentThread()) worker = null
+                    if (worker === Thread.currentThread()) {
+                        worker = null
+                        call = null
+                    }
                 }
             }
+        }
+        worker = t
+        t.start()
+    }
+
+    private fun updateFor(
+        ctx: Context,
+        release: ReleaseInfo,
+        storePhase: UpdatePhase?,
+        transform: (UpdateDownloadState) -> UpdateDownloadState,
+    ): Boolean {
+        synchronized(lock) {
+            val cur = _state.value
+            if (worker !== Thread.currentThread() || cur.release?.apkUrl != release.apkUrl) return false
+            val next = transform(cur)
+            _state.value = next
+            if (storePhase != null) {
+                UpdateDownloadStore.persist(ctx, release, storePhase, next.total, next.error)
+            }
+            return true
         }
     }
 
@@ -146,7 +167,10 @@ object UpdateDownloader {
                 .header("Accept-Encoding", "identity")
             if (existing > 0L) builder.header("Range", "bytes=$existing-")
             val requestCall = client.newCall(builder.build())
-            call = requestCall
+            synchronized(lock) {
+                if (worker !== Thread.currentThread()) return
+                call = requestCall
+            }
             if (paused) throw PauseSignal()
             requestCall.execute().use { response ->
                 val code = response.code
@@ -162,7 +186,9 @@ object UpdateDownloader {
                     val remaining = body.contentLength()
                     total = if (code == 206 && remaining >= 0L) existing + remaining else remaining.coerceAtLeast(0L)
                     stream = body.byteStream()
-                    _state.value = _state.value.copy(phase = UpdatePhase.RUNNING, downloaded = existing, total = total, error = "")
+                    updateFor(ctx, release, UpdatePhase.RUNNING) {
+                        it.copy(phase = UpdatePhase.RUNNING, downloaded = existing, total = total, error = "")
+                    }
                 } else {
                     throw IOException("HTTP $code")
                 }
@@ -182,37 +208,34 @@ object UpdateDownloader {
                             val now = SystemClock.elapsedRealtime()
                             if (now - lastEmit >= PROGRESS_STEP_MS) {
                                 lastEmit = now
-                                _state.value = _state.value.copy(downloaded = done, total = total)
+                                updateFor(ctx, release, null) { it.copy(downloaded = done, total = total) }
                             }
                             if (now - lastSave >= SAVE_STEP_MS) {
                                 lastSave = now
-                                UpdateDownloadStore.persist(ctx, release, UpdatePhase.RUNNING, total, "")
+                                updateFor(ctx, release, UpdatePhase.RUNNING) { it.copy(downloaded = done, total = total) }
                             }
                         }
                         output.flush()
-                        _state.value = _state.value.copy(downloaded = done)
+                        updateFor(ctx, release, null) { it.copy(downloaded = done) }
                     }
                 }
             }
             if (paused) throw PauseSignal()
             verifyAndFinish(ctx, release, part, checksum, checksumThread)
         } catch (t: Throwable) {
-            val stillCurrent = _state.value.release?.apkUrl == release.apkUrl
-            if (stillCurrent) {
-                val size = if (part.isFile) part.length() else 0L
-                val total = _state.value.total
-                val message = if (paused || t is PauseSignal) {
-                    ""
-                } else {
-                    "Пауза: " + (t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName)
-                }
-                _state.value = _state.value.copy(
+            val size = if (part.isFile) part.length() else 0L
+            val message = if (paused || t is PauseSignal) {
+                ""
+            } else {
+                "Пауза: " + (t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName)
+            }
+            updateFor(ctx, release, UpdatePhase.PAUSED) { cur ->
+                cur.copy(
                     phase = UpdatePhase.PAUSED,
                     downloaded = size,
-                    total = total,
+                    total = cur.total,
                     error = message,
                 )
-                UpdateDownloadStore.persist(ctx, release, UpdatePhase.PAUSED, total, message)
             }
         } finally {
             runCatching { stream?.close() }
@@ -227,16 +250,21 @@ object UpdateDownloader {
         checksum: AtomicReference<String?>,
         checksumThread: Thread,
     ) {
-        _state.value = _state.value.copy(phase = UpdatePhase.VERIFYING, error = "")
+        if (!updateFor(ctx, release, null) { it.copy(phase = UpdatePhase.VERIFYING, error = "") }) return
         checksumThread.join(8000L)
         val expected = checksum.get()
         if (expected != null && expected.isNotBlank()) {
             val actual = AppUpdate.sha256(part)
             if (!actual.equals(expected, ignoreCase = true)) {
                 part.delete()
-                val message = "SHA-256 не совпал"
-                _state.value = _state.value.copy(phase = UpdatePhase.PAUSED, downloaded = 0L, total = 0L, error = message)
-                UpdateDownloadStore.persist(ctx, release, UpdatePhase.PAUSED, 0L, message)
+                updateFor(ctx, release, UpdatePhase.PAUSED) {
+                    it.copy(
+                        phase = UpdatePhase.PAUSED,
+                        downloaded = 0L,
+                        total = 0L,
+                        error = "SHA-256 не совпал",
+                    )
+                }
                 return
             }
         }
@@ -247,7 +275,7 @@ object UpdateDownloader {
             part.delete()
         }
         val size = target.length()
-        _state.value = UpdateDownloadState(UpdatePhase.READY, release, size, size, "", target.absolutePath)
-        UpdateDownloadStore.persist(ctx, release, UpdatePhase.READY, size, "")
+        val ready = UpdateDownloadState(UpdatePhase.READY, release, size, size, "", target.absolutePath)
+        updateFor(ctx, release, UpdatePhase.READY) { ready }
     }
 }
