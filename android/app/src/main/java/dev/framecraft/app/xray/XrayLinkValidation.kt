@@ -9,6 +9,7 @@ internal object XrayLinkValidation {
     private val hexKeyRegex = Regex("""^[0-9a-fA-F]{64}$""")
     private val fingerprints = setOf("chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized")
     private val tlsFingerprints = fingerprints + setOf("randomizednoalpn", "unsafe", "hellogolang")
+    private val singBoxFingerprints = setOf("chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized")
     private val encryptionModes = setOf("native", "xorpub", "random")
     private val encryptionRtts = setOf("1rtt", "0rtt")
 
@@ -22,6 +23,15 @@ internal object XrayLinkValidation {
     fun tlsFingerprint(raw: String): String {
         val value = raw.trim().lowercase()
         return if (value in tlsFingerprints) value else ""
+    }
+
+    fun singBoxFingerprint(raw: String): String {
+        val value = raw.trim().lowercase()
+        return when {
+            value in singBoxFingerprints -> value
+            value == "randomizednoalpn" || value == "hellogolang" -> "randomized"
+            else -> ""
+        }
     }
 
     fun shortId(raw: String): String? {

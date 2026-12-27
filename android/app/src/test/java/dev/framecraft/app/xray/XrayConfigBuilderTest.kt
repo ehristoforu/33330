@@ -121,6 +121,25 @@ class XrayConfigBuilderTest {
     }
 
     @Test
+    fun sanitizesSingBoxUtlsFingerprintsInCachedNodes() {
+        val unsafe = XrayNode(
+            "s", XrayCatalog.GROUP_LTE, "f1", "trojan", XrayCatalog.ENGINE_SINGBOX,
+            """{"type":"trojan","server":"a.example.com","server_port":443,"password":"pw","tls":{"enabled":true,"utls":{"enabled":true,"fingerprint":"unsafe"}}}""",
+        )
+        val legacy = XrayNode(
+            "s", XrayCatalog.GROUP_LTE, "f2", "trojan", XrayCatalog.ENGINE_SINGBOX,
+            """{"type":"trojan","server":"b.example.com","server_port":443,"password":"pw","tls":{"enabled":true,"utls":{"enabled":true,"fingerprint":"RandomizedNoALPN"}}}""",
+        )
+        val result = XrayConfigBuilder.build(listOf(unsafe, legacy), XrayProbeSelector.urls.first(), 1080, "u", "p").getOrThrow()
+        val outbounds = JSONObject(result.singBoxJson).getJSONArray("outbounds")
+        val firstTls = outbounds.getJSONObject(2).getJSONObject("tls")
+        assertTrue(firstTls.getBoolean("enabled"))
+        assertFalse(firstTls.has("utls"))
+        val secondUtls = outbounds.getJSONObject(3).getJSONObject("tls").getJSONObject("utls")
+        assertEquals("randomized", secondUtls.getString("fingerprint"))
+    }
+
+    @Test
     fun selectsMembersFairlyAcrossSourcesAndCapsCount() {
         val sourceA = (0 until 5).map { node(singNode, it).copy(source = "a", fingerprint = "a$it") }
         val sourceB = (0 until 3).map { node(singNode, it + 10).copy(source = "b", fingerprint = "b$it") }

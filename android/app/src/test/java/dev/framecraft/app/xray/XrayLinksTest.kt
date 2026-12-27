@@ -164,4 +164,15 @@ class XrayLinksTest {
         val badSs = "ss://" + Base64.getEncoder().encodeToString("rc4:pass".toByteArray()) + "@1.2.3.4:8388#s"
         assertEquals(0, XrayLinks.parseSubscription(badSs).size)
     }
+
+    @Test
+    fun sanitizesSingBoxUtlsFingerprints() {
+        val unsafe = XrayLinks.parseSubscription("trojan://pw@a.example.com:443?sni=a.example.com&fp=unsafe#n").single()
+        val unsafeTls = JSONObject(unsafe.configJson).getJSONObject("tls")
+        assertFalse(unsafeTls.has("utls"))
+        val legacy = XrayLinks.parseSubscription("trojan://pw@b.example.com:443?sni=b.example.com&fp=HelloGolang#n").single()
+        assertEquals("randomized", JSONObject(legacy.configJson).getJSONObject("tls").getJSONObject("utls").getString("fingerprint"))
+        val chrome = XrayLinks.parseSubscription("trojan://pw@c.example.com:443?sni=c.example.com&fp=Chrome#n").single()
+        assertEquals("chrome", JSONObject(chrome.configJson).getJSONObject("tls").getJSONObject("utls").getString("fingerprint"))
+    }
 }

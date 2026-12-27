@@ -46,6 +46,17 @@ object XrayConfigBuilder {
         return selected
     }
 
+    private fun sanitizeSingBoxOutbound(config: JSONObject) {
+        val tls = config.optJSONObject("tls") ?: return
+        val utls = tls.optJSONObject("utls") ?: return
+        val fp = XrayLinkValidation.singBoxFingerprint(utls.optString("fingerprint"))
+        if (fp.isEmpty()) {
+            tls.remove("utls")
+        } else if (fp != utls.optString("fingerprint")) {
+            utls.put("fingerprint", fp)
+        }
+    }
+
     private fun allocateBridgePort(used: MutableSet<Int>, socksPort: Int): Int {
         repeat(64) {
             val port = ServerSocket(0).use { it.localPort }
@@ -105,6 +116,7 @@ object XrayConfigBuilder {
                 )
                 xrayMembers++
             } else {
+                sanitizeSingBoxOutbound(config)
                 config.put("tag", tag)
                 singOutbounds.put(config)
             }
