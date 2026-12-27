@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import dev.framecraft.app.ui.components.dialogEnter
 import dev.framecraft.app.update.AppUpdate
 import dev.framecraft.app.update.ReleaseInfo
 import dev.framecraft.app.update.UpdateDownloadState
@@ -41,7 +42,7 @@ internal fun UpdateVersionDialog(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.dialogEnter().fillMaxWidth(),
         ) {
             Column(Modifier.padding(14.dp)) {
                 Text("Выбор версии", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)

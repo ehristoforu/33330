@@ -42,6 +42,7 @@ import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.carrier.NativeSchema
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.dialogEnter
 import dev.framecraft.app.ui.components.HintText
 import org.json.JSONObject
 
@@ -335,6 +336,7 @@ fun NativeProfileEditorDialog(
     ) {
         Surface(
             modifier = Modifier
+                .dialogEnter()
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding(),

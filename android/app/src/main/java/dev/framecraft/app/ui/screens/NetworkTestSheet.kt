@@ -3,8 +3,9 @@ package dev.framecraft.app.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +26,7 @@ import dev.framecraft.app.base.NetworkTestReport
 import dev.framecraft.app.base.NetworkTestRunner
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.DragSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -51,11 +54,10 @@ fun NetworkTestSheet(
         running = false
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Тест сети") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+    DragSheet(visible = visible, onDismiss = onDismiss) { close ->
+        Text("Тест сети", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 if (running) {
                     Text("Проверка каналов…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -94,22 +96,22 @@ fun NetworkTestSheet(
                     Text("Тест не выполнен", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
-        },
-        confirmButton = {
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             val mode = report?.modeRecommendation.orEmpty()
             if (mode.isNotBlank()) {
-                TextButton(onClick = { onApplyMode(mode); onDismiss() }) { Text("Применить ${BaseModeCatalog.label(mode)}") }
+                TextButton(onClick = { nonce++ }, enabled = !running) { Text("Повторить") }
+            }
+            TextButton(onClick = close) { Text("Закрыть") }
+            if (mode.isNotBlank()) {
+                TextButton(onClick = { onApplyMode(mode); close() }) { Text("Применить ${BaseModeCatalog.label(mode)}") }
             } else {
                 TextButton(onClick = { nonce++ }, enabled = !running) { Text("Повторить") }
             }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (report?.modeRecommendation?.isNotBlank() == true) {
-                    TextButton(onClick = { nonce++ }, enabled = !running) { Text("Повторить") }
-                }
-                TextButton(onClick = onDismiss) { Text("Закрыть") }
-            }
-        },
-    )
+        }
+    }
 }

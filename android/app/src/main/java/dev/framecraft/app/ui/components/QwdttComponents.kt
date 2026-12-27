@@ -40,8 +40,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -148,12 +152,28 @@ fun ProxyNavigationBar(
         val itemWidth = (maxWidth - trackPadding * 2) / navItems.size.coerceAtLeast(1)
         val indicatorOffset = trackPadding + itemWidth * dragVisualIndex
 
+        val sheenAlpha = if (colors.background.luminance() < 0.5f) 0.08f else 0.16f
         Surface(
             shape = AppShapes.full,
             color = shellColor,
             tonalElevation = 0.dp,
             shadowElevation = 8.dp,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(AppShapes.full)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = sheenAlpha),
+                                Color.Transparent,
+                            ),
+                            startY = 0f,
+                            endY = size.height * 0.55f,
+                        ),
+                    )
+                },
         ) {
             Box(
                 modifier = Modifier
@@ -184,7 +204,7 @@ fun ProxyNavigationBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .pressScale(interaction, pressedScale = 0.94f)
+                                .pressScale(interaction, pressedScale = 0.94f, sparkleColor = iconColor)
                                 .clip(AppShapes.full)
                                 .clickable(
                                     interactionSource = interaction,
@@ -223,6 +243,38 @@ fun ProxyNavigationBar(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun TabDragPreview(item: NavItem, progress: Float, modifier: Modifier = Modifier) {
+    val fraction = progress.coerceIn(0f, 1f)
+    Surface(
+        shape = AppShapes.full,
+        color = AppSurfaces.floating(),
+        contentColor = MaterialTheme.colorScheme.primary,
+        shadowElevation = 8.dp,
+        modifier = modifier.graphicsLayer {
+            val scale = 0.88f + 0.12f * fraction
+            scaleX = scale
+            scaleY = scale
+            alpha = fraction
+            translationY = (1f - fraction) * 14.dp.toPx()
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(item.icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
         }
     }
 }

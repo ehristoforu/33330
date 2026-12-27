@@ -47,6 +47,7 @@ import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.BuildConfig
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.ui.components.FrameCraftMark
+import dev.framecraft.app.ui.components.dialogEnter
 import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.LocalShowHints
 import dev.framecraft.app.ui.components.ProtocolChip
@@ -73,7 +74,7 @@ fun SettingsDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding(),
+            modifier = Modifier.dialogEnter().fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding(),
             shape = AppShapes.all(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 0.dp,

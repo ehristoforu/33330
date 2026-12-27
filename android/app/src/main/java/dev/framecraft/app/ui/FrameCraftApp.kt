@@ -1,6 +1,8 @@
 package dev.framecraft.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -44,6 +47,7 @@ import dev.framecraft.app.ui.components.AppBackdrop
 import dev.framecraft.app.ui.components.AppTopBar
 import dev.framecraft.app.ui.components.NavItem
 import dev.framecraft.app.ui.components.ProxyNavigationBar
+import dev.framecraft.app.ui.components.TabDragPreview
 import dev.framecraft.app.ui.components.TabTransition
 import dev.framecraft.app.base.TgProxyBackground
 import dev.framecraft.app.ui.screens.AddImportDialog
@@ -117,6 +121,13 @@ fun FrameCraftApp(
     }
     var dragTargetIndex by remember { mutableIntStateOf(-1) }
     var dragProgress by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val settledDrag by animateFloatAsState(
+        targetValue = if (dragging) dragOffset else 0f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "tab_drag_offset",
+    )
 
     var showImport by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -234,10 +245,14 @@ fun FrameCraftApp(
                                     totalDrag = 0f
                                     dragTargetIndex = -1
                                     dragProgress = 0f
+                                    dragging = true
+                                    dragOffset = 0f
                                 },
                                 onDragCancel = {
                                     dragTargetIndex = -1
                                     dragProgress = 0f
+                                    dragging = false
+                                    dragOffset = 0f
                                 },
                                 onDragEnd = {
                                     if (dragTargetIndex in activeNavItems.indices && dragProgress >= 0.45f) {
@@ -245,10 +260,13 @@ fun FrameCraftApp(
                                     }
                                     dragTargetIndex = -1
                                     dragProgress = 0f
+                                    dragging = false
+                                    dragOffset = 0f
                                 },
                             ) { change, dragAmount ->
                                 change.consume()
                                 totalDrag += dragAmount
+                                dragOffset = totalDrag
                                 if (abs(totalDrag) < 16f) {
                                     dragTargetIndex = -1
                                     dragProgress = 0f
@@ -271,6 +289,14 @@ fun FrameCraftApp(
                     target = if (tgOpen) -1 else selectedTab,
                     modifier = Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            val active = dragTargetIndex >= 0
+                            val limit = size.width * 0.2f
+                            translationX = (settledDrag * 0.28f * (if (active) 1f else 0.3f)).coerceIn(-limit, limit)
+                            val scale = 1f - 0.035f * dragProgress
+                            scaleX = scale
+                            scaleY = scale
+                        }
                         .padding(bottom = if (tgOpen) safeBottomInset + 24.dp else navOverlayReserve),
                 ) { tab ->
                     androidx.compose.material3.Surface(
@@ -349,6 +375,16 @@ fun FrameCraftApp(
                         },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
+                    val previewItem = activeNavItems.getOrNull(dragTargetIndex)
+                    if (previewItem != null && dragProgress > 0.01f) {
+                        TabDragPreview(
+                            item = previewItem,
+                            progress = dragProgress,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = navOverlayReserve + 6.dp),
+                        )
+                    }
                 }
             }
         }

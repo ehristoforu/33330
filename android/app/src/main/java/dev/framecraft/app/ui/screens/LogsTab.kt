@@ -291,7 +291,11 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(1.dp),
                     ) {
                         items(filtered, key = { it.id }) { entry ->
-                            LogRow(entry = entry, timeFormat = timeFormat)
+                            LogRow(
+                                entry = entry,
+                                timeFormat = timeFormat,
+                                modifier = Modifier.animateItem(),
+                            )
                         }
                     }
                 }

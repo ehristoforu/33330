@@ -81,7 +81,7 @@ fun SegmentedModeSwitch(
                     modifier = Modifier
                         .weight(1f)
                         .height(42.dp)
-                        .pressScale(interaction, enabled)
+                        .pressScale(interaction, enabled, sparkleColor = fg)
                         .clip(AppShapes.md)
                         .clickable(
                             interactionSource = interaction,
@@ -144,7 +144,7 @@ fun ProtocolChip(
         color = bg,
         modifier = modifier
             .heightIn(min = 44.dp)
-            .pressScale(interaction, enabled, pressedScale = 0.96f)
+            .pressScale(interaction, enabled, pressedScale = 0.96f, sparkleColor = fg)
             .clip(AppShapes.full)
             .clickable(
                 interactionSource = interaction,
