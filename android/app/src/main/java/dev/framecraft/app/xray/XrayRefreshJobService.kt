@@ -8,6 +8,7 @@ import dev.framecraft.app.data.FrameCraftStore
 
 class XrayRefreshJobService : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
+        if (XrayScheduler.FROZEN) return false
         val settings = runCatching { FrameCraftStore(applicationContext).load().settings }.getOrNull()
         if (settings == null || !settings.xrayAutoUpdate) {
             return false

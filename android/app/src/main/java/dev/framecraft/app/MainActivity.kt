@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
         }
         val mode = vm.cfg.value.settings.netMode
         val autoDns = mode == "dns" && vm.cfg.value.settings.dnsAuto
-        if (mode == "tor" || mode == "base" || mode == "xray" || autoDns) {
+        if (mode == "tor" || mode == "base" || autoDns) {
             val prep = VpnService.prepare(this)
             if (prep != null) {
                 permissionLauncher.launch(prep)

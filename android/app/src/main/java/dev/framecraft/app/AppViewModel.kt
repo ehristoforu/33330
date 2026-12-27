@@ -88,9 +88,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 autoRefreshTgRemote(getApplication())
             }
         }
-        val initial = _cfg.value.settings
-        XrayScheduler.applyAutoUpdate(app, initial.xrayAutoUpdate)
-        if (initial.netMode == "xray") ensureXrayFresh(blocking = false)
+        XrayScheduler.applyAutoUpdate(app, false)
     }
 
     val core: StateFlow<CoreState> = CoreController.state
@@ -202,7 +200,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addFromLink(raw: String, passphrase: String = ""): Boolean {
         if (_cfg.value.settings.netMode == "xray") {
-            _message.value = "В режиме Xray используются встроенные подписки"
+            _message.value = "В режиме Ray используются встроенные подписки"
             return false
         }
         return runCatching {
@@ -242,7 +240,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importSubscriptionUrl(url: String, passphrase: String = "", allowHttp: Boolean = false, onDone: (Boolean) -> Unit = {}) {
         if (_cfg.value.settings.netMode == "xray") {
-            _message.value = "В режиме Xray используются встроенные подписки"
+            _message.value = "В режиме Ray используются встроенные подписки"
             onDone(false)
             return
         }
@@ -773,10 +771,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelTgRemote() = TgProxyRemote.cancel()
 
     fun setNetMode(mode: String) {
-        val updated = store.updateSettings { it.copy(netMode = mode) }
-        if (mode == "xray") ensureXrayFresh(blocking = false)
-        val compatible = updated.profiles.filter { it.compatibleWithMode(mode) }
-        _cfg.value = if (mode != "base" && compatible.isNotEmpty() &&
+        val target = if (mode == "xray") "base" else mode
+        val updated = store.updateSettings { it.copy(netMode = target) }
+        val compatible = updated.profiles.filter { it.compatibleWithMode(target) }
+        _cfg.value = if (target != "base" && compatible.isNotEmpty() &&
             compatible.none { it.id == updated.activeId }
         ) {
             store.setActive(compatible.first().id)
@@ -811,8 +809,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setXrayMode(mode: String) = updateSettings { it.copy(xrayMode = XrayCatalog.normalizeMode(mode)) }
     fun setXrayYandexProxy(enabled: Boolean) = updateSettings { it.copy(xrayYandexProxy = enabled) }
     fun setXrayAutoUpdate(enabled: Boolean) {
-        updateSettings { it.copy(xrayAutoUpdate = enabled) }
-        XrayScheduler.applyAutoUpdate(getApplication(), enabled)
+        updateSettings { it.copy(xrayAutoUpdate = false) }
+        XrayScheduler.applyAutoUpdate(getApplication(), false)
     }
 
     fun setTorTransport(v: String) = updateSettings { it.copy(torTransport = v) }

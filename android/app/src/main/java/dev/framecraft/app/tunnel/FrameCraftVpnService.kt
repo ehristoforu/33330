@@ -213,10 +213,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             startBaseModeDispatch(cfg)
             return
         }
-        if (cfg.settings.netMode == "xray") {
-            startXray(cfg)
-            return
-        }
         val vpnProfiles = cfg.profiles.filter { it.compatibleWithMode(cfg.settings.netMode) }
         val p = vpnProfiles.firstOrNull { it.id == cfg.activeId } ?: vpnProfiles.firstOrNull()
         val autoDns = cfg.settings.netMode == "dns" && cfg.settings.dnsAuto
@@ -1718,7 +1714,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
 
     private fun startXray(cfg: AppConfig) {
         thread(name = "framecraft-xray", isDaemon = true) {
-            CoreController.markConnecting("Xray", "xray", XrayCatalog.label(cfg.settings.xrayMode))
+            CoreController.markConnecting("Ray", "xray", XrayCatalog.label(cfg.settings.xrayMode))
             CoreController.beginPipeline(cfg.settings.connectionPipelineEnabled, provider = PipelineStepState.RUNNING)
             Telemetry.reset()
             if (stopping) return@thread
@@ -1729,10 +1725,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 settings = cfg.settings,
                 wifiNetwork = BaseSmartPicker.isWifi(this),
                 forceRefresh = force,
-                onLog = { line -> CoreController.log("[xray] $line") },
+                onLog = { line -> CoreController.log("[ray] $line") },
                 onBalancer = { alive, total -> onXrayBalancer(alive, total) },
             ).getOrElse { error ->
-                if (!stopping && !userStopped) fatal("Xray: ${error.message ?: "не удалось запустить"}")
+                if (!stopping && !userStopped) fatal("Ray: ${error.message ?: "не удалось запустить"}")
                 return@thread
             }
             if (stopping || userStopped) {
@@ -1747,12 +1743,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 runCatching { session.launch.close() }
                 xraySession = null
                 if (stopping || userStopped) return@thread
-                fatal("Xray: ${opened.exceptionOrNull()?.message ?: "TUN не поднялся"}")
+                fatal("Ray: ${opened.exceptionOrNull()?.message ?: "TUN не поднялся"}")
                 return@thread
             }
             CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
-            CoreController.log("[xray] подключено · ${session.label}")
-            updateNotification("Xray · ${session.label} подключён")
+            CoreController.log("[ray] подключено · ${session.label}")
+            updateNotification("Ray · ${session.label} подключён")
             if (cfg.settings.probeEnabled && cfg.settings.autoProbeAfterConnect) {
                 ProbeRunner.runTor(session.launch.socksPort, session.launch.username, session.launch.password)
             }
@@ -1763,7 +1759,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun onXrayBalancer(alive: Int, total: Int) {
         if (xrayAlive == alive) return
         xrayAlive = alive
-        CoreController.log("[xray] рабочие ключи: $alive из $total")
+        CoreController.log("[ray] рабочие ключи: $alive из $total")
     }
 
     private fun openXrayTun(cfg: AppConfig, session: XraySession): Result<Unit> = synchronized(nativeLock) {
@@ -1774,7 +1770,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         val mtu = BASE_MTU
         val builder = Builder()
-            .setSession("FrameCraft Xray")
+            .setSession("FrameCraft Ray")
             .setMtu(mtu)
             .addAddress("198.18.0.1", 32)
         addTunDnsServers(builder, listOf("198.18.0.2"))
@@ -1818,7 +1814,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         hevOn = true
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
-        CoreController.log("[xray] TUN готов · MTU $mtu")
+        CoreController.log("[ray] TUN готов · MTU $mtu")
         startTorStats()
         Result.success(Unit)
     }
@@ -1832,7 +1828,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val current = xraySession ?: break
                 if (!current.launch.isAlive()) {
                     if (!stopping && !userStopped) {
-                        fatal("Xray: ${current.launch.lastError.ifBlank { "ядро остановилось" }}")
+                        fatal("Ray: ${current.launch.lastError.ifBlank { "ядро остановилось" }}")
                     }
                     break
                 }
@@ -1853,26 +1849,26 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 )
                 if (working != null) {
                     XrayStore(this).saveProbeIndex(working)
-                    CoreController.log("[xray] проверка соединения: переключение")
+                    CoreController.log("[ray] проверка соединения: переключение")
                     val switched = XrayRuntime.switchProbe(
                         this, current, working,
-                        onLog = { line -> CoreController.log("[xray] $line") },
+                        onLog = { line -> CoreController.log("[ray] $line") },
                         onBalancer = { alive, total -> onXrayBalancer(alive, total) },
                     )
                     if (switched.isFailure) {
-                        fatal("Xray: ${switched.exceptionOrNull()?.message ?: "проверка соединения недоступна"}")
+                        fatal("Ray: ${switched.exceptionOrNull()?.message ?: "проверка соединения недоступна"}")
                         break
                     }
                     xraySession = switched.getOrNull()
                     xrayProbeFailures = 0
-                    CoreController.log("[xray] проверка соединения обновлена")
+                    CoreController.log("[ray] проверка соединения обновлена")
                     continue
                 }
                 xrayProbeFailures++
-                CoreController.log("[xray] нет ответа через прокси · попытка $xrayProbeFailures")
+                CoreController.log("[ray] нет ответа через прокси · попытка $xrayProbeFailures")
                 if (xrayProbeFailures >= 2) {
                     xrayForceRefresh = true
-                    scheduleReconnect("Xray: соединения не отвечают", fast = true)
+                    scheduleReconnect("Ray: соединения не отвечают", fast = true)
                     break
                 }
             }

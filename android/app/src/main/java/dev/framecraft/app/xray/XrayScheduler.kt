@@ -18,6 +18,7 @@ data class XrayRefreshState(
 )
 
 object XrayScheduler {
+    const val FROZEN = true
     private const val JOB_ID = 7311
     private const val PERIOD_MS = 6L * 3_600_000L
 
@@ -37,6 +38,7 @@ object XrayScheduler {
         yandexProxy: Boolean,
     ): XrayRefreshResult = synchronized(runLock) {
         val appContext = context.applicationContext ?: context
+        if (FROZEN) return@synchronized XrayRefreshResult(XrayStore(appContext).load(), 0, 0, 0, false)
         val started = System.currentTimeMillis()
         _state.value = _state.value.copy(busy = true, lastAttemptMs = started, error = "")
         busy = true
@@ -71,7 +73,7 @@ object XrayScheduler {
         yandexProxy: Boolean,
         onDone: ((XrayRefreshResult) -> Unit)? = null,
     ) {
-        if (busy) {
+        if (FROZEN || busy) {
             onDone?.invoke(XrayRefreshResult(XrayStore(context).load(), 0, 0, 0, false))
             return
         }
@@ -90,6 +92,10 @@ object XrayScheduler {
         onDone: ((Boolean) -> Unit)? = null,
     ) {
         val cache = XrayStore(context).load()
+        if (FROZEN) {
+            onDone?.invoke(cache.nodes.any { it.group in groups })
+            return
+        }
         val now = System.currentTimeMillis()
         val stale = force || groups.any { cache.stale(it, now) }
         if (!stale) {
@@ -109,7 +115,7 @@ object XrayScheduler {
     fun applyAutoUpdate(context: Context, enabled: Boolean) {
         runCatching {
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
-            if (!enabled) {
+            if (FROZEN || !enabled) {
                 scheduler.cancel(JOB_ID)
                 return
             }

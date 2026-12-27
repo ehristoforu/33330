@@ -32,7 +32,7 @@ enum class LogCategory(val title: String) {
     DNS("DNS"),
     TOR("Tor"),
     BASE("Base"),
-    XRAY("Xray"),
+    XRAY("Ray"),
     TGPROXY("TG-прокси"),
     SCAN("Сканер"),
     SPEED("Скорость"),
@@ -193,7 +193,8 @@ object CoreController {
     }
 
     fun log(raw: String) {
-        val xrayLine = raw.trimStart().startsWith("[xray]", ignoreCase = true)
+        val trimmedRaw = raw.trimStart()
+        val xrayLine = trimmedRaw.startsWith("[xray]", ignoreCase = true) || trimmedRaw.startsWith("[ray]", ignoreCase = true)
         val clean = sanitize(if (xrayLine) XrayLogRedactor.redact(raw) else raw)
         val sev = classify(clean)
         val cat = classifyCategory(clean)
@@ -272,7 +273,7 @@ object CoreController {
             tag == "dns" || tag in dnsTags || lower.contains("dns-профил") -> LogCategory.DNS
             tag == "tor" || lower.startsWith("[err] tor") -> LogCategory.TOR
             tag == "base" || tag == "mode" || lower.startsWith("[err] base") || lower.startsWith("[err] mode") -> LogCategory.BASE
-            tag == "xray" || lower.startsWith("[err] xray") -> LogCategory.XRAY
+            tag == "xray" || tag == "ray" || lower.startsWith("[err] xray") || lower.startsWith("[err] ray") -> LogCategory.XRAY
             tag == "tg" || tag == "tgproxy" || tag == "tgsource" -> LogCategory.TGPROXY
             tag == "scan" || tag == "scanner" -> LogCategory.SCAN
             tag == "speed" -> LogCategory.SPEED

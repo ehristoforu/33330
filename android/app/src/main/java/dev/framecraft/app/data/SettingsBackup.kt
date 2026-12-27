@@ -54,9 +54,13 @@ object SettingsBackup {
         val activeId = incoming.activeId.takeIf { id -> profiles.any { it.id == id } }
             ?: current.activeId.takeIf { id -> profiles.any { it.id == id } }
             ?: profiles.firstOrNull()?.id.orEmpty()
+        val settings = incoming.settings.copy(
+            netMode = if (incoming.settings.netMode == "xray") "base" else incoming.settings.netMode,
+            xrayAutoUpdate = false,
+        )
         val merged = current.copy(
             activeId = activeId,
-            settings = incoming.settings,
+            settings = settings,
             profiles = profiles,
             managedHosts = managedHosts,
             bridgeSets = bridgeSets,
@@ -67,7 +71,7 @@ object SettingsBackup {
             managedHosts = managedHosts.size,
             bridgeSets = bridgeSets.size,
             subscriptions = subscriptions.size,
-            netMode = incoming.settings.netMode,
+            netMode = settings.netMode,
         )
         merged to summary
     }

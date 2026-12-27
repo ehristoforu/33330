@@ -62,7 +62,6 @@ import dev.framecraft.app.ui.screens.SettingsDialog
 import dev.framecraft.app.ui.screens.TgProxyTab
 import dev.framecraft.app.ui.screens.TorTab
 import dev.framecraft.app.ui.screens.TunnelTab
-import dev.framecraft.app.ui.screens.XrayTab
 import kotlin.math.abs
 
 private val allNavItems = listOf(
@@ -98,12 +97,11 @@ fun FrameCraftApp(
 
     val isAdmin = cfg.settings.interfaceRole != "user"
     val isBase = cfg.settings.netMode == "base"
-    val isXray = cfg.settings.netMode == "xray"
     val isDns = cfg.settings.netMode == "dns"
     val netMode = cfg.settings.netMode
     val activeNavItems = remember(isAdmin, netMode) {
         val modeHidden = when (netMode) {
-            "base", "xray" -> setOf(1, 2)
+            "base" -> setOf(1, 2)
             "tor", "dns" -> setOf(1)
             else -> emptySet()
         }
@@ -287,13 +285,6 @@ fun FrameCraftApp(
                                 vm = vm,
                                 onConnect = ::handleConnect,
                                 onDisconnect = onDisconnect,
-                            )
-                        } else if (isXray) {
-                            XrayTab(
-                                vm = vm,
-                                onConnect = ::handleConnect,
-                                onDisconnect = onDisconnect,
-                                onOpenRouting = { selectedTab = 3 },
                             )
                         } else if (isDns) {
                             DnsTab(

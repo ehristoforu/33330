@@ -63,9 +63,9 @@ object XrayRunner {
         return runCatching {
             stop()
             val binary = File(context.applicationInfo.nativeLibraryDir, "libframecraft_xray.so")
-            require(binary.exists()) { "модуль Xray не найден" }
+            require(binary.exists()) { "модуль Ray не найден" }
             val dir = File(context.noBackupFilesDir, "xray/run-${System.nanoTime()}")
-            require(dir.mkdirs() || dir.isDirectory) { "не удалось создать каталог Xray" }
+            require(dir.mkdirs() || dir.isDirectory) { "не удалось создать каталог Ray" }
             runCatching { dir.setReadable(false, false); dir.setWritable(false, false); dir.setExecutable(false, false); dir.setReadable(true, true); dir.setWritable(true, true); dir.setExecutable(true, true) }
             val singBoxFile = File(dir, "singbox.json")
             singBoxFile.writeText(config.singBoxJson, Charsets.UTF_8)
@@ -103,7 +103,7 @@ object XrayRunner {
                 if (process.isAlive) {
                     runCatching { process.waitFor(200, TimeUnit.MILLISECONDS) }
                 }
-                if (errorRef.get().isBlank()) errorRef.set("ядро Xray остановилось")
+                if (errorRef.get().isBlank()) errorRef.set("ядро Ray остановилось")
             }
             active = launch
             launch

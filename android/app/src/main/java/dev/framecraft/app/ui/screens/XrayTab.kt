@@ -81,10 +81,10 @@ fun XrayTab(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AppScreenHeader(title = "Xray", subtitle = summary)
+        AppScreenHeader(title = "Ray", subtitle = summary)
 
         ConnectionHeroCard(
-            title = "Xray",
+            title = "Ray",
             subtitle = heroSubtitle,
             statusLabel = stateLabel,
             statusTone = stateTone,
@@ -96,7 +96,7 @@ fun XrayTab(
                 core.connected -> "Отключить"
                 core.running -> "Отменить"
                 cooldown > 0 -> "Подождите $cooldown с"
-                else -> "Подключить Xray"
+                else -> "Подключить Ray"
             },
             primaryEnabled = running || cooldown == 0,
             primaryIcon = if (running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
