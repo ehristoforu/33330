@@ -59,10 +59,10 @@ func newDNSResolver(cfg *Config, e *Engine) *dnsResolver {
 		seen[s] = true
 		list = append(list, s)
 	}
-	for _, s := range publicDNS {
+	for _, s := range cfg.DNSServers {
 		add(s)
 	}
-	for _, s := range cfg.DNSServers {
+	for _, s := range publicDNS {
 		add(s)
 	}
 	if len(list) == 0 {
@@ -335,6 +335,11 @@ func (d *dnsResolver) resolveEncrypted(query []byte, q dnsQuestion, hasQuestion 
 	}
 	if hasQuestion && isRussianDomesticDomain(q.name) {
 		if resp, err := d.raceDoH(d.e.ctx, query, dohRuPool, 2200*time.Millisecond); err == nil {
+			return resp, nil
+		}
+	}
+	if ep, ok := customDoHEndpoint(d.cfg); ok && !d.isDoHPenalized(ep) {
+		if resp, err := d.raceDoH(d.e.ctx, query, []dohEndpoint{ep}, 1500*time.Millisecond); err == nil {
 			return resp, nil
 		}
 	}

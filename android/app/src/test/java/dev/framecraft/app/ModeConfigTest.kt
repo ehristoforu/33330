@@ -4,6 +4,7 @@ import dev.framecraft.app.connect.AwgJunk
 import dev.framecraft.app.connect.AwgParams
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
+import dev.framecraft.app.connect.DnsCatalog
 import dev.framecraft.app.connect.MasqueSmartDns
 import dev.framecraft.app.connect.ParsedVpnConfig
 import dev.framecraft.app.connect.VpnConfigParser
@@ -41,6 +42,11 @@ class ModeConfigTest {
         assertEquals("https://dns.google/dns-query", BaseModeCatalog.dnsUrlFor("google"))
         assertEquals(listOf("8.8.8.8", "8.8.4.4"), BaseModeCatalog.dnsServersFor("google"))
         assertEquals(listOf("1.1.1.1", "1.0.0.1"), BaseModeCatalog.dnsServersFor("auto"))
+        assertEquals("https://d.webshiftvpn.ru/dns-query", BaseModeCatalog.dnsUrlFor("webshift"))
+        assertEquals(listOf("31.31.207.68"), BaseModeCatalog.dnsServersFor("webshift"))
+        assertEquals("https://dns.dns-ai.ru/dns-query", DnsCatalog.dohFor("dnsai"))
+        assertEquals("https://dns.wlrus.cfd/dns-query", DnsCatalog.dohFor("wlrus"))
+        assertEquals("auto", DnsCatalog.normalize("unknown"))
     }
 
     @Test
@@ -261,10 +267,31 @@ class ModeConfigTest {
         val smart = JSONObject(WarpEngine.buildMasqueConfig(AppSettings(masqueSmartDns = true), identity))
         assertEquals("selective", smart.getString("dnsMode"))
         assertEquals("custom", smart.getString("dnsPreset"))
+        assertEquals("https://d.webshiftvpn.ru/dns-query", smart.getString("customDnsEndpoint"))
         assertEquals("game_auto", smart.getString("gamesDnsPreset"))
         assertEquals(2, smart.getJSONArray("enabledDnsCategories").length())
         assertTrue(smart.getJSONArray("customSmartDomains").length() > 20)
         assertEquals("nullsproxy", smart.getJSONArray("domainRules").getJSONObject(0).getString("target"))
+        val aiCustom = JSONObject(
+            WarpEngine.buildMasqueConfig(
+                AppSettings(masqueSmartDns = true, masqueDnsCategories = "ai", smartDnsProvider = "dnsai"),
+                identity,
+            ),
+        )
+        assertEquals("https://dns.dns-ai.ru/dns-query", aiCustom.getString("customDnsEndpoint"))
+        val ownDoh = JSONObject(
+            WarpEngine.buildMasqueConfig(
+                AppSettings(
+                    masqueSmartDns = true,
+                    masqueDnsCategories = "music",
+                    smartDnsProvider = "custom",
+                    smartDnsCustomUrl = "https://dns.example.org/dns-query",
+                ),
+                identity,
+            ),
+        )
+        assertEquals("https://dns.example.org/dns-query", ownDoh.getString("customDnsEndpoint"))
+        assertTrue(ownDoh.getJSONArray("customSmartDomains").length() > 10)
         assertTrue(MasqueSmartDns.usesVirtualDns(AppSettings(masqueSmartDns = true)))
         assertEquals("games,social", MasqueSmartDns.toggleCategory("ai,games", "ai").let { MasqueSmartDns.toggleCategory(it, "social") })
         val customSmart = JSONObject(
@@ -303,6 +330,8 @@ class ModeConfigTest {
             masqueSmartDns = true,
             masqueDnsCategories = "ai,games",
             masqueSmartDomains = "example.org",
+            smartDnsProvider = "wlrus",
+            smartDnsCustomUrl = "https://dns.example.org/dns-query",
             modeAutoResult = "awg",
             modeAutoReason = "Проверка каналов",
         )
@@ -324,6 +353,8 @@ class ModeConfigTest {
         assertTrue(back.masqueSmartDns)
         assertEquals("ai,games", back.masqueDnsCategories)
         assertEquals("example.org", back.masqueSmartDomains)
+        assertEquals("wlrus", back.smartDnsProvider)
+        assertEquals("https://dns.example.org/dns-query", back.smartDnsCustomUrl)
         assertEquals("awg", back.modeAutoResult)
         assertEquals("Проверка каналов", back.modeAutoReason)
 
@@ -336,6 +367,8 @@ class ModeConfigTest {
                     .put("awgI1Preset", "bogus")
                     .put("masqueTransport", "bogus")
                     .put("masqueDnsCategories", "ai,bogus,games")
+                    .put("smartDnsProvider", "bogus")
+                    .put("smartDnsCustomUrl", "ftp://bad")
                     .put("warpDnsPreset", "bogus")),
         ).settings
         assertEquals("base", sanitized.baseMode)
@@ -345,6 +378,8 @@ class ModeConfigTest {
         assertEquals("auto", sanitized.masqueTransport)
         assertEquals("auto", sanitized.warpDnsPreset)
         assertEquals("ai,games", sanitized.masqueDnsCategories)
+        assertEquals("webshift", sanitized.smartDnsProvider)
+        assertEquals("", sanitized.smartDnsCustomUrl)
         listOf("warp", "awg", "autowarp").forEach { legacy ->
             val migrated = AppConfig.fromJson(
                 JSONObject().put("settings", JSONObject().put("baseMode", legacy)),

@@ -1359,6 +1359,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (settings.engineHrr) args += "--hrr"
         if (settings.engineDnsNoFallback) args += "--dns-no-fallback"
         if (settings.blockIPv6) args += "--no-ipv6"
+        if (settings.warpDnsPreset != "auto") {
+            val servers = dev.framecraft.app.connect.DnsCatalog.optionalServersFor(settings.warpDnsPreset)
+            if (servers.isNotEmpty()) args += listOf("--dns-servers", servers.joinToString(","))
+            val doh = dev.framecraft.app.connect.DnsCatalog.dohFor(settings.warpDnsPreset)
+            val dohIp = dev.framecraft.app.connect.DnsCatalog.dohIpFor(settings.warpDnsPreset)
+            if (doh.isNotBlank() && dohIp.isNotBlank()) {
+                args += listOf("--doh-url", doh, "--doh-ip", dohIp)
+            }
+        }
         if (settings.engineAiDnsIp.isNotBlank()) args += listOf("--ai-dns-ip", settings.engineAiDnsIp)
         if (settings.engineGameDnsIp.isNotBlank()) args += listOf("--game-dns-ip", settings.engineGameDnsIp)
         if (settings.engineYoutubeProxyIp.isNotBlank()) args += listOf("--youtube-proxy-ip", settings.engineYoutubeProxyIp)

@@ -1,5 +1,6 @@
 package dev.framecraft.app.data
 
+import dev.framecraft.app.connect.DnsCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -151,12 +152,22 @@ object LegacyBackupImport {
             next = next.copy(awgI1Preset = mapped)
             count++
         }
-        val dnsPreset = settings.optString("warpDnsPreset", "").ifBlank { settings.optString("warp_dns_preset", "") }.trim()
+        val dnsPreset = settings.optString("warpDnsPreset", "").ifBlank { settings.optString("warp_dns_preset", "") }.trim().lowercase()
         if (dnsPreset.isNotEmpty()) {
-            val mapped = if (dnsPreset in setOf("auto", "cloudflare", "google", "adguard", "quad9", "yandex", "comss")) {
-                dnsPreset
-            } else if (dnsPreset in setOf("malw", "xbox", "astracat")) "comss" else "auto"
+            val mapped = when {
+                dnsPreset == "auto" -> "auto"
+                dnsPreset in setOf("xbox", "astracat") -> "comss"
+                DnsCatalog.normalize(dnsPreset) != "auto" -> dnsPreset
+                dnsPreset == "malw" -> "malw"
+                else -> "auto"
+            }
             next = next.copy(warpDnsPreset = mapped)
+            count++
+        }
+        val smartProvider = settings.optString("smartDnsProvider", "").ifBlank { settings.optString("dnsProvider", "") }.trim().lowercase()
+        val smartKnown = DnsCatalog.smartProviders.map { it.key } + "custom"
+        if (smartProvider in smartKnown) {
+            next = next.copy(smartDnsProvider = smartProvider)
             count++
         }
         val transport = settings.optString("masqueTransport", "").trim().lowercase()

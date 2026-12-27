@@ -192,6 +192,8 @@ type Config struct {
 	TunSock           string
 	MTU               int
 	DNSServers        []string
+	DoHURL            string
+	DoHIP             string
 	WarpConfig        string
 	WarpSplitDomains  []string
 	WarpBypassDomains []string

@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.connect.BaseModeCatalog
+import dev.framecraft.app.connect.DnsCatalog
 import dev.framecraft.app.connect.MasqueSmartDns
 import dev.framecraft.app.connect.ParsedVpnConfig
 import dev.framecraft.app.connect.PresetOption
@@ -178,6 +179,24 @@ internal fun ModeAdvancedSettings(
                 onChange = { v -> onSave { it.copy(masqueSmartDns = v) } },
             )
             if (settings.masqueSmartDns) {
+                ModeSectionLabel("DNS для выбранных сервисов")
+                ChipRow(
+                    DnsCatalog.smartProviders.map { PresetOption(it.key, it.label) } + PresetOption("custom", "Свой"),
+                    DnsCatalog.normalizeSmart(settings.smartDnsProvider),
+                    enabled,
+                ) { key ->
+                    onSave { it.copy(smartDnsProvider = key) }
+                }
+                if (DnsCatalog.normalizeSmart(settings.smartDnsProvider) == "custom") {
+                    OutlinedTextField(
+                        value = settings.smartDnsCustomUrl,
+                        onValueChange = { v -> onSave { it.copy(smartDnsCustomUrl = v.trim().take(256)) } },
+                        enabled = enabled,
+                        label = { Text("DoH-адрес (https://...)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 ModeSectionLabel("Категории")
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

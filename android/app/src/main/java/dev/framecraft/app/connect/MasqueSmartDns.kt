@@ -7,7 +7,6 @@ import org.json.JSONObject
 data class SmartDnsCategory(val key: String, val label: String)
 
 object MasqueSmartDns {
-    private const val DEFAULT_AI_TARGET = "https://cloudflare-dns.com/dns-query"
     private val allowedCategories = listOf("ai", "games", "music", "social", "work_dev")
 
     val categories = listOf(
@@ -18,7 +17,7 @@ object MasqueSmartDns {
         SmartDnsCategory("work_dev", "Работа"),
     )
 
-    private val extraAiDomains = listOf(
+    private val aiDomains = listOf(
         "geller-pa.googleapis.com",
         "signaler-pa.googleapis.com",
         "waa-pa.googleapis.com",
@@ -43,6 +42,22 @@ object MasqueSmartDns {
         "perplexity.ai",
         "copilot.microsoft.com",
         "sydney.bing.com",
+        "huggingface.co",
+        "hf.co",
+        "mistral.ai",
+        "deepseek.com",
+        "chat.deepseek.com",
+        "poe.com",
+        "character.ai",
+        "midjourney.com",
+        "suno.com",
+        "runwayml.com",
+        "elevenlabs.io",
+        "meta.ai",
+        "lmarena.ai",
+        "together.ai",
+        "groq.com",
+        "openrouter.ai",
     )
 
     private val supercellDomains = listOf(
@@ -60,6 +75,93 @@ object MasqueSmartDns {
         "haydaygame.com",
         "boombeach.com",
     )
+
+    private val musicDomains = listOf(
+        "spotify.com",
+        "scdn.co",
+        "spotifycdn.com",
+        "soundcloud.com",
+        "sndcdn.com",
+        "deezer.com",
+        "dzcdn.net",
+        "tidal.com",
+        "music.apple.com",
+        "music.youtube.com",
+        "qobuz.com",
+        "audiomack.com",
+        "pandora.com",
+    )
+
+    private val socialDomains = listOf(
+        "instagram.com",
+        "cdninstagram.com",
+        "facebook.com",
+        "fbcdn.net",
+        "messenger.com",
+        "whatsapp.com",
+        "whatsapp.net",
+        "telegram.org",
+        "t.me",
+        "x.com",
+        "twitter.com",
+        "twimg.com",
+        "tiktok.com",
+        "tiktokcdn.com",
+        "threads.net",
+        "bsky.app",
+        "bsky.social",
+        "reddit.com",
+        "redd.it",
+        "discord.com",
+        "discordapp.com",
+        "discord.gg",
+        "linkedin.com",
+        "snapchat.com",
+        "pinterest.com",
+        "tumblr.com",
+        "mastodon.social",
+    )
+
+    private val workDomains = listOf(
+        "github.com",
+        "githubusercontent.com",
+        "githubassets.com",
+        "gitlab.com",
+        "bitbucket.org",
+        "docker.com",
+        "docker.io",
+        "npmjs.org",
+        "pypi.org",
+        "crates.io",
+        "nuget.org",
+        "maven.org",
+        "gradle.org",
+        "vercel.com",
+        "netlify.com",
+        "cloudflare.com",
+        "figma.com",
+        "notion.so",
+        "slack.com",
+        "linear.app",
+        "atlassian.com",
+        "bitwarden.com",
+        "1password.com",
+        "lastpass.com",
+        "proton.me",
+        "jetbrains.com",
+        "stackoverflow.com",
+        "huggingface.co",
+        "colab.research.google.com",
+    )
+
+    private fun domainsFor(category: String): List<String> = when (category) {
+        "ai" -> aiDomains
+        "games" -> supercellDomains
+        "music" -> musicDomains
+        "social" -> socialDomains
+        "work_dev" -> workDomains
+        else -> emptyList()
+    }
 
     fun selectedCategories(settings: AppSettings): List<String> =
         settings.masqueDnsCategories.split(',')
@@ -89,12 +191,24 @@ object MasqueSmartDns {
     fun usesVirtualDns(settings: AppSettings): Boolean =
         BaseModeCatalog.dnsUrlFor(settings.warpDnsPreset).isNotBlank() || smartActive(settings)
 
+    fun smartTarget(settings: AppSettings): String =
+        DnsCatalog.smartTarget(settings.smartDnsProvider, settings.smartDnsCustomUrl)
+
+    private fun categoryDomainRules(cats: List<String>, target: String): List<JSONObject> {
+        val domains = LinkedHashSet<String>()
+        cats.filter { it != "games" }.forEach { cat ->
+            if (cat == "ai") domains.addAll(aiDomains) else domains.addAll(domainsFor(cat))
+        }
+        return domains.map { domain -> JSONObject().put("domain", domain).put("target", target) }
+    }
+
     fun apply(obj: JSONObject, settings: AppSettings) {
         val providerUrl = BaseModeCatalog.dnsUrlFor(settings.warpDnsPreset)
         val cats = if (settings.masqueSmartDns) selectedCategories(settings) else emptyList()
         val aiEnabled = settings.masqueSmartDns && "ai" in cats
         val gamesEnabled = settings.masqueSmartDns && "games" in cats
         val custom = if (settings.masqueSmartDns) customDomains(settings) else emptyList()
+        val aiTarget = smartTarget(settings)
         val rules = ArrayList<JSONObject>()
         if (gamesEnabled) {
             supercellDomains.forEach { domain ->
@@ -102,10 +216,8 @@ object MasqueSmartDns {
             }
         }
         if (providerUrl.isNotBlank()) {
-            if (aiEnabled) {
-                extraAiDomains.forEach { domain ->
-                    rules += JSONObject().put("domain", domain).put("target", DEFAULT_AI_TARGET)
-                }
+            if (settings.masqueSmartDns && cats.isNotEmpty()) {
+                rules += categoryDomainRules(cats, aiTarget)
             }
             obj.put("dnsMode", "full_custom")
             obj.put("dnsPreset", "custom")
@@ -123,12 +235,18 @@ object MasqueSmartDns {
             return
         }
         val smartList = ArrayList<String>()
-        if (aiEnabled) smartList.addAll(extraAiDomains)
+        cats.forEach { cat ->
+            if (cat != "games") {
+                domainsFor(cat).forEach { domain ->
+                    if (domain !in smartList) smartList.add(domain)
+                }
+            }
+        }
         custom.forEach { if (it !in smartList) smartList.add(it) }
         obj.put("dnsMode", "selective")
-        if (aiEnabled) {
+        if (cats.any { it != "games" }) {
             obj.put("dnsPreset", "custom")
-            obj.put("customDnsEndpoint", DEFAULT_AI_TARGET)
+            obj.put("customDnsEndpoint", aiTarget)
         }
         if (gamesEnabled) obj.put("gamesDnsPreset", "game_auto")
         if (cats.isNotEmpty()) obj.put("enabledDnsCategories", JSONArray(cats))

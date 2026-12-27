@@ -9,7 +9,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -19,6 +21,32 @@ type dohEndpoint struct {
 	path string
 	ip   string
 	port int
+}
+
+func customDoHEndpoint(cfg *Config) (dohEndpoint, bool) {
+	if cfg == nil {
+		return dohEndpoint{}, false
+	}
+	raw := strings.TrimSpace(cfg.DoHURL)
+	ip := strings.TrimSpace(cfg.DoHIP)
+	if raw == "" || ip == "" || net.ParseIP(ip) == nil {
+		return dohEndpoint{}, false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Hostname() == "" {
+		return dohEndpoint{}, false
+	}
+	path := u.RequestURI()
+	if path == "" || path == "/" {
+		path = "/dns-query"
+	}
+	ep := dohEndpoint{host: u.Hostname(), path: path, ip: ip}
+	if port := u.Port(); port != "" {
+		if v, err := strconv.Atoi(port); err == nil && v > 0 && v < 65536 {
+			ep.port = v
+		}
+	}
+	return ep, true
 }
 
 func dohEndpointAddr(ep dohEndpoint, overridePort int) string {

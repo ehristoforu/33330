@@ -191,6 +191,28 @@ func ParseConfig(args []string) (*Config, error) {
 			cfg.DNSServers = splitList(strings.TrimPrefix(tok, "--dns-servers="))
 			continue
 		}
+		if tok == "--doh-url" || tok == "-doh-url" {
+			if i+1 < len(args) {
+				i++
+				cfg.DoHURL = strings.TrimSpace(args[i])
+			}
+			continue
+		}
+		if strings.HasPrefix(tok, "--doh-url=") {
+			cfg.DoHURL = strings.TrimSpace(strings.TrimPrefix(tok, "--doh-url="))
+			continue
+		}
+		if tok == "--doh-ip" || tok == "-doh-ip" {
+			if i+1 < len(args) {
+				i++
+				cfg.DoHIP = strings.TrimSpace(args[i])
+			}
+			continue
+		}
+		if strings.HasPrefix(tok, "--doh-ip=") {
+			cfg.DoHIP = strings.TrimSpace(strings.TrimPrefix(tok, "--doh-ip="))
+			continue
+		}
 		if strings.HasPrefix(tok, "--") {
 			name, val, hasVal := splitLong(tok)
 			name = canonicalLongName(name)

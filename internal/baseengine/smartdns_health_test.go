@@ -188,3 +188,28 @@ func TestCustomDoHPortFlagsAndExchange(t *testing.T) {
 		t.Fatal("doh response answers missing")
 	}
 }
+
+func TestCustomDoHConfigFlags(t *testing.T) {
+	cfg, err := ParseConfig([]string{
+		"--dns-servers", "31.31.207.68,95.85.240.254",
+		"--doh-url", "https://d.webshiftvpn.ru/dns-query",
+		"--doh-ip=31.31.207.68",
+	})
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(cfg.DNSServers) != 2 || cfg.DNSServers[0] != "31.31.207.68" {
+		t.Fatalf("servers = %v", cfg.DNSServers)
+	}
+	ep, ok := customDoHEndpoint(cfg)
+	if !ok {
+		t.Fatal("custom endpoint not parsed")
+	}
+	if ep.host != "d.webshiftvpn.ru" || ep.path != "/dns-query" || ep.ip != "31.31.207.68" {
+		t.Fatalf("endpoint = %+v", ep)
+	}
+	ep, ok = customDoHEndpoint(&Config{DoHURL: "http://bad.example/dns-query", DoHIP: "1.2.3.4"})
+	if ok {
+		t.Fatalf("http endpoint accepted: %+v", ep)
+	}
+}

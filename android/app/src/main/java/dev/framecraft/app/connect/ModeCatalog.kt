@@ -151,15 +151,10 @@ object BaseModeCatalog {
     fun aetherScanLabel(key: String): String =
         aetherScans.firstOrNull { it.key == normalizeAetherScan(key) }?.label ?: "Обычно"
 
-    val dnsPresets = listOf(
-        PresetOption("auto", "Авто"),
-        PresetOption("cloudflare", "Cloudflare"),
-        PresetOption("google", "Google"),
-        PresetOption("adguard", "AdGuard"),
-        PresetOption("quad9", "Quad9"),
-        PresetOption("yandex", "Яндекс"),
-        PresetOption("comss", "Comss"),
-    )
+    val dnsPresets = listOf(PresetOption("auto", "Авто")) +
+        DnsCatalog.selectableDns
+            .filter { it.doh.isNotBlank() || it.plain.isNotEmpty() }
+            .map { PresetOption(it.key, it.label) }
 
     val protonProtocols = listOf(
         PresetOption("auto", "Авто"),
@@ -223,22 +218,7 @@ object BaseModeCatalog {
         else -> ""
     }
 
-    fun dnsUrlFor(key: String): String = when (key) {
-        "cloudflare" -> "https://cloudflare-dns.com/dns-query"
-        "google" -> "https://dns.google/dns-query"
-        "adguard" -> "https://dns.adguard-dns.com/dns-query"
-        "quad9" -> "https://dns.quad9.net/dns-query"
-        "yandex" -> "https://dns.yandex.net/dns-query"
-        "comss" -> "https://dns.comss.one/dns-query"
-        else -> ""
-    }
+    fun dnsUrlFor(key: String): String = DnsCatalog.dohFor(key)
 
-    fun dnsServersFor(key: String): List<String> = when (key) {
-        "google" -> listOf("8.8.8.8", "8.8.4.4")
-        "adguard" -> listOf("94.140.14.14", "94.140.15.15")
-        "quad9" -> listOf("9.9.9.9", "149.112.112.112")
-        "yandex" -> listOf("77.88.8.8", "77.88.8.1")
-        "comss" -> listOf("83.220.169.155", "212.92.54.54")
-        else -> listOf("1.1.1.1", "1.0.0.1")
-    }
+    fun dnsServersFor(key: String): List<String> = DnsCatalog.serversFor(key)
 }

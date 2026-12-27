@@ -48,8 +48,11 @@ object ProtonConfigBuilder {
     fun addressV6(settings: AppSettings): String =
         if (settings.protonIpv6 && !settings.warpIpv4Only) ADDRESS_V6 else ""
 
-    fun dnsServers(settings: AppSettings): List<String> =
-        if (addressV6(settings).isNotEmpty()) listOf(DNS_V4, DNS_V6) else listOf(DNS_V4)
+    fun dnsServers(settings: AppSettings): List<String> {
+        val custom = DnsCatalog.optionalServersFor(settings.warpDnsPreset)
+        if (custom.isNotEmpty()) return custom
+        return if (addressV6(settings).isNotEmpty()) listOf(DNS_V4, DNS_V6) else listOf(DNS_V4)
+    }
 
     fun mtu(settings: AppSettings): Int = settings.protonMtu.coerceIn(576, 1500)
 

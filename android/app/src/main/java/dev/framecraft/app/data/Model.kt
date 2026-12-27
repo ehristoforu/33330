@@ -1,5 +1,6 @@
 package dev.framecraft.app.data
 
+import dev.framecraft.app.connect.DnsCatalog
 import dev.framecraft.app.xray.XrayCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -361,6 +362,8 @@ data class AppSettings(
     val masqueSmartDns: Boolean = false,
     val masqueDnsCategories: String = "ai,games",
     val masqueSmartDomains: String = "",
+    val smartDnsProvider: String = DnsCatalog.DEFAULT_SMART_PROVIDER,
+    val smartDnsCustomUrl: String = "",
     val engineRaceGroups: Boolean = false,
     val engineHrr: Boolean = false,
     val engineDnsNoFallback: Boolean = false,
@@ -564,6 +567,8 @@ data class AppConfig(
             put("masqueSmartDns", settings.masqueSmartDns)
             put("masqueDnsCategories", settings.masqueDnsCategories)
             put("masqueSmartDomains", settings.masqueSmartDomains)
+            put("smartDnsProvider", settings.smartDnsProvider)
+            put("smartDnsCustomUrl", settings.smartDnsCustomUrl)
             put("engineRaceGroups", settings.engineRaceGroups)
             put("engineHrr", settings.engineHrr)
             put("engineDnsNoFallback", settings.engineDnsNoFallback)
@@ -804,9 +809,7 @@ data class AppConfig(
                         if (it in setOf("auto", "http3", "http2")) it else "auto"
                     },
                     masqueSni = s.optString("masqueSni", "").trim().take(253),
-                    warpDnsPreset = s.optString("warpDnsPreset", "auto").let {
-                        if (it in setOf("auto", "cloudflare", "google", "adguard", "quad9", "yandex", "comss")) it else "auto"
-                    },
+                    warpDnsPreset = DnsCatalog.normalize(s.optString("warpDnsPreset", "auto")),
                     hybridWarpFallback = s.optBoolean("hybridWarpFallback", true),
                     hybridWarpSplit = s.optBoolean("hybridWarpSplit", true),
                     hybridYoutubeWarp = s.optBoolean("hybridYoutubeWarp", true),
@@ -820,6 +823,8 @@ data class AppConfig(
                         .distinct()
                         .joinToString(","),
                     masqueSmartDomains = s.optString("masqueSmartDomains", "").trim().take(1024),
+                    smartDnsProvider = DnsCatalog.normalizeSmart(s.optString("smartDnsProvider", DnsCatalog.DEFAULT_SMART_PROVIDER)),
+                    smartDnsCustomUrl = DnsCatalog.customSmartUrl(s.optString("smartDnsCustomUrl", "")),
                     engineRaceGroups = s.optBoolean("engineRaceGroups", false),
                     engineHrr = s.optBoolean("engineHrr", false),
                     engineDnsNoFallback = s.optBoolean("engineDnsNoFallback", false),
