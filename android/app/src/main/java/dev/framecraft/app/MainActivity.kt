@@ -66,12 +66,7 @@ class MainActivity : ComponentActivity() {
         dev.framecraft.app.base.TgProxyService.ensureStarted(this)
         setContent {
             val cfg by vm.cfg.collectAsStateWithLifecycle()
-            FrameCraftTheme(
-                themeMode = cfg.settings.theme,
-                themeColor = cfg.settings.themeColor,
-                colorStyle = cfg.settings.themeStyle,
-                pureBlack = cfg.settings.pureBlack,
-            ) {
+            FrameCraftTheme(themeMode = cfg.settings.theme) {
                 CompositionLocalProvider(LocalShowHints provides cfg.settings.showHints) {
                     FrameCraftApp(
                         vm = vm,

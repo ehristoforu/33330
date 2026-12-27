@@ -77,23 +77,20 @@ object FrameCraftColors {
 
 @Composable
 fun FrameCraftTheme(
-    themeMode: String = "system",
-    themeColor: Long = FrameCraftPalette.DEFAULT_COLOR,
-    colorStyle: String = "vivid",
-    pureBlack: Boolean = false,
+    themeMode: String = "dark",
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (themeMode) {
-        "dark" -> true
         "light" -> false
-        else -> isSystemInDarkTheme()
+        "system" -> isSystemInDarkTheme()
+        else -> true
     }
-    val colorScheme = remember(themeColor, darkTheme, colorStyle, pureBlack) {
+    val colorScheme = remember(darkTheme) {
         frameCraftColorScheme(
-            seedColor = Color(FrameCraftPalette.normalizeColor(themeColor).toInt()),
+            seedColor = Color(FrameCraftPalette.DEFAULT_COLOR.toInt()),
             dark = darkTheme,
-            colorStyle = colorStyle,
-            pureBlack = pureBlack,
+            colorStyle = "monochrome",
+            pureBlack = false,
         )
     }
     val view = LocalView.current

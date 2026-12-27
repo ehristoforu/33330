@@ -277,11 +277,11 @@ fun SplitTunnel.toJson() = JSONObject().apply {
     put("domains", JSONArray(domains))
 }
 data class AppSettings(
-    val theme: String = "system", // system|light|dark
+    val theme: String = "dark", // system|light|dark
     val palette: String = "indigo", // indigo|forest|espresso|mono
     val dynamicColor: Boolean = false,
     val themeColor: Long = 0xFFF44847L,
-    val themeStyle: String = "vivid",
+    val themeStyle: String = "monochrome",
     val pureBlack: Boolean = false,
     val interfaceRole: String = "admin", // admin|user
     val showHints: Boolean = false,
@@ -695,14 +695,14 @@ data class AppConfig(
                 version = 8,
                 activeId = o.optString("activeId"),
                 settings = AppSettings(
-                    theme = s.optString("theme", "system"),
+                    theme = s.optString("theme", "dark"),
                     palette = palette,
                     dynamicColor = s.optBoolean("dynamicColor", false),
                     themeColor = dev.framecraft.app.ui.theme.FrameCraftPalette.normalizeColor(
                         s.optLong("themeColor", dev.framecraft.app.ui.theme.FrameCraftPalette.DEFAULT_COLOR),
                     ),
                     themeStyle = dev.framecraft.app.ui.theme.FrameCraftPalette.normalizeStyle(
-                        s.optString("themeStyle", "vivid"),
+                        s.optString("themeStyle", "monochrome"),
                     ),
                     pureBlack = s.optBoolean("pureBlack", false),
                     interfaceRole = s.optString("interfaceRole", "admin"),

@@ -144,7 +144,7 @@ fun ExceptionsTab(vm: AppViewModel) {
         AppScreenHeader(
             showTitle = false,
             title = "Маршрутизация",
-            subtitle = "Приложения, IP и домены мимо туннеля",
+            subtitle = "",
         ) {
             TextButton(onClick = {
                 exportSplitToClipboard(ctx, routing)

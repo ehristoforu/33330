@@ -74,7 +74,7 @@ fun DnsScanPanel(
     val canStart = manualServers.isNotEmpty() && !scan.running
 
     AppSectionCard(
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(

@@ -34,7 +34,7 @@ fun DnsAutoModeCard(
     onSelect: (Boolean) -> Unit,
 ) {
     AppSectionCard(
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
@@ -73,7 +73,7 @@ fun DnsAutoCard(
     val profiles = remember(cache.keys) { DnsAutoKeys.profiles(cache.keys) }
     val age = ageLabel(cache.fetchedAtMs)
     AppSectionCard(
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

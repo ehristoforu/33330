@@ -53,7 +53,7 @@ fun DnsMainPanel(
         DnsAutoCard(vm = vm, cfg = cfg, router = router)
     } else {
         AppSectionCard(
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -94,7 +94,7 @@ fun DnsMainPanel(
             }
         }
         AppSectionCard(
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
@@ -134,7 +134,7 @@ fun DnsMainPanel(
 @Composable
 private fun DnsSpeedCard(speedMode: String, onSelect: (String) -> Unit) {
     AppSectionCard(
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
@@ -166,7 +166,7 @@ private fun DnsProxyCard(vm: AppViewModel, cfg: AppConfig) {
     var portText by remember(s.dnsHttpProxyPort) { mutableStateOf(s.dnsHttpProxyPort.toString()) }
     val active = LocalHttpProxy.isRunning() && LocalHttpProxy.port == s.dnsHttpProxyPort
     AppSectionCard(
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

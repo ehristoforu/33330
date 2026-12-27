@@ -405,7 +405,7 @@ fun NativeProfileEditorDialog(
                     OutlinedButton(
                         onClick = { vm.saveProfile(builtProfile()); onDismiss() },
                         shape = AppShapes.all(14.dp),
-                        modifier = Modifier.weight(1f).height(50.dp),
+                        modifier = Modifier.weight(1f).height(44.dp),
                     ) { Text("Сохранить", fontWeight = FontWeight.SemiBold) }
                     Button(
                         onClick = {
@@ -415,7 +415,7 @@ fun NativeProfileEditorDialog(
                             onDismiss()
                         },
                         shape = AppShapes.all(14.dp),
-                        modifier = Modifier.weight(1f).height(50.dp),
+                        modifier = Modifier.weight(1f).height(44.dp),
                     ) { Text("Активировать", fontWeight = FontWeight.Medium) }
                 }
             }

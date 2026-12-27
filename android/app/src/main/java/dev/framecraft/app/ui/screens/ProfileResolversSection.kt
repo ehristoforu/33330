@@ -59,7 +59,7 @@ internal fun ProfileResolversSection(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (dnsProfiles.isEmpty()) {
-            AppSectionCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
+            AppSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
                 Text("DNS-профили", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 HintText("Импортируйте DNS-ключ (например soar://, cottendns://, stormdns://) — пресет резолверов создастся автоматически.")
             }
@@ -81,7 +81,7 @@ internal fun ProfileResolversSection(
                 }
             },
         )
-        AppSectionCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AppSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Проверка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             Text(
                 if (selectedProfile == null) "Выберите DNS-профиль"

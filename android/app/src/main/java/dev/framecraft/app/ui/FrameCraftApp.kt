@@ -1,9 +1,6 @@
 package dev.framecraft.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +24,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,8 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -70,7 +64,6 @@ import dev.framecraft.app.ui.screens.SettingsDialog
 import dev.framecraft.app.ui.screens.TgProxyTab
 import dev.framecraft.app.ui.screens.TorTab
 import dev.framecraft.app.ui.screens.TunnelTab
-import kotlin.math.abs
 
 private val allNavItems = listOf(
     NavItem(0, "Соединение", Icons.Outlined.VpnKey),
@@ -123,15 +116,6 @@ fun FrameCraftApp(
     LaunchedEffect(activeNavItems) {
         if (activeNavItems.none { it.id == selectedTab }) selectedTab = 0
     }
-    var dragTargetIndex by remember { mutableIntStateOf(-1) }
-    var dragProgress by remember { mutableFloatStateOf(0f) }
-    var dragging by remember { mutableStateOf(false) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-    val settledDrag by animateFloatAsState(
-        targetValue = if (dragging) dragOffset else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
-        label = "tab_drag_offset",
-    )
 
     var showImport by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -179,7 +163,7 @@ fun FrameCraftApp(
     }
 
     val safeBottomInset = with(density) { WindowInsets.safeDrawing.getBottom(density).toDp() }
-    val navOverlayReserve = safeBottomInset + 96.dp
+    val navOverlayReserve = safeBottomInset + 92.dp
 
     fun handleConnect() {
         if (cfg.settings.autoSwitchToLogs) {
@@ -216,85 +200,37 @@ fun FrameCraftApp(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .consumeWindowInsets(padding)
-                    .then(
-                        if (tgOpen) Modifier else Modifier.pointerInput(selectedTab, activeNavItems) {
-                            var totalDrag = 0f
-                            detectHorizontalDragGestures(
-                                onDragStart = {
-                                    totalDrag = 0f
-                                    dragTargetIndex = -1
-                                    dragProgress = 0f
-                                    dragging = true
-                                    dragOffset = 0f
-                                },
-                                onDragCancel = {
-                                    dragTargetIndex = -1
-                                    dragProgress = 0f
-                                    dragging = false
-                                    dragOffset = 0f
-                                },
-                                onDragEnd = {
-                                    if (dragTargetIndex in activeNavItems.indices && dragProgress >= 0.45f) {
-                                        selectedTab = activeNavItems[dragTargetIndex].id
-                                    }
-                                    dragTargetIndex = -1
-                                    dragProgress = 0f
-                                    dragging = false
-                                    dragOffset = 0f
-                                },
-                            ) { change, dragAmount ->
-                                change.consume()
-                                totalDrag += dragAmount
-                                dragOffset = totalDrag
-                                if (abs(totalDrag) < 16f) {
-                                    dragTargetIndex = -1
-                                    dragProgress = 0f
-                                    return@detectHorizontalDragGestures
-                                }
-                                val currentIdx = activeNavItems.indexOfFirst { it.id == selectedTab }
-                                val candidate = if (totalDrag < 0f) currentIdx + 1 else currentIdx - 1
-                                if (candidate !in activeNavItems.indices) {
-                                    dragTargetIndex = -1
-                                    dragProgress = 0f
-                                    return@detectHorizontalDragGestures
-                                }
-                                dragTargetIndex = candidate
-                                dragProgress = (abs(totalDrag) / 180f).coerceIn(0f, 1f)
-                            }
-                        },
-                    ),
+                    .consumeWindowInsets(padding),
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    if (!tgOpen && selectedTab == 0) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .padding(bottom = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            NetModeSwitch(
-                                mode = netMode,
-                                enabled = !(core.running || core.connected),
-                                tgOpen = tgOpen,
-                                tgRunning = cfg.settings.tgProxyEnabled && (tgStatus.running || TgProxy.running),
-                                tgBusy = tgRemoteState.busy,
-                                onChange = { mode ->
-                                    if (mode != cfg.settings.netMode) {
-                                        haptics.tick()
-                                        vm.setNetMode(mode)
-                                    }
-                                    if (tgOpen) {
-                                        tgOpen = false
-                                        selectedTab = 0
-                                    }
-                                },
-                                onTgClick = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        NetModeSwitch(
+                            mode = netMode,
+                            enabled = !(core.running || core.connected),
+                            tgOpen = tgOpen,
+                            tgRunning = cfg.settings.tgProxyEnabled && (tgStatus.running || TgProxy.running),
+                            tgBusy = tgRemoteState.busy,
+                            onChange = { mode ->
+                                if (mode != cfg.settings.netMode) {
                                     haptics.tick()
-                                    tgOpen = !tgOpen
-                                },
-                            )
+                                    vm.setNetMode(mode)
+                                }
+                                if (tgOpen) {
+                                    tgOpen = false
+                                    selectedTab = 0
+                                }
+                            },
+                            onTgClick = {
+                                haptics.tick()
+                                tgOpen = !tgOpen
+                            },
+                        )
+                        if (!tgOpen && selectedTab == 0) {
                             StatusStrip(
                                 core = core,
                                 netMode = netMode,
@@ -311,22 +247,13 @@ fun FrameCraftApp(
                             )
                         }
                     }
-                    Box(
+                    TabTransition(
+                        target = if (tgOpen) -1 else selectedTab,
                         modifier = Modifier
+                            .fillMaxWidth()
                             .weight(1f)
-                            .fillMaxWidth(),
-                    ) {
-                TabTransition(
-                    target = if (tgOpen) -1 else selectedTab,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val active = dragTargetIndex >= 0
-                            val limit = size.width * 0.2f
-                            translationX = (settledDrag * 0.32f * (if (active) 1f else 0.3f)).coerceIn(-limit, limit)
-                        }
-                        .padding(bottom = if (tgOpen) safeBottomInset + 24.dp else navOverlayReserve),
-                ) { tab ->
+                            .padding(bottom = if (tgOpen) safeBottomInset + 24.dp else navOverlayReserve),
+                    ) { tab ->
                     androidx.compose.material3.Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = Color.Transparent,
@@ -382,7 +309,6 @@ fun FrameCraftApp(
                         else -> LogsTab(vm = vm, onOpenDiagnostics = { showDiagnostics = true })
                     }
                     }
-                }
                     }
                 }
 
@@ -390,8 +316,8 @@ fun FrameCraftApp(
                     ProxyNavigationBar(
                         navItems = activeNavItems,
                         selectedTab = selectedTab,
-                        dragTargetIndex = dragTargetIndex,
-                        dragProgress = dragProgress,
+                        dragTargetIndex = -1,
+                        dragProgress = 0f,
                         unreadErrors = unreadErrors,
                         tunnelRunning = core.connected,
                         onTabSelected = { visualIdx ->
@@ -400,11 +326,8 @@ fun FrameCraftApp(
                                 haptics.tick()
                                 selectedTab = tabId
                             }
-                            dragTargetIndex = -1
-                            dragProgress = 0f
                         },
                         modifier = Modifier.align(Alignment.BottomCenter),
-                        onHaptic = { haptics.tick() },
                     )
                 }
             }

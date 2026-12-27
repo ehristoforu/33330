@@ -33,7 +33,7 @@ object FrameCraftPalette {
   }
 
   fun normalizeStyle(key: String): String =
-      FrameCraftColorStyle.entries.firstOrNull { it.key == key.trim().lowercase() }?.key ?: "vivid"
+      FrameCraftColorStyle.entries.firstOrNull { it.key == key.trim().lowercase() }?.key ?: "monochrome"
 }
 
 fun frameCraftColorScheme(
@@ -45,17 +45,16 @@ fun frameCraftColorScheme(
   val style = FrameCraftPalette.normalizeStyle(colorStyle)
   val seed = seedColor.toLab()
   val monochrome = style == "monochrome"
-  val hue = if (monochrome) 0.0 else seed.hue
-  val chroma = if (monochrome) 0.0 else seed.chroma
+  val hue = if (monochrome) 250.0 else seed.hue
+  val chroma = if (monochrome) 2.0 else seed.chroma
   val vivid = style == "vivid" || style == "tinted"
   val tintChroma = when {
-    monochrome -> 0.0
     style == "tinted" -> min(chroma / 6.0, 10.0)
     else -> null
   }
 
   fun neutral(tone: Double, maxChroma: Double = 3.0): Color {
-    val c = tintChroma ?: if (monochrome) 0.0 else maxChroma
+    val c = if (monochrome) min(maxChroma, 1.4) else tintChroma ?: maxChroma
     return labColor(tone, c, hue)
   }
 
@@ -65,32 +64,56 @@ fun frameCraftColorScheme(
 
   val primaryTone = if (dark) (seed.l + 3.0).coerceIn(50.0, 75.0) else seed.l.coerceIn(35.0, 60.0)
   val primary = when (style) {
-    "monochrome" -> labColor(if (dark) 90.0 else 10.0, 0.0, 0.0)
+    "monochrome" -> labColor(if (dark) 82.0 else 24.0, 1.8, hue)
     "soft" -> labColor(if (dark) 80.0 else 40.0, min(chroma * 0.55, 42.0), hue)
     else -> labColor(primaryTone, min(chroma, 95.0), hue)
   }
   val onPrimary = when (style) {
-    "monochrome" -> labColor(if (dark) 10.0 else 90.0, 0.0, 0.0)
+    "monochrome" -> labColor(if (dark) 12.0 else 98.0, 1.2, hue)
     "soft" -> onColorFor(primary)
     else -> if (primaryTone <= 60.0) Color.White else labColor(10.0, min(chroma, 90.0), hue)
   }
   val containerChroma = min(chroma, 48.0)
-  val primaryContainer = labColor(if (dark) 30.0 else 90.0, containerChroma, hue)
-  val onPrimaryContainer = labColor(if (dark) 90.0 else 30.0, min(containerChroma * 0.25, 12.0), hue)
+  val primaryContainer = if (monochrome) {
+    labColor(if (dark) 28.0 else 90.0, 1.6, hue)
+  } else {
+    labColor(if (dark) 30.0 else 90.0, containerChroma, hue)
+  }
+  val onPrimaryContainer = if (monochrome) {
+    labColor(if (dark) 90.0 else 22.0, 1.2, hue)
+  } else {
+    labColor(if (dark) 90.0 else 30.0, min(containerChroma * 0.25, 12.0), hue)
+  }
   val secondaryTone = if (dark) 80.0 else 40.0
   val secondaryChroma = if (monochrome) 0.0 else if (vivid) min(chroma, 16.0) else min(chroma * 0.5, 16.0)
-  val secondary = labColor(secondaryTone, secondaryChroma, hue)
-  val onSecondary = onColorFor(secondary)
-  val secondaryContainer = labColor(if (dark) 30.0 else 90.0, secondaryChroma, hue)
-  val onSecondaryContainer = labColor(if (dark) 90.0 else 10.0, min(secondaryChroma * 0.5, 8.0), hue)
-  val tertiaryHue = if (monochrome) 0.0 else (hue + 60.0) % 360.0
-  val tertiaryChroma = if (monochrome) 0.0 else if (vivid) min(chroma, 24.0) else min(chroma * 0.6, 24.0)
-  val tertiaryTone = if (dark) 80.0 else 40.0
+  val secondary = if (monochrome) {
+    labColor(if (dark) 82.0 else 30.0, 1.2, hue)
+  } else {
+    labColor(secondaryTone, secondaryChroma, hue)
+  }
+  val onSecondary = if (monochrome) {
+    labColor(if (dark) 12.0 else 98.0, 0.8, hue)
+  } else {
+    onColorFor(secondary)
+  }
+  val secondaryContainer = if (monochrome) {
+    labColor(if (dark) 28.0 else 90.0, 1.2, hue)
+  } else {
+    labColor(if (dark) 30.0 else 90.0, secondaryChroma, hue)
+  }
+  val onSecondaryContainer = if (monochrome) {
+    labColor(if (dark) 90.0 else 24.0, 1.0, hue)
+  } else {
+    labColor(if (dark) 90.0 else 10.0, min(secondaryChroma * 0.5, 8.0), hue)
+  }
+  val tertiaryHue = if (monochrome) hue else (hue + 60.0) % 360.0
+  val tertiaryChroma = if (monochrome) 1.2 else if (vivid) min(chroma, 24.0) else min(chroma * 0.6, 24.0)
+  val tertiaryTone = if (monochrome) (if (dark) 82.0 else 30.0) else if (dark) 80.0 else 40.0
   val tertiary = labColor(tertiaryTone, tertiaryChroma, tertiaryHue)
-  val onTertiary = onColorFor(tertiary)
+  val onTertiary = if (monochrome) labColor(if (dark) 12.0 else 98.0, 0.8, hue) else onColorFor(tertiary)
   val tertiaryContainer = labColor(if (dark) 30.0 else 90.0, tertiaryChroma, tertiaryHue)
   val onTertiaryContainer = labColor(if (dark) 90.0 else 10.0, min(tertiaryChroma * 0.4, 10.0), tertiaryHue)
-  val inversePrimary = labColor(if (dark) 40.0 else 80.0, min(chroma, 95.0), hue)
+  val inversePrimary = labColor(if (dark) 24.0 else 82.0, min(chroma, 95.0), hue)
 
   val surface = neutral(tone(if (dark) 6.0 else 98.0), if (dark) 3.0 else 1.5)
   val surfaceBright = neutral(tone(if (dark) 24.0 else 98.0), if (dark) 3.0 else 1.5)
@@ -100,10 +123,10 @@ fun frameCraftColorScheme(
   val surfaceContainer = neutral(tone(if (dark) 15.0 else 94.0))
   val surfaceContainerHigh = neutral(tone(if (dark) 21.0 else 92.0))
   val surfaceContainerHighest = neutral(tone(if (dark) 27.0 else 90.0))
-  val onSurface = neutral(if (dark) 97.0 else 10.0)
-  val onSurfaceVariant = neutral(if (dark) 76.0 else 46.0)
-  val outline = neutral(if (dark) 52.0 else 50.0)
-  val outlineVariant = neutral(if (dark) 30.0 else 80.0)
+  val onSurface = neutral(if (dark) 91.0 else 15.0)
+  val onSurfaceVariant = neutral(if (dark) 68.0 else 44.0)
+  val outline = neutral(if (dark) 50.0 else 52.0)
+  val outlineVariant = neutral(if (dark) 28.0 else 82.0)
   val inverseSurface = neutral(if (dark) 90.0 else 20.0)
   val inverseOnSurface = neutral(if (dark) 20.0 else 96.0)
 

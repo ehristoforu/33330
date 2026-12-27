@@ -49,7 +49,7 @@ fun DnsSubscriptionsPanel(vm: AppViewModel) {
     val colors = MaterialTheme.colorScheme
 
     AppSectionCard(
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -113,7 +113,7 @@ private fun DnsSubscriptionCard(
 ) {
     val colors = MaterialTheme.colorScheme
     AppSectionCard(
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

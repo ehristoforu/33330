@@ -355,12 +355,12 @@ fun ProfileEditorDialog(
                     OutlinedButton(
                         onClick = { vm.saveProfile(p); onDismiss() },
                         shape = AppShapes.all(12.dp),
-                        modifier = Modifier.weight(1f).height(50.dp),
+                        modifier = Modifier.weight(1f).height(44.dp),
                     ) { Text("Сохранить", fontWeight = FontWeight.SemiBold) }
                     Button(
                         onClick = { vm.saveProfile(p); vm.setActive(p.id); onDismiss() },
                         shape = AppShapes.all(12.dp),
-                        modifier = Modifier.weight(1f).height(50.dp),
+                        modifier = Modifier.weight(1f).height(44.dp),
                     ) { Text("Активировать", fontWeight = FontWeight.Medium) }
                 }
             }

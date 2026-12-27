@@ -213,7 +213,7 @@ private fun ServerListScreen(
                 ) {
                     items(hosts, key = { it.id }) { h ->
                         AppSectionCard(
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.clickable { onOpen(h.id) },
                         ) {

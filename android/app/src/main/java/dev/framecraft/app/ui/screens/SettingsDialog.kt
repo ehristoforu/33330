@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,6 +70,11 @@ fun SettingsDialog(
     val vkOk = s.vkAccountToken.isNotBlank() || active?.vkAccessToken?.isNotBlank() == true
     val maxOk = s.maxAccountToken.isNotBlank() || active?.maxToken?.isNotBlank() == true
     val categories = listOf("Общие", "Сеть", "TG", "Аккаунты", "Инфо")
+    val effectiveTheme = if (s.theme == "system") {
+        if (isSystemInDarkTheme()) "dark" else "light"
+    } else {
+        s.theme
+    }
     var confirmReset by remember { mutableStateOf(false) }
 
     Dialog(
@@ -110,8 +116,8 @@ fun SettingsDialog(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         SettingsSection("Оформление")
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("system" to "Системная", "light" to "Светлая", "dark" to "Тёмная").forEach { (k, label) ->
-                                ProtocolChip(label, s.theme == k, modifier = Modifier.weight(1f)) { vm.setTheme(k) }
+                            listOf("light" to "Светлая", "dark" to "Тёмная").forEach { (k, label) ->
+                                ProtocolChip(label, effectiveTheme == k, modifier = Modifier.weight(1f)) { vm.setTheme(k) }
                             }
                         }
                         SettingSwitchRow(
