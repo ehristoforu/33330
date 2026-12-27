@@ -31,6 +31,7 @@ import dev.framecraft.app.base.BaseTestCache
 import dev.framecraft.app.base.BaseTestProfiles
 import dev.framecraft.app.base.BaseStrategyTestResult
 import dev.framecraft.app.ui.components.AppPrimaryButton
+import dev.framecraft.app.ui.components.ExpandableSection
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.HintText
 import dev.framecraft.app.ui.components.ProtocolChip
@@ -124,7 +125,7 @@ fun BaseTestResultView(
                 expanded,
             ) { expanded = !expanded }
         }
-        if (expanded) {
+        ExpandableSection(visible = expanded) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 result.domains.forEach { d ->
                     DomainLine(d)

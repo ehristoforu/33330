@@ -1,14 +1,18 @@
 package dev.framecraft.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import dev.framecraft.app.ui.theme.AppMotion
 import dev.framecraft.app.ui.theme.FrameCraftColors
 import java.util.Locale
 
@@ -18,6 +22,11 @@ fun Pill(
     modifier: Modifier = Modifier,
     tone: Color = MaterialTheme.colorScheme.primary,
 ) {
+    val animatedTone by animateColorAsState(
+        targetValue = tone,
+        animationSpec = tween(AppMotion.COMMON_MS, easing = AppMotion.standard),
+        label = "pill_tone",
+    )
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall.copy(
@@ -25,7 +34,7 @@ fun Pill(
             fontFeatureSettings = "tnum",
         ),
         fontWeight = FontWeight.Medium,
-        color = tone,
+        color = animatedTone,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,

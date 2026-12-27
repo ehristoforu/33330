@@ -29,6 +29,7 @@ import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.ExpandableSection
 import dev.framecraft.app.ui.components.ProtocolChip
 import com.mirrly.tgproxy.service.masque.MasqueNativeEngine
 
@@ -184,7 +185,7 @@ fun BaseModeCard(
                     enabled = !running,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (expanded) {
+                ExpandableSection(visible = expanded) {
                     SwitchRow(
                         title = "Автоматический переход на Авто WARP",
                         checked = settings.hybridWarpFallback,
@@ -273,7 +274,7 @@ fun BaseModeCard(
             }
         }
 
-        if (expanded && mode != BaseModeCatalog.PROTON) {
+        ExpandableSection(visible = expanded && mode != BaseModeCatalog.PROTON) {
             ModeAdvancedSettings(
                 mode = mode,
                 settings = settings,

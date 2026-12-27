@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -175,6 +176,7 @@ fun ProxyNavigationBar(
                         .padding(horizontal = trackPadding, vertical = 6.dp),
                 ) {
                     navItems.forEachIndexed { index, item ->
+                        val interaction = remember(item.id) { MutableInteractionSource() }
                         val emphasis = (1f - abs(index - dragVisualIndex)).coerceIn(0f, 1f)
                         val iconColor = lerp(unselectedColor, selectedColor, emphasis)
 
@@ -182,8 +184,12 @@ fun ProxyNavigationBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .pressScale(interaction, pressedScale = 0.94f)
                                 .clip(AppShapes.full)
-                                .clickable { onTabSelected(index) },
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                ) { onTabSelected(index) },
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {

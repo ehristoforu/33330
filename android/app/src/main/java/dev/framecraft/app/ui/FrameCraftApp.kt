@@ -1,7 +1,6 @@
 package dev.framecraft.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -45,6 +44,7 @@ import dev.framecraft.app.ui.components.AppBackdrop
 import dev.framecraft.app.ui.components.AppTopBar
 import dev.framecraft.app.ui.components.NavItem
 import dev.framecraft.app.ui.components.ProxyNavigationBar
+import dev.framecraft.app.ui.components.TabTransition
 import dev.framecraft.app.base.TgProxyBackground
 import dev.framecraft.app.ui.screens.AddImportDialog
 import dev.framecraft.app.ui.screens.BackgroundOnboardingDialog
@@ -267,12 +267,11 @@ fun FrameCraftApp(
                         },
                     ),
             ) {
-                Crossfade(
-                    targetState = if (tgOpen) -1 else selectedTab,
+                TabTransition(
+                    target = if (tgOpen) -1 else selectedTab,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = if (tgOpen) safeBottomInset + 24.dp else navOverlayReserve),
-                    label = "framecraft_tab",
                 ) { tab ->
                     androidx.compose.material3.Surface(
                         modifier = Modifier.fillMaxSize(),

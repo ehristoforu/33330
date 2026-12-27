@@ -1,8 +1,13 @@
 package dev.framecraft.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +31,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.BuildConfig
 import dev.framecraft.app.connect.BaseModeCatalog
@@ -183,11 +190,7 @@ fun StatusStrip(
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    Modifier
-                        .size(10.dp)
-                        .background(animatedDot, CircleShape),
-                )
+                StatusDot(color = animatedDot, pulse = connecting)
                 Text(
                     stateText,
                     style = MaterialTheme.typography.titleSmall,
@@ -240,4 +243,29 @@ fun StatusStrip(
             }
         }
     }
+}
+
+@Composable
+private fun StatusDot(color: Color, pulse: Boolean) {
+    val scale = if (pulse) {
+        val transition = rememberInfiniteTransition(label = "status_pulse")
+        val animated by transition.animateFloat(
+            initialValue = 0.82f,
+            targetValue = 1.18f,
+            animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+            label = "status_pulse_scale",
+        )
+        animated
+    } else {
+        1f
+    }
+    Box(
+        Modifier
+            .size(10.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .background(color, CircleShape),
+    )
 }

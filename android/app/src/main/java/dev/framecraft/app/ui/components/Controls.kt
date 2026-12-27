@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,7 @@ fun SegmentedModeSwitch(
         ) {
             options.forEach { opt ->
                 val active = opt.value == selected
+                val interaction = remember { MutableInteractionSource() }
                 val bg by animateColorAsState(
                     targetValue = if (active) colors.primary else Color.Transparent,
                     animationSpec = tween(AppMotion.MID_MS, easing = AppMotion.standard),
@@ -79,8 +81,13 @@ fun SegmentedModeSwitch(
                     modifier = Modifier
                         .weight(1f)
                         .height(42.dp)
+                        .pressScale(interaction, enabled)
                         .clip(AppShapes.md)
-                        .clickable(enabled = enabled) { onSelect(opt.value) },
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            enabled = enabled,
+                        ) { onSelect(opt.value) },
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
@@ -112,6 +119,7 @@ fun ProtocolChip(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
     val neutralFill = AppSurfaces.block()
     val bg by animateColorAsState(
         targetValue = when {
@@ -136,8 +144,14 @@ fun ProtocolChip(
         color = bg,
         modifier = modifier
             .heightIn(min = 44.dp)
+            .pressScale(interaction, enabled, pressedScale = 0.96f)
             .clip(AppShapes.full)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
     ) {
         Box(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),

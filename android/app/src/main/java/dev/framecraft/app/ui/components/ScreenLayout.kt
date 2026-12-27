@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -117,9 +118,11 @@ fun AppPrimaryButton(
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interaction,
         shape = AppShapes.full,
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
@@ -129,7 +132,7 @@ fun AppPrimaryButton(
         ),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        modifier = modifier.height(height),
+        modifier = modifier.height(height).pressScale(interaction, enabled),
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -150,11 +153,13 @@ fun AppSecondaryButton(
     toneError: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
     val container = if (toneError) colors.errorContainer else AppSurfaces.block()
     val content = if (toneError) colors.onErrorContainer else colors.onSurface
     Button(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interaction,
         shape = AppShapes.full,
         colors = ButtonDefaults.buttonColors(
             containerColor = container,
@@ -164,7 +169,7 @@ fun AppSecondaryButton(
         ),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        modifier = modifier.height(height),
+        modifier = modifier.height(height).pressScale(interaction, enabled),
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
