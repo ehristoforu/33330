@@ -48,7 +48,7 @@ internal fun ModeAdvancedSettings(
     onClearAwg: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (mode != BaseModeCatalog.BASE && mode != BaseModeCatalog.AUTO) {
+        if (mode != BaseModeCatalog.BASE && mode != BaseModeCatalog.AUTO && mode != BaseModeCatalog.AETHER) {
             Text("Точка входа", style = MaterialTheme.typography.labelMedium)
             val endpoints = if (mode == BaseModeCatalog.MASQUE) {
                 BaseModeCatalog.endpoints.filter { it.key == "auto" || it.key == "custom" }
@@ -77,7 +77,21 @@ internal fun ModeAdvancedSettings(
                 )
             }
         }
-        if (mode in setOf(BaseModeCatalog.AUTOWARP, BaseModeCatalog.MASQUE, BaseModeCatalog.AUTO, BaseModeCatalog.HYBRID)) {
+        if (mode == BaseModeCatalog.AETHER) {
+            Text("Протокол", style = MaterialTheme.typography.labelMedium)
+            ChipRow(BaseModeCatalog.aetherProtocols, BaseModeCatalog.normalizeAetherProtocol(settings.aetherProtocol), enabled) { key ->
+                onSave { it.copy(aetherProtocol = key) }
+            }
+            if (BaseModeCatalog.normalizeAetherProtocol(settings.aetherProtocol) == "gool" || BaseModeCatalog.normalizeAetherProtocol(settings.aetherProtocol) == "mim") {
+                Text("NAT64", style = MaterialTheme.typography.labelMedium)
+                ChipRow(BaseModeCatalog.aetherNat64, BaseModeCatalog.normalizeAetherNat64(settings.aetherNat64), enabled) { key ->
+                    onSave { it.copy(aetherNat64 = key) }
+                }
+            }
+            Text("Сканирование", style = MaterialTheme.typography.labelMedium)
+            ChipRow(BaseModeCatalog.aetherScans, BaseModeCatalog.normalizeAetherScan(settings.aetherScan), enabled) { key ->
+                onSave { it.copy(aetherScan = key) }
+            }
             ExitCountriesSection(
                 selectedRaw = settings.baseExitCountries,
                 exclude = settings.baseExitCountriesExclude,
@@ -87,6 +101,7 @@ internal fun ModeAdvancedSettings(
                 onExclude = { value -> onSave { it.copy(baseExitCountriesExclude = value) } },
                 onCheckSeconds = { value -> onSave { it.copy(baseExitCheckSeconds = value) } },
             )
+            HintText("gool + NAT64 даёт выход NL, GB, FI и US; остальные страны подбираются переподключением.", maxLines = 2)
         }
         if (mode == BaseModeCatalog.MASQUE) {
             Text("Транспорт", style = MaterialTheme.typography.labelMedium)
@@ -209,16 +224,18 @@ internal fun ModeAdvancedSettings(
                 onSave { it.copy(awgI1Preset = key) }
             }
         }
-        Text("DNS", style = MaterialTheme.typography.labelMedium)
-        ChipRow(BaseModeCatalog.dnsPresets, settings.warpDnsPreset, enabled) { key ->
-            onSave { it.copy(warpDnsPreset = key) }
+        if (mode != BaseModeCatalog.AETHER) {
+            Text("DNS", style = MaterialTheme.typography.labelMedium)
+            ChipRow(BaseModeCatalog.dnsPresets, settings.warpDnsPreset, enabled) { key ->
+                onSave { it.copy(warpDnsPreset = key) }
+            }
+            SwitchRow(
+                title = "Только IPv4",
+                checked = settings.warpIpv4Only,
+                enabled = enabled,
+                onChange = { v -> onSave { it.copy(warpIpv4Only = v) } },
+            )
         }
-        SwitchRow(
-            title = "Только IPv4",
-            checked = settings.warpIpv4Only,
-            enabled = enabled,
-            onChange = { v -> onSave { it.copy(warpIpv4Only = v) } },
-        )
         HintText("Изменения применяются при следующем подключении.", maxLines = 2)
     }
 }

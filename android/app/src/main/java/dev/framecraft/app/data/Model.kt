@@ -330,6 +330,9 @@ data class AppSettings(
     val baseExitCountries: String = "",
     val baseExitCountriesExclude: Boolean = false,
     val baseExitCheckSeconds: Int = 60,
+    val aetherProtocol: String = "gool",
+    val aetherNat64: String = "auto",
+    val aetherScan: String = "balanced",
     val protonServerId: String = "",
     val protonServerCountry: String = "",
     val protonProtocol: String = "auto",
@@ -528,6 +531,9 @@ data class AppConfig(
             put("baseExitCountries", settings.baseExitCountries)
             put("baseExitCountriesExclude", settings.baseExitCountriesExclude)
             put("baseExitCheckSeconds", settings.baseExitCheckSeconds)
+            put("aetherProtocol", settings.aetherProtocol)
+            put("aetherNat64", settings.aetherNat64)
+            put("aetherScan", settings.aetherScan)
             put("protonServerId", settings.protonServerId)
             put("protonServerCountry", settings.protonServerCountry)
             put("protonProtocol", settings.protonProtocol)
@@ -754,6 +760,15 @@ data class AppConfig(
                     baseExitCountriesExclude = s.optBoolean("baseExitCountriesExclude", false),
                     baseExitCheckSeconds = dev.framecraft.app.connect.BaseExitPolicy.normalizeCheckSeconds(
                         s.optInt("baseExitCheckSeconds", 60),
+                    ),
+                    aetherProtocol = dev.framecraft.app.connect.BaseModeCatalog.normalizeAetherProtocol(
+                        s.optString("aetherProtocol", "gool"),
+                    ),
+                    aetherNat64 = dev.framecraft.app.connect.BaseModeCatalog.normalizeAetherNat64(
+                        s.optString("aetherNat64", "auto"),
+                    ),
+                    aetherScan = dev.framecraft.app.connect.BaseModeCatalog.normalizeAetherScan(
+                        s.optString("aetherScan", "balanced"),
                     ),
                     protonServerId = s.optString("protonServerId", "").trim().take(160),
                     protonServerCountry = s.optString("protonServerCountry", "").trim().uppercase()

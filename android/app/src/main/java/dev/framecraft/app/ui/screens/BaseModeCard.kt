@@ -136,6 +136,12 @@ fun BaseModeCard(
                     )
                 }
             }
+            BaseModeCatalog.AETHER -> AetherModeSection(
+                settings = settings,
+                expanded = expanded,
+                running = running,
+                onToggle = { expanded = !expanded },
+            )
             BaseModeCatalog.PROTON -> {
                 ProtonModeSection(vm, settings, running, onStatus)
             }

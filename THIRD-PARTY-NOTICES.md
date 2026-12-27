@@ -112,6 +112,17 @@ JNI-обёртка `com.mirrly.tgproxy.service.masque` и предсобранн
 при смене сети. Полный текст лицензии —
 `android/app/src/main/rust/mirrly/LICENSE`.
 
+### Движок Aether
+
+`android/app/src/main/jniLibs/arm64-v8a/libaether.so` — неизменённый
+arm64-бинарник из релиза
+[CluvexStudio/Aether](https://github.com/CluvexStudio/Aether) v2.5.0
+(AGPL-3.0-only; SHA-256 архива
+`24e5ada7cab528da4c876c6686c3b67f3500a70e4a146139f18a620800c12c5f`),
+загружаемый при сборке `scripts/fetch-aether-android.sh`. Бинарник
+используется как локальный SOCKS5-движок режима Aether (WARP/gool/NAT64)
+и не модифицируется; текст лицензии кладётся в `assets/aether-LICENSE.txt`.
+
 ### Мобильное ядро и патчи
 
 `native/core-patches` — собственные патчи-оверлеи к закреплённому ядру

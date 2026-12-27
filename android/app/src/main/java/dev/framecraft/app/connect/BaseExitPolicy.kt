@@ -52,6 +52,16 @@ object BaseExitPolicy {
     fun normalizeCheckSeconds(seconds: Int): Int =
         if (seconds <= 0) DEFAULT_CHECK_SECONDS else seconds.coerceIn(MIN_CHECK_SECONDS, MAX_CHECK_SECONDS)
 
+    fun spec(selectedRaw: String, exclude: Boolean): String {
+        val trimmed = selectedRaw.trim()
+        val body = trimmed.trimStart('=')
+        val negated = body.startsWith("!")
+        val codes = parse(body.trimStart('!'))
+        if (codes.isEmpty()) return ""
+        val joined = codes.joinToString(",")
+        return if (exclude || negated) "!$joined" else joined
+    }
+
     fun parsePolicy(selectedRaw: String, exclude: Boolean, checkSeconds: Int): ExitPolicy {
         val body = selectedRaw.trim().trimStart('=')
         val negated = body.startsWith("!")

@@ -40,7 +40,6 @@ import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.base.TgProxyService
 import dev.framecraft.app.carrier.CarrierManager
 import dev.framecraft.app.carrier.NativeCarrierRegistry
-import dev.framecraft.app.connect.BaseExitPolicy
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
 import dev.framecraft.app.connect.ModeSecrets
@@ -54,6 +53,7 @@ import dev.framecraft.app.connect.WarpIdentity
 import com.mirrly.tgproxy.service.masque.MasqueNativeEngine
 import com.mirrly.tgproxy.service.masque.MasqueServiceCallback
 import dev.framecraft.app.carrier.TotsRunner
+import dev.framecraft.app.connect.AetherEngine
 import dev.framecraft.app.carrier.TotsSession
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.AppSettings
@@ -78,6 +78,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private var tun: ParcelFileDescriptor? = null
     private var bridge: TunBridge? = null
     @Volatile private var hevOn = false
+    @Volatile private var aetherLaunch: AetherEngine.Launch? = null
     @Volatile private var baseOn = false
     @Volatile private var modeOn = false
     @Volatile private var masqueSession = false
@@ -327,6 +328,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 activeModeKey = mode
                 when (mode) {
                     BaseModeCatalog.AUTOWARP -> startDirectMode(cfg, BaseModeCatalog.AUTOWARP)
+                    BaseModeCatalog.AETHER -> startAetherMode(cfg)
                     BaseModeCatalog.PROTON -> startProtonMode(cfg)
                     BaseModeCatalog.MASQUE -> startMasqueMode(cfg)
                     else -> startBase(cfg)
@@ -407,13 +409,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun failBaseOrHybrid(reason: String) {
         if (hybridFallback(reason)) return
         fatal(reason)
-    }
-
-    private fun reconnectExit(reason: String) {
-        if (stopping || userStopped) return
-        CoreController.log("[mode] $reason")
-        stopTunnel(preserveError = false)
-        scheduleReconnect(reason)
     }
 
     private fun openModeTun(
@@ -612,42 +607,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     failDirectOrHybrid(mode, "$label: нет рукопожатия" + if (detail.isNotBlank()) " · $detail" else "")
                     return@thread
                 }
-                val exitPolicy = BaseExitPolicy.parsePolicy(
-                    s.baseExitCountries,
-                    s.baseExitCountriesExclude,
-                    s.baseExitCheckSeconds,
-                )
-                if (exitPolicy.active) {
-                    val exit = ExitLocation.lookupThroughVpn(this, attempts = 4, timeoutMs = 5000, strict = true)
-                    if (exit == null) {
-                        reconnectExit("$label: не удалось определить страну выхода")
-                        return@thread
-                    }
-                    if (!exitPolicy.accepts(exit)) {
-                        reconnectExit("$label: страна выхода $exit не подходит (${exitPolicy.describe()})")
-                        return@thread
-                    }
-                    CoreController.log("[mode] $label: страна выхода $exit")
-                }
                 modeOn = true
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 CoreController.setTunReady(address, dns.firstOrNull().orEmpty(), mtu)
                 updateNotification("$label подключён")
                 CoreController.log("[mode] $label подключён · $endpointSeen · $address")
                 watchdog = thread(name = "framecraft-mode-watch", isDaemon = true) {
-                    var lastExitCheck = System.currentTimeMillis()
                     while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
                         if (!sleepQuietly(1500)) break
-                        if (!exitPolicy.active || stopping || baseStale(session)) continue
-                        val now = System.currentTimeMillis()
-                        if (now - lastExitCheck < exitPolicy.intervalMs) continue
-                        lastExitCheck = now
-                        val exit = ExitLocation.lookupThroughVpn(this, strict = true)
-                        if (exit == null) continue
-                        if (!exitPolicy.accepts(exit)) {
-                            reconnectExit("$label: страна выхода изменилась на $exit (${exitPolicy.describe()})")
-                            break
-                        }
                     }
                     if (!stopping && !baseStale(session) && !userStopped && modeOn && !WarpEngine.isRunning()) {
                         fatal("$label остановился")
@@ -657,6 +624,148 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 CoreController.log("[mode] $label ошибка: $message")
                 if (!baseStale(session)) failDirectOrHybrid(mode, "$label: $message")
+            }
+        }
+    }
+
+    private fun startAetherMode(cfg: dev.framecraft.app.data.AppConfig) {
+        val session = synchronized(this) {
+            baseSession += 1
+            baseWatchSession = baseSession
+            baseSession
+        }
+        thread(name = "framecraft-aether", isDaemon = true) {
+            try {
+                CoreController.markConnecting("Aether", BaseModeCatalog.AETHER, "aether")
+                CoreController.beginPipeline(
+                    cfg.settings.connectionPipelineEnabled,
+                    provider = PipelineStepState.RUNNING,
+                    carrier = PipelineStepState.RUNNING,
+                    auth = PipelineStepState.RUNNING,
+                )
+                Telemetry.reset()
+                if (baseStale(session)) return@thread
+                val s = FrameCraftStore(this).load().settings
+                if (!AetherEngine.available(this)) error("Aether: модуль не установлен")
+                val port = AetherEngine.reservePort()
+                val launch = AetherEngine.start(this, s, port) { line ->
+                    val clean = line.trim().take(300)
+                    if (clean.isNotEmpty()) CoreController.log("[aether] $clean")
+                }.getOrElse { error("Aether: ${it.message ?: "не запустился"}") }
+                aetherLaunch = launch
+                var ready = false
+                val deadline = System.currentTimeMillis() + 90_000L
+                while (!stopping && !baseStale(session) && launch.process.isAlive && System.currentTimeMillis() < deadline) {
+                    if (AetherEngine.portOpen(port)) {
+                        ready = true
+                        break
+                    }
+                    sleepQuietly(300L)
+                }
+                if (baseStale(session) || stopping) {
+                    AetherEngine.stop(launch)
+                    return@thread
+                }
+                if (!ready) {
+                    AetherEngine.stop(launch)
+                    error("Aether: SOCKS не поднялся")
+                }
+                CoreController.updatePipeline(provider = PipelineStepState.OK)
+                val opened = openAetherTun(cfg, port)
+                if (opened.isFailure) {
+                    AetherEngine.stop(launch)
+                    aetherLaunch = null
+                    if (!baseStale(session)) error("Aether: ${opened.exceptionOrNull()?.message ?: "TUN не поднялся"}")
+                    return@thread
+                }
+                modeOn = true
+                CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
+                updateNotification("Aether подключён")
+                CoreController.log("[mode] Aether подключён · SOCKS 127.0.0.1:$port")
+                startAetherWatchdog(session)
+            } catch (t: Throwable) {
+                val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                AetherEngine.stop(aetherLaunch)
+                aetherLaunch = null
+                if (!baseStale(session) && !stopping && !userStopped) fatal(message)
+            }
+        }
+    }
+
+    private fun openAetherTun(cfg: AppConfig, socksPort: Int): Result<Unit> = synchronized(nativeLock) {
+        if (tun != null || stopping) {
+            return@synchronized Result.failure(
+                if (stopping) DnsRouter.Cancelled() else IllegalStateException("TUN уже открыт"),
+            )
+        }
+        val mtu = BASE_MTU
+        val routing = cfg.settings.routing
+        val builder = Builder()
+            .setSession("FrameCraft Aether")
+            .setMtu(mtu)
+            .addAddress("198.18.0.1", 32)
+        addTunDnsServers(builder, listOf("198.18.0.2"))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                builder.setMetered(false)
+                builder.allowFamily(android.system.OsConstants.AF_INET)
+            }
+        }
+        applyRouting(builder, routing)
+        runCatching { builder.addDisallowedApplication(packageName) }
+        runCatching { builder.addDisallowedApplication("com.android.vending") }
+        applyRoutingPackages(builder, routing)
+        applyUnderlying(builder)
+        val fd = runCatching { builder.establish() }.getOrElse { e ->
+            return@synchronized Result.failure(IllegalStateException("TUN: establish(): ${e.message ?: e.javaClass.simpleName}"))
+        } ?: return@synchronized Result.failure(IllegalStateException("TUN: establish() вернул null"))
+        tun = fd
+        onTunUp()
+        hevOn = false
+        if (!sleepQuietly(DELAY_FD_LISTEN_MS)) {
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(DnsRouter.Cancelled())
+        }
+        if (stopping || userStopped) {
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(DnsRouter.Cancelled())
+        }
+        dev.framecraft.app.tor.HevTunnel.ensure(this)
+        val rc = runCatching {
+            dev.framecraft.app.tor.HevTunnel.nativeStart(
+                dev.framecraft.app.tor.HevTunnel.config(socksPort, mtu),
+                fd.fd,
+            )
+        }.getOrElse { e ->
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(IllegalStateException("hev не запустился: ${e.message ?: e.javaClass.simpleName}"))
+        }
+        if (rc != 0) {
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(IllegalStateException("hev вернул код $rc"))
+        }
+        hevOn = true
+        CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
+        CoreController.log("[aether] TUN готов · MTU $mtu")
+        startTorStats()
+        Result.success(Unit)
+    }
+
+    private fun startAetherWatchdog(session: Int) {
+        watchdog?.interrupt()
+        watchdog = thread(name = "framecraft-aether-watch", isDaemon = true) {
+            while (!stopping && modeOn && !baseStale(session) && hevOn) {
+                if (!sleepQuietly(3000)) break
+                val launch = aetherLaunch ?: break
+                if (!launch.process.isAlive) {
+                    if (!stopping && !userStopped) fatal("Aether: процесс остановился")
+                    break
+                }
+                val hevAlive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }.getOrDefault(true)
+                if (!hevAlive) {
+                    if (!stopping && !userStopped) fatal("Aether: туннель остановился")
+                    break
+                }
             }
         }
     }
@@ -923,23 +1032,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     WarpEngine.stopMasque()
                     return@thread
                 }
-                val exitPolicy = BaseExitPolicy.parsePolicy(
-                    s.baseExitCountries,
-                    s.baseExitCountriesExclude,
-                    s.baseExitCheckSeconds,
-                )
-                if (exitPolicy.active) {
-                    val exit = ExitLocation.lookupThroughVpn(this, attempts = 4, timeoutMs = 5000, strict = true)
-                    if (exit == null) {
-                        reconnectExit("MASQUE: не удалось определить страну выхода")
-                        return@thread
-                    }
-                    if (!exitPolicy.accepts(exit)) {
-                        reconnectExit("MASQUE: страна выхода $exit не подходит (${exitPolicy.describe()})")
-                        return@thread
-                    }
-                    CoreController.log("[mode] MASQUE: страна выхода $exit")
-                }
                 masqueSession = true
                 modeOn = true
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
@@ -949,18 +1041,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 startMasqueStats(session)
                 if (s.probeEnabled && s.autoProbeAfterConnect) scheduleDirectProbe()
                 watchdog = thread(name = "framecraft-masque-watch", isDaemon = true) {
-                    var lastExitCheck = System.currentTimeMillis()
                     while (!stopping && modeOn && !baseStale(session)) {
                         if (!sleepQuietly(3000)) break
                         if (stopping || baseStale(session) || !modeOn) break
-                        if (exitPolicy.active && System.currentTimeMillis() - lastExitCheck >= exitPolicy.intervalMs) {
-                            lastExitCheck = System.currentTimeMillis()
-                            val exit = ExitLocation.lookupThroughVpn(this, strict = true)
-                            if (exit != null && !exitPolicy.accepts(exit)) {
-                                reconnectExit("MASQUE: страна выхода изменилась на $exit (${exitPolicy.describe()})")
-                                break
-                            }
-                        }
                         val status = runCatching { org.json.JSONObject(WarpEngine.masqueStatusJson()) }.getOrNull() ?: continue
                         val phase = status.optString("phase")
                         val errCode = status.optString("errorCode").let { if (it == "null") "" else it }
@@ -2426,6 +2509,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             } else if (modeOn && WarpEngine.isRunning()) {
                 WarpEngine.stop()
                 scheduleReconnect("сеть: $reason", fast = true)
+            } else if (activeMode(s) == BaseModeCatalog.AETHER && (hevOn || aetherLaunch?.process?.isAlive == true)) {
+                scheduleReconnect("сеть: $reason", fast = true)
             }
             return
         }
@@ -2664,6 +2749,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             runCatching { BaseEngine.stop() }
             runCatching { WarpEngine.stop() }
             runCatching { WarpEngine.stopMasque() }
+            runCatching { AetherEngine.stop(aetherLaunch) }
+            aetherLaunch = null
             modeOn = false
             masqueSession = false
             modeUnderlyingSystem = false

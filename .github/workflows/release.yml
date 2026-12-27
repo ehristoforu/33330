@@ -85,6 +85,9 @@ jobs:
       - name: Build Android core
         run: ./scripts/build-core-android.sh
 
+      - name: Fetch Aether engine
+        run: ./scripts/fetch-aether-android.sh
+
       - name: Build native carriers from pinned sources
         if: steps.native-carriers-cache.outputs.cache-hit != 'true'
         run: ./scripts/build-native-carriers.sh

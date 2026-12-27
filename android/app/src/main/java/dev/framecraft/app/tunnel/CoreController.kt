@@ -32,6 +32,7 @@ enum class LogCategory(val title: String) {
     DNS("DNS"),
     TOR("Tor"),
     BASE("Base"),
+    AETHER("Aether"),
     XRAY("Ray"),
     TGPROXY("TG-прокси"),
     SCAN("Сканер"),
@@ -273,6 +274,7 @@ object CoreController {
             tag == "dns" || tag in dnsTags || lower.contains("dns-профил") -> LogCategory.DNS
             tag == "tor" || lower.startsWith("[err] tor") -> LogCategory.TOR
             tag == "base" || tag == "mode" || lower.startsWith("[err] base") || lower.startsWith("[err] mode") -> LogCategory.BASE
+            tag == "aether" || lower.startsWith("[err] aether") -> LogCategory.AETHER
             tag == "xray" || tag == "ray" || lower.startsWith("[err] xray") || lower.startsWith("[err] ray") -> LogCategory.XRAY
             tag == "tg" || tag == "tgproxy" || tag == "tgsource" -> LogCategory.TGPROXY
             tag == "scan" || tag == "scanner" -> LogCategory.SCAN

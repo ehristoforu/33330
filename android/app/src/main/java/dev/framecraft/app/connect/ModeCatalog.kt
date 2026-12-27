@@ -26,6 +26,7 @@ data class AwgJunk(
 object BaseModeCatalog {
     const val BASE = "base"
     const val AUTOWARP = "autowarp"
+    const val AETHER = "aether"
     const val PROTON = "proton"
     const val MASQUE = "masque"
     const val HYBRID = "hybrid"
@@ -34,6 +35,7 @@ object BaseModeCatalog {
     val options = listOf(
         ModeOption(BASE, "Базовый", "Локальный движок со стратегиями обработки трафика"),
         ModeOption(AUTOWARP, "Авто WARP", "Сам получает ключ, подбирает точку входа и маскировку; при недоступности UDP переходит на MASQUE"),
+        ModeOption(AETHER, "Aether", "WARP через Aether: gool/NAT64, контроль страны выхода"),
         ModeOption(PROTON, "Proton VPN", "Временная сессия 24 ч, серверы Free с нагрузкой и страной, AWG/WG без MASQUE"),
         ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 с переходом на HTTP/2"),
         ModeOption(HYBRID, "Гибрид", "Base сразу: WARP/AWG подключается в фоне, выбранные сервисы через WARP, при сбое Base — Авто WARP"),
@@ -42,6 +44,7 @@ object BaseModeCatalog {
 
     fun normalize(key: String): String = when (key.trim().lowercase()) {
         AUTOWARP, "warp", "awg", "auto-warp", "warp-auto" -> AUTOWARP
+        AETHER, "aether-warp" -> AETHER
         PROTON, "protonvpn", "proton-vpn", "proton_vpn" -> PROTON
         MASQUE -> MASQUE
         HYBRID -> HYBRID
@@ -103,6 +106,41 @@ object BaseModeCatalog {
         PresetOption("http3", "HTTP/3"),
         PresetOption("http2", "HTTP/2"),
     )
+
+    val aetherProtocols = listOf(
+        PresetOption("gool", "Gool"),
+        PresetOption("masque", "MASQUE"),
+        PresetOption("wg", "WireGuard"),
+        PresetOption("mim", "MASQUE×2"),
+    )
+
+    val aetherNat64 = listOf(
+        PresetOption("auto", "Авто"),
+        PresetOption("off", "Выкл"),
+        PresetOption("NL", "NL"),
+        PresetOption("GB", "GB"),
+        PresetOption("FI", "FI"),
+        PresetOption("US", "US"),
+    )
+
+    val aetherScans = listOf(
+        PresetOption("turbo", "Turbo"),
+        PresetOption("balanced", "Balanced"),
+        PresetOption("thorough", "Thorough"),
+    )
+
+    fun normalizeAetherProtocol(key: String): String =
+        aetherProtocols.firstOrNull { it.key == key.trim().lowercase() }?.key ?: "gool"
+
+    fun normalizeAetherNat64(key: String): String {
+        val clean = key.trim()
+        if (clean.equals("auto", true) || clean.equals("off", true)) return clean.lowercase()
+        val up = clean.uppercase()
+        return if (up in setOf("NL", "GB", "FI", "US")) up else "auto"
+    }
+
+    fun normalizeAetherScan(key: String): String =
+        aetherScans.firstOrNull { it.key == key.trim().lowercase() }?.key ?: "balanced"
 
     val dnsPresets = listOf(
         PresetOption("auto", "Авто"),
