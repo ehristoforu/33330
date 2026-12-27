@@ -2,6 +2,7 @@ package baseengine
 
 import (
 	"encoding/binary"
+	"net/netip"
 	"strings"
 )
 
