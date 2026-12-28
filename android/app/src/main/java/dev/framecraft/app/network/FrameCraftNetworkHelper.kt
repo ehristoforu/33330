@@ -146,6 +146,7 @@ object FrameCraftNetworkHelper {
                     Socket().use { socket ->
                         socket.connect(InetSocketAddress(host, port), 2500)
                     }
+                    true
                 }.getOrDefault(false)
                 if (ok) return (System.currentTimeMillis() - started).coerceAtLeast(1L)
                 lastError = "резолвер недоступен"

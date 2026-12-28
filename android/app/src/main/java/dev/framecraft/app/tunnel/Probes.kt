@@ -21,22 +21,6 @@ data class ProbeState(
     val hasResult: Boolean get() = internet != null || exitIp.isNotBlank() || pingMs != null
 }
 
-internal sealed class ProbeRoute {
-    abstract val label: String
-
-    object Direct : ProbeRoute() {
-        override val label: String = "direct"
-    }
-
-    data class Socks(
-        val port: Int,
-        val user: String = "",
-        val pass: String = "",
-    ) : ProbeRoute() {
-        override val label: String get() = "socks:$port"
-    }
-}
-
 object AutoProbe {
     fun run(settings: AppSettings, socksPort: Int = 0, user: String = "", pass: String = "") {
         if (!settings.probeEnabled || !settings.autoProbeAfterConnect) return
