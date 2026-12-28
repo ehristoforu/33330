@@ -19,6 +19,11 @@ export ANDROID_NDK_HOME
 LIC_OUT="$ROOT/android/app/src/main/assets/carrier-licenses"
 mkdir -p "$LIC_OUT"
 for ABI in "$@"; do
+  if [[ "$ABI" == armeabi-v7a ]]; then
+    export HOST_CC="${HOST_CC:-gcc -m32}"
+  else
+    unset HOST_CC || true
+  fi
   GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_carrier_clients.sh "$ABI"
   GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_dns_engines.sh "$ABI"
   GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_sstp.sh "$ABI"

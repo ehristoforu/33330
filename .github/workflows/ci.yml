@@ -92,6 +92,13 @@ jobs:
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" "ndk;29.0.14206865"
+
+      - name: Install 32-bit host headers
+        if: steps.native-carriers-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-multilib
+
       - name: Build server assets and Android core
         run: |
           ./scripts/build-server.sh
