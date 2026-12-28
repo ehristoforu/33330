@@ -26,18 +26,28 @@ TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_openvpn
   python3 ../script/reality_overlay.py --in-place
   ldflags="-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=${SINGBOX_VERSION} -X runtime.godebugDefault=multipathtcp=0"
   cgo=0
-  if [[ "$ABI" == "armeabi-v7a" ]]; then
-    export GOARM=7
-    cc="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi24-clang"
+  clang=""
+  case "$ABI" in
+    armeabi-v7a)
+      export GOARM=7
+      clang="armv7a-linux-androideabi24-clang"
+      ;;
+    x86_64)
+      clang="x86_64-linux-android24-clang"
+      ;;
+    *)
+      unset CC || true
+      ;;
+  esac
+  if [[ -n "$clang" ]]; then
+    cc="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/$clang"
     if [[ ! -x "$cc" ]]; then
-      echo "armv7a NDK clang not found: $cc" >&2
+      echo "$clang not found: $cc" >&2
       exit 1
     fi
     export CC="$cc"
     cgo=1
     ldflags="$ldflags -linkmode=external -extldflags=-Wl,-z,max-page-size=16384"
-  else
-    unset CC || true
   fi
   CGO_ENABLED="$cgo" GOOS=android GOARCH="$GOARCH" go build -trimpath -buildmode=pie \
     -tags "$TAGS" \

@@ -10,24 +10,36 @@ for pair in "arm64-v8a arm64" "armeabi-v7a arm" "x86_64 amd64"; do
   mkdir -p "$OUT/$abi"
   echo "building $abi"
   ldflags="-s -w -checklinkname=0"
-  if [[ "$abi" == "armeabi-v7a" ]]; then
-    export GOARM=7
+  clang=""
+  case "$abi" in
+    armeabi-v7a)
+      export GOARM=7
+      clang="armv7a-linux-androideabi24-clang"
+      ;;
+    x86_64)
+      unset GOARM || true
+      clang="x86_64-linux-android24-clang"
+      ;;
+    *)
+      unset GOARM CC || true
+      ;;
+  esac
+  if [[ -n "$clang" ]]; then
     ndk="${ANDROID_NDK_HOME:-}"
     if [[ -z "$ndk" || ! -d "$ndk" ]]; then
       for d in "${ANDROID_HOME:-}/ndk/"* "${ANDROID_SDK_ROOT:-}/ndk/"*; do
         [[ -d "$d" ]] && ndk="$d" && break
       done
     fi
-    cc="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi24-clang"
+    cc="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/$clang"
     if [[ ! -x "$cc" ]]; then
-      echo "armv7a NDK clang not found: $cc" >&2
+      echo "$clang not found: $cc" >&2
       exit 1
     fi
     export CC="$cc"
     cgo=1
     ldflags="$ldflags -linkmode=external -extldflags=-Wl,-z,max-page-size=16384"
   else
-    unset GOARM CC || true
     cgo=0
   fi
   # pion/transport(stdnet) -> anet использует //go:linkname: на Go>=1.23
