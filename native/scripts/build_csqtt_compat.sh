@@ -16,6 +16,7 @@ fetch_source() {
 fetch_source "$SOURCE/compat" https://github.com/ttrroyy/csqttr.git "$COMPAT"
 python3 scripts/prepare_csqtt_compat.py "$SOURCE/compat"
 python3 scripts/prepare_private_csqtt.py "$SOURCE/compat"
+unset HOST_CC || true
 rustup toolchain install 1.97.1 --profile minimal
 test_ok=0
 for attempt in 1 2 3; do
@@ -32,6 +33,9 @@ esac
 export GOOS=android CGO_ENABLED=1
 export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${CLANG}24-clang"
 test -x "$CC"
+if [[ "$ABI" == armeabi-v7a ]]; then
+  export HOST_CC="gcc -m32"
+fi
 rustup target add --toolchain 1.97.1 "$RUST"
 cargo +1.97.1 install cargo-ndk --version 4.1.2 --locked --root "$RUNNER_TEMP/framecraft-cargo-tools"
 export PATH="$RUNNER_TEMP/framecraft-cargo-tools/bin:$PATH"

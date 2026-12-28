@@ -17,6 +17,7 @@ fetch_source "$SOURCE/compat" https://github.com/Afteroid/csqttr.git "$COMPAT"
 fetch_source "$SOURCE/desktop" https://github.com/ttrroyy/Rawline.git "$REF"
 python3 "$SOURCE/desktop/script/prepare_csqtt.py" "$SOURCE/compat"
 python3 scripts/prepare_private_csqtt.py "$SOURCE/compat"
+unset HOST_CC || true
 rustup toolchain install 1.97.1 --profile minimal
 test_ok=0
 for attempt in 1 2 3; do
@@ -33,6 +34,9 @@ esac
 export GOOS=android CGO_ENABLED=1
 export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${CLANG}24-clang"
 test -x "$CC"
+if [[ "$ABI" == armeabi-v7a ]]; then
+  export HOST_CC="gcc -m32"
+fi
 if [[ "$ABI" == armeabi-v7a || "$ABI" == arm64-v8a ]]; then
   builtins=$("$CC" --print-libgcc-file-name)
   test -f "$builtins"

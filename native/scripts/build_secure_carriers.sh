@@ -25,6 +25,7 @@ python3 scripts/prepare_mobile_carrier_socks.py wdttplus "$SOURCE/wdttplus/go_cl
 python3 "$ROOT/scripts/prepare_csqtt_rebirth.py" "$SOURCE/csqtt"
 python3 "$ROOT/scripts/prepare_private_csqtt.py" "$SOURCE/csqtt"
 rustup toolchain install 1.97.1 --profile minimal
+unset HOST_CC || true
 (cd "$SOURCE/csqtt/rust-client"; cargo +1.97.1 test --locked)
 case "$ABI" in
   arm64-v8a) export GOARCH=arm64; CLANG=aarch64-linux-android; RUST=aarch64-linux-android ;;
@@ -36,6 +37,9 @@ export GOOS=android CGO_ENABLED=1
 export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${CLANG}24-clang"
 test -x "$CC"
 (cd "$SOURCE/wdttplus/go_client"; go build -buildvcs=false -trimpath -buildmode=pie -ldflags='-s -w -checklinkname=0 -linkmode=external -extldflags=-Wl,-z,max-page-size=16384' -o "$OUT/libwdttplus.so" .)
+if [[ "$ABI" == armeabi-v7a ]]; then
+  export HOST_CC="gcc -m32"
+fi
 rustup target add --toolchain 1.97.1 "$RUST"
 cargo +1.97.1 install cargo-ndk --version 4.1.2 --locked --root "$RUNNER_TEMP/framecraft-cargo-tools"
 export PATH="$RUNNER_TEMP/framecraft-cargo-tools/bin:$PATH"

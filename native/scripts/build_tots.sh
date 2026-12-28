@@ -31,6 +31,9 @@ export "AR_${TARGET_LOWER}=$AR"
 rustup toolchain install 1.97.1 --profile minimal
 rustup target add --toolchain 1.97.1 "$TARGET"
 mkdir -p "$SOURCE/target/host-tools"
+if [[ "$ABI" == armeabi-v7a ]]; then
+  export HOST_CC="${HOST_CC:-gcc -m32}"
+fi
 RUSTUP_TOOLCHAIN=1.97.1 rustc --edition 2021 "$SOURCE/tots-android/build.rs" -O -o "$SOURCE/target/host-tools/tots-android-builder"
 (cd "$SOURCE"; RUSTUP_TOOLCHAIN=1.97.1 TOTS_REPO_ROOT="$SOURCE" TOTS_ANDROID_TARGET="$TARGET" TOTS_ANDROID_ABI="$ABI" TOTS_ANDROID_OUTPUT="$OUT/libtots.so" "$SOURCE/target/host-tools/tots-android-builder")
 test -s "$OUT/libtots.so"

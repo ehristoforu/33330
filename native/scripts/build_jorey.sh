@@ -16,6 +16,9 @@ case "$ABI" in
   x86_64) CLANG=x86_64-linux-android; RUST=x86_64-linux-android ;;
   *) exit 2 ;;
 esac
+if [[ "$ABI" == armeabi-v7a ]]; then
+  export HOST_CC="${HOST_CC:-gcc -m32}"
+fi
 rustup toolchain install 1.97.1 --profile minimal
 rustup target add --toolchain 1.97.1 "$RUST"
 cargo +1.97.1 install cargo-ndk --version 4.1.2 --locked --root "$RUNNER_TEMP/framecraft-cargo-tools"

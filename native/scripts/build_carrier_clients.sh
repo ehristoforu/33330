@@ -84,6 +84,9 @@ CSQTT=71712b07dbabe16fa43f5a248dc69e1ab9f3a270
 fetch_source "$SOURCE/csqtt" https://github.com/amurcanov/csqtt.git "$CSQTT"
 python3 "$ROOT/scripts/prepare_csqtt_bridge.py" "$SOURCE/csqtt"
 python3 "$ROOT/scripts/prepare_mobile_csqtt.py" "$SOURCE/csqtt"
+if [[ "$ABI" == armeabi-v7a ]]; then
+  export HOST_CC="${HOST_CC:-gcc -m32}"
+fi
 rustup toolchain install 1.97.1 --profile minimal
 rustup target add --toolchain 1.97.1 "$RUST"
 cargo +1.97.1 install cargo-ndk --version 4.1.2 --locked --root "$RUNNER_TEMP/framecraft-cargo-tools"

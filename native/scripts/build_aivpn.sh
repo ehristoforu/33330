@@ -28,7 +28,11 @@ rustup toolchain install 1.97.1 --profile minimal
 rustup target add --toolchain 1.97.1 "$RUST"
 cargo +1.97.1 install cargo-ndk --version 4.1.2 --locked --root "$RUNNER_TEMP/framecraft-cargo-tools"
 export PATH="$RUNNER_TEMP/framecraft-cargo-tools/bin:$PATH"
+unset HOST_CC || true
 (cd "$SOURCE/aivpn"; cargo +1.97.1 test --locked -p aivpn-client --lib framecraft)
+if [[ "$ABI" == armeabi-v7a ]]; then
+  export HOST_CC="gcc -m32"
+fi
 (cd "$SOURCE/aivpn"; cargo +1.97.1 ndk -t "$ABI" -P 24 build --release --locked -p aivpn-client --bin aivpn-client)
 cp "$SOURCE/aivpn/target/$RUST/release/aivpn-client" "$OUT/libaivpn.so"
 cp "$SOURCE/aivpn/LICENSE" "$OUT/AIVPN-LICENSE"
