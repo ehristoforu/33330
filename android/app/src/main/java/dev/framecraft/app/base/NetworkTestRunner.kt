@@ -4,6 +4,7 @@ import android.content.Context
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
 import dev.framecraft.app.connect.ModeSecrets
+import dev.framecraft.app.connect.WarpEndpoints
 import dev.framecraft.app.connect.WarpEngine
 import dev.framecraft.app.connect.WarpIdentity
 import dev.framecraft.app.data.FrameCraftStore
@@ -175,8 +176,18 @@ object NetworkTestRunner {
                     ModeSecrets.saveWarpIdentity(context, enrolled)
                     enrolled
                 }
-            val baseCfg = DirectModeConfigBuilder.build(identity, custom, settings, BaseModeCatalog.AUTOWARP)
-            val endpoints = if (custom != null) listOf(custom.endpoint) else BaseModeCatalog.verifiedEndpoints.shuffled().take(4)
+            val baseCfg = DirectModeConfigBuilder.build(
+                identity,
+                custom,
+                settings,
+                BaseModeCatalog.AUTOWARP,
+                WarpEndpoints.load(context),
+            )
+            val endpoints = if (custom != null) {
+                listOf(custom.endpoint)
+            } else {
+                (WarpEndpoints.load(context) + BaseModeCatalog.verifiedEndpoints).distinct().take(4)
+            }
             coroutineScope {
                 val results = Channel<Result<Pair<Long, String>>>(capacity = endpoints.size)
                 val jobs = endpoints.map { endpoint ->

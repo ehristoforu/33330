@@ -12,11 +12,12 @@ import (
 	"time"
 
 	"github.com/framecraft/framecraft/internal/awgmode"
+	"github.com/framecraft/framecraft/internal/warpscan"
 	"github.com/framecraft/framecraft/internal/wgmode"
 )
 
 func main() {
-	action := flag.String("action", "", "enroll-warp | run-direct | validate | probe-awg | probe-many")
+	action := flag.String("action", "", "enroll-warp | run-direct | validate | probe-awg | probe-many | scan-warp")
 	configPath := flag.String("config", "", "path to json config")
 	tunSock := flag.String("tun-sock", "", "abstract unix socket for tun fd")
 	timeoutMs := flag.Int("timeout-ms", 4200, "probe timeout")
@@ -33,6 +34,8 @@ func main() {
 		err = runProbe(*configPath, *timeoutMs)
 	case "probe-many":
 		err = runProbeMany(*configPath, *timeoutMs)
+	case "scan-warp":
+		err = runScan(*configPath)
 	default:
 		err = fmt.Errorf("unknown action %q", *action)
 	}
@@ -135,6 +138,41 @@ func runProbeMany(configPath string, fallbackTimeoutMs int) error {
 		Endpoint: endpoint,
 		Index:    result.Index,
 	})
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(out))
+	return nil
+}
+
+type scanOutput struct {
+	OK      bool                `json:"ok"`
+	Results []warpscan.Result   `json:"results"`
+	Error   string              `json:"error,omitempty"`
+}
+
+func runScan(configPath string) error {
+	if configPath == "" {
+		return fmt.Errorf("config required")
+	}
+	raw, err := os.ReadFile(configPath)
+	if err != nil {
+		return err
+	}
+	var cfg warpscan.Config
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return fmt.Errorf("scan-warp config: %w", err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	results, err := warpscan.Scan(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	if results == nil {
+		results = []warpscan.Result{}
+	}
+	out, err := json.Marshal(scanOutput{OK: true, Results: results})
 	if err != nil {
 		return err
 	}

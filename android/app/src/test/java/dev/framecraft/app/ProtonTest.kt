@@ -199,6 +199,41 @@ class ProtonTest {
     }
 
     @Test
+    fun protonConfigUsesFallbackPortsAndPublicDns() {
+        val key = ProtonCrypto.derive(ByteArray(32) { it.toByte() })
+        val settings = AppSettings()
+        assertEquals(listOf(443, 4500, 500, 1224, 88, 5060, 51820), ProtonConfigBuilder.fallbackPorts)
+        assertEquals(listOf(51820, 443, 4500, 500, 1224, 88, 5060), ProtonConfigBuilder.attemptPorts(settings))
+        val fast = AppSettings(protonPort = 443)
+        assertEquals(listOf(443, 4500, 500, 1224, 88, 5060, 51820), ProtonConfigBuilder.attemptPorts(fast))
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), ProtonConfigBuilder.dnsServers(settings))
+        assertEquals(
+            listOf("1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"),
+            ProtonConfigBuilder.dnsServers(AppSettings(protonIpv6 = true)),
+        )
+        assertEquals(
+            listOf("8.8.8.8", "8.8.4.4"),
+            ProtonConfigBuilder.dnsServers(AppSettings(warpDnsPreset = "google")),
+        )
+        val overridden = ProtonConfigBuilder.build(server, key, settings, ProtonProtocol.AWG20, portOverride = 443)
+        assertEquals("89.187.185.161:443", overridden.getString("endpoint"))
+        assertFalse(overridden.has("endpoints"))
+    }
+
+    @Test
+    fun protonClientAcceptsStringAndObjectSessions() {
+        assertEquals("tok-1", ProtonClient.parseSessionValue(ProtonClient.encodeSessionValue("tok-1")))
+        val objectSession = JSONObject().put("accessToken", "abc")
+        val parsed = ProtonClient.parseSessionValue(ProtonClient.encodeSessionValue(objectSession)) as JSONObject
+        assertEquals("abc", parsed.getString("accessToken"))
+        assertEquals("tok-2", ProtonClient.parseSessionValue("tok-2"))
+        assertEquals("tok-3", ProtonClient.parseSessionValue("\"tok-3\""))
+        assertTrue(runCatching { ProtonClient.parseSessionValue("") }.isFailure)
+        assertTrue(runCatching { ProtonClient.parseSessionValue("null") }.isFailure)
+        assertTrue(runCatching { ProtonClient.encodeSessionValue(JSONObject.NULL) }.isFailure)
+    }
+
+    @Test
     fun exitPolicyParsesAndFiltersCountries() {
         assertEquals(listOf("DE", "US"), BaseExitPolicy.parse(" us, de,US,bad,!! "))
         assertEquals("", BaseExitPolicy.serialize(emptyList()))

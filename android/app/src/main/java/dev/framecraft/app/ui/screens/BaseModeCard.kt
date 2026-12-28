@@ -24,12 +24,18 @@ import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.ModeSecrets
 import dev.framecraft.app.connect.ParsedVpnConfig
+import dev.framecraft.app.connect.WarpEndpoints
+import dev.framecraft.app.connect.WarpIdentity
+import dev.framecraft.app.connect.WarpScanner
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.ExpandableSection
 import dev.framecraft.app.ui.components.ProtocolChip
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun BaseModeCard(
@@ -47,14 +53,23 @@ fun BaseModeCard(
     var expanded by remember { mutableStateOf(false) }
     var warpReady by remember { mutableStateOf(false) }
     var warpAddress by remember { mutableStateOf("") }
+    var warpIdentity by remember { mutableStateOf<WarpIdentity?>(null) }
+    var scanBusy by remember { mutableStateOf(false) }
+    var scannedCount by remember { mutableStateOf(0) }
+    var scannedBest by remember { mutableStateOf("") }
+    var scannedRtt by remember { mutableStateOf(0L) }
     var masqueIdentity by remember { mutableStateOf<String?>(null) }
     var awgProfile by remember { mutableStateOf<ParsedVpnConfig?>(null) }
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     LaunchedEffect(mode, status) {
         val identity = ModeSecrets.loadWarpIdentity(ctx)
+        warpIdentity = identity
         warpReady = identity?.isValid() == true
         warpAddress = identity?.addressV4.orEmpty()
+        val stored = WarpEndpoints.load(ctx)
+        scannedCount = stored.size
+        scannedBest = stored.firstOrNull().orEmpty()
         masqueIdentity = ModeSecrets.loadMasqueIdentity(ctx)
         awgProfile = ModeSecrets.loadAwgConfig(ctx)
     }
@@ -145,6 +160,61 @@ fun BaseModeCard(
                     text = if (warpReady) "Обновить ключ WARP" else "Получить ключ WARP",
                     onClick = onEnrollWarp,
                     enabled = !running,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val scanLine = when {
+                    scanBusy -> "Проверка точек WARP…"
+                    scannedCount > 0 && scannedRtt > 0L -> "Лучшая точка: $scannedBest · $scannedRtt мс"
+                    scannedCount > 0 -> "Лучшая точка: $scannedBest"
+                    else -> "Точки WARP ещё не проверялись"
+                }
+                Text(
+                    scanLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (scannedCount > 0) colors.primary else colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                AppSecondaryButton(
+                    text = when {
+                        scanBusy -> "Сканирование…"
+                        scannedCount > 0 -> "Перепроверить точки"
+                        else -> "Подобрать быстрые точки"
+                    },
+                    onClick = {
+                        val identity = (warpIdentity ?: ModeSecrets.loadWarpIdentity(ctx))?.takeIf { it.isValid() }
+                        if (identity == null) {
+                            onStatus("WARP: сначала получите ключ")
+                        } else if (!scanBusy) {
+                            scanBusy = true
+                            onStatus("WARP: проверка точек…")
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { WarpScanner.scan(ctx, identity) }
+                                scanBusy = false
+                                result.fold(
+                                    onSuccess = { found ->
+                                        val stored = WarpEndpoints.load(ctx)
+                                        scannedCount = stored.size
+                                        scannedBest = stored.firstOrNull() ?: found.firstOrNull()?.endpoint.orEmpty()
+                                        scannedRtt = found.firstOrNull()?.avgRttMs ?: 0L
+                                        val message = if (found.isEmpty()) {
+                                            "WARP: точки не ответили"
+                                        } else {
+                                            "WARP: найдено ${found.size} · ${found.first().endpoint} · ${found.first().avgRttMs} мс"
+                                        }
+                                        onStatus(message)
+                                        vm.notify(message)
+                                    },
+                                    onFailure = { error ->
+                                        val message = "WARP: ${error.message ?: "сканирование не удалось"}"
+                                        onStatus(message)
+                                        vm.notify(message)
+                                    },
+                                )
+                            }
+                        }
+                    },
+                    enabled = !running && !scanBusy,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

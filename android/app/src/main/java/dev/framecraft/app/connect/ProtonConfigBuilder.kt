@@ -29,7 +29,10 @@ object ProtonConfigBuilder {
     const val DNS_V6 = "2a07:b944::2:1"
     const val DEFAULT_MTU = 1420
     const val DEFAULT_PORT = 51820
-    val ports = listOf(51820, 443, 80, 500, 1194, 4500, 4569, 5060, 123, 88, 1224)
+    val ports = listOf(443, 4500, 500, 1224, 88, 5060, 51820, 80, 1194, 4569, 123)
+    val fallbackPorts = listOf(443, 4500, 500, 1224, 88, 5060, 51820)
+    private val publicDnsV4 = listOf("1.1.1.1", "1.0.0.1")
+    private val publicDnsV6 = listOf("2606:4700:4700::1111", "2606:4700:4700::1001")
 
     private val autoOrder = listOf(
         ProtonProtocol.AWG20,
@@ -51,7 +54,7 @@ object ProtonConfigBuilder {
     fun dnsServers(settings: AppSettings): List<String> {
         val custom = DnsCatalog.optionalServersFor(settings.warpDnsPreset)
         if (custom.isNotEmpty()) return custom
-        return if (addressV6(settings).isNotEmpty()) listOf(DNS_V4, DNS_V6) else listOf(DNS_V4)
+        return if (addressV6(settings).isNotEmpty()) publicDnsV4 + publicDnsV6 else publicDnsV4
     }
 
     fun mtu(settings: AppSettings): Int = settings.protonMtu.coerceIn(576, 1500)
@@ -59,14 +62,21 @@ object ProtonConfigBuilder {
     fun effectivePort(settings: AppSettings): Int =
         settings.protonPort.takeIf { it in 1..65535 } ?: DEFAULT_PORT
 
+    fun attemptPorts(settings: AppSettings): List<Int> {
+        val selected = effectivePort(settings)
+        return listOf(selected) + fallbackPorts.filter { it != selected }
+    }
+
     fun build(
         server: ProtonServer,
         key: ProtonClientKey,
         settings: AppSettings,
         protocol: ProtonProtocol,
         random: Random = Random.Default,
+        portOverride: Int? = null,
     ): JSONObject {
-        val endpoint = "${hostFor(server.entryIp)}:${effectivePort(settings)}"
+        val port = portOverride?.takeIf { it in 1..65535 } ?: effectivePort(settings)
+        val endpoint = "${hostFor(server.entryIp)}:$port"
         val awg = awgFor(settings, protocol, random)
         return JSONObject()
             .put("endpoint", endpoint)

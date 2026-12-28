@@ -179,8 +179,12 @@ object BaseModeCatalog {
         else -> endpoints.firstOrNull { it.key == settings.warpEndpointPreset }?.endpoint.orEmpty()
     }
 
-    fun directEndpointFor(settings: dev.framecraft.app.data.AppSettings): String =
-        endpointFor(settings).ifBlank { verifiedEndpoints.random() }
+    fun directEndpointFor(
+        settings: dev.framecraft.app.data.AppSettings,
+        extraEndpoints: List<String> = emptyList(),
+    ): String = endpointFor(settings).ifBlank {
+        extraEndpoints.firstOrNull { WarpEndpoints.valid(it) } ?: verifiedEndpoints.random()
+    }
 
     fun junkFor(key: String): AwgJunk = when (key) {
         "light" -> AwgJunk(4, 40, 70)

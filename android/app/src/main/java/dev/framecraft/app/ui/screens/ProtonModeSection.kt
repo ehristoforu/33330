@@ -172,10 +172,10 @@ internal fun ProtonModeSettings(
             }
         }
         Text(
-            "Если протокол не отвечает, пробуется следующий. Ключ клиента сохраняется.",
+            "Если протокол или порт не отвечает, пробуется следующий. Сессия и ключ клиента переиспользуются.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
+            maxLines = 3,
         )
         ProtonAdvancedSection(
             settings = settings,

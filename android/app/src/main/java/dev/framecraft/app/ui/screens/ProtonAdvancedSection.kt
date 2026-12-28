@@ -47,6 +47,11 @@ internal fun ProtonAdvancedSection(
                 }
             }
         }
+        Text(
+            "Резервные порты при отказе: 443 → 4500 → 500 → 1224 → 88 → 5060 → 51820",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedTextField(
                 value = settings.protonMtu.toString(),

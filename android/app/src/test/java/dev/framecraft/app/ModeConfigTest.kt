@@ -8,6 +8,7 @@ import dev.framecraft.app.connect.DnsCatalog
 import dev.framecraft.app.connect.MasqueSmartDns
 import dev.framecraft.app.connect.ParsedVpnConfig
 import dev.framecraft.app.connect.VpnConfigParser
+import dev.framecraft.app.connect.WarpEndpoints
 import dev.framecraft.app.connect.WarpEngine
 import dev.framecraft.app.connect.WarpIdentity
 import dev.framecraft.app.data.AppConfig
@@ -229,6 +230,37 @@ class ModeConfigTest {
         val warpCustomJson = DirectModeConfigBuilder.build(identity, warpCustom, AppSettings(), BaseModeCatalog.AUTOWARP)
         assertEquals("162.159.192.1:2408", warpCustomJson.getString("endpoint"))
         assertTrue(warpCustomJson.getJSONArray("endpoints").length() > 1)
+    }
+
+    @Test
+    fun directBuilderPrefersScannedWarpEndpoints() {
+        val identity = WarpIdentity(
+            privateKey = key,
+            publicKey = peer,
+            peerPublicKey = peer,
+            reserved = listOf(1, 2, 3),
+            addressV4 = "172.16.0.2",
+        )
+        val scanned = listOf("188.114.96.10:2408", "162.159.192.10:500")
+        val cfg = DirectModeConfigBuilder.build(identity, null, AppSettings(), BaseModeCatalog.AUTOWARP, scanned)
+        assertEquals(scanned.first(), cfg.getString("endpoint"))
+        val endpoints = cfg.getJSONArray("endpoints")
+        val values = (0 until endpoints.length()).map { endpoints.getString(it) }
+        assertTrue(values.containsAll(scanned))
+        assertTrue(values.contains(BaseModeCatalog.verifiedEndpoints.first()))
+        val fixed = DirectModeConfigBuilder.build(
+            identity,
+            null,
+            AppSettings(warpEndpointPreset = "engage"),
+            BaseModeCatalog.AUTOWARP,
+            scanned,
+        )
+        assertEquals("162.159.192.1:500", fixed.getString("endpoint"))
+        assertTrue(WarpEndpoints.valid("188.114.96.10:2408"))
+        assertTrue(WarpEndpoints.valid("[2606:4700::1]:2408"))
+        assertFalse(WarpEndpoints.valid("188.114.96.10"))
+        assertFalse(WarpEndpoints.valid(":2408"))
+        assertFalse(WarpEndpoints.valid("188.114.96.10:70000"))
     }
 
     @Test

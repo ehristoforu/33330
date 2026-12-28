@@ -1,0 +1,149 @@
+package warpscan
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/binary"
+	"net"
+	"testing"
+	"time"
+)
+
+func testPrivateKey() []byte {
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i + 1)
+	}
+	return key
+}
+
+func testPublicKey(t *testing.T) []byte {
+	t.Helper()
+	key, err := base64.StdEncoding.DecodeString(defaultPeerPublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func TestBuildInitiationLayout(t *testing.T) {
+	privateKey := testPrivateKey()
+	peerPublic := testPublicKey(t)
+	ephemeral := make([]byte, 32)
+	for i := range ephemeral {
+		ephemeral[i] = byte(200 - i)
+	}
+	message, err := buildInitiationWith(privateKey, peerPublic, ephemeral, 0x11223344)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(message) != initiationSize {
+		t.Fatalf("initiation length = %d, want %d", len(message), initiationSize)
+	}
+	if binary.LittleEndian.Uint32(message[0:4]) != messageTypeInitiation {
+		t.Fatalf("unexpected message type")
+	}
+	if binary.LittleEndian.Uint32(message[4:8]) != 0x11223344 {
+		t.Fatalf("unexpected sender index")
+	}
+	macKey := hashParts(labelMac1, peerPublic)
+	wantMac1, err := keyedHash128(macKey[:], message[:116])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 16; i++ {
+		if message[116+i] != wantMac1[i] {
+			t.Fatalf("mac1 mismatch at %d", i)
+		}
+		if message[132+i] != 0 {
+			t.Fatalf("mac2 must be zero at %d", i)
+		}
+	}
+	if _, err := buildInitiationWith(privateKey[:31], peerPublic, ephemeral, 1); err == nil {
+		t.Fatalf("short private key must fail")
+	}
+}
+
+func TestMatchResponse(t *testing.T) {
+	response := make([]byte, responseSize)
+	binary.LittleEndian.PutUint32(response[0:4], messageTypeResponse)
+	binary.LittleEndian.PutUint32(response[8:12], 77)
+	matched, cookie := matchResponse(response, 77)
+	if !matched || cookie {
+		t.Fatalf("handshake response not matched")
+	}
+	if matched, _ := matchResponse(response, 78); matched {
+		t.Fatalf("foreign receiver index must not match")
+	}
+	cookiePacket := make([]byte, cookieSize)
+	binary.LittleEndian.PutUint32(cookiePacket[0:4], messageTypeCookie)
+	binary.LittleEndian.PutUint32(cookiePacket[4:8], 88)
+	matched, cookie = matchResponse(cookiePacket, 88)
+	if !matched || !cookie {
+		t.Fatalf("cookie reply not matched")
+	}
+	if matched, _ := matchResponse(make([]byte, 10), 0); matched {
+		t.Fatalf("short packet must not match")
+	}
+}
+
+func TestScanLocalEndpoint(t *testing.T) {
+	server, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	go func() {
+		buf := make([]byte, 256)
+		for {
+			_ = server.SetReadDeadline(time.Now().Add(2 * time.Second))
+			n, addr, readErr := server.ReadFromUDP(buf)
+			if readErr != nil {
+				return
+			}
+			if n < 12 || binary.LittleEndian.Uint32(buf[0:4]) != messageTypeInitiation {
+				continue
+			}
+			reply := make([]byte, responseSize)
+			binary.LittleEndian.PutUint32(reply[0:4], messageTypeResponse)
+			copy(reply[8:12], buf[4:8])
+			_, _ = server.WriteToUDP(reply, addr)
+		}
+	}()
+	privateKey := base64.StdEncoding.EncodeToString(testPrivateKey())
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	results, err := Scan(ctx, Config{
+		Candidates:  []string{server.LocalAddr().String(), "127.0.0.1:1"},
+		PrivateKey:  privateKey,
+		TimeoutMs:   250,
+		Concurrency: 4,
+		Probes:      2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("results = %d, want 1: %+v", len(results), results)
+	}
+	result := results[0]
+	if result.Endpoint != server.LocalAddr().String() {
+		t.Fatalf("endpoint = %q, want %q", result.Endpoint, server.LocalAddr().String())
+	}
+	if result.Responses != 2 || result.LossPercent != 0 || result.Cookie {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+}
+
+func TestScanRejectsInvalidConfig(t *testing.T) {
+	if _, err := Scan(context.Background(), Config{}); err == nil {
+		t.Fatalf("empty private key must fail")
+	}
+	key := base64.StdEncoding.EncodeToString(testPrivateKey())
+	if _, err := Scan(context.Background(), Config{PrivateKey: key}); err == nil {
+		t.Fatalf("empty candidates must fail")
+	}
+	if _, err := Scan(context.Background(), Config{PrivateKey: "bad", Candidates: []string{"127.0.0.1:1"}}); err == nil {
+		t.Fatalf("invalid base64 must fail")
+	}
+}

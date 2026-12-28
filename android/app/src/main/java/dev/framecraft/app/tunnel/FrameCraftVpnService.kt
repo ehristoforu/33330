@@ -495,7 +495,13 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         enrolled
                     }
                 if (baseStale(session)) return@thread
-                val payload = DirectModeConfigBuilder.build(identity, custom, s, BaseModeCatalog.AUTOWARP)
+                val payload = DirectModeConfigBuilder.build(
+                    identity,
+                    custom,
+                    s,
+                    BaseModeCatalog.AUTOWARP,
+                    dev.framecraft.app.connect.WarpEndpoints.load(this),
+                )
                 val netKey = runCatching {
                     dev.framecraft.app.base.autopilot.AutopilotAnalyzer.networkKey(this, !dev.framecraft.app.base.BaseSmartPicker.isWifi(this))
                 }.getOrDefault("default")
@@ -801,31 +807,46 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     .getOrElse { error("Proton: ${it.message ?: "сертификат не получен"}") }
                 if (baseStale(session)) return@thread
                 val probeProtocol = variants.first()
+                val probePorts = listOf(ProtonConfigBuilder.effectivePort(s), 443).distinct()
+                val probeTargets = candidates.flatMap { candidate -> probePorts.map { candidate to it } }
                 var picked: ProtonServer? = null
                 var pickedProtocol: ProtonProtocol? = null
-                CoreController.log("[mode] Proton: подбор IP · ${candidates.size} серверов · ${probeProtocol.label}")
-                val payloads = candidates.map { ProtonConfigBuilder.build(it, clientKey, s, probeProtocol) }
+                var pickedPort: Int? = null
+                CoreController.log(
+                    "[mode] Proton: подбор IP · ${candidates.size} серверов · порты ${probePorts.joinToString("/")} · ${probeProtocol.label}",
+                )
+                val payloads = probeTargets.map { (candidate, port) ->
+                    ProtonConfigBuilder.build(candidate, clientKey, s, probeProtocol, portOverride = port)
+                }
                 val hit = ProtonProbe.probeMany(this, payloads, timeoutMs = 3000L, concurrency = 12) {
                     stopping || baseStale(session)
                 }.getOrNull()
                 if (stopping || baseStale(session)) return@thread
                 if (hit != null) {
-                    val found = candidates.getOrNull(hit.index)
-                    if (found != null) {
-                        picked = found
+                    val target = probeTargets.getOrNull(hit.index)
+                    if (target != null) {
+                        picked = target.first
                         pickedProtocol = probeProtocol
+                        pickedPort = target.second
                         CoreController.log(
-                            "[mode] Proton: отклик ${found.cleanName} · ${found.exitCountry} · ${hit.rttMs} мс · ${probeProtocol.label}",
+                            "[mode] Proton: отклик ${target.first.cleanName} · ${target.first.exitCountry} · ${hit.rttMs} мс · ${probeProtocol.label}:${target.second}",
                         )
                     }
                 }
                 val server = picked ?: error("Proton: нет подходящих серверов")
                 val firstProtocol = pickedProtocol ?: variants.first()
+                val selectedPort = pickedPort ?: ProtonConfigBuilder.effectivePort(s)
                 ProtonService.markServerOk(server.id)
                 CoreController.log(
                     "[mode] Proton: ${server.cleanName} · ${server.city} · ${server.exitCountry} · нагрузка ${server.load}%",
                 )
                 val orderedVariants = listOf(firstProtocol) + variants.filter { it != firstProtocol }
+                val attempts = buildList {
+                    orderedVariants.forEach { add(it to selectedPort) }
+                    ProtonConfigBuilder.attemptPorts(s)
+                        .filter { it != selectedPort }
+                        .forEach { port -> add(firstProtocol to port) }
+                }
                 val label = "Proton · ${server.cleanName}"
                 val address = ProtonConfigBuilder.ADDRESS_V4
                 val v6 = ProtonConfigBuilder.addressV6(s)
@@ -851,11 +872,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (baseStale(session)) return@thread
                 val sock = CoreController.tunSockPath(this)
                 var chosen: ProtonProtocol? = null
+                var chosenPort = selectedPort
                 var chosenEndpoint = ""
                 var lastDetail = ""
-                for ((index, protocol) in orderedVariants.withIndex()) {
+                for ((index, attempt) in attempts.withIndex()) {
                     if (stopping || baseStale(session)) return@thread
-                    val payload = ProtonConfigBuilder.build(server, clientKey, s, protocol)
+                    val protocol = attempt.first
+                    val port = attempt.second
+                    val protocolLabel = "${protocol.label}:$port"
+                    val payload = ProtonConfigBuilder.build(server, clientKey, s, protocol, portOverride = port)
                     val endpoint = payload.optString("endpoint")
                     val handshakeSeen = java.util.concurrent.atomic.AtomicBoolean(false)
                     var lastTx = 0L
@@ -892,7 +917,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                                 if (now - lastLogAt >= 10_000L) {
                                     lastLogAt = now
                                     CoreController.log(
-                                        "[mode] $label обработка: tx=$tx rx=$rx · ${protocol.label} · $phaseText · $endpointSeen",
+                                        "[mode] $label обработка: tx=$tx rx=$rx · $protocolLabel · $phaseText · $endpointSeen",
                                     )
                                 }
                             }
@@ -912,16 +937,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     }
                     if (started.isFailure) {
                         lastDetail = started.exceptionOrNull()?.message.orEmpty()
-                        CoreController.log("[mode] $label: ${protocol.label} не запустился · $lastDetail")
+                        CoreController.log("[mode] $label: $protocolLabel не запустился · $lastDetail")
                         continue
                     }
                     if (!CoreController.serveTunFd(sock, fd) { !WarpEngine.isRunning() }) {
                         lastDetail = WarpEngine.lastDirectOutput()
                         WarpEngine.stop()
-                        CoreController.log("[mode] $label: ${protocol.label} TUN-fd не дошёл")
+                        CoreController.log("[mode] $label: $protocolLabel TUN-fd не дошёл")
                         break
                     }
-                    CoreController.log("[mode] $label: ${protocol.label} · ожидание рукопожатия · $endpoint")
+                    CoreController.log("[mode] $label: $protocolLabel · ожидание рукопожатия · $endpoint")
                     val waitMs = if (index == 0) 8000L else 4000L
                     val deadline = System.currentTimeMillis() + waitMs
                     while (!handshakeSeen.get() && System.currentTimeMillis() < deadline &&
@@ -931,15 +956,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     }
                     if (handshakeSeen.get()) {
                         chosen = protocol
+                        chosenPort = port
                         chosenEndpoint = endpointSeen
                         break
                     }
                     lastDetail = WarpEngine.lastDirectOutput()
                     WarpEngine.stop()
                     if (stopping || baseStale(session)) return@thread
-                    CoreController.log(
-                        "[mode] $label: ${protocol.label} без рукопожатия · ${orderedVariants.getOrNull(index + 1)?.label ?: "варианты закончились"}",
-                    )
+                    val next = attempts.getOrNull(index + 1)?.let { "${it.first.label}:${it.second}" } ?: "варианты закончились"
+                    CoreController.log("[mode] $label: $protocolLabel без рукопожатия · $next")
                 }
                 if (stopping || baseStale(session)) {
                     WarpEngine.stop()
@@ -955,7 +980,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 CoreController.setTunReady(address, dns.first(), mtu)
                 updateNotification("$label подключён")
-                CoreController.log("[mode] $label подключён · ${connected.label} · $chosenEndpoint · $address")
+                CoreController.log("[mode] $label подключён · ${connected.label}:$chosenPort · $chosenEndpoint · $address")
                 AutoProbe.run(cfg.settings)
                 watchdog = thread(name = "framecraft-proton-watch", isDaemon = true) {
                     while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {

@@ -38,12 +38,19 @@ object ProtonService {
     }
 
     private fun refreshLocked(app: Context): ProtonCache {
-        val session = ProtonClient.createSession().getOrThrow()
-        val fetched = fetchServersWithRetry(session)
         val now = System.currentTimeMillis()
+        val cached = ModeSecrets.loadProtonCache(app)
+        val reusable = cached?.takeIf { it.sessionValid(now, SESSION_MARGIN_MS) }
+        val session = reusable?.sessionJson ?: ProtonClient.createSession().getOrThrow()
+        val fetched = fetchServersWithRetry(session)
+        val expiresAtMs = if (reusable != null && fetched.sessionJson == reusable.sessionJson) {
+            reusable.expiresAtMs
+        } else {
+            now + ProtonClient.SESSION_LIFETIME_MS
+        }
         val cache = ProtonCache(
             sessionJson = fetched.sessionJson,
-            expiresAtMs = now + ProtonClient.SESSION_LIFETIME_MS,
+            expiresAtMs = expiresAtMs,
             updatedAtMs = now,
             servers = fetched.servers,
         )

@@ -51,6 +51,30 @@ object ModeSecrets {
         prefs(context).edit().remove(KEY_MASQUE).apply()
     }
 
+    private const val KEY_WARP_ENDPOINTS = "warp_scanned_endpoints"
+    private const val WARP_ENDPOINTS_KEEP = 12
+
+    fun loadWarpEndpoints(context: Context): List<String> =
+        prefs(context).getString(KEY_WARP_ENDPOINTS, null).orEmpty()
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(WARP_ENDPOINTS_KEEP)
+            .toList()
+
+    fun mergeWarpEndpoints(context: Context, endpoints: List<String>): List<String> {
+        val merged = (endpoints.map { it.trim() }.filter { it.isNotEmpty() } + loadWarpEndpoints(context))
+            .distinct()
+            .take(WARP_ENDPOINTS_KEEP)
+        prefs(context).edit().putString(KEY_WARP_ENDPOINTS, merged.joinToString("\n")).apply()
+        return merged
+    }
+
+    fun clearWarpEndpoints(context: Context) {
+        prefs(context).edit().remove(KEY_WARP_ENDPOINTS).apply()
+    }
+
     private const val KEY_PROTON = "proton_cache"
 
     fun saveProtonCache(context: Context, cache: ProtonCache) {

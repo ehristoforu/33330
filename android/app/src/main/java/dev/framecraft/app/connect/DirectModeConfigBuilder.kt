@@ -5,13 +5,20 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object DirectModeConfigBuilder {
-    fun build(identity: WarpIdentity, custom: ParsedVpnConfig?, settings: AppSettings, mode: String): JSONObject {
+    fun build(
+        identity: WarpIdentity,
+        custom: ParsedVpnConfig?,
+        settings: AppSettings,
+        mode: String,
+        scannedEndpoints: List<String> = emptyList(),
+    ): JSONObject {
         if (custom != null && mode == BaseModeCatalog.AUTOWARP) {
             val awg = custom.awg
             val endpoints = if (custom.isWarp) {
                 val filtered = cloudflareCustomEndpoint(custom.endpoint)
+                val extras = scannedEndpoints.map { it.trim() }.filter { WarpEndpoints.valid(it) && it != filtered }
                 val pool = BaseModeCatalog.verifiedEndpoints.shuffled()
-                (listOfNotNull(filtered) + pool).distinct()
+                (listOfNotNull(filtered) + extras + pool).distinct()
             } else {
                 listOf(custom.endpoint)
             }
@@ -27,7 +34,8 @@ object DirectModeConfigBuilder {
                 .put("mtu", custom.mtu)
                 .put("awg", awgJson(awg))
         }
-        val endpoint = BaseModeCatalog.directEndpointFor(settings)
+        val scanned = scannedEndpoints.map { it.trim() }.filter { WarpEndpoints.valid(it) }
+        val endpoint = BaseModeCatalog.directEndpointFor(settings, scanned)
         val junk = BaseModeCatalog.junkFor(settings.awgJunkPreset)
         val i1Key = when (settings.awgI1Preset) {
             "auto" -> "compact"
@@ -45,7 +53,7 @@ object DirectModeConfigBuilder {
             h3 = 3L,
             h4 = 4L,
         )
-        val endpoints = endpointCandidates(settings, endpoint)
+        val endpoints = endpointCandidates(settings, endpoint, scanned)
         return JSONObject()
             .put("endpoint", endpoint)
             .put("endpoints", JSONArray(endpoints))
@@ -80,14 +88,16 @@ object DirectModeConfigBuilder {
         return "$host:$port"
     }
 
-    private fun endpointCandidates(settings: AppSettings, endpoint: String): List<String> {
+    private fun endpointCandidates(settings: AppSettings, endpoint: String, scanned: List<String>): List<String> {
         if (settings.warpEndpointPreset == "custom") return listOf(endpoint)
+        val extras = scanned.filter { it != endpoint }
+        val verified = BaseModeCatalog.verifiedEndpoints.filter { it != endpoint }.shuffled()
         val pool = if (settings.warpEndpointPreset == "auto") {
-            BaseModeCatalog.verifiedEndpoints.shuffled()
+            (extras + verified).distinct()
         } else {
-            BaseModeCatalog.verifiedEndpoints.filter { it != endpoint }.shuffled()
+            (verified + extras).distinct()
         }
-        return (listOf(endpoint) + pool.filter { it != endpoint }).distinct()
+        return (listOf(endpoint) + pool).distinct()
     }
 
     internal fun awgJson(awg: AwgParams): JSONObject = JSONObject()
