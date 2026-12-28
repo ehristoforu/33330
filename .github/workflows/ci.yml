@@ -126,7 +126,16 @@ jobs:
           test -n "$apk"
           size=$(stat -c%s "$apk")
           echo "APK: $apk · $((size / 1048576)) MB"
-          if (( size > 314572800 )); then echo "APK exceeds 300 MB"; exit 1; fi
+          if (( size > 1073741824 )); then echo "APK exceeds 1 GB"; exit 1; fi
+          entries=$(unzip -Z1 "$apk")
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libaether.so; do
+              if ! grep -qx "lib/$abi/$lib" <<<"$entries"; then
+                echo "APK missing lib/$abi/$lib"
+                exit 1
+              fi
+            done
+          done
           bad=$(find app/src/main/jniLibs -name '*.so' ! -name 'libframecraft_xray.so' -size +48M -print)
           if [[ -n "$bad" ]]; then echo "native libraries exceed 48 MB:"; echo "$bad"; exit 1; fi
           xray=$(find app/src/main/jniLibs -name 'libframecraft_xray.so' -size +128M -print)

@@ -2,10 +2,12 @@
 set -euo pipefail
 ABI=${1:-arm64-v8a}
 ROOT=$(pwd)
-if [[ "$ABI" != "arm64-v8a" ]]; then
-  echo "xray core is built for arm64-v8a only"
-  exit 2
-fi
+case "$ABI" in
+  arm64-v8a) GOARCH=arm64 ;;
+  armeabi-v7a) GOARCH=arm ;;
+  x86_64) GOARCH=amd64 ;;
+  *) echo "Unsupported ABI $ABI" >&2; exit 2 ;;
+esac
 REF=$(sed -n 's/^THRONE_CORE_REF=//p' nb4a.properties | tr -d '\r[:space:]')
 [[ "$REF" =~ ^[0-9a-f]{40}$ ]]
 SOURCE=$(mktemp -d "${RUNNER_TEMP:?}/framecraft-xray.XXXXXX")
@@ -22,7 +24,10 @@ TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_openvpn
   cd "$SOURCE/core"
   SINGBOX_VERSION=$(go list -m -f '{{.Version}}' github.com/sagernet/sing-box)
   python3 ../script/reality_overlay.py --in-place
-  CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -buildmode=pie \
+  if [[ "$ABI" == "armeabi-v7a" ]]; then
+    export GOARM=7
+  fi
+  CGO_ENABLED=0 GOOS=android GOARCH="$GOARCH" go build -trimpath -buildmode=pie \
     -tags "$TAGS" \
     -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=${SINGBOX_VERSION} -X runtime.godebugDefault=multipathtcp=0" \
     -o "$OUT/libframecraft_xray.so" ./cmd/framecraft-xray

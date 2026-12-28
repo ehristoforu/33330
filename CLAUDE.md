@@ -52,7 +52,7 @@ go test ./internal/...
 cd android && ./gradlew testDebugUnitTest assembleDebug
 ```
 
-Android: minSdk 28, targetSdk 35, JDK 17, arm64-v8a, NDK 29.
+Android: minSdk 28, targetSdk 35, JDK 17, arm64-v8a/armeabi-v7a/x86_64, NDK 29.
 Ядро: CGO_ENABLED=0, PIE, `-checklinkname=0`.
 
 ## Инварианты

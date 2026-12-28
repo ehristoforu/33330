@@ -67,7 +67,7 @@ android {
                 ?: "0.6.0"
         }
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
         buildConfigField("String", "SLIPNET_CONFIG_ENCRYPTION_KEY", "\"$slipnetConfigKey\"")
     }

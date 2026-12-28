@@ -118,6 +118,25 @@ jobs:
             ./gradlew assembleDebug --build-cache --parallel --stacktrace
           fi
 
+      - name: Verify universal APK contents
+        run: |
+          apk="android/app/build/outputs/apk/release/app-release.apk"
+          [[ -f "$apk" ]] || apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$apk"
+          entries=$(unzip -Z1 "$apk")
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libframecraft_tgcheck.so libaether.so; do
+              if ! grep -qx "lib/$abi/$lib" <<<"$entries"; then
+                echo "APK missing lib/$abi/$lib"
+                exit 1
+              fi
+            done
+          done
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f 2>/dev/null | sort | tail -1 || true)
+          if [[ -n "$apksigner" ]]; then
+            "$apksigner" verify "$apk"
+          fi
+
       - name: Stage release assets
         env:
           VERSION: ${{ inputs.version }}
