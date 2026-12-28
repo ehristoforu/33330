@@ -279,7 +279,8 @@ func sendFakeChunk(c *net.TCPConn, fake []byte, original []byte, chunkLen int, t
 		}
 	}
 	defer closePipe()
-	iov := []unix.Iovec{{Base: &mem[0], Len: uint64(chunkLen)}}
+	iov := []unix.Iovec{{Base: &mem[0]}}
+	iov[0].SetLen(chunkLen)
 	n, err := unix.Vmsplice(fds[1], iov, unix.SPLICE_F_GIFT)
 	if err != nil || n <= 0 {
 		if err == nil {
