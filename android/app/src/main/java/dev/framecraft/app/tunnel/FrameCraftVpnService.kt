@@ -2540,13 +2540,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         tunnelIpv6: Boolean = false,
     ) {
         val resolved = runCatching { DomainRouteResolver.resolve(this, split.domains) }.getOrDefault(emptyList())
-        val privateDns = runCatching { SystemPrivateDns.bypassCidrs(this) }.getOrDefault(emptyList())
-        val all = BypassRoutes.parseCidrs(split.cidrs + resolved + privateDns)
+        val all = BypassRoutes.parseCidrs(split.cidrs + resolved)
         val v4 = all.filter { it.family == 4 }
         val v6 = all.filter { it.family == 6 }
-        if (privateDns.isNotEmpty()) {
-            CoreController.log("[dns] системный Private DNS напрямую · ${privateDns.size}")
-        }
         if (Build.VERSION.SDK_INT >= 33) {
             builder.addRoute("0.0.0.0", 0)
             if (tunnelIpv6) builder.addRoute("::", 0)
