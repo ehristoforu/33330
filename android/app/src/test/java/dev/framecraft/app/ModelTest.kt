@@ -106,7 +106,7 @@ class ModelTest {
                     .put("profileId", "p1")
                     .put("bridges", org.json.JSONArray().put("meek 1.1.1.1:443 url=https://x"))))
         val cfg = AppConfig.fromJson(o)
-        assertEquals(8, cfg.version)
+        assertEquals(9, cfg.version)
         val bridges = cfg.profiles.filter { it.carrier == "tor" }
         assertEquals(2, bridges.size)
         assertTrue(bridges.all { it.torBridgeGroup == "Мои мосты" })
@@ -275,7 +275,7 @@ class ModelTest {
         assertEquals("balanced", cfg.settings.dnsSpeedMode)
         assertFalse(cfg.settings.tgRemoteAutoRefresh)
         assertEquals("", cfg.settings.tgRemoteExtraSources)
-        assertEquals(8, cfg.version)
+        assertEquals(9, cfg.version)
     }
 
     @Test
@@ -300,7 +300,7 @@ class ModelTest {
             .put("version", 5)
             .put("settings", JSONObject().put("tgRemoteHideDead", false))
         val migrated = AppConfig.fromJson(old)
-        assertEquals(8, migrated.version)
+        assertEquals(9, migrated.version)
         assertTrue(migrated.settings.tgRemoteHideDead)
 
         val fresh = AppConfig.fromJson(JSONObject().put("version", 6).put("settings", JSONObject().put("tgRemoteHideDead", false)))
@@ -329,7 +329,7 @@ class ModelTest {
             ),
         )
         val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
-        assertEquals(8, back.version)
+        assertEquals(9, back.version)
         assertTrue(back.settings.dnsHttpProxyEnabled)
         assertEquals(9999, back.settings.dnsHttpProxyPort)
         assertEquals(1, back.subscriptions.size)

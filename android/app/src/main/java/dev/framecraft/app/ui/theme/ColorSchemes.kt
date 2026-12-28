@@ -150,7 +150,7 @@ fun frameCraftColorScheme(
       onTertiary = onTertiary,
       tertiaryContainer = tertiaryContainer,
       onTertiaryContainer = onTertiaryContainer,
-      background = if (dark) surface else surfaceContainer,
+      background = if (dark) { if (pureBlack) Color.Black else surface } else surfaceContainer,
       onBackground = onSurface,
       surface = surface,
       onSurface = onSurface,

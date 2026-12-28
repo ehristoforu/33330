@@ -11,7 +11,7 @@ import org.junit.Test
 class ThemePaletteTest {
     @Test
     fun paletteValuesNormalize() {
-        assertEquals("vivid", FrameCraftPalette.normalizeStyle("unknown"))
+        assertEquals("monochrome", FrameCraftPalette.normalizeStyle("unknown"))
         assertEquals("monochrome", FrameCraftPalette.normalizeStyle(" MONOCHROME "))
         assertEquals(FrameCraftPalette.DEFAULT_COLOR, FrameCraftPalette.normalizeColor(0L))
         assertEquals(0xFFFF007AFFL, FrameCraftPalette.normalizeColor(0x00007AFFL))
