@@ -14,7 +14,7 @@ class ThemePaletteTest {
         assertEquals("monochrome", FrameCraftPalette.normalizeStyle("unknown"))
         assertEquals("monochrome", FrameCraftPalette.normalizeStyle(" MONOCHROME "))
         assertEquals(FrameCraftPalette.DEFAULT_COLOR, FrameCraftPalette.normalizeColor(0L))
-        assertEquals(0xFFFF007AFFL, FrameCraftPalette.normalizeColor(0x00007AFFL))
+        assertEquals(0xFF007AFFL, FrameCraftPalette.normalizeColor(0x00007AFFL))
     }
 
     @Test
