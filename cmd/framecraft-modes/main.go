@@ -146,9 +146,9 @@ func runProbeMany(configPath string, fallbackTimeoutMs int) error {
 }
 
 type scanOutput struct {
-	OK      bool                `json:"ok"`
-	Results []warpscan.Result   `json:"results"`
-	Error   string              `json:"error,omitempty"`
+	OK      bool              `json:"ok"`
+	Results []warpscan.Result `json:"results"`
+	Error   string            `json:"error,omitempty"`
 }
 
 func runScan(configPath string) error {

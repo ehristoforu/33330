@@ -24,12 +24,24 @@ TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_openvpn
   cd "$SOURCE/core"
   SINGBOX_VERSION=$(go list -m -f '{{.Version}}' github.com/sagernet/sing-box)
   python3 ../script/reality_overlay.py --in-place
+  ldflags="-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=${SINGBOX_VERSION} -X runtime.godebugDefault=multipathtcp=0"
+  cgo=0
   if [[ "$ABI" == "armeabi-v7a" ]]; then
     export GOARM=7
+    cc="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi24-clang"
+    if [[ ! -x "$cc" ]]; then
+      echo "armv7a NDK clang not found: $cc" >&2
+      exit 1
+    fi
+    export CC="$cc"
+    cgo=1
+    ldflags="$ldflags -linkmode=external -extldflags=-Wl,-z,max-page-size=16384"
+  else
+    unset CC || true
   fi
-  CGO_ENABLED=0 GOOS=android GOARCH="$GOARCH" go build -trimpath -buildmode=pie \
+  CGO_ENABLED="$cgo" GOOS=android GOARCH="$GOARCH" go build -trimpath -buildmode=pie \
     -tags "$TAGS" \
-    -ldflags "-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=${SINGBOX_VERSION} -X runtime.godebugDefault=multipathtcp=0" \
+    -ldflags "$ldflags" \
     -o "$OUT/libframecraft_xray.so" ./cmd/framecraft-xray
   cp "$SOURCE/LICENSE" "$OUT/qThrone-LICENSE"
   for module in github.com/sagernet/sing-box github.com/xtls/xray-core github.com/sagernet/sing; do

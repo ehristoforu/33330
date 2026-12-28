@@ -9,24 +9,40 @@ for pair in "arm64-v8a arm64" "armeabi-v7a arm" "x86_64 amd64"; do
   abi="$1"; goarch="$2"
   mkdir -p "$OUT/$abi"
   echo "building $abi"
+  ldflags="-s -w -checklinkname=0"
   if [[ "$abi" == "armeabi-v7a" ]]; then
     export GOARM=7
+    ndk="${ANDROID_NDK_HOME:-}"
+    if [[ -z "$ndk" || ! -d "$ndk" ]]; then
+      for d in "${ANDROID_HOME:-}/ndk/"* "${ANDROID_SDK_ROOT:-}/ndk/"*; do
+        [[ -d "$d" ]] && ndk="$d" && break
+      done
+    fi
+    cc="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi24-clang"
+    if [[ ! -x "$cc" ]]; then
+      echo "armv7a NDK clang not found: $cc" >&2
+      exit 1
+    fi
+    export CC="$cc"
+    cgo=1
+    ldflags="$ldflags -linkmode=external -extldflags=-Wl,-z,max-page-size=16384"
   else
-    unset GOARM || true
+    unset GOARM CC || true
+    cgo=0
   fi
   # pion/transport(stdnet) -> anet использует //go:linkname: на Go>=1.23
   # нужен -checklinkname=0, как в examples (scripts/build-go-lib.sh).
-  CGO_ENABLED=0 GOOS=android GOARCH="$goarch" \
-    go build -buildmode=pie -trimpath -ldflags="-s -w -checklinkname=0" \
+  CGO_ENABLED="$cgo" GOOS=android GOARCH="$goarch" \
+    go build -buildmode=pie -trimpath -ldflags="$ldflags" \
     -o "$OUT/$abi/libframecraft.so" ./cmd/framecraft-core
-  CGO_ENABLED=0 GOOS=android GOARCH="$goarch" \
-    go build -buildmode=pie -trimpath -ldflags="-s -w -checklinkname=0" \
+  CGO_ENABLED="$cgo" GOOS=android GOARCH="$goarch" \
+    go build -buildmode=pie -trimpath -ldflags="$ldflags" \
     -o "$OUT/$abi/libframecraft_tgcheck.so" ./cmd/framecraft-tgcheck
-  CGO_ENABLED=0 GOOS=android GOARCH="$goarch" \
-    go build -buildmode=pie -trimpath -ldflags="-s -w -checklinkname=0" \
+  CGO_ENABLED="$cgo" GOOS=android GOARCH="$goarch" \
+    go build -buildmode=pie -trimpath -ldflags="$ldflags" \
     -o "$OUT/$abi/libframecraft_base.so" ./cmd/framecraft-base
-  CGO_ENABLED=0 GOOS=android GOARCH="$goarch" \
-    go build -buildmode=pie -trimpath -ldflags="-s -w -checklinkname=0" \
+  CGO_ENABLED="$cgo" GOOS=android GOARCH="$goarch" \
+    go build -buildmode=pie -trimpath -ldflags="$ldflags" \
     -o "$OUT/$abi/libframecraft_modes.so" ./cmd/framecraft-modes
 done
 echo "done: $OUT"

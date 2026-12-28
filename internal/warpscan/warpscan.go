@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	defaultPeerPublicKey = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
+	defaultPeerPublicKey  = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
 	messageTypeInitiation = 1
 	messageTypeResponse   = 2
 	messageTypeCookie     = 3
