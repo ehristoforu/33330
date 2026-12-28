@@ -45,8 +45,11 @@ internal fun UpdateVersionDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val newerCount = remember(releases, current) {
-        releases.count { AppUpdate.isNewerVersion(it.version, current) }
+    val visible = remember(releases, current) {
+        releases.filter { AppUpdate.compareVersions(it.version, current) >= 0 }
+    }
+    val newerCount = remember(visible, current) {
+        visible.count { AppUpdate.isNewerVersion(it.version, current) }
     }
     Dialog(onDismissRequest = onDismiss) {
         BlurBehindWindow()
@@ -65,13 +68,13 @@ internal fun UpdateVersionDialog(
                     color = colors.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(10.dp))
-                if (releases.isEmpty()) {
+                if (visible.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxWidth().height(120.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            if (checking) "Загрузка списка версий…" else "Не удалось загрузить список версий",
+                            if (checking) "Загрузка списка версий…" else if (releases.isEmpty()) "Не удалось загрузить список версий" else "Доступных версий нет",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
@@ -89,13 +92,13 @@ internal fun UpdateVersionDialog(
                         modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        items(releases, key = { it.version }) { release ->
+                        items(visible, key = { it.version }) { release ->
                             VersionRow(
                                 release = release,
                                 current = current,
                                 selected = selectedVersion == release.version,
                                 installable = AppUpdate.isNewerVersion(release.version, current),
-                                latest = release.version == releases.firstOrNull()?.version,
+                                latest = release.version == visible.firstOrNull()?.version,
                                 onClick = { onSelect(release) },
                             )
                         }
