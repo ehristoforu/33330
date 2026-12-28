@@ -15,6 +15,7 @@ data class TgRemoteProxy(
     val pingMs: Long = 0L,
     val error: String = "",
     val checkedAtMs: Long = 0L,
+    val country: String = "",
 ) {
     val checked: Boolean get() = checkedAtMs > 0L
     val key: String get() = "$server:$port:$secret"
@@ -27,6 +28,7 @@ data class TgRemoteProxy(
         put("pingMs", pingMs)
         if (error.isNotBlank()) put("error", error)
         put("checkedAtMs", checkedAtMs)
+        if (country.isNotBlank()) put("country", country)
     }
 
     companion object {
@@ -38,6 +40,7 @@ data class TgRemoteProxy(
             pingMs = o.optLong("pingMs"),
             error = o.optString("error"),
             checkedAtMs = o.optLong("checkedAtMs"),
+            country = o.optString("country").trim().uppercase().take(2),
         )
     }
 }

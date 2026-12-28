@@ -46,25 +46,23 @@ internal fun TgRemoteProxyRow(proxy: TgRemoteProxy, haptics: Haptics) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "${proxy.server}:${proxy.port}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
+                        TgRemoteParser.displayName(proxy),
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "secret ${TgRemoteParser.maskSecret(proxy.secret)}" +
-                            if (proxy.checked && proxy.alive) " · MTProto" else
-                                if (proxy.checked && !proxy.alive && proxy.error.isNotBlank()) " · ${proxy.error.take(40)}" else "",
+                        "${proxy.server}:${proxy.port} · ${TgRemoteParser.maskSecret(proxy.secret)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (proxy.checked && !proxy.alive) colors.error else colors.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace,
+                        color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -74,24 +72,39 @@ internal fun TgRemoteProxyRow(proxy: TgRemoteProxy, haptics: Haptics) {
                     proxy.checked -> Pill("не отвечает", tone = colors.error)
                     else -> Pill("не проверен", tone = colors.onSurfaceVariant)
                 }
+            }
+            if (proxy.checked && !proxy.alive && proxy.error.isNotBlank()) {
+                Text(
+                    proxy.error.take(60),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                AppPrimaryButton(
+                    text = "В Telegram",
+                    onClick = { openInTelegram(ctx, proxy, haptics) },
+                    height = 36.dp,
+                    icon = Icons.Filled.Send,
+                    modifier = Modifier.weight(1f),
+                )
                 IconButton(
                     onClick = {
                         copyToClipboard(ctx, "FrameCraft TG link", TgRemoteParser.buildLink(proxy))
                         haptics.confirm()
                         Toast.makeText(ctx, "Ссылка на узел скопирована", Toast.LENGTH_SHORT).show()
                     },
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(36.dp),
                 ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = "Копировать", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.ContentCopy, contentDescription = "Копировать", modifier = Modifier.size(18.dp))
                 }
             }
-            AppPrimaryButton(
-                text = "В Telegram",
-                onClick = { openInTelegram(ctx, proxy, haptics) },
-                height = 34.dp,
-                icon = Icons.Filled.Send,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }

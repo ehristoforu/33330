@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +22,9 @@ import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.ui.components.countryName
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
@@ -28,6 +32,7 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
     val probe by vm.probes.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     val running = probe.running
+    LaunchedEffect(Unit) { vm.refreshProbeIp() }
 
     AppSectionCard(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -70,6 +75,9 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
                         ""
                     }
                     ProbeRow("IP", listOf(probe.exitIp, place).filter { it.isNotBlank() }.joinToString(" · "))
+                    if (probe.ipUpdatedAtMs > 0L) {
+                        ProbeRow("IP обновлён", SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(probe.ipUpdatedAtMs)))
+                    }
                 }
                 val speed = buildString {
                     probe.downMbps?.let { append("↓ %.1f Мбит/с".format(it)) }
@@ -91,7 +99,7 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Автопроба", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    "IP, задержка и скорость после подключения",
+                    "IP, задержка и скорость обновляются автоматически",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )

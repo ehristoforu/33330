@@ -426,6 +426,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             notify("Проверка отключена в настройках")
             return
         }
+        if (dev.framecraft.app.tunnel.ProbeRunner.rerun()) return
+        if (dev.framecraft.app.tunnel.CoreController.isRunning()) {
+            dev.framecraft.app.tunnel.CoreController.feedLine("PROBE")
+            return
+        }
         if (dev.framecraft.app.base.BaseEngine.isRunning()) {
             dev.framecraft.app.tunnel.ProbeRunner.runTor(dev.framecraft.app.base.BaseEngine.PORT)
             return
@@ -458,6 +463,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             dev.framecraft.app.tunnel.ProbeRunner.runDirect()
         }
+    }
+
+    fun refreshProbeIp() {
+        dev.framecraft.app.tunnel.ProbeRunner.requestExitRefresh(force = false)
     }
 
     private fun resolversOf(profile: Profile): List<String> = runCatching {
@@ -843,7 +852,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshAutoDns(ctx: Context, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) { DnsAutoKeys.fetchAuto(ctx) }
+            val repos = _cfg.value.settings.dnsAutoRepos
+            val res = withContext(Dispatchers.IO) { DnsAutoKeys.fetchAuto(ctx, customUrls = repos) }
             res.onSuccess { fetched ->
                 val cache = DnsAutoKeys.cacheFrom(fetched)
                 saveDnsAutoCache(cache)
@@ -862,8 +872,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshAutoBridges(ctx: Context, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
+            val repos = _cfg.value.settings.torAutoRepos
             val res = withContext(Dispatchers.IO) {
-                dev.framecraft.app.tor.TorBridges.fetchAuto(ctx)
+                dev.framecraft.app.tor.TorBridges.fetchAuto(ctx, customRepos = repos)
             }
             res.onSuccess { fetched ->
                 saveAutoBridges(
@@ -994,11 +1005,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         maxDevices: Int,
         protocols: List<String> = emptyList(),
         methods: List<String> = emptyList(),
+        days: Int = 0,
     ) {
         viewModelScope.launch {
             _adminBusy.value = true
             val res = withContext(Dispatchers.IO) {
-                ServerAdminClient.createAccess(host, label, password, maxDevices, protocols, methods)
+                ServerAdminClient.createAccess(host, label, password, maxDevices, protocols, methods, days)
             }
             res.onSuccess {
                 _message.value = "Ключ создан"
@@ -1007,6 +1019,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _message.value = "Ошибка: ${it.message}"
                 _adminBusy.value = false
             }
+        }
+    }
+
+    fun updateServerAccess(
+        host: ManagedHost,
+        id: String,
+        label: String? = null,
+        password: String? = null,
+        maxDevices: Int? = null,
+        addDays: Int = 0,
+        protocols: List<String>? = null,
+        methods: List<String>? = null,
+    ) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val res = withContext(Dispatchers.IO) {
+                ServerAdminClient.updateAccess(
+                    host = host,
+                    id = id,
+                    maxDevices = maxDevices,
+                    addDays = addDays,
+                    protocols = protocols,
+                    methods = methods,
+                    label = label,
+                    password = password,
+                )
+            }
+            res.onSuccess {
+                _message.value = "Ключ обновлён"
+                refreshServerAdmin(host)
+            }.onFailure {
+                _message.value = "Ошибка: ${it.message}"
+                _adminBusy.value = false
+            }
+        }
+    }
+
+    fun removeServerDevice(host: ManagedHost, id: String, deviceId: String) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            val res = withContext(Dispatchers.IO) { ServerAdminClient.removeDevice(host, id, deviceId) }
+            _adminBusy.value = false
+            res.onSuccess {
+                _message.value = "Устройство отвязано"
+                refreshServerAdmin(host)
+            }.onFailure { _message.value = "Устройство: ${it.message}" }
         }
     }
 
@@ -1057,7 +1115,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun generateServerLink(
         host: ManagedHost,
         entry: AccessEntry,
-        protocol: String = "fctt",
+        protocol: String = "qwdtt",
         method: String = "raw",
         provider: String = "",
         carrier: String = "",

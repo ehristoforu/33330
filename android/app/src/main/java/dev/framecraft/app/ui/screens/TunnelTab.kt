@@ -200,7 +200,7 @@ fun TunnelTab(
                 tunnelConnecting -> "Отмена"
                 tunnelRunning -> "Остановить"
                 cooldown > 0 -> "Подождите $cooldown с"
-                else -> "Подключить"
+                else -> "Запустить"
             },
             primaryEnabled = (active != null && !secretsMissing && !tunnelConnecting && cooldown == 0) || runningOrCancel,
             primaryIcon = if (runningOrCancel) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,

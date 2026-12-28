@@ -127,7 +127,7 @@ func (l *DTLSListener) servePeer(ctx context.Context, p *dtlsPeerConn, id int) {
 		_, _ = dc.Write([]byte("DENIED:" + dtlsReason(err)))
 		return
 	}
-	if !AccessAllows(acc, config.ProtocolFCTT, config.MethodDTLS) {
+	if !AccessAllows(acc, config.ProtocolQWDTT, config.MethodDTLS) {
 		_, _ = dc.Write([]byte("DENIED:protocol"))
 		return
 	}

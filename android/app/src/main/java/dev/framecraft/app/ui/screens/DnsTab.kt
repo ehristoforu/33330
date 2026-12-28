@@ -97,13 +97,9 @@ fun DnsTab(
 
     val autoSubtitle = when {
         auto && cfg.autoDns.keys.isNotEmpty() -> {
-            val skipped = if (cfg.autoDns.skippedLocked > 0) {
-                if (SlipnetCrypto.isConfigured()) " · slipnet-enc: ${cfg.autoDns.skippedLocked}"
-                else " · slipnet-enc пропущено: ${cfg.autoDns.skippedLocked}"
-            } else ""
-            "Авто · ${cfg.autoDns.keys.size} ключей$skipped"
+            "Авто · ${cfg.autoDns.keys.size} ключей"
         }
-        auto -> "Авто · ключи загружаются при подключении"
+        auto -> "Авто · ключи загружаются"
         else -> selectedProfile?.let { profile ->
             "${profile.name.ifBlank { profile.protocol }} · ${selectedResolver?.name ?: "резолвер не выбран"}"
         } ?: "DNS-профиль не выбран"
@@ -154,6 +150,13 @@ fun DnsTab(
                     routerError = router.phase == DnsRouter.Phase.FAILED,
                     runtime = runtime,
                     cooldown = cooldown,
+                    profiles = if (auto) emptyList() else dnsProfiles,
+                    selectedProfile = selectedProfile,
+                    onSelectProfile = { profile ->
+                        selectedProfileId = profile.id
+                        vm.setActive(profile.id)
+                        DnsCatalog.select(ctx, profile.id, selectedResolver?.id.orEmpty())
+                    },
                     onOpenProfiles = onOpenProfiles,
                     onConnect = { connectDns() },
                     onDisconnect = onDisconnect,

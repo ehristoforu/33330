@@ -25,9 +25,9 @@ import (
 var ErrNotLink = errors.New("link: not recognized")
 
 const (
-	prefixV1     = "fctt://v1/"
-	prefixConfig = "fctt://config?"
-	prefixShort  = "fctt://connect?"
+	prefixV1     = "framecraft://v1/"
+	prefixConfig = "framecraft://config?"
+	prefixShort  = "framecraft://connect?"
 )
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
@@ -65,7 +65,7 @@ func Decode(raw string) (config.Profile, error) {
 	raw = strings.TrimSpace(raw)
 	low := strings.ToLower(raw)
 	switch {
-	case strings.HasPrefix(low, "fctt://"):
+	case strings.HasPrefix(low, "framecraft://"):
 		return parseFrameCraft(raw)
 	case strings.HasPrefix(low, "qwdtt:"):
 		return fromQWDTT(raw)
@@ -330,7 +330,7 @@ func fromEncryptedQuery(raw, prefix, seed, salt string) (config.Profile, error) 
 	case "csqtt://":
 		p.Protocol = config.ProtocolCSQTT
 	default:
-		p.Protocol = config.ProtocolFCTT
+		p.Protocol = config.ProtocolQWDTT
 	}
 	p.Method = config.MethodRaw
 	p.Mode = config.ModeRaw

@@ -97,16 +97,22 @@ fun SettingsDialog(
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    categories.forEachIndexed { index, label ->
-                        ProtocolChip(
-                            label = label,
-                            selected = category == index,
-                            onClick = { category = index },
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    categories.chunked(3).forEachIndexed { rowIndex, row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            row.forEachIndexed { colIndex, label ->
+                                val index = rowIndex * 3 + colIndex
+                                ProtocolChip(
+                                    label = label,
+                                    selected = category == index,
+                                    onClick = { category = index },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))

@@ -277,6 +277,23 @@ func (s *Store) ResetDevices(id string) error {
 	return s.saveLocked()
 }
 
+func (s *Store) RemoveDevice(id, deviceID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a := s.byID[id]
+	if a == nil {
+		return errors.New("not found")
+	}
+	d, ok := a.Devices[deviceID]
+	if !ok {
+		return errors.New("device not found")
+	}
+	delete(s.usedIP, d.IP)
+	delete(a.Devices, deviceID)
+	s.dirty = true
+	return s.saveLocked()
+}
+
 func (s *Store) Remove(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

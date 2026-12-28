@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.base.TgRemoteParser
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.ProtocolChip
 
@@ -24,7 +25,6 @@ internal fun TgRemoteSettingsAccordion(
     onApply: ((AppSettings) -> AppSettings) -> Unit,
     onTick: () -> Unit,
 ) {
-    var sourceText by remember(s.tgRemoteSourceUrl) { mutableStateOf(s.tgRemoteSourceUrl) }
     var extrasText by remember(s.tgRemoteExtraSources) { mutableStateOf(s.tgRemoteExtraSources) }
     TgAccordionHeader(
         title = "Настройки удалённого режима",
@@ -35,31 +35,30 @@ internal fun TgRemoteSettingsAccordion(
     )
     if (!expanded) return
 
-    TgGroupLabel("Источник")
-    OutlinedTextField(
-        value = sourceText,
-        onValueChange = { value ->
-            sourceText = value
-            val trimmed = value.trim()
-            if (validSourceUrl(trimmed)) onApply { it.copy(tgRemoteSourceUrl = trimmed) }
-        },
-        label = { Text("Ссылка на сообщение Telegram") },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-    )
-
     TgGroupLabel("Дополнительные источники")
+    Text(
+        "Ссылки на сообщения или файлы со списками MTProto-узлов. По одному адресу в строке, необязательно.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     OutlinedTextField(
         value = extrasText,
         onValueChange = { value ->
             extrasText = value
             onApply { it.copy(tgRemoteExtraSources = value) }
         },
-        label = { Text("Свои URL (по одному в строке)") },
+        placeholder = { Text("https://t.me/…") },
         modifier = Modifier.fillMaxWidth(),
-        minLines = 2,
-        maxLines = 4,
+        minLines = 3,
+        maxLines = 6,
     )
+    if (extrasText.isNotEmpty()) {
+        Text(
+            "Добавлено адресов: ${TgRemoteParser.customSourceUrls(extrasText).size}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 
     TgGroupLabel("Автообновление")
     TgSwitchRow(
@@ -116,7 +115,3 @@ internal fun TgRemoteSettingsAccordion(
         onApply { it.copy(tgRemoteHideDead = value) }
     }
 }
-
-private fun validSourceUrl(url: String): Boolean =
-    (url.startsWith("https://t.me/") || url.startsWith("https://telegram.me/")) &&
-        url.length > "https://t.me/".length && url.none { it.isWhitespace() }

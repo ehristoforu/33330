@@ -7,15 +7,27 @@ import (
 )
 
 var allProtocols = []string{
-	config.ProtocolFCTT,
 	config.ProtocolQWDTT,
 	config.ProtocolCSQTT,
+	config.ProtocolMRTT,
+	config.ProtocolWDTTPlus,
+	config.ProtocolFreeTurn,
 	config.ProtocolOLCRTC,
 	config.ProtocolOpenFlux,
 	config.ProtocolOpenFluxK,
-	config.ProtocolWDTTPlus,
-	config.ProtocolFreeTurn,
-	config.ProtocolMRTT,
+	config.ProtocolS3Bypass,
+	config.ProtocolAIVPN,
+	config.ProtocolSSTP,
+	config.ProtocolJorey,
+	config.ProtocolToTS,
+	config.ProtocolDNSTT,
+	config.ProtocolVayDNS,
+	config.ProtocolSlipstream,
+	config.ProtocolMasterDNS,
+	config.ProtocolStormDNS,
+	config.ProtocolCottenDNS,
+	config.ProtocolSoar,
+	config.ProtocolSlipnet,
 }
 
 var allMethods = []string{
@@ -31,10 +43,9 @@ var allMethods = []string{
 }
 
 var schemeProtocol = map[string]string{
-	"fctt://":     config.ProtocolFCTT,
 	"qwdtt:":      config.ProtocolQWDTT,
 	"wdtt://":     config.ProtocolQWDTT,
-	"freeturn://": config.ProtocolFCTT,
+	"freeturn://": config.ProtocolFreeTurn,
 	"mrtt://":     config.ProtocolMRTT,
 	"csqtt://":    config.ProtocolCSQTT,
 	"olcrtc://":   config.ProtocolOLCRTC,
@@ -42,15 +53,27 @@ var schemeProtocol = map[string]string{
 }
 
 var protocolDefaultMethod = map[string]string{
-	config.ProtocolFCTT:      config.MethodRaw,
-	config.ProtocolQWDTT:     config.MethodRaw,
-	config.ProtocolCSQTT:     config.MethodRaw,
-	config.ProtocolMRTT:      config.MethodRaw,
-	config.ProtocolOLCRTC:    config.MethodTurn,
-	config.ProtocolOpenFlux:  config.MethodRaw,
-	config.ProtocolOpenFluxK: config.MethodRaw,
-	config.ProtocolWDTTPlus:  config.MethodRaw,
-	config.ProtocolFreeTurn:  config.MethodRaw,
+	config.ProtocolQWDTT:      config.MethodRaw,
+	config.ProtocolCSQTT:      config.MethodRaw,
+	config.ProtocolMRTT:       config.MethodRaw,
+	config.ProtocolOLCRTC:     config.MethodTurn,
+	config.ProtocolOpenFlux:   config.MethodRaw,
+	config.ProtocolOpenFluxK:  config.MethodRaw,
+	config.ProtocolWDTTPlus:   config.MethodRaw,
+	config.ProtocolFreeTurn:   config.MethodRaw,
+	config.ProtocolS3Bypass:   config.MethodRaw,
+	config.ProtocolAIVPN:      config.MethodRaw,
+	config.ProtocolSSTP:       config.MethodRaw,
+	config.ProtocolJorey:      config.MethodRaw,
+	config.ProtocolToTS:       config.MethodRaw,
+	config.ProtocolDNSTT:      config.MethodRaw,
+	config.ProtocolVayDNS:     config.MethodRaw,
+	config.ProtocolSlipstream: config.MethodRaw,
+	config.ProtocolMasterDNS:  config.MethodRaw,
+	config.ProtocolStormDNS:   config.MethodRaw,
+	config.ProtocolCottenDNS:  config.MethodRaw,
+	config.ProtocolSoar:       config.MethodRaw,
+	config.ProtocolSlipnet:    config.MethodRaw,
 }
 
 func Protocols() []string { return append([]string(nil), allProtocols...) }
@@ -60,7 +83,7 @@ func Methods() []string { return append([]string(nil), allMethods...) }
 func NormalizeProtocol(v string) (string, bool) {
 	v = strings.ToLower(strings.TrimSpace(v))
 	if v == "" {
-		return config.ProtocolFCTT, true
+		return config.ProtocolQWDTT, true
 	}
 	for _, p := range allProtocols {
 		if v == p {
@@ -70,8 +93,6 @@ func NormalizeProtocol(v string) (string, bool) {
 	switch v {
 	case "wdtt", "qw":
 		return config.ProtocolQWDTT, true
-	case "fc", "framecraft":
-		return config.ProtocolFCTT, true
 	case "open-flux", "ofx":
 		return config.ProtocolOpenFlux, true
 	case "olc", "olcrtc":
@@ -117,17 +138,17 @@ func ProtocolForScheme(scheme string) string {
 	if p, ok := schemeProtocol[scheme]; ok {
 		return p
 	}
-	return config.ProtocolFCTT
+	return config.ProtocolQWDTT
 }
 
 func ApplyProtocol(p *config.Profile, protocol, method string) {
 	if protocol == "" {
-		protocol = config.ProtocolFCTT
+		protocol = config.ProtocolQWDTT
 	}
 	if n, ok := NormalizeProtocol(protocol); ok {
 		p.Protocol = n
 	} else {
-		p.Protocol = config.ProtocolFCTT
+		p.Protocol = config.ProtocolQWDTT
 	}
 	if method == "" {
 		method = DefaultMethod(p.Protocol)

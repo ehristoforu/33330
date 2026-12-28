@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -42,6 +43,7 @@ func (a *Admin) Handler() http.Handler {
 	mux.HandleFunc("/admin/access/update", a.auth(a.update))
 	mux.HandleFunc("/admin/access/delete", a.auth(a.delete))
 	mux.HandleFunc("/admin/access/reset-devices", a.auth(a.resetDevices))
+	mux.HandleFunc("/admin/access/remove-device", a.auth(a.removeDevice))
 	mux.HandleFunc("/admin/link", a.auth(a.link))
 	mux.HandleFunc("/admin/logs", a.auth(a.logs))
 	mux.HandleFunc("/admin/stats", a.auth(a.stats))
@@ -143,7 +145,7 @@ func (a *Admin) access(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if in.ID == "" {
-			in.ID = "a" + time.Now().Format("150405")
+			in.ID = fmt.Sprintf("a%d", time.Now().UnixNano())
 		}
 		methods, err := normalizeList(in.Methods, NormalizeMethod)
 		if err != nil {
@@ -302,6 +304,26 @@ func (a *Admin) resetDevices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.Store.ResetDevices(in.ID); err != nil {
+		http.Error(w, err.Error(), 404)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (a *Admin) removeDevice(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method", 405)
+		return
+	}
+	var in struct {
+		ID       string `json:"id"`
+		DeviceID string `json:"deviceId"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	if err := a.Store.RemoveDevice(in.ID, in.DeviceID); err != nil {
 		http.Error(w, err.Error(), 404)
 		return
 	}
@@ -477,4 +499,4 @@ func LoadToken(path string) ([]byte, error) {
 	return []byte(strings.TrimSpace(string(b))), nil
 }
 
-var Version = "0.2.0"
+var Version = "0.3.0"

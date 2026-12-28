@@ -68,7 +68,6 @@ object NativeCarrierRegistry {
             "sstp" -> CarrierKind.SSTP
             "jorey" -> CarrierKind.JOREY
             "tots" -> CarrierKind.TOTS
-            "fctt" -> if (method == "socks") CarrierKind.QWDTT else null
             else -> null
         }
     }

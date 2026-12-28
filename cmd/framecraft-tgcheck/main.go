@@ -36,8 +36,8 @@ const (
 	minTimeoutSec      = 3
 	maxTimeoutSec      = 30
 
-	dialTimeout        = 2 * time.Second
-	maxJobs            = 10_000
+	dialTimeout        = 3 * time.Second
+	maxJobs            = 50_000
 	maxLineBytes       = 1 << 20
 	maxErrorChars      = 240
 	invalidProxyReason = "invalid proxy"
@@ -46,6 +46,48 @@ const (
 var sharedSession = &session.StorageMemory{}
 
 var coldStartRetryBudget atomic.Int32
+
+var checkDNS []string
+
+func newCheckDialer() *net.Dialer {
+	d := &net.Dialer{Timeout: dialTimeout}
+	servers := append([]string(nil), checkDNS...)
+	for _, fallback := range []string{"1.1.1.1", "8.8.8.8"} {
+		seen := false
+		for _, server := range servers {
+			if server == fallback {
+				seen = true
+				break
+			}
+		}
+		if !seen {
+			servers = append(servers, fallback)
+		}
+	}
+	d.Resolver = &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var lastErr error
+			dialer := net.Dialer{Timeout: 2 * time.Second}
+			for _, server := range servers {
+				addr := server
+				if _, _, err := net.SplitHostPort(addr); err != nil {
+					addr = net.JoinHostPort(addr, "53")
+				}
+				conn, err := dialer.DialContext(ctx, "udp", addr)
+				if err == nil {
+					return conn, nil
+				}
+				lastErr = err
+			}
+			if lastErr == nil {
+				lastErr = errors.New("no dns servers")
+			}
+			return nil, lastErr
+		},
+	}
+	return d
+}
 
 type checkJob struct {
 	Index  int    `json:"index"`
@@ -138,7 +180,8 @@ func checkProxy(ctx context.Context, server string, port int, secret string, tim
 			return 0, fmt.Errorf("decode secret: %w", err)
 		}
 
-		resolver, err := dcs.MTProxy(addr, decodedSecret, dcs.MTProxyOptions{})
+		dialer := newCheckDialer()
+		resolver, err := dcs.MTProxy(addr, decodedSecret, dcs.MTProxyOptions{Dial: dialer.DialContext})
 		if err != nil {
 			return 0, fmt.Errorf("create MTProxy resolver: %w", err)
 		}
@@ -278,7 +321,28 @@ func runChecks(parent context.Context, r io.Reader, w io.Writer, concurrency, ti
 					}
 					continue
 				}
-				ping, err := check(ctx, job.Server, job.Port, job.Secret, timeoutSec)
+				type checkOutcome struct {
+					ping int64
+					err  error
+				}
+				done := make(chan checkOutcome, 1)
+				go func() {
+					ping, err := check(ctx, job.Server, job.Port, job.Secret, timeoutSec)
+					done <- checkOutcome{ping: ping, err: err}
+				}()
+				var ping int64
+				var err error
+				hardTimer := time.NewTimer(time.Duration(timeoutSec+8) * time.Second)
+				select {
+				case out := <-done:
+					ping, err = out.ping, out.err
+					hardTimer.Stop()
+				case <-hardTimer.C:
+					err = context.DeadlineExceeded
+				case <-ctx.Done():
+					err = ctx.Err()
+					hardTimer.Stop()
+				}
 				res := checkResult{Index: job.Index}
 				if err != nil {
 					res.Error = sanitizeError(err, job.Secret)
@@ -319,7 +383,14 @@ func clampFlag(value, minValue, maxValue int) int {
 func main() {
 	concurrency := flag.Int("concurrency", defaultConcurrency, "max parallel checks")
 	timeout := flag.Int("timeout", defaultTimeoutSec, "per-proxy timeout in seconds")
+	dnsFlag := flag.String("dns", "", "comma-separated DNS servers for proxy hostnames")
 	flag.Parse()
+
+	for _, part := range strings.Split(*dnsFlag, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			checkDNS = append(checkDNS, part)
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

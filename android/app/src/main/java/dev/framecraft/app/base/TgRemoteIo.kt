@@ -2,17 +2,21 @@ package dev.framecraft.app.base
 
 import android.content.Context
 import dev.framecraft.app.data.TgRemoteProxy
+import dev.framecraft.app.network.FrameCraftNetworkHelper
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 internal class TgRemoteCancelled : Exception()
 
 internal class TgRemoteIo {
+    private val countryCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var cancelled = false
     @Volatile private var activeProcess: Process? = null
     private val connections = java.util.concurrent.CopyOnWriteArraySet<HttpURLConnection>()
@@ -69,6 +73,36 @@ internal class TgRemoteIo {
         }
     }
 
+    fun fetchCountry(server: String): String {
+        val space = server.indexOf(' ')
+        if (space >= 0) return ""
+        countryCache[server]?.let { return it }
+        val ip = runCatching {
+            val addr = java.net.InetAddress.getByName(server)
+            addr.hostAddress?.substringBefore('%').orEmpty()
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: server
+        val conn = URL("https://api.country.is/$ip").openConnection() as HttpURLConnection
+        connections.add(conn)
+        try {
+            conn.connectTimeout = 1_500
+            conn.readTimeout = 1_500
+            conn.requestMethod = "GET"
+            conn.setRequestProperty("User-Agent", "FrameCraft/1.0")
+            conn.setRequestProperty("Accept", "application/json")
+            if (conn.responseCode !in 200..299) return ""
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val code = JSONObject(body).optString("country").trim().uppercase()
+            val valid = if (code.length == 2 && code.all { it in 'A'..'Z' }) code else ""
+            if (valid.isNotBlank()) countryCache[server] = valid
+            return valid
+        } catch (_: Throwable) {
+            return ""
+        } finally {
+            connections.remove(conn)
+            runCatching { conn.disconnect() }
+        }
+    }
+
     fun runChecker(
         context: Context,
         proxies: List<TgRemoteProxy>,
@@ -78,8 +112,22 @@ internal class TgRemoteIo {
     ) {
         val binary = File(context.applicationInfo.nativeLibraryDir, "libframecraft_tgcheck.so")
         if (!binary.exists()) throw IOException("Проверщик не запущен: libframecraft_tgcheck.so не найден")
+        val args = mutableListOf(
+            binary.absolutePath,
+            "-timeout", timeout.toString(),
+            "-concurrency", concurrency.toString(),
+        )
+        val dns = runCatching { FrameCraftNetworkHelper.dnsServers(context) }
+            .getOrDefault(emptyList())
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.contains('%') && it != "::1" }
+            .distinct()
+        if (dns.isNotEmpty()) {
+            args += "-dns"
+            args += dns.joinToString(",")
+        }
         val process = try {
-            ProcessBuilder(binary.absolutePath, "-timeout", timeout.toString(), "-concurrency", concurrency.toString())
+            ProcessBuilder(args)
                 .redirectErrorStream(false)
                 .start()
         } catch (t: Throwable) {
@@ -113,22 +161,61 @@ internal class TgRemoteIo {
                 }
             }
         }
+        val waves = if (proxies.isEmpty()) 1 else (proxies.size + concurrency.coerceAtLeast(1) - 1) / concurrency.coerceAtLeast(1)
+        val budgetMs = waves.toLong() * (timeout + 9L) * 1000L + 20_000L
+        val timedOut = AtomicBoolean(false)
+        val watchdog = thread(name = "tgcheck-watchdog", isDaemon = true) {
+            try {
+                Thread.sleep(budgetMs)
+            } catch (_: InterruptedException) {
+                return@thread
+            }
+            if (process.isAlive) {
+                timedOut.set(true)
+                process.destroyForcibly()
+            }
+        }
+        val received = HashSet<Int>()
         try {
-            process.inputStream.bufferedReader().useLines { lines ->
-                lines.forEach { line ->
+            val reader = process.inputStream.bufferedReader()
+            try {
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isBlank()) continue
                     checkCancelled()
-                    if (line.isNotBlank()) TgRemoteParser.parseResultLine(line)?.let(onResult)
+                    val parsed = TgRemoteParser.parseResultLine(line) ?: continue
+                    if (received.add(parsed.index)) onResult(parsed)
+                    if (received.size >= proxies.size) break
+                }
+            } finally {
+                runCatching { reader.close() }
+            }
+            val allReceived = received.size >= proxies.size
+            if (allReceived) {
+                if (!process.waitFor(1500, TimeUnit.MILLISECONDS)) {
+                    process.destroy()
+                    if (!process.waitFor(700, TimeUnit.MILLISECONDS)) process.destroyForcibly()
+                }
+            } else {
+                if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                    timedOut.set(true)
+                    process.destroyForcibly()
+                    process.waitFor(700, TimeUnit.MILLISECONDS)
                 }
             }
-            val code = process.waitFor()
             inputThread.join(1000)
             errThread.join(500)
             checkCancelled()
-            if (code != 0) {
-                val detail = stderr.toString().trim().lines().firstOrNull()?.take(160).orEmpty()
-                throw IOException(if (detail.isBlank()) "Проверщик завершился с кодом $code" else detail)
+            if (!allReceived && timedOut.get()) throw IOException("Проверка остановлена по таймауту")
+            if (!allReceived) {
+                val code = if (process.isAlive) -1 else process.exitValue()
+                if (code != 0) {
+                    val detail = stderr.toString().trim().lines().firstOrNull()?.take(160).orEmpty()
+                    throw IOException(if (detail.isBlank()) "Проверщик завершился с кодом $code" else detail)
+                }
             }
         } finally {
+            watchdog.interrupt()
             runCatching { if (process.isAlive) process.destroyForcibly() }
             activeProcess = null
         }

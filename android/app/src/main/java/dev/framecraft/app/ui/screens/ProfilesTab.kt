@@ -95,7 +95,7 @@ fun ProfilesTab(
     val torProfiles = cfg.profiles.filter { it.compatibleWithMode("tor") }
     val torGroupCount = torProfiles.map { it.torBridgeGroup }.filter { it.isNotBlank() }.distinct().size
     val subtitle = when {
-        section == "resolvers" -> "Пресеты резолверов · ${catalog.resolvers.size}"
+        dnsMode && section == "resolvers" -> "Пресеты резолверов · ${catalog.resolvers.size}"
         bridgesMode -> "${torProfiles.size} мостов · $torGroupCount групп"
         dnsMode -> "${visibleProfiles.size} DNS-профилей"
         else -> "${visibleProfiles.size} профилей"
@@ -155,16 +155,18 @@ fun ProfilesTab(
                 }
             }
 
-            dev.framecraft.app.ui.components.SegmentedModeSwitch(
-                options = listOf(
-                    dev.framecraft.app.ui.components.SwitchOption("keys", if (dnsMode) "DNS-ключи" else "Ключи"),
-                    dev.framecraft.app.ui.components.SwitchOption("resolvers", "Пресеты резолверов"),
-                ),
-                selected = section,
-                onSelect = { onSectionChange(it) },
-            )
+            if (dnsMode) {
+                dev.framecraft.app.ui.components.SegmentedModeSwitch(
+                    options = listOf(
+                        dev.framecraft.app.ui.components.SwitchOption("keys", "DNS-ключи"),
+                        dev.framecraft.app.ui.components.SwitchOption("resolvers", "Пресеты резолверов"),
+                    ),
+                    selected = section,
+                    onSelect = { onSectionChange(it) },
+                )
+            }
 
-            if (section == "resolvers") {
+            if (dnsMode && section == "resolvers") {
                 ProfileResolversSection(vm = vm, catalog = catalog, onCatalogChange = { catalog = it })
             } else if (bridgesMode) {
                 BridgeGroupsList(

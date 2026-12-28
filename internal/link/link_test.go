@@ -119,8 +119,8 @@ func TestProtocolMethodFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.HasPrefix([]byte(s), []byte("fctt://v1/")) {
-		t.Fatalf("not fctt link: %s", s)
+	if !bytes.HasPrefix([]byte(s), []byte("framecraft://v1/")) {
+		t.Fatalf("not framecraft link: %s", s)
 	}
 	got, err := Decode(s)
 	if err != nil {
@@ -145,7 +145,7 @@ func TestProtocolMethodFields(t *testing.T) {
 }
 
 func TestQueryProtocolMethod(t *testing.T) {
-	got, err := Decode("fctt://connect?host=1.2.3.4&pass=x&protocol=csqtt&method=dtls")
+	got, err := Decode("framecraft://connect?host=1.2.3.4&pass=x&protocol=csqtt&method=dtls")
 	if err != nil {
 		t.Fatal(err)
 	}

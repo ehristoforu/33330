@@ -25,7 +25,7 @@ func ProtocolForSalt(salt string) string {
 	case obfs.SaltCSQTT:
 		return config.ProtocolCSQTT
 	default:
-		return config.ProtocolFCTT
+		return config.ProtocolQWDTT
 	}
 }
 

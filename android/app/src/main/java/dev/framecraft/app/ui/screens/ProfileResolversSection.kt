@@ -79,15 +79,6 @@ internal fun ProfileResolversSection(
                 }
             },
         )
-        AppSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Проверка", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            Text(
-                if (selectedProfile == null) "Выберите DNS-профиль"
-                else "Профиль: ${selectedProfile.name.ifBlank { selectedProfile.protocol }} · пресетов: ${catalog.resolvers.size}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 
     if (newResolver || editResolver != null) {

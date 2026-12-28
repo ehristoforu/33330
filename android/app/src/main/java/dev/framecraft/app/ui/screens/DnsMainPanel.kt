@@ -56,43 +56,6 @@ fun DnsMainPanel(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "DNS-профиль",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "Все профили",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clickableText { onOpenProfiles() },
-                )
-            }
-            profiles.forEach { profile ->
-                val on = selectedProfile?.id == profile.id
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    ProtocolChip(
-                        profile.name.ifBlank { profile.server.host },
-                        on,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { onSelectProfile(profile) }
-                    Text(
-                        profileSummary(profile),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-        AppSectionCard(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
             Text(
                 "Резолверы",
                 style = MaterialTheme.typography.titleMedium,

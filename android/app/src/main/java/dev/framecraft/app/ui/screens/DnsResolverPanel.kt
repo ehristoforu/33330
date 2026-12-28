@@ -36,24 +36,18 @@ fun DnsResolverPanel(
     onEdit: (DnsResolverPreset) -> Unit,
     onDelete: (DnsResolverPreset) -> Unit,
 ) {
-    AppSectionCard(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    "Списки DNS-резолверов",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    selectedProfile?.let { "Профиль: ${it.name.ifBlank { it.protocol }}" } ?: "Профиль не выбран",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                selectedProfile?.let {
+                    Text(
+                        "Профиль: ${it.name.ifBlank { it.protocol }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             IconButton(onClick = onAdd) {
                 Icon(Icons.Filled.Add, contentDescription = "Добавить резолверы", tint = MaterialTheme.colorScheme.primary)
@@ -91,16 +85,6 @@ fun DnsResolverPanel(
             modifier = Modifier.fillMaxWidth(),
             height = 44.dp,
             icon = Icons.Filled.Add,
-        )
-    }
-    AppSectionCard(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            "Как это работает",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
         )
     }
 }

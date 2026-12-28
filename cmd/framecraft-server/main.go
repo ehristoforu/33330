@@ -27,8 +27,8 @@ import (
 var (
 	configPath  = flag.String("config", "/etc/framecraft/framecraft.json", "path to server config")
 	genConfig   = flag.String("gen-config", "", "write a new config to this path and exit")
-	genLink     = flag.Bool("gen-link", false, "print a fctt:// link for the first access entry and exit")
-	genProto    = flag.String("gen-link-protocol", "", "protocol for -gen-link (fctt, qwdtt, csqtt, olcrtc, openflux, mrtt)")
+	genLink     = flag.Bool("gen-link", false, "print a framecraft:// link for the first access entry and exit")
+	genProto    = flag.String("gen-link-protocol", "", "protocol for -gen-link (qwdtt, csqtt, mrtt, olcrtc, openflux, ...)")
 	genMethod   = flag.String("gen-link-method", "", "method for -gen-link (raw, dtls, wg, socks, ws, turn, s3, webrtc, probe)")
 	genCarrier  = flag.String("gen-link-carrier", "", "carrier for -gen-link (direct, turn, s3, ...)")
 	genProvider = flag.String("gen-link-provider", "", "provider for -gen-link (manual, vk, ok, max, jitsi, ...)")
@@ -117,7 +117,7 @@ func main() {
 	if *genLink {
 		proto := *genProto
 		if proto == "" {
-			proto = config.ProtocolFCTT
+			proto = config.ProtocolQWDTT
 		}
 		protocol, ok := link.NormalizeProtocol(proto)
 		if !ok {

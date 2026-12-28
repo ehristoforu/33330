@@ -3,6 +3,7 @@ package dev.framecraft.app
 import dev.framecraft.app.data.AppConfig
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.tunnel.BootReceiver
+import dev.framecraft.app.tunnel.ProbePolicy
 import dev.framecraft.app.tunnel.ProbeRunner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +26,16 @@ class ProbeParseTest {
         s = ProbeRunner.state.value
         assertEquals(42.5, s.downMbps ?: 0.0, 0.01)
         assertEquals(8.1, s.upMbps ?: 0.0, 0.01)
+    }
+
+    @Test
+    fun parsesExitInfoFromJsonAndTrace() {
+        assertEquals("203.0.113.7" to "DE", ProbePolicy.parseBody("""{"ip":"203.0.113.7","country":"de"}"""))
+        assertEquals("198.51.100.4" to "NL", ProbePolicy.parseBody("""{"ip":"198.51.100.4","country_code":"nl","success":true}"""))
+        assertEquals("" to "", ProbePolicy.parseBody("""{"ip":"1.2.3.4","success":false}"""))
+        assertEquals("192.0.2.9" to "FI", ProbePolicy.parseBody("fl=1\nip=192.0.2.9\nloc=fi\n"))
+        assertTrue(ProbePolicy.isIp("2001:db8::1"))
+        assertFalse(ProbePolicy.isIp("not-an-ip"))
     }
 
     @Test

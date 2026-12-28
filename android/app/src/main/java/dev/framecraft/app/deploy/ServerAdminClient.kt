@@ -37,6 +37,12 @@ data class ServerLogEntry(
     val message: String = "",
 )
 
+data class AccessDevice(
+    val id: String = "",
+    val ip: String = "",
+    val lastSeen: Long = 0L,
+)
+
 data class AccessEntry(
     val id: String,
     val label: String,
@@ -49,6 +55,7 @@ data class AccessEntry(
     val downBytes: Long,
     val protocols: List<String> = emptyList(),
     val methods: List<String> = emptyList(),
+    val devices: List<AccessDevice> = emptyList(),
 )
 
 object ServerAdminClient {
@@ -80,7 +87,11 @@ object ServerAdminClient {
         val arr = obj.optJSONArray("access") ?: JSONArray()
         (0 until arr.length()).mapNotNull { i ->
             val a = arr.optJSONObject(i) ?: return@mapNotNull null
-            val devs = a.optJSONObject("devices")
+            val devJson = a.optJSONObject("devices")
+            val devices = if (devJson == null) emptyList() else devJson.keys().asSequence().mapNotNull { key ->
+                val d = devJson.optJSONObject(key) ?: return@mapNotNull null
+                AccessDevice(id = key, ip = d.optString("ip"), lastSeen = d.optLong("lastSeen"))
+            }.toList()
             AccessEntry(
                 id = a.optString("id"),
                 label = a.optString("label"),
@@ -88,11 +99,12 @@ object ServerAdminClient {
                 expiresAt = a.optLong("expiresAt"),
                 maxDevices = a.optInt("maxDevices"),
                 disabled = a.optBoolean("disabled"),
-                deviceCount = devs?.length() ?: 0,
+                deviceCount = devices.size,
                 upBytes = a.optLong("upBytes"),
                 downBytes = a.optLong("downBytes"),
                 protocols = a.stringList("protocols"),
                 methods = a.stringList("methods"),
+                devices = devices,
             )
         }
     }
@@ -104,11 +116,13 @@ object ServerAdminClient {
         maxDevices: Int = 0,
         protocols: List<String> = emptyList(),
         methods: List<String> = emptyList(),
+        days: Int = 0,
     ): Result<Unit> = runCatching {
         val body = JSONObject()
             .put("label", label)
             .put("password", password)
             .put("maxDevices", maxDevices)
+        if (days > 0) body.put("expiresAt", System.currentTimeMillis() / 1000L + days.toLong() * 86_400L)
         if (protocols.isNotEmpty()) body.put("protocols", JSONArray(protocols))
         if (methods.isNotEmpty()) body.put("methods", JSONArray(methods))
         request(host, "POST", "/admin/access", body.toString())
@@ -125,10 +139,16 @@ object ServerAdminClient {
         methods: List<String>? = null,
         upBytes: Long? = null,
         downBytes: Long? = null,
+        label: String? = null,
+        password: String? = null,
+        expiresAt: Long? = null,
     ): Result<Unit> = runCatching {
         val body = JSONObject().put("id", id)
         if (disabled != null) body.put("disabled", disabled)
         if (addDays > 0) body.put("addDays", addDays)
+        if (!label.isNullOrBlank()) body.put("label", label)
+        if (!password.isNullOrBlank()) body.put("password", password)
+        if (expiresAt != null) body.put("expiresAt", expiresAt)
         if (maxDevices != null) body.put("maxDevices", maxDevices)
         if (protocols != null) body.put("protocols", JSONArray(protocols))
         if (methods != null) body.put("methods", JSONArray(methods))
@@ -149,7 +169,7 @@ object ServerAdminClient {
         password: String,
         name: String,
         invite: String = "",
-        protocol: String = "fctt",
+        protocol: String = "qwdtt",
         method: String = "raw",
         provider: String = "",
         carrier: String = "",
@@ -195,6 +215,12 @@ object ServerAdminClient {
     fun resetDevices(host: ManagedHost, id: String): Result<Unit> = runCatching {
         val body = JSONObject().put("id", id).toString()
         request(host, "POST", "/admin/access/reset-devices", body)
+        Unit
+    }
+
+    fun removeDevice(host: ManagedHost, id: String, deviceId: String): Result<Unit> = runCatching {
+        val body = JSONObject().put("id", id).put("deviceId", deviceId).toString()
+        request(host, "POST", "/admin/access/remove-device", body)
         Unit
     }
 

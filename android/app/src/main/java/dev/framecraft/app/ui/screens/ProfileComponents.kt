@@ -234,7 +234,7 @@ internal fun ProfileCard(
                 }
             } else {
                 Pill(
-                    if (profile.protocol == "fctt") providerLabel(profile.provider)
+                    if (profile.protocol == "turn") providerLabel(profile.provider)
                     else if (profile.provider.isBlank()) profile.protocol
                     else "${profile.protocol} · ${profile.provider}",
                     tone = colors.primary,

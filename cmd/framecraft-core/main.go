@@ -27,7 +27,7 @@ import (
 var (
 	mode       = flag.String("mode", "raw", "raw")
 	listen     = flag.String("listen", "127.0.0.1:9000", "loopback UDP bridge")
-	linkFlag   = flag.String("link", "", "fctt:// profile link")
+	linkFlag   = flag.String("link", "", "framecraft:// profile link")
 	carrierFl  = flag.String("carrier", "turn", "turn|direct|s3|telemost|room-*")
 	providerFl = flag.String("provider", "vk", "vk|vk-anon|ok|max|jitsi|manual")
 	authMode   = flag.String("auth-mode", "", "account|hashes|guest|room")

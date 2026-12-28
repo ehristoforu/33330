@@ -1,12 +1,10 @@
 package dev.framecraft.app.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.LinearProgressIndicator
@@ -22,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +30,7 @@ import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.Pill
+import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.ui.rememberHaptics
 import dev.framecraft.app.ui.theme.FrameCraftColors
 import kotlin.math.min
@@ -63,19 +61,17 @@ fun TgRemotePanel(vm: AppViewModel) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Удалённый список MTProto",
+                        "MTProto из Telegram",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        when {
-                            total == 0 -> "Список ещё не загружен"
-                            else -> "Найдено $total · живых $alive · проверено $checked"
-                        },
+                        if (total == 0) "Список ещё не загружен"
+                        else "Обновлено ${TgRemoteParser.ageLabel(cache.fetchedAtMs)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -94,29 +90,45 @@ fun TgRemotePanel(vm: AppViewModel) {
                 }
                 Pill(pillText, tone = pillTone)
             }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                RemoteStat("Найдено", total.toString(), Modifier.weight(1f))
+                RemoteStat(
+                    "Живых",
+                    alive.toString(),
+                    Modifier.weight(1f),
+                    tone = if (alive > 0) FrameCraftColors.connected else MaterialTheme.colorScheme.onSurface,
+                )
+                RemoteStat("Проверено", "$checked/$total", Modifier.weight(1f))
+            }
+
             if (state.busy) {
                 if (state.stage == "check" && state.total > 0) {
+                    val progress = (state.completed.toFloat() / state.total).coerceIn(0f, 1f)
                     LinearProgressIndicator(
-                        progress = { (state.completed.toFloat() / state.total).coerceIn(0f, 1f) },
+                        progress = { progress },
                         modifier = Modifier.fillMaxWidth().height(4.dp),
                     )
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        state.message,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (state.stage == "check" && state.total > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "${state.completed}/${state.total}",
+                            state.message,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${(progress * 100).toInt()}%",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp))
+                    Text(
+                        state.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             } else if (state.message.isNotBlank()) {
                 Text(
@@ -134,6 +146,7 @@ fun TgRemotePanel(vm: AppViewModel) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+
             if (state.busy) {
                 AppSecondaryButton(
                     text = "Остановить",
@@ -165,68 +178,10 @@ fun TgRemotePanel(vm: AppViewModel) {
                 )
             }
         }
+
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                "Источник",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                cache.sourceUrl.ifBlank { s.tgRemoteSourceUrl },
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "Обновлено в сообщении: ${cache.updatedText.ifBlank { "—" }} · загружено ${TgRemoteParser.ageLabel(cache.fetchedAtMs)}" +
-                    " · своих источников: ${TgRemoteParser.customSourceUrls(s.tgRemoteExtraSources).size}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                "Встроенные GitHub-источники (${TgRemoteParser.defaultExtraUrls().size})",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TgRemoteParser.defaultExtraUrls().forEach { url ->
-                Text(
-                    url,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                AppSecondaryButton(
-                    text = "Открыть источник",
-                    onClick = {
-                        haptics.tick()
-                        openUrlOrCopy(ctx, cache.sourceUrl.ifBlank { s.tgRemoteSourceUrl })
-                    },
-                    height = 44.dp,
-                    modifier = Modifier.weight(1f),
-                )
-                AppSecondaryButton(
-                    text = "Копировать ссылку",
-                    onClick = {
-                        val url = cache.sourceUrl.ifBlank { s.tgRemoteSourceUrl }
-                        copyToClipboard(ctx, "FrameCraft TG source", url)
-                        haptics.confirm()
-                        Toast.makeText(ctx, "Ссылка на источник скопирована", Toast.LENGTH_SHORT).show()
-                    },
-                    height = 44.dp,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         "MTProto-узлы",
                         style = MaterialTheme.typography.titleMedium,
@@ -244,9 +199,21 @@ fun TgRemotePanel(vm: AppViewModel) {
                 }
                 if (total > 0) {
                     Pill(
-                        "$alive/$total",
+                        if (s.tgRemoteHideDead) "$alive живых" else "все $total",
                         tone = if (alive > 0) FrameCraftColors.connected else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+            if (total > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    ProtocolChip("Живые", s.tgRemoteHideDead, modifier = Modifier.weight(1f)) {
+                        haptics.tick()
+                        vm.updateSettings { it.copy(tgRemoteHideDead = true) }
+                    }
+                    ProtocolChip("Все", !s.tgRemoteHideDead, modifier = Modifier.weight(1f)) {
+                        haptics.tick()
+                        vm.updateSettings { it.copy(tgRemoteHideDead = false) }
+                    }
                 }
             }
             shown.forEach { proxy ->
@@ -275,6 +242,7 @@ fun TgRemotePanel(vm: AppViewModel) {
                 )
             }
         }
+
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TgRemoteSettingsAccordion(
                 s = s,
@@ -289,4 +257,31 @@ fun TgRemotePanel(vm: AppViewModel) {
         }
     }
 }
+
+@Composable
+private fun RemoteStat(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    tone: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            value,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = tone,
+            maxLines = 1,
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 private const val PROXY_PAGE_SIZE = 12

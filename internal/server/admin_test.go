@@ -64,13 +64,13 @@ func TestAccessAllowsProtocolMethod(t *testing.T) {
 	if !AccessAllows(acc, config.ProtocolQWDTT, config.MethodRaw) {
 		t.Fatal("allowed combination rejected")
 	}
-	if AccessAllows(acc, config.ProtocolFCTT, config.MethodRaw) {
+	if AccessAllows(acc, config.ProtocolDNSTT, config.MethodRaw) {
 		t.Fatal("disallowed protocol accepted")
 	}
 	if AccessAllows(acc, config.ProtocolQWDTT, config.MethodDTLS) {
 		t.Fatal("disallowed method accepted")
 	}
-	if !AccessAllows(&config.Access{}, config.ProtocolFCTT, config.MethodWG) {
+	if !AccessAllows(&config.Access{}, config.ProtocolMRTT, config.MethodWG) {
 		t.Fatal("empty restrictions must allow all")
 	}
 }

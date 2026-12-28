@@ -292,7 +292,7 @@ fun FrameCraftApp(
                         2 -> ProfilesTab(
                             vm = vm,
                             onAddLink = { showImport = true },
-                            onCreateNew = { editProfile = Profile(name = "Новый профиль") },
+                            onCreateNew = { editProfile = Profile(name = "Новый профиль", protocol = "") },
                             onEdit = { editProfile = it },
                             onExport = { exportProfile = it },
                             onApplied = { selectedTab = 0 },

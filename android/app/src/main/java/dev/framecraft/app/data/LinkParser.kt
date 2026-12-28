@@ -41,7 +41,7 @@ object LinkParser {
             System.arraycopy(salt, 0, blob, 0, salt.size)
             System.arraycopy(nonce, 0, blob, salt.size, nonce.size)
             System.arraycopy(enc, 0, blob, salt.size + nonce.size, enc.size)
-            return "fctt://v1/" + b64e(blob) + "?enc=1"
+            return "framecraft://v1/" + b64e(blob) + "?enc=1"
         }
         val deflater = Deflater(Deflater.BEST_COMPRESSION, true)
         deflater.setInput(plain)
@@ -54,7 +54,7 @@ object LinkParser {
             out.write(buf, 0, n)
         }
         deflater.end()
-        return "fctt://v1/" + b64e(out.toByteArray())
+        return "framecraft://v1/" + b64e(out.toByteArray())
     }
 
     private fun stripAccountTokens(raw: String): String {
@@ -103,7 +103,7 @@ object LinkParser {
         val raw = rawIn.trim().removePrefix("﻿").trim()
         val low = raw.lowercase()
         return when {
-            low.startsWith("fctt://") -> parseFrameCraft(raw, passphrase)
+            low.startsWith("framecraft://") -> parseFrameCraft(raw, passphrase)
             low.startsWith("openflux://import") -> fromOpenFluxKey(raw)
             low.startsWith("openflux://") -> fromOpenFlux(raw)
             low.startsWith("olcrtc://") -> fromOlcrtc(raw)
@@ -128,7 +128,7 @@ object LinkParser {
                 name = "Telemost",
                 carrier = "telemost",
                 room = Room(url = raw.substringAfter("://").let { if (it.startsWith("http")) it else "https://telemost.yandex.ru/j/$it" }),
-                protocol = "fctt",
+                protocol = "turn",
                 method = "turn",
             )
             low.startsWith("max://") || low.startsWith("oneme://") -> Profile(
@@ -136,19 +136,19 @@ object LinkParser {
                 provider = "max",
                 authMode = "account",
                 invite = raw.substringAfter("://"),
-                protocol = "fctt",
+                protocol = "turn",
                 method = "turn",
             )
             low.contains("vk.com/call/join/") || low.contains("vk.ru/call/join/") ->
-                Profile(name = "VK", provider = "vk", invite = raw, protocol = "fctt", method = "turn")
+                Profile(name = "VK", provider = "vk", invite = raw, protocol = "turn", method = "turn")
             low.contains("ok.ru/joincall/") ->
-                Profile(name = "OK", provider = "ok", authMode = "guest", invite = raw, protocol = "fctt", method = "turn")
+                Profile(name = "OK", provider = "ok", authMode = "guest", invite = raw, protocol = "turn", method = "turn")
             low.contains("max.ru/") || low.contains("oneme.ru/") -> Profile(
                 name = "MAX",
                 provider = "max",
                 authMode = "account",
                 invite = raw,
-                protocol = "fctt",
+                protocol = "turn",
                 method = "turn",
             )
             low.contains("meet.jit.si/") || low.contains("8x8.vc/") -> Profile(
@@ -157,14 +157,14 @@ object LinkParser {
                 authMode = "room",
                 invite = raw,
                 jitsiRoom = raw.substringAfter("://").substringAfter("/"),
-                protocol = "fctt",
+                protocol = "turn",
                 method = "turn",
             )
             low.contains("telemost.yandex") -> Profile(
                 name = "Telemost",
                 carrier = "telemost",
                 room = Room(url = raw),
-                protocol = "fctt",
+                protocol = "turn",
                 method = "turn",
             )
             else -> throw IllegalArgumentException("unsupported link")
@@ -264,7 +264,7 @@ object LinkParser {
 
     private fun parseFrameCraft(raw: String, passphrase: String): Profile {
         val low = raw.lowercase()
-        if (low.startsWith("fctt://config") || low.startsWith("fctt://connect")) {
+        if (low.startsWith("framecraft://config") || low.startsWith("framecraft://connect")) {
             val query = parseQuery(raw.substringAfter('?', "")).mapValues { decodeComponent(it.value) }
             val host = query["host"] ?: query["server"]?.substringBefore(':')
             val port = query["port"]?.toIntOrNull()
@@ -280,7 +280,7 @@ object LinkParser {
                     "vk-anon" -> "hashes"; "ok" -> "guest"; "jitsi" -> "room"; else -> "account"
                 },
                 invite = query["invite"] ?: query["vk"] ?: "",
-                protocol = query["protocol"]?.takeIf { it.isNotBlank() } ?: "fctt",
+                protocol = query["protocol"]?.takeIf { it.isNotBlank() } ?: "turn",
                 method = query["method"]?.takeIf { it.isNotBlank() } ?: "raw",
                 mode = query["mode"] ?: "raw",
                 obfs = query["obfs"] ?: "rtp-chacha",
@@ -291,8 +291,8 @@ object LinkParser {
                 jitsiRoom = query["jitsiRoom"].orEmpty(),
             )
         }
-        if (!low.startsWith("fctt://v1/")) throw IllegalArgumentException("bad framecraft link")
-        var body = raw.substring("fctt://v1/".length)
+        if (!low.startsWith("framecraft://v1/")) throw IllegalArgumentException("bad framecraft link")
+        var body = raw.substring("framecraft://v1/".length)
         val query = if (body.contains('?')) body.substringAfter('?') else ""
         body = body.substringBefore('?').substringBefore('#')
         val blob = b64d(body)
@@ -310,7 +310,7 @@ object LinkParser {
         if (blob.size >= 28 && passphrase.isNotEmpty()) {
             return fromJson(JSONObject(String(decryptGcm(blob, passphrase), Charsets.UTF_8)))
         }
-        throw IllegalArgumentException("encrypted or invalid fctt://v1 link")
+        throw IllegalArgumentException("encrypted or invalid framecraft://v1 link")
     }
 
     private fun decryptGcm(blob: ByteArray, passphrase: String): ByteArray {

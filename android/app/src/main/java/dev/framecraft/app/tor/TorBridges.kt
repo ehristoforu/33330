@@ -199,6 +199,7 @@ object TorBridges {
             labels += when (part) {
                 "moat", "defaults" -> "Moat"
                 "repo", "igareck", "scriptzteam" -> "РЕПО"
+                "custom" -> "свои"
                 "page" -> "сайт"
                 "webview" -> "браузер"
                 "auto" -> "авто"
@@ -214,6 +215,7 @@ object TorBridges {
         ctx: Context,
         allowMeek: Boolean = true,
         timeoutMs: Int = 6_000,
+        customRepos: List<String> = emptyList(),
     ): Result<AutoFetch> = runCatching {
         val app = ctx.applicationContext
         val tasks: List<Callable<SourceEntry>> = buildList {
@@ -229,6 +231,11 @@ object TorBridges {
             for (url in REPO_URLS) {
                 add(Callable {
                     SourceEntry("repo", fetchWebtunnel(url, timeoutMs).getOrDefault(emptyList()))
+                })
+            }
+            for (url in customRepos.map { it.trim() }.filter { it.startsWith("http://") || it.startsWith("https://") }.distinct()) {
+                add(Callable {
+                    SourceEntry("custom", fetchBridgeText(url, timeoutMs).getOrDefault(emptyList()))
                 })
             }
             add(Callable {
@@ -267,7 +274,7 @@ object TorBridges {
         val app = ctx.applicationContext
         refreshPool.execute {
             try {
-                val res = fetchAuto(app, allowMeek = false)
+                val res = fetchAuto(app, allowMeek = false, customRepos = cfg.settings.torAutoRepos)
                 res.onSuccess { fetched ->
                     val saved = AutoBridgeCache(
                         bridges = fetched.bridges,
@@ -296,6 +303,11 @@ object TorBridges {
     fun fetchWebtunnel(url: String, timeoutMs: Int = 15_000): Result<List<String>> = runCatching {
         val text = fetchText(url, timeoutMs)
         webtunnelLines(text)
+    }
+
+    fun fetchBridgeText(url: String, timeoutMs: Int = 15_000): Result<List<String>> = runCatching {
+        val text = fetchText(url, timeoutMs)
+        bridgeLines(text).ifEmpty { webtunnelLines(text) }
     }
 
     private fun fetchText(url: String, timeoutMs: Int): String {

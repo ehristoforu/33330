@@ -13,12 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,6 +75,7 @@ fun TorTab(
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var showExitPicker by remember { mutableStateOf(false) }
+    var repoInput by remember { mutableStateOf("") }
 
     fun saveAuto(fetched: TorBridges.AutoFetch) {
         vm.saveAutoBridges(
@@ -90,7 +96,7 @@ fun TorTab(
         haptics.tick()
         scope.launch {
             val res = withContext(Dispatchers.IO) {
-                TorBridges.fetchAuto(ctx)
+                TorBridges.fetchAuto(ctx, customRepos = s.torAutoRepos)
             }
             res.onSuccess {
                 saveAuto(it)
@@ -176,7 +182,7 @@ fun TorTab(
                 core.connected -> "Отключить"
                 core.running -> "Отменить"
                 cooldown > 0 -> "Подождите $cooldown с"
-                else -> "Подключить Tor"
+                else -> "Запустить"
             },
             primaryEnabled = running || cooldown == 0,
             primaryIcon = if (running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
@@ -264,6 +270,64 @@ fun TorTab(
                 }
                 if (status.isNotBlank()) {
                     Text(status, style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                }
+                Text(
+                    "Свои репозитории",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                s.torAutoRepos.forEach { repo ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            repo,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 2,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = {
+                            haptics.tick()
+                            vm.updateSettings { st -> st.copy(torAutoRepos = st.torAutoRepos.filterNot { it == repo }) }
+                        }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Удалить репозиторий", tint = colors.onSurfaceVariant)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = repoInput,
+                        onValueChange = { repoInput = it.trim() },
+                        label = { Text("Ссылка на репозиторий мостов") },
+                        placeholder = { Text("https://…") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = {
+                            val url = repoInput.trim()
+                            if ((url.startsWith("http://") || url.startsWith("https://")) && url.length <= 512) {
+                                haptics.confirm()
+                                vm.updateSettings { st ->
+                                    st.copy(torAutoRepos = (st.torAutoRepos + url).distinct())
+                                }
+                                repoInput = ""
+                            } else {
+                                haptics.reject()
+                                status = "Нужна ссылка http:// или https://"
+                            }
+                        },
+                        enabled = repoInput.isNotBlank(),
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Добавить репозиторий", tint = colors.primary)
+                    }
                 }
             }
         }

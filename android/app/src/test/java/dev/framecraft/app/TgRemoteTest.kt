@@ -249,7 +249,25 @@ class TgRemoteTest {
         val cfg = AppConfig(settings = AppSettings(tgRemoteExtraSources = "https://raw.example/a.txt"))
         val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
         assertEquals("https://raw.example/a.txt", back.settings.tgRemoteExtraSources)
-        assertEquals(8, back.version)
+        assertEquals(9, back.version)
+    }
+
+    @Test
+    fun buildsDisplayNameWithCountryFlagAndHashTag() {
+        val proxy = TgRemoteProxy("node.example.com", 443, secret(4), country = "de")
+        val tag = TgRemoteParser.tagFor(proxy)
+        assertEquals(4, tag.length)
+        assertTrue(tag.all { it in '0'..'9' || it in 'A'..'F' })
+        assertEquals(tag, TgRemoteParser.tagFor(proxy.key))
+        assertEquals("\uD83C\uDDE9\uD83C\uDDEA FrameCraft #$tag", TgRemoteParser.displayName(proxy))
+        assertEquals("\uD83C\uDF10 FrameCraft #$tag", TgRemoteParser.displayName(proxy.copy(country = "")))
+    }
+
+    @Test
+    fun remoteConcurrencyDefaultsToSixteen() {
+        assertEquals(16, AppSettings().tgRemoteConcurrency)
+        val fresh = AppConfig.fromJson(JSONObject("{}"))
+        assertEquals(16, fresh.settings.tgRemoteConcurrency)
     }
 
 }

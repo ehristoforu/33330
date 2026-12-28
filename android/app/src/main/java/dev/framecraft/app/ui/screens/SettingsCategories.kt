@@ -3,6 +3,8 @@ package dev.framecraft.app.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -264,6 +266,7 @@ private fun AccountRow(label: String, connected: Boolean, onLogin: () -> Unit, o
 @Composable
 internal fun InfoSettingsCategory() {
     val ctx = LocalContext.current
+    val repoUrl = "https://github.com/${dev.framecraft.app.update.AppUpdate.REPO}"
     SettingsCard("О приложении") {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -277,23 +280,15 @@ internal fun InfoSettingsCategory() {
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                    "AGPL-3.0-or-later",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
         SettingDivider()
         AppSecondaryButton(
-            text = "Скопировать системный отчёт",
+            text = "GitHub · ${dev.framecraft.app.update.AppUpdate.REPO}",
             onClick = {
-                val report = "FrameCraft v${BuildConfig.VERSION_NAME}\nAndroid API ${Build.VERSION.SDK_INT}\n" +
-                    "ABI: ${Build.SUPPORTED_ABIS.firstOrNull() ?: "?"}\n" +
-                    "Device: ${Build.MANUFACTURER} ${Build.MODEL}"
-                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("FrameCraft System Report", report))
-                Toast.makeText(ctx, "Отчёт скопирован", Toast.LENGTH_SHORT).show()
+                runCatching {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
             },
             modifier = Modifier.fillMaxWidth().height(44.dp),
         )

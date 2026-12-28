@@ -243,7 +243,7 @@ verify() {
   printf 'FRAMECRAFT_VERSION|%s\n' "$ver"
   printf 'FRAMECRAFT_LISTEN|%s\n' "$LISTEN"
   printf 'FRAMECRAFT_RAW|%s\n' "$RAW_PORT"
-  printf 'FRAMECRAFT_PROTOCOLS|fctt,qwdtt,csqtt,olcrtc,openflux,mrtt\n'
+  printf 'FRAMECRAFT_PROTOCOLS|qwdtt,csqtt,mrtt,wdttplus,freeturn,olcrtc,openflux,openfluxkey,s3bypass,aivpn,sstp,jorey,tots,dnstt,vaydns,slipstream,masterdns,stormdns,cottendns,soar,slipnet\n'
   printf 'FRAMECRAFT_METHODS|raw,dtls,wg,socks,ws,turn,s3,webrtc,probe\n'
   if command -v openssl >/dev/null && [[ -f "$CONFIG_DIR/admin.crt" ]]; then
     printf 'FRAMECRAFT_PIN|sha256/%s\n' "$(openssl x509 -in "$CONFIG_DIR/admin.crt" -outform DER | openssl dgst -sha256 -binary | openssl base64 -A)"

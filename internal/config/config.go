@@ -37,15 +37,27 @@ const (
 	ProviderJitsi   = "jitsi"
 	ProviderManual  = "manual"
 
-	ProtocolFCTT      = "fctt"
-	ProtocolQWDTT     = "qwdtt"
-	ProtocolCSQTT     = "csqtt"
-	ProtocolOLCRTC    = "olcrtc"
-	ProtocolOpenFlux  = "openflux"
-	ProtocolOpenFluxK = "openfluxkey"
-	ProtocolWDTTPlus  = "wdttplus"
-	ProtocolFreeTurn  = "freeturn"
-	ProtocolMRTT      = "mrtt"
+	ProtocolQWDTT      = "qwdtt"
+	ProtocolCSQTT      = "csqtt"
+	ProtocolOLCRTC     = "olcrtc"
+	ProtocolOpenFlux   = "openflux"
+	ProtocolOpenFluxK  = "openfluxkey"
+	ProtocolWDTTPlus   = "wdttplus"
+	ProtocolFreeTurn   = "freeturn"
+	ProtocolMRTT       = "mrtt"
+	ProtocolDNSTT      = "dnstt"
+	ProtocolVayDNS     = "vaydns"
+	ProtocolSlipstream = "slipstream"
+	ProtocolMasterDNS  = "masterdns"
+	ProtocolStormDNS   = "stormdns"
+	ProtocolCottenDNS  = "cottendns"
+	ProtocolSoar       = "soar"
+	ProtocolSlipnet    = "slipnet"
+	ProtocolS3Bypass   = "s3bypass"
+	ProtocolAIVPN      = "aivpn"
+	ProtocolSSTP       = "sstp"
+	ProtocolJorey      = "jorey"
+	ProtocolToTS       = "tots"
 
 	MethodRaw    = "raw"
 	MethodDTLS   = "dtls"
@@ -199,7 +211,7 @@ type Device struct {
 
 func (p *Profile) Defaults() {
 	if p.Protocol == "" {
-		p.Protocol = ProtocolFCTT
+		p.Protocol = ProtocolQWDTT
 	}
 	if p.Method == "" {
 		p.Method = MethodRaw

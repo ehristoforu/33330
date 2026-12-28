@@ -148,7 +148,7 @@ func (l *UDPListener) identify(pkt []byte) (bool, []byte, *obfs.Session, error) 
 	for _, pw := range passwords {
 		acc := l.store.AccessForPassword(pw)
 		if srtp {
-			if !AccessAllows(acc, config.ProtocolFCTT, l.methodFor(config.MethodRaw)) {
+			if !AccessAllows(acc, config.ProtocolQWDTT, l.methodFor(config.MethodRaw)) {
 				continue
 			}
 			key := obfs.DeriveSRTP(pw, obfs.SaltFrameCraft)

@@ -1,23 +1,33 @@
 package dev.framecraft.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.data.Profile
 import dev.framecraft.app.dns.DnsRuntimeState
+import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.theme.FrameCraftColors
 
@@ -32,11 +42,15 @@ fun DnsHeroCard(
     routerError: Boolean,
     runtime: DnsRuntimeState,
     cooldown: Int,
+    profiles: List<Profile> = emptyList(),
+    selectedProfile: Profile? = null,
+    onSelectProfile: (Profile) -> Unit = {},
     onOpenProfiles: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    var profileMenu by remember { mutableStateOf(false) }
     val statusLabel = when {
         coreConnected -> "Подключено"
         coreRunning -> "Подключение…"
@@ -65,7 +79,7 @@ fun DnsHeroCard(
         primaryLabel = when {
             coreRunning -> "Отмена"
             cooldown > 0 -> "Подождите $cooldown с"
-            else -> "Подключить"
+            else -> "Запустить"
         },
         onPrimary = { if (coreRunning) onDisconnect() else onConnect() },
         primaryEnabled = coreRunning || cooldown == 0,
@@ -73,6 +87,35 @@ fun DnsHeroCard(
         primaryContainerColor = if (coreRunning) colors.error else colors.primary,
         primaryContentColor = if (coreRunning) colors.onError else colors.onPrimary,
     ) {
+        if (profiles.isNotEmpty() && selectedProfile != null) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                AppSecondaryButton(
+                    text = "Профиль: ${selectedProfile.name.ifBlank { selectedProfile.server.host.ifBlank { selectedProfile.protocol } }}",
+                    onClick = { profileMenu = true },
+                    icon = Icons.Filled.PlayArrow,
+                    height = 44.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DropdownMenu(expanded = profileMenu, onDismissRequest = { profileMenu = false }) {
+                    profiles.forEach { p ->
+                        val sel = p.id == selectedProfile.id
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = p.name.ifBlank { p.server.host.ifBlank { p.protocol } },
+                                    fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal,
+                                    color = if (sel) colors.primary else colors.onSurface,
+                                )
+                            },
+                            onClick = {
+                                profileMenu = false
+                                onSelectProfile(p)
+                            },
+                        )
+                    }
+                }
+            }
+        }
         if (coreRunning && runtime.hasProgress) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

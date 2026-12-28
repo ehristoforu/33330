@@ -221,7 +221,7 @@ class ModelTest {
         assertEquals("olcrtc", restored.protocol)
         assertEquals("turn", restored.method)
         val legacy = Profile.fromJson(JSONObject().put("name", "old"))
-        assertEquals("fctt", legacy.protocol)
+        assertEquals("turn", legacy.protocol)
         assertEquals("raw", legacy.method)
     }
 

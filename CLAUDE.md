@@ -35,7 +35,7 @@ internal/turn           STUN/TURN-клиент
 internal/obfs           RTP-обфускация
 internal/tunnel         кадры, AUTH/CONF, raw-хендшейк, сессии
 internal/wgmode         TLS-транспорт + WireGuard
-internal/link           fctt:// и legacy-ссылки
+internal/link           framecraft:// и legacy-ссылки
 internal/config         JSON-модель клиента и сервера
 internal/wrtc           WebRTC DataChannel
 android/                приложение dev.framecraft.app

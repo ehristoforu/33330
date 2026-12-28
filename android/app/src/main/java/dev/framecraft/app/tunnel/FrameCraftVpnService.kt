@@ -422,30 +422,30 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         nonBlocking: Boolean = false,
         allowSelf: Boolean = false,
         ipv6: Boolean = true,
-        respectPrivateDns: Boolean = true,
     ): ParcelFileDescriptor? {
         val builder = Builder()
             .setSession(sessionName)
             .setMtu(mtu)
             .addAddress(address, 32)
         if (nonBlocking) runCatching { builder.setBlocking(false) }
+        var useIpv6 = false
         if (ipv6) {
             val v6Addr = v6?.takeIf { it.isNotBlank() } ?: "fd00:7761:7270::2"
             runCatching {
                 builder.addAddress(v6Addr, 128)
-                builder.addRoute("::", 0)
+                useIpv6 = true
             }
         }
-        addTunDnsServers(builder, dns, addRoutes = virtualDns, respectPrivateDns = respectPrivateDns)
+        addTunDnsServers(builder, dns, addRoutes = virtualDns)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
                 builder.allowFamily(android.system.OsConstants.AF_INET)
-                if (ipv6) builder.allowFamily(android.system.OsConstants.AF_INET6)
+                if (useIpv6) builder.allowFamily(android.system.OsConstants.AF_INET6)
             }
         }
         val routing = appSettings?.routing ?: cfg.settings.routing
-        applyRouting(builder, routing, respectPrivateDns)
+        applyRouting(builder, routing, tunnelIpv6 = useIpv6)
         val includeTargets = if (routing.mode == "include") {
             routing.packages.filter { it != packageName }.distinct()
         } else {
@@ -838,8 +838,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     dns,
                     mtu,
                     cfg,
+                    allowSelf = true,
                     ipv6 = v6.isNotBlank(),
-                    respectPrivateDns = false,
                 )
                 if (fd == null) {
                     if (!baseStale(session)) fatal("$label: TUN не поднялся")
@@ -1388,11 +1388,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .setSession("FrameCraft Base")
             .setMtu(BASE_MTU)
             .addAddress("198.18.0.1", 32)
-        addTunDnsServers(builder, listOf("198.18.0.2"), respectPrivateDns = false)
-        runCatching {
+        addTunDnsServers(builder, listOf("198.18.0.2"))
+        val useIpv6 = runCatching {
             builder.addAddress("fc00::1", 128)
-            builder.addRoute("::", 0)
-        }
+            true
+        }.getOrDefault(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
@@ -1401,7 +1401,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             }
         }
         val routing = appSettings?.routing ?: dev.framecraft.app.data.SplitTunnel()
-        applyRouting(builder, routing, respectPrivateDns = false)
+        applyRouting(builder, routing, tunnelIpv6 = useIpv6)
         applyRoutingPackages(builder, routing)
         applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
@@ -1658,10 +1658,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .setMtu(TOR_MTU)
             .addAddress("198.18.0.1", 32)
         addTunDnsServers(builder, listOf("198.18.0.2"))
-        runCatching {
+        val useIpv6 = runCatching {
             builder.addAddress("fc00::1", 128)
-            builder.addRoute("::", 0)
-        }
+            true
+        }.getOrDefault(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
@@ -1670,7 +1670,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             }
         }
         val routing = appSettings?.routing ?: dev.framecraft.app.data.SplitTunnel()
-        applyRouting(builder, routing)
+        applyRouting(builder, routing, tunnelIpv6 = useIpv6)
         applyRoutingPackages(builder, routing)
         applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
@@ -2459,6 +2459,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         CoreController.log("[net] $reason")
         runCatching { TgProxy.onNetworkChanged() }
+        runCatching { ProbeRunner.onNetworkChanged() }
         scheduleNetworkSettle(reason)
         }
     }
@@ -2517,19 +2518,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
-    private fun systemPrivateDnsActive(): Boolean =
-        runCatching { SystemPrivateDns.isActive(this) }.getOrDefault(false)
-
     private fun addTunDnsServers(
         builder: Builder,
         servers: List<String>,
         addRoutes: Boolean = false,
-        respectPrivateDns: Boolean = true,
     ) {
-        if (respectPrivateDns && systemPrivateDnsActive()) {
-            CoreController.log("[dns] системный Private DNS: DNS туннеля отключён")
-            return
-        }
         servers.filter { it.isNotBlank() }.forEach { server ->
             runCatching { builder.addDnsServer(server) }
             if (addRoutes) {
@@ -2544,14 +2537,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun applyRouting(
         builder: Builder,
         split: dev.framecraft.app.data.SplitTunnel,
-        respectPrivateDns: Boolean = true,
+        tunnelIpv6: Boolean = false,
     ) {
         val resolved = runCatching { DomainRouteResolver.resolve(this, split.domains) }.getOrDefault(emptyList())
-        val privateDns = if (respectPrivateDns) {
-            runCatching { SystemPrivateDns.bypassCidrs(this) }.getOrDefault(emptyList())
-        } else {
-            emptyList()
-        }
+        val privateDns = runCatching { SystemPrivateDns.bypassCidrs(this) }.getOrDefault(emptyList())
         val all = BypassRoutes.parseCidrs(split.cidrs + resolved + privateDns)
         val v4 = all.filter { it.family == 4 }
         val v6 = all.filter { it.family == 6 }
@@ -2560,6 +2549,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         if (Build.VERSION.SDK_INT >= 33) {
             builder.addRoute("0.0.0.0", 0)
+            if (tunnelIpv6) builder.addRoute("::", 0)
             all.forEach { c ->
                 runCatching {
                     builder.excludeRoute(IpPrefix(InetAddress.getByAddress(c.bytes), c.prefix))
@@ -2574,6 +2564,18 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     builder.addRoute("0.0.0.0", 0)
                 } else {
                     allowed.forEach { c -> runCatching { builder.addRoute(c.toAddressString(), c.prefix) } }
+                }
+            }
+            if (tunnelIpv6) {
+                if (v6.isEmpty()) {
+                    builder.addRoute("::", 0)
+                } else {
+                    val allowedV6 = BypassRoutes.allowedRoutesExcluding(v6, 6)
+                    if (allowedV6.isEmpty()) {
+                        builder.addRoute("::", 0)
+                    } else {
+                        allowedV6.forEach { c -> runCatching { builder.addRoute(c.toAddressString(), c.prefix) } }
+                    }
                 }
             }
         }
@@ -2630,14 +2632,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .setMtu(mtu.coerceIn(576, 1500))
             .addAddress(ip, 32)
 
-        applyRouting(builder, split)
-
+        var useIpv6 = false
         if (blockIPv6) {
-            runCatching {
+            useIpv6 = runCatching {
                 builder.addAddress("fd00:77::2", 128)
-                builder.addRoute("::", 0)
-            }
+                true
+            }.getOrDefault(false)
         }
+        applyRouting(builder, split, tunnelIpv6 = useIpv6)
 
         val dnsList = dns.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             .ifEmpty { listOf("1.1.1.1", "1.0.0.1") }
@@ -2684,16 +2686,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             val prefix = addr.substringAfter("/", if (v6) "128" else "32").toIntOrNull() ?: if (v6) 128 else 32
             runCatching { builder.addAddress(ip, prefix) }.onSuccess { if (v6) hasV6 = true }
         }
-        if (hasV6) {
-            builder.addRoute("::", 0)
-        } else if (blockIPv6) {
-            runCatching {
+        var useIpv6 = hasV6
+        if (!hasV6 && blockIPv6) {
+            useIpv6 = runCatching {
                 builder.addAddress("fd00:77::2", 128)
-                builder.addRoute("::", 0)
-            }
+                true
+            }.getOrDefault(false)
         }
         val routing = FrameCraftStore(this).load().settings.routing
-        applyRouting(builder, routing)
+        applyRouting(builder, routing, tunnelIpv6 = useIpv6)
         val dnsList = wg.dns.ifEmpty { p.dns.ifEmpty { listOf("1.1.1.1", "1.0.0.1") } }
         addTunDnsServers(builder, dnsList)
         applyRoutingPackages(builder, routing)

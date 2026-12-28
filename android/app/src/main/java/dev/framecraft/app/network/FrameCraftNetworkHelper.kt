@@ -24,6 +24,11 @@ object FrameCraftNetworkHelper {
         }.getOrDefault(emptyList())
     }
 
+    fun physicalNetwork(ctx: Context): Network? = runCatching {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return null
+        physicalNetwork(cm)
+    }.getOrNull()
+
     private fun physicalNetwork(cm: ConnectivityManager): Network? {
         val active = cm.activeNetwork
         if (active != null && cm.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) {
@@ -116,14 +121,15 @@ object FrameCraftNetworkHelper {
 
     private fun pingDns(profile: Profile): Long {
         val resolvers = runCatching {
-            val arr = JSONObject(profile.carrierConfig).optJSONArray("resolvers")
+            val cfg = JSONObject(profile.carrierConfig)
+            val arr = cfg.optJSONArray("resolvers")
             if (arr != null) (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() } else emptyList()
         }.getOrDefault(emptyList()).ifEmpty { profile.dns }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val query = ByteArray(29).apply {
             this[0] = 0x12; this[1] = 0x34; this[2] = 0x01; this[3] = 0x00
             this[4] = 0x00; this[5] = 0x01
             val name = "example.com"
-            this[12] = 7
+            this[12] = name.length.toByte()
             var offset = 13
             for (ch in name) this[offset++] = ch.code.toByte()
             this[offset] = 0; this[offset + 1] = 0; this[offset + 2] = 1; this[offset + 3] = 0; this[offset + 4] = 1
@@ -131,6 +137,20 @@ object FrameCraftNetworkHelper {
         var lastError = "нет ответа DNS"
         for (raw in resolvers.take(4)) {
             val cleaned = raw.removePrefix("udp://").trim()
+            if (cleaned.startsWith("https://") || cleaned.startsWith("http://")) {
+                val started = System.currentTimeMillis()
+                val ok = runCatching {
+                    val url = java.net.URI(cleaned)
+                    val host = url.host ?: return@runCatching false
+                    val port = if (url.port > 0) url.port else if (url.scheme == "https") 443 else 80
+                    Socket().use { socket ->
+                        socket.connect(InetSocketAddress(host, port), 2500)
+                    }
+                }.getOrDefault(false)
+                if (ok) return (System.currentTimeMillis() - started).coerceAtLeast(1L)
+                lastError = "резолвер недоступен"
+                continue
+            }
             if (cleaned.contains("://")) continue
             val host: String
             val port: Int

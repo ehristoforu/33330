@@ -4,6 +4,7 @@ import dev.framecraft.app.data.TgRemoteProxy
 import org.json.JSONObject
 import java.net.URL
 import java.net.URLDecoder
+import java.security.MessageDigest
 import java.util.Locale
 
 data class TgParsedMessage(
@@ -126,7 +127,7 @@ object TgRemoteParser {
     }
 
     fun parseProxyLink(raw: String): TgRemoteProxy? {
-        val link = raw.trim().trimEnd('.', ',', ';', ')', ']', '}')
+        val link = raw.trim().replace(".&", "&").trimEnd('.', ',', ';', ')', ']', '}')
         val queryStart = link.indexOf('?')
         if (queryStart < 0) return null
         val query = link.substring(queryStart + 1).substringBefore('#')
@@ -183,6 +184,24 @@ object TgRemoteParser {
 
     fun buildLink(proxy: TgRemoteProxy): String =
         "tg://proxy?server=${encode(proxy.server)}&port=${proxy.port}&secret=${encode(proxy.secret)}"
+
+    fun tagFor(proxy: TgRemoteProxy): String = tagFor(proxy.key)
+
+    fun tagFor(key: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+        return digest.take(2).joinToString("") { "%02x".format(it.toInt() and 0xFF) }.take(4).uppercase(Locale.US)
+    }
+
+    fun flagFor(country: String): String {
+        val code = country.trim().uppercase(Locale.US)
+        if (code.length != 2 || code.any { it !in 'A'..'Z' }) return "\uD83C\uDF10"
+        return buildString {
+            for (ch in code) appendCodePoint(0x1F1E6 + (ch - 'A'))
+        }
+    }
+
+    fun displayName(proxy: TgRemoteProxy): String =
+        "${flagFor(proxy.country)} FrameCraft #${tagFor(proxy)}"
 
     fun maskSecret(secret: String): String =
         if (secret.length <= 8) "••••" else "${secret.take(6)}…"

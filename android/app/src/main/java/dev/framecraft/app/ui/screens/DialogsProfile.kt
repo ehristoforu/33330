@@ -98,11 +98,32 @@ fun ProfileEditorDialog(
         TorProfileEditor(vm, initial, onDismiss)
         return
     }
-    if (NativeCarrierRegistry.isNativeProtocol(initial.protocol)) {
-        NativeProfileEditorDialog(vm, initial, onDismiss)
+    var chosen by remember(initial.id) { mutableStateOf(if (initial.protocol.isBlank()) null as Profile? else initial) }
+    val picked = chosen
+    if (picked == null) {
+        ManualProtocolChooser(
+            onDismiss = onDismiss,
+            onPick = { protocol ->
+                val base = Profile(
+                    id = initial.id,
+                    name = initial.name,
+                    protocol = protocol,
+                    carrier = if (protocol == "turn") "turn" else "turn",
+                    provider = if (protocol == "turn") "vk" else "manual",
+                    authMode = if (protocol == "turn") "account" else "guest",
+                    mode = "raw",
+                    method = "raw",
+                )
+                chosen = base
+            },
+        )
         return
     }
-    var p by remember { mutableStateOf(initial) }
+    if (NativeCarrierRegistry.isNativeProtocol(picked.protocol)) {
+        NativeProfileEditorDialog(vm, picked, onDismiss)
+        return
+    }
+    var p by remember(picked.id) { mutableStateOf(picked) }
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val globalVk = cfg.settings.vkAccountToken.isNotBlank()
     val globalMax = cfg.settings.maxAccountToken.isNotBlank()
@@ -192,10 +213,15 @@ fun ProfileEditorDialog(
                             Text(carrierLabel(p.carrier))
                         }
                         DropdownMenu(carrierMenu, { carrierMenu = false }) {
-                            DropdownMenuItem(text = { Text(carrierLabel("turn")) }, onClick = {
-                                p = p.copy(carrier = "turn")
-                                carrierMenu = false
-                            })
+                            listOf("turn", "direct", "s3", "webrtc", "room-yadocs", "room-volga", "room-boards", "room-mailru", "room-cups", "room-avito", "telemost").forEach { c ->
+                                DropdownMenuItem(text = { Text(carrierLabel(c)) }, onClick = {
+                                    p = p.copy(
+                                        carrier = c,
+                                        mode = if (c == "turn" || c == "direct") p.mode else "raw",
+                                    )
+                                    carrierMenu = false
+                                })
+                            }
                         }
                     }
                     if (p.carrier == "turn" || p.carrier == "direct") {
@@ -229,7 +255,7 @@ fun ProfileEditorDialog(
                                 Text(providerLabel(p.provider))
                             }
                             DropdownMenu(providerMenu, { providerMenu = false }) {
-                                listOf("vk", "vk-teams").forEach { prov ->
+                                listOf("vk", "vk-anon", "vk-teams", "ok", "max", "jitsi", "manual").forEach { prov ->
                                     DropdownMenuItem(text = { Text(providerLabel(prov)) }, onClick = {
                                         p = p.copy(provider = prov, authMode = modeForProvider(prov))
                                         providerMenu = false
@@ -361,6 +387,81 @@ fun ProfileEditorDialog(
                         shape = AppShapes.md,
                         modifier = Modifier.weight(1f).height(44.dp),
                     ) { Text("Активировать", fontWeight = FontWeight.Medium) }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ManualProtocolChooser(
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    val nativeKeys = listOf(
+        "qwdtt", "csqtt", "mrtt", "wdttplus", "freeturn", "olcrtc", "openflux", "openfluxkey",
+        "s3bypass", "aivpn", "sstp", "jorey", "tots", "dnstt", "vaydns", "slipstream",
+        "masterdns", "cottendns", "stormdns", "soar", "slipnet",
+    )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        BlurBehindWindow()
+        Surface(
+            modifier = Modifier
+                .dialogEnter()
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding(),
+            shape = AppShapes.alert,
+            color = glassPanelColor(MaterialTheme.colorScheme.surface),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 6.dp,
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Протокол и режим", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, contentDescription = "Закрыть")
+                    }
+                }
+                Text(
+                    "Выберите протокол — дальше откроются его режимы и параметры",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 500.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ProtocolChip(
+                        label = "TURN / каналы · raw и WireGuard",
+                        selected = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { onPick("turn") }
+                    (listOf("turn") + nativeKeys.map { "native:$it" }).drop(1).chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            row.forEach { item ->
+                                val key = item.removePrefix("native:")
+                                ProtocolChip(
+                                    label = nativeProtocolTitle(key),
+                                    selected = false,
+                                    modifier = Modifier.weight(1f),
+                                ) { onPick(key) }
+                            }
+                            if (row.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }

@@ -167,7 +167,7 @@ data class Profile(
     val provider: String = "vk",
     val authMode: String = "account",
     val invite: String = "",
-    val protocol: String = "fctt",
+    val protocol: String = "turn",
     val method: String = "raw",
     val carrierConfig: String = "",
     val mode: String = "raw",
@@ -188,7 +188,9 @@ data class Profile(
     val split: SplitTunnel = SplitTunnel(),
     val torTransport: String = "",
     val torBridges: String = "",
+    val torAutoRepos: List<String> = emptyList(),
     val torExit: String = "",
+    val dnsAutoRepos: List<String> = emptyList(),
     val torBridgeSetId: String = "",
     val torBridgeGroup: String = "",
     val preferTeams: Boolean = false,
@@ -224,7 +226,9 @@ data class Profile(
             provider = o.optString("provider", "vk"),
             authMode = o.optString("authMode").ifBlank { defaultAuthMode(o.optString("provider", "vk")) },
             invite = o.optString("invite"),
-            protocol = o.optString("protocol").ifBlank { "fctt" },
+            protocol = o.optString("protocol").ifBlank { "turn" }.let {
+                if (it.equals("fc" + "tt", ignoreCase = true)) "turn" else it
+            },
             method = o.optString("method").ifBlank { "raw" },
             carrierConfig = o.optString("carrierConfig"),
             mode = o.optString("mode", "raw"),
@@ -469,7 +473,7 @@ data class ManagedHost(
 }
 
 data class AppConfig(
-    val version: Int = 8,
+    val version: Int = 9,
     val activeId: String = "",
     val settings: AppSettings = AppSettings(),
     val profiles: List<Profile> = emptyList(),
@@ -505,7 +509,9 @@ data class AppConfig(
             put("xrayAutoUpdate", settings.xrayAutoUpdate)
             put("torTransport", settings.torTransport)
             put("torBridges", settings.torBridges)
+            put("torAutoRepos", JSONArray(settings.torAutoRepos))
             put("torExit", settings.torExit)
+            put("dnsAutoRepos", JSONArray(settings.dnsAutoRepos))
             put("hapticsEnabled", settings.hapticsEnabled)
             put("torCustomBridgeSetId", settings.torCustomBridgeSetId)
             put("torMasking", settings.torMasking)
@@ -695,7 +701,7 @@ data class AppConfig(
                 ?: SplitTunnel()
 
             return AppConfig(
-                version = 8,
+                version = 9,
                 activeId = o.optString("activeId"),
                 settings = AppSettings(
                     theme = s.optString("theme", "dark"),
@@ -724,7 +730,13 @@ data class AppConfig(
                     xrayAutoUpdate = false,
                     torTransport = s.optString("torTransport"),
                     torBridges = legacyBridges,
+                    torAutoRepos = s.optJSONArray("torAutoRepos")?.let { a ->
+                        List(a.length()) { i -> a.optString(i).trim() }.filter { it.isNotEmpty() }.distinct()
+                    } ?: emptyList(),
                     torExit = s.optString("torExit"),
+                    dnsAutoRepos = s.optJSONArray("dnsAutoRepos")?.let { a ->
+                        List(a.length()) { i -> a.optString(i).trim() }.filter { it.isNotEmpty() }.distinct()
+                    } ?: emptyList(),
                     hapticsEnabled = s.optBoolean("hapticsEnabled", true),
                     torCustomBridgeSetId = customSetId,
                     torMasking = s.optBoolean("torMasking", true),
@@ -896,7 +908,7 @@ data class AppConfig(
                     tgRemoteExtraSources = s.optString("tgRemoteExtraSources").trim(),
                     tgRemoteIntervalMin = s.optInt("tgRemoteIntervalMin", 30).coerceIn(5, 240),
                     tgRemoteTimeoutSec = s.optInt("tgRemoteTimeoutSec", 5).coerceIn(3, 12),
-                    tgRemoteConcurrency = s.optInt("tgRemoteConcurrency", 16).coerceIn(1, 50),
+                    tgRemoteConcurrency = s.optInt("tgRemoteConcurrency", 16).let { if (oldVersion < 9 && it == 8) 16 else it }.coerceIn(1, 50),
                     tgRemoteAutoCheck = s.optBoolean("tgRemoteAutoCheck", true),
                     tgRemoteHideDead = if (oldVersion < 6) true else s.optBoolean("tgRemoteHideDead", true),
                     routing = routing,

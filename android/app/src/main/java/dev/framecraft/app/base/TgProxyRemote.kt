@@ -211,7 +211,13 @@ object TgProxyRemote {
                 val previous = cache.proxies.associateBy { it.key }
                 val merged = parsedProxies.values.map { proxy ->
                     previous[proxy.key]?.let { old ->
-                        proxy.copy(alive = old.alive, pingMs = old.pingMs, error = old.error, checkedAtMs = old.checkedAtMs)
+                        proxy.copy(
+                            alive = old.alive,
+                            pingMs = old.pingMs,
+                            error = old.error,
+                            checkedAtMs = old.checkedAtMs,
+                            country = old.country,
+                        )
                     } ?: proxy
                 }
                 val now = System.currentTimeMillis()
@@ -296,10 +302,12 @@ object TgProxyRemote {
         CoreController.log("[tg] удалённый: проверка $total узлов · таймаут $timeout с · потоков $concurrency")
         var completed = 0
         var latest = cache
+        val seen = HashSet<Int>()
+        val errors = ArrayList<String>()
         io.runChecker(context, proxies, timeout, concurrency) { result ->
             io.checkCancelled()
             val index = result.index
-            if (index in proxies.indices) {
+            if (index in proxies.indices && seen.add(index)) {
                 val old = latest.proxies.getOrNull(index)
                 if (old != null) {
                     val updated = old.copy(
@@ -308,6 +316,7 @@ object TgProxyRemote {
                         error = if (result.ok) "" else result.error.ifBlank { "не отвечает" },
                         checkedAtMs = System.currentTimeMillis(),
                     )
+                    if (!result.ok && errors.size < 3 && result.error.isNotBlank()) errors += result.error.take(80)
                     val list = latest.proxies.toMutableList()
                     list[index] = updated
                     latest = latest.copy(proxies = list)
@@ -325,13 +334,42 @@ object TgProxyRemote {
                 }
             }
         }
+        val now = System.currentTimeMillis()
+        if (seen.size < total) {
+            val list = latest.proxies.toMutableList()
+            var changed = false
+            for (i in proxies.indices) {
+                if (i in seen) continue
+                val old = list.getOrNull(i) ?: continue
+                list[i] = old.copy(
+                    alive = false,
+                    pingMs = 0L,
+                    error = "нет результата",
+                    checkedAtMs = now,
+                )
+                changed = true
+                completed++
+            }
+            if (changed) {
+                latest = latest.copy(proxies = list)
+                persist(latest)
+                updateCache(latest)
+            }
+        }
+        latest = enrichCountries(io, latest, updateCache) { next ->
+            latest = next
+            persist(next)
+            updateCache(next)
+        }
         val alive = latest.proxies.count { it.alive }
         val best = latest.proxies.filter { it.alive }.minOfOrNull { it.pingMs }
         val done = latest.copy(checkedAtMs = System.currentTimeMillis(), lastError = "")
         persist(done)
         updateCache(done)
         CoreController.log(
-            "[tg] удалённый: проверено $total, живых $alive" + best?.let { " · лучший $it мс" }.orEmpty(),
+            "[tg] удалённый: проверено $total, живых $alive" +
+                best?.let { " · лучший $it мс" }.orEmpty() +
+                if (errors.isNotEmpty()) " · ошибки: ${errors.joinToString(" | ")}" else "",
         )
         _state.value = State(
             busy = false,
@@ -341,5 +379,40 @@ object TgProxyRemote {
             completed = total,
             alive = alive,
         )
+    }
+
+    private fun enrichCountries(
+        io: TgRemoteIo,
+        cache: TgRemoteCache,
+        updateCache: (TgRemoteCache) -> Unit,
+        persist: (TgRemoteCache) -> Unit,
+    ): TgRemoteCache {
+        val pending = cache.proxies.withIndex().filter { it.value.alive && it.value.country.isBlank() }
+        if (pending.isEmpty()) return cache
+        val found = java.util.concurrent.ConcurrentHashMap<Int, String>()
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(8, pending.size)) { r ->
+            Thread(r, "tg-geo").apply { isDaemon = true }
+        }
+        try {
+            val tasks = pending.map { (index, proxy) ->
+                pool.submit {
+                    val code = runCatching { io.fetchCountry(proxy.server) }.getOrDefault("")
+                    if (code.isNotBlank()) found[index] = code
+                }
+            }
+            tasks.forEach { runCatching { it.get(8, java.util.concurrent.TimeUnit.SECONDS) } }
+        } finally {
+            pool.shutdownNow()
+        }
+        if (found.isEmpty()) return cache
+        val list = cache.proxies.toMutableList()
+        for ((index, code) in found) {
+            val old = list.getOrNull(index) ?: continue
+            if (old.alive && old.country.isBlank()) list[index] = old.copy(country = code)
+        }
+        val next = cache.copy(proxies = list)
+        updateCache(next)
+        persist(next)
+        return next
     }
 }

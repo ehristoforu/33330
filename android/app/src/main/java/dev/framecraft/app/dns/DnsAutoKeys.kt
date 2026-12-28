@@ -195,12 +195,23 @@ object DnsAutoKeys {
 
     private data class FetchedSource(val label: String, val text: String)
 
+    fun sourceForCustom(url: String, index: Int): Source {
+        val host = runCatching { URL(url).host }.getOrNull()?.removePrefix("www.").orEmpty()
+        return Source(url, host.ifBlank { "Свой репозиторий ${index + 1}" })
+    }
+
     fun fetchAuto(
         ctx: Context,
         timeoutMs: Int = 6_000,
+        customUrls: List<String> = emptyList(),
     ): Result<AutoFetch> = runCatching {
         val app = ctx.applicationContext
-        val tasks: List<Callable<FetchedSource?>> = SOURCES.map { source ->
+        val custom = customUrls.map { it.trim() }
+            .filter { it.startsWith("http://") || it.startsWith("https://") }
+            .distinct()
+            .mapIndexed { index, url -> sourceForCustom(url, index) }
+        val sources = SOURCES + custom
+        val tasks: List<Callable<FetchedSource?>> = sources.map { source ->
             Callable<FetchedSource?> {
                 runCatching { FetchedSource(source.label, fetchText(source.url, timeoutMs)) }.getOrNull()
             }
@@ -262,7 +273,7 @@ object DnsAutoKeys {
         val app = ctx.applicationContext
         refreshPool.execute {
             try {
-                fetchAuto(app).onSuccess { fetched ->
+                fetchAuto(app, customUrls = cfg.settings.dnsAutoRepos).onSuccess { fetched ->
                     val saved = cacheFrom(fetched)
                     val listener = cacheListener
                     if (listener != null) listener(saved) else FrameCraftStore(app).saveDnsAutoCache(saved)
