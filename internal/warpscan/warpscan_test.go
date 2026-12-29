@@ -222,8 +222,8 @@ func TestScanRejectsInvalidConfig(t *testing.T) {
 		t.Fatalf("empty private key must fail")
 	}
 	key := base64.StdEncoding.EncodeToString(testPrivateKey())
-	if _, err := Scan(context.Background(), Config{PrivateKey: key}); err == nil {
-		t.Fatalf("empty candidates must fail")
+	if _, err := Scan(context.Background(), Config{PrivateKey: key, PeerPublicKey: "bad", Candidates: []string{"127.0.0.1:1"}}); err == nil {
+		t.Fatalf("invalid peer key must fail")
 	}
 	if _, err := Scan(context.Background(), Config{PrivateKey: "bad", Candidates: []string{"127.0.0.1:1"}}); err == nil {
 		t.Fatalf("invalid base64 must fail")
