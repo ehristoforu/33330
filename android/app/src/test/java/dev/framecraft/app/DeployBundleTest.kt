@@ -23,7 +23,7 @@ class DeployBundleTest {
         assertNull(DeployBundle.kindsConflict(DeployKinds.CSQTT, listOf(DeployKinds.MRTT, DeployKinds.FREETURN)))
         assertNull(DeployBundle.kindsConflict(DeployKinds.OLCRTC, emptyList()))
 
-        val existing = listOf(DeployKinds.QWDTT, DeployKinds.OPENFLUX)
+        val existing = listOf(defaults(DeployKinds.QWDTT), defaults(DeployKinds.OPENFLUX))
         val available = DeployBundle.available(existing).map { it.id }
         assertTrue(DeployKinds.QWDTT !in available)
         assertTrue(DeployKinds.WDTT_PLUS !in available)
