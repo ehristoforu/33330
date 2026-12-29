@@ -39,20 +39,6 @@ var (
 	zeroNonce    = make([]byte, chacha20poly1305.NonceSize)
 )
 
-type Config struct {
-	Candidates    []string `json:"candidates"`
-	Endpoints     []string `json:"endpoints"`
-	PrivateKey    string   `json:"privateKey"`
-	PeerPublicKey string   `json:"peerPublicKey,omitempty"`
-	Reserved      []int    `json:"reserved,omitempty"`
-	TimeoutMs     int      `json:"timeoutMs"`
-	Concurrency   int      `json:"concurrency"`
-	Probes        int      `json:"probes"`
-	JunkCount     int      `json:"junkCount"`
-	JunkMin       int      `json:"junkMin"`
-	JunkMax       int      `json:"junkMax"`
-}
-
 type Result struct {
 	Endpoint    string `json:"endpoint"`
 	Host        string `json:"host"`
