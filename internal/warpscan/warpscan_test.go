@@ -87,6 +87,41 @@ func TestMatchResponse(t *testing.T) {
 	}
 }
 
+func TestBuildQuicI1(t *testing.T) {
+	packet, err := buildQuicI1("cdnjs.cloudflare.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(packet) != quicInitialSize {
+		t.Fatalf("quic packet length = %d, want %d", len(packet), quicInitialSize)
+	}
+	if packet[0]&0xF0 != quicHeaderByteMask {
+		t.Fatalf("unexpected first byte 0x%02x", packet[0])
+	}
+	if binary.BigEndian.Uint32(packet[1:5]) != quicVersion1 {
+		t.Fatalf("unexpected quic version")
+	}
+	if packet[5] != 8 {
+		t.Fatalf("dcid length = %d, want 8", packet[5])
+	}
+	if packet[14] != 0 || packet[15] != 0 {
+		t.Fatalf("scid and token must be empty")
+	}
+	lengthValue := int(packet[16]&0x3F)<<8 | int(packet[17])
+	if packet[16]&0xC0 != 0x40 {
+		t.Fatalf("expected two-byte length varint")
+	}
+	if packet[18] != 0 {
+		t.Fatalf("packet number must be zero")
+	}
+	if lengthValue != len(packet)-19 {
+		t.Fatalf("length value = %d, want %d", lengthValue, len(packet)-19)
+	}
+	if _, err := buildQuicI1("  "); err == nil {
+		t.Fatalf("empty sni must fail")
+	}
+}
+
 func TestScanLocalEndpoint(t *testing.T) {
 	server, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
 	if err != nil {

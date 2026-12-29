@@ -18,9 +18,9 @@ data class WarpScanResult(
 )
 
 object WarpScanner {
-    private const val CONCURRENCY = 64
+    private const val CONCURRENCY = 56
     private const val PROBES = 2
-    private const val TIMEOUT_MS = 650
+    private const val TIMEOUT_MS = 950
 
     fun scan(
         context: Context,
@@ -40,9 +40,9 @@ object WarpScanner {
             .put("timeoutMs", timeoutMs)
             .put("concurrency", CONCURRENCY)
             .put("probes", probes)
-            .put("junkCount", 3)
+            .put("junkCount", 4)
             .put("junkMin", 10)
-            .put("junkMax", 40)
+            .put("junkMax", 50)
         if (identity.peerPublicKey.isNotBlank()) config.put("peerPublicKey", identity.peerPublicKey)
         val dir = File(context.noBackupFilesDir, "modes").apply { mkdirs() }
         val cfg = File(dir, "scan-${System.currentTimeMillis()}.json")

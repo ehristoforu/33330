@@ -105,7 +105,8 @@ func Scan(ctx context.Context, cfg Config) ([]Result, error) {
 				return
 			}
 			defer func() { <-sem }()
-			if result, ok := probeEndpoint(ctx, endpoint, privateKey, peerPublicKey, timeout, probes, junkCount, junkMin, junkMax); ok {
+			i1, _ := buildQuicI1(randomSNI())
+			if result, ok := probeEndpoint(ctx, endpoint, privateKey, peerPublicKey, timeout, probes, i1, junkCount, junkMin, junkMax); ok {
 				results <- result
 			}
 		}(candidate)
@@ -140,6 +141,7 @@ func probeEndpoint(
 	peerPublicKey []byte,
 	timeout time.Duration,
 	probes int,
+	i1 []byte,
 	junkCount int,
 	junkMin int,
 	junkMax int,
@@ -161,8 +163,15 @@ func probeEndpoint(
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}
+	if len(i1) > 0 {
+		if _, err := conn.Write(i1); err != nil {
+			return Result{}, false
+		}
+	}
 	if junkCount > 0 {
 		sendJunk(conn, junkCount, junkMin, junkMax)
+	}
+	if len(i1) > 0 || junkCount > 0 {
 		select {
 		case <-ctx.Done():
 			return Result{}, false
