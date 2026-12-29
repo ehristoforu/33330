@@ -9,5 +9,6 @@ class FrameCraftApp : Application() {
         HevTunnel.ensure(this)
         CrashGuard.install(this)
         dev.framecraft.app.base.TgProxyService.ensureStarted(this)
+        dev.framecraft.app.connect.WarpBackgroundScan.maybeStart(this)
     }
 }

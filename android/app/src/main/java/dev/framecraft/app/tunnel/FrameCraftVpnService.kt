@@ -495,6 +495,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         enrolled
                     }
                 if (baseStale(session)) return@thread
+                dev.framecraft.app.connect.WarpBackgroundScan.maybeStart(this, s)
                 val payload = DirectModeConfigBuilder.build(
                     identity,
                     custom,

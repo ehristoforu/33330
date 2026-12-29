@@ -291,6 +291,12 @@ internal fun ModeAdvancedSettings(
             ChipRow(BaseModeCatalog.i1Presets, settings.awgI1Preset, enabled) { key ->
                 onSave { it.copy(awgI1Preset = key) }
             }
+            SwitchRow(
+                title = "Фоновый подбор точек WARP",
+                checked = settings.warpBackgroundScan,
+                enabled = enabled,
+                onChange = { v -> onSave { it.copy(warpBackgroundScan = v) } },
+            )
         }
         if (mode != BaseModeCatalog.AETHER) {
             ModeSectionLabel("DNS")

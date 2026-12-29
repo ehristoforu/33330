@@ -334,6 +334,7 @@ data class AppSettings(
     val awgJunkPreset: String = "auto",
     val awgI1Preset: String = "auto",
     val warpIpv4Only: Boolean = false,
+    val warpBackgroundScan: Boolean = false,
     val baseExitCountries: String = "",
     val baseExitCountriesExclude: Boolean = false,
     val baseExitCheckSeconds: Int = 60,
@@ -541,6 +542,7 @@ data class AppConfig(
             put("awgJunkPreset", settings.awgJunkPreset)
             put("awgI1Preset", settings.awgI1Preset)
             put("warpIpv4Only", settings.warpIpv4Only)
+            put("warpBackgroundScan", settings.warpBackgroundScan)
             put("baseExitCountries", settings.baseExitCountries)
             put("baseExitCountriesExclude", settings.baseExitCountriesExclude)
             put("baseExitCheckSeconds", settings.baseExitCheckSeconds)
@@ -781,6 +783,7 @@ data class AppConfig(
                         if (it in setOf("auto", "off", "compact", "full", "dynamic", "dual-dns", "dual-quic")) it else "auto"
                     },
                     warpIpv4Only = s.optBoolean("warpIpv4Only", false),
+                    warpBackgroundScan = s.optBoolean("warpBackgroundScan", false),
                     baseExitCountries = dev.framecraft.app.connect.BaseExitPolicy.serialize(
                         dev.framecraft.app.connect.BaseExitPolicy.parse(s.optString("baseExitCountries", "")),
                     ),
