@@ -207,7 +207,7 @@ class ProtonTest {
         assertEquals(listOf(51820, 443, 4500, 500, 1224, 88, 5060), ProtonConfigBuilder.attemptPorts(settings))
         val fast = AppSettings(protonPort = 443)
         assertEquals(listOf(443, 4500, 500, 1224, 88, 5060, 51820), ProtonConfigBuilder.attemptPorts(fast))
-        assertEquals(listOf("1.1.1.1", "1.0.0.1"), ProtonConfigBuilder.dnsServers(settings))
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), ProtonConfigBuilder.dnsServers(AppSettings(protonIpv6 = false)))
         assertEquals(
             listOf("1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"),
             ProtonConfigBuilder.dnsServers(AppSettings(protonIpv6 = true)),
