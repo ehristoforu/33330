@@ -70,24 +70,13 @@ jobs:
           path: |
             android/app/src/main/jniLibs
             android/app/src/main/assets/carrier-licenses
-          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/xray-core/**', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
+          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/mirrlyengine.properties', 'native/mirrlytg.properties', 'native/xray-core/**', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
 
       - name: Install NDK
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" "ndk;29.0.14206865"
-
-      - name: Install 32-bit host headers
-        if: steps.native-carriers-cache.outputs.cache-hit != 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-multilib
-
-      - name: Build server binaries
-        env:
-          FRAMECRAFT_VERSION: ${{ inputs.version }}
-        run: ./scripts/build-server.sh
 
       - name: Build Android core
         run: ./scripts/build-core-android.sh
@@ -108,7 +97,7 @@ jobs:
           path: |
             android/app/src/main/jniLibs
             android/app/src/main/assets/carrier-licenses
-          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/xray-core/**', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
+          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/mirrlyengine.properties', 'native/mirrlytg.properties', 'native/xray-core/**', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
 
       - name: Decode signing keystore
         if: env.HAS_KEYSTORE == '1'
@@ -136,7 +125,7 @@ jobs:
             ./gradlew assembleDebug --build-cache --parallel --stacktrace
           fi
 
-      - name: Verify split APK contents
+      - name: Verify APK contents
         run: |
           if [[ "$HAS_KEYSTORE" == "1" ]]; then
             dir=release
@@ -146,26 +135,25 @@ jobs:
             build=debug
           fi
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f 2>/dev/null | sort | tail -1 || true)
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            apk="android/app/build/outputs/apk/$dir/app-$abi-$build.apk"
-            test -f "$apk" || { echo "missing $apk"; exit 1; }
-            entries=$(unzip -Z1 "$apk")
-            for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libframecraft_tgcheck.so libaether.so; do
-              if ! grep -qx "lib/$abi/$lib" <<<"$entries"; then
-                echo "APK $apk missing lib/$abi/$lib"
-                exit 1
-              fi
-            done
-            other=$(grep -E '^lib/[^/]+/' <<<"$entries" | grep -v "^lib/$abi/" || true)
-            if [[ -n "$other" ]]; then
-              echo "APK $apk contains foreign native libraries:"
-              echo "$other" | head -10
+          abi=arm64-v8a
+          apk="android/app/build/outputs/apk/$dir/app-$build.apk"
+          test -f "$apk" || { echo "missing $apk"; exit 1; }
+          entries=$(unzip -Z1 "$apk")
+          for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libframecraft_tgcheck.so libaether.so libmirrlyengine.so libmasquevpn.so; do
+            if ! grep -qx "lib/$abi/$lib" <<<"$entries"; then
+              echo "APK $apk missing lib/$abi/$lib"
               exit 1
             fi
-            if [[ -n "$apksigner" ]]; then
-              "$apksigner" verify "$apk"
-            fi
           done
+          other=$(grep -E '^lib/[^/]+/' <<<"$entries" | grep -v "^lib/$abi/" || true)
+          if [[ -n "$other" ]]; then
+            echo "APK $apk contains foreign native libraries:"
+            echo "$other" | head -10
+            exit 1
+          fi
+          if [[ -n "$apksigner" ]]; then
+            "$apksigner" verify "$apk"
+          fi
 
       - name: Stage release assets
         env:
@@ -179,12 +167,7 @@ jobs:
             dir=debug
             build=debug
           fi
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            cp "android/app/build/outputs/apk/$dir/app-$abi-$build.apk" "out/framecraft-$VERSION-$abi.apk"
-          done
-          cp dist/framecraft-server-linux-amd64 out/
-          cp dist/framecraft-server-linux-arm64 out/
-          cp deploy/install.sh out/
+          cp "android/app/build/outputs/apk/$dir/app-$build.apk" "out/framecraft-$VERSION.apk"
           printf '%s\n' "$VERSION" > out/VERSION
           (cd out && sha256sum * > SHA256SUMS)
 
@@ -198,4 +181,4 @@ jobs:
           notes=$(printf '%b' "$NOTES")
           args=(release create "v$VERSION" --title "$VERSION" --notes "$notes")
           [[ "$PRERELEASE" == "true" ]] && args+=(--prerelease)
-          gh "${args[@]}" out/framecraft-$VERSION-arm64-v8a.apk out/framecraft-$VERSION-armeabi-v7a.apk out/framecraft-$VERSION-x86_64.apk out/framecraft-server-linux-amd64 out/framecraft-server-linux-arm64 out/install.sh out/SHA256SUMS out/VERSION
+          gh "${args[@]}" out/framecraft-$VERSION.apk out/SHA256SUMS out/VERSION

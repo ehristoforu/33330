@@ -1,4 +1,3 @@
-# hev-socks5-tunnel (как в Orbot): TUN -> SOCKS5 Tor, mapdns внутри.
 MY_LOCAL_PATH := $(call my-dir)
 
 include $(MY_LOCAL_PATH)/third_party/hev-socks5-tunnel/Android.mk

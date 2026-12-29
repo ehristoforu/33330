@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 if (( $# == 0 )); then
-  set -- arm64-v8a armeabi-v7a x86_64
+  set -- arm64-v8a
 fi
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-/usr/local/lib/android/sdk/ndk/29.0.14206865}"
 if [[ ! -d "$ANDROID_NDK_HOME" ]]; then
@@ -34,6 +34,8 @@ for ABI in "$@"; do
   GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_csqtt_compat.sh "$ABI"
   GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_jorey.sh "$ABI"
   GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_tots.sh "$ABI"
+  GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_mirrlyengine.sh "$ABI"
+  GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_masquevpn.sh "$ABI"
   GITHUB_SHA="${GITHUB_SHA:-local}" bash scripts/build_xray_core.sh "$ABI"
 
   LIBS_OUT="$ROOT/android/app/src/main/jniLibs/$ABI"
@@ -43,6 +45,7 @@ for ABI in "$@"; do
     "$ROOT/native/deployment/freeturn/$ABI" "$ROOT/native/deployment/aivpn/$ABI" \
     "$ROOT/native/deployment/csqttr/$ABI" "$ROOT/native/deployment/csqtt-compat/$ABI" \
     "$ROOT/native/deployment/jorey/$ABI" "$ROOT/native/deployment/tots/$ABI" \
+    "$ROOT/native/deployment/mirrlyengine/$ABI" "$ROOT/native/deployment/masquevpn/$ABI" \
     "$ROOT/native/deployment/xray/$ABI"; do
     [[ -d "$d" ]] || continue
     for f in "$d"/*.so; do

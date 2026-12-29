@@ -22,6 +22,7 @@ interface MirrlyLibrary : Library {
     fun GetMtprotoListenPort(): Int
     fun GetSocks5ListenPort(): Int
     fun ResetNetworkSockets()
+    fun SoftHandoverReconnect()
     fun SuspendNetworkSockets()
     fun EmergencyKillAllSockets()
     fun WarmupWsPool()

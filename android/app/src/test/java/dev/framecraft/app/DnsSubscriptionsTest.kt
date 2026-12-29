@@ -109,7 +109,7 @@ class DnsSubscriptionsTest {
             DnsSubscriptions.parseDocument("https://example.com/bad", "*** not base64 ***", emptyMap(), false)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            DnsSubscriptions.parseDocument("https://example.com/non-dns", "framecraft://abcdef", emptyMap(), false)
+            DnsSubscriptions.parseDocument("https://example.com/non-dns", "custom://abcdef", emptyMap(), false)
         }
         assertThrows(IllegalArgumentException::class.java) {
             DnsSubscriptions.parseDocument("http://example.com/http", key("p1", "One", "one.example"), emptyMap(), false)

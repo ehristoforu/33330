@@ -164,6 +164,12 @@ type ManagedHost struct {
 	RawPort     int    `json:"rawPort,omitempty"`
 	Password    string `json:"password,omitempty"`
 	Version     string `json:"version,omitempty"`
+	Kind        string `json:"kind,omitempty"`
+	Extra       string `json:"extra,omitempty"`
+	SudoPass    string `json:"sudoPassword,omitempty"`
+	KeyPass     string `json:"keyPassword,omitempty"`
+	Installed   bool   `json:"installed,omitempty"`
+	ProfileLink string `json:"profileLink,omitempty"`
 }
 
 type ServerConfig struct {

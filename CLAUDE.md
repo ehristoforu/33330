@@ -1,75 +1,102 @@
 # CLAUDE.md
 
-FrameCraft — универсальный клиент для работы с сетевым трафиком: Android
-(Kotlin/Compose) и Go-ядро, плюс Go-сервер для собственных узлов.
-Лицензия собственного кода — GNU Affero General Public License v3.0 or
-later (`LICENSE`); сторонние компоненты — см. `THIRD-PARTY-NOTICES.md`.
+FrameCraft — сетевой клиент для Android (Kotlin/Compose) с Go-ядром и
+нативными модулями. Сторонние компоненты и их лицензии перечислены в
+`THIRD-PARTY-NOTICES.md`.
 
-## Правила
+## Нейтральность
 
-- Сборки и тесты — только в GitHub CI. Локально допустимы `go vet` и
-  быстрый `go test ./internal/...`; зелёный результат подтверждает CI.
-- Релиз = тег `v*`; release-workflow собирает `framecraft-$VERSION.apk`,
-  серверные бинарники и `install.sh`.
-- Описание релиза в GitHub: не больше 10 коротких строк (до ~44 символов
-  каждая), по одному изменению на строку; приложение рендерит описание
-  целиком без обрезки — пиши столько строк, сколько помещается в секции
-  обновлений.
+- Проект нейтрален и не адаптируется под законодательство или политику
+  отдельных стран, включая РФ.
+- Не добавлять требования соответствия законам РФ или иных юрисдикций,
+  политические и юрисдикционные оговорки в код, интерфейс, документацию и
+  комментарии.
+- Тексты интерфейса и документации — нейтральные, без оценок и привязки к
+  стране или оператору.
+- Технические решения принимаются по инженерным критериям, без
+  страновых ограничений.
+
+## Репозиторий и зависимости
+
+- Адрес репозитория хранится в `android/gradle.properties` в параметре
+  `framecraft.repo` и попадает в `BuildConfig.REPO`. Не хардкодить
+  владельца/репозиторий в коде: использовать `BuildConfig.REPO` или
+  `AppUpdate.REPO`.
+- Ревизии нативных движков закрепляются в `native/*.properties` и
+  `native-carriers.lock.json`; URL исходников должны указывать на
+  закреплённый коммит.
+- Сторонние проекты, в том числе код, бинарники, темы и данные,
+  учитываются в `THIRD-PARTY-NOTICES.md` с ссылкой и лицензией.
+- Не заменять источники и лицензии без сохранения атрибуции; не удалять
+  файлы лицензий и уведомлений из артефактов.
+
+## Правила разработки
+
+- Сборки и тесты выполняются в GitHub Actions CI. Локально допустимы
+  статические проверки: `gofmt -l`, `bash -n`, `git diff --check`.
+- Релиз запускается workflow `Release` (`workflow_dispatch`) с указанием
+  версии `X.Y.Z`; артефакт — APK для `arm64-v8a`.
+- Описание релиза в GitHub — короткие строки по одному изменению на
+  строку; приложение отображает описание целиком без обрезки.
 - Legacy-форматы ссылок (`qwdtt://`, `wdtt://`, `freeturn://`, `mrtt://`,
   `csqtt://`, `openflux://`) не удалять.
-- Идентификаторы, флаги и API — по-английски; секреты не логировать.
-- Комментарии в коде не добавлять: структура и имена должны быть
-  самодокументируемыми.
+- Идентификаторы, флаги, API и имена файлов — по-английски; секреты и
+  токены не логировать.
+- Код самодокументируемый, без inline-комментариев. Файлы больше 300 строк
+  делить на логические части.
+- Ошибки обрабатывать явно, без пустых `catch`.
+- Секреты, `.env`, keystore, `local.properties` и сгенерированные
+  артефакты не коммитить; изменения вносить точечно по файлам.
+- Коммиты — Conventional Commits; сообщения должны быть нейтральными.
 
 ## Структура
 
-```
-cmd/framecraft-core     клиентское ядро (libframecraft.so, -mode raw|wg)
-cmd/framecraft-base     Go-движок Base (libframecraft_base.so, SOCKS5/TUN)
+```text
+cmd/framecraft-core     клиентское ядро (libframecraft.so)
+cmd/framecraft-base     Go-движок Base (libframecraft_base.so)
+cmd/framecraft-modes    режимы WARP/AWG/OpenVPN и вспомогательные сервисы
 cmd/framecraft-tgcheck  проверка MTProto-узлов (libframecraft_tgcheck.so)
-cmd/framecraft-server   серверный узел (raw TUN, NAT, DTLS, admin API)
-internal/baseengine     движок Base: netstack, стратегии, автопатчинг пакетов
-internal/provider       TURN-креды провайдеров и кэш
-internal/carrier        каналы до сервера
+internal/baseengine     движок Base: netstack, стратегии, автопатчинг
+internal/awgmode        AmneziaWG
+internal/wgmode         TLS-транспорт и WireGuard
+internal/carrier        нативные каналы и мосты
 internal/turn           STUN/TURN-клиент
-internal/obfs           RTP-обфускация
-internal/tunnel         кадры, AUTH/CONF, raw-хендшейк, сессии
-internal/wgmode         TLS-транспорт + WireGuard
-internal/link           framecraft:// и legacy-ссылки
-internal/config         JSON-модель клиента и сервера
+internal/obfs           обфускация кадров
+internal/tunnel         кадры, сессии, хендшейки
+internal/wire           бинарные форматы
 internal/wrtc           WebRTC DataChannel
+internal/link           разбор и кодирование ссылок
+internal/config         JSON-модель конфигурации
+internal/profile        профили подключения
+internal/provider       данные провайдеров и кэш
+internal/dnsfix         параметры DNS
+internal/diag           диагностика
+internal/warpscan       сканирование WARP
+internal/util           общие утилиты
+native/                 нативные модули, патчи и скрипты сборки
+strategies/             встроенные стратегии Base
 android/                приложение dev.framecraft.app
-deploy/install.sh       установщик и обслуживание сервера
+scripts/                сборка ядра, нативных модулей и вспомогательных файлов
+.github/workflows/      CI и релиз
 ```
 
-## Команды
+## Команды CI
 
 ```bash
+gofmt -l .
 go vet ./...
-go test ./internal/...
+go test ./...
 ./scripts/build-core-android.sh
-./scripts/build-server.sh
+./scripts/build-native-carriers.sh
 cd android && ./gradlew testDebugUnitTest assembleDebug
 ```
 
-Android: minSdk 28, targetSdk 35, JDK 17, arm64-v8a/armeabi-v7a/x86_64, NDK 29.
-Ядро: CGO_ENABLED=0, PIE, `-checklinkname=0`.
+Android: `minSdk 28`, `targetSdk 35`, JDK 17, NDK 29, `arm64-v8a`.
+Ядро: `CGO_ENABLED=0`, PIE, `-checklinkname=0`.
 
 ## Инварианты
 
-- obfs-кадр: последний байт — длина хвоста, включая сам байт.
-- Соли HKDF: `WDTT-WRAP-v1` для qWDTT, плюс MRTT/CSQTT/FrameCraft.
-- TLS-клиент: self-signed, EMS, `ECDHE_ECDSA_AES128_GCM_SHA256`, MTU 1100.
-- WireGuard: ini-ключи base64 → UAPI hex; трафик через UDP-релей
-  `127.0.0.1:9000`.
-- raw-режим: первый пакет — `GETCONF_RAW:deviceID|password`, затем
-  IPv4-пакеты и keepalive `0xFF`.
-- Порты: 56000 DTLS, 56002 direct, 56003 raw.
-- DNS на Android: слушать dnsfix и сетевые DNS; `[::1]:53` не работает.
-
-## Чего не делать
-
 - Не менять wire-формат без теста рядом с пакетом.
-- Не выдумывать поля профиля: `internal/config` и Kotlin-модель общие.
-- Не удалять legacy-импорт и совместимые соли.
-- Не обещать работоспособность без CI или живого лога.
+- Не выдумывать поля профиля: Go-модель и Kotlin-модель синхронизированы.
+- Не удалять разбор legacy-ссылок и совместимые соли.
+- Не добавлять функцию без проверки в CI или подтверждения на устройстве.

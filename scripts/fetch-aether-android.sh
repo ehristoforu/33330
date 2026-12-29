@@ -4,12 +4,10 @@ set -euo pipefail
 VERSION="${AETHER_VERSION:-2.5.0}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LICENSE="$ROOT/android/app/src/main/assets/aether-LICENSE.txt"
-ABIS=(arm64-v8a armeabi-v7a x86_64)
-ASSETS=(arm64 armv7 x86_64)
+ABIS=(arm64-v8a)
+ASSETS=(arm64)
 SHAS=(
   24e5ada7cab528da4c876c6686c3b67f3500a70e4a146139f18a620800c12c5f
-  15b30531c8357da2181f693cd4d5cc99f17db03b1b8c0f1f3493b41e73ea4581
-  5e821701ff77fb083f36101e3a7ed8417a38c407e204e5ff4b270c08221652df
 )
 
 missing=0

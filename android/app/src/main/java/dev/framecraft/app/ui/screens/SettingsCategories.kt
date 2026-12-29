@@ -49,15 +49,6 @@ internal fun GeneralSettingsCategory(
             onCheckedChange = { vm.setHaptics(it) },
         )
     }
-    SettingsCard("Интерфейс") {
-        SettingChoiceRow(
-            title = "Набор экранов",
-            subtitle = "Расширенный показывает серверы и профили",
-            options = listOf("user" to "Обычный", "admin" to "Расширенный"),
-            selected = if (s.interfaceRole == "user") "user" else "admin",
-            onSelect = { role -> vm.updateSettings { it.copy(interfaceRole = role) } },
-        )
-    }
     SettingsCard("Резервная копия") {
         Text(
             "Настройки, профили и мосты через буфер обмена",
@@ -266,7 +257,7 @@ private fun AccountRow(label: String, connected: Boolean, onLogin: () -> Unit, o
 @Composable
 internal fun InfoSettingsCategory() {
     val ctx = LocalContext.current
-    val repoUrl = "https://github.com/${dev.framecraft.app.update.AppUpdate.REPO}"
+    val repoUrl = "https://github.com/${BuildConfig.REPO}"
     SettingsCard("О приложении") {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -284,7 +275,7 @@ internal fun InfoSettingsCategory() {
         }
         SettingDivider()
         AppSecondaryButton(
-            text = "GitHub · ${dev.framecraft.app.update.AppUpdate.REPO}",
+            text = "GitHub · ${BuildConfig.REPO}",
             onClick = {
                 runCatching {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

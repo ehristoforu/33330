@@ -40,16 +40,14 @@ jobs:
           go test -run=^$ -fuzz=FuzzParseDNSQuestion -fuzztime=3s ./internal/baseengine
           go test -run=^$ -fuzz=FuzzAnalyzeProtocols -fuzztime=3s ./internal/baseengine
 
-      - name: Build server, core, installer
+      - name: Build client core
         run: |
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/framecraft-server ./cmd/framecraft-server
           CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -buildmode=pie -trimpath \
             -ldflags="-s -w -checklinkname=0" -o /tmp/libframecraft.so ./cmd/framecraft-core
-          bash -n deploy/install.sh
 
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -85,7 +83,7 @@ jobs:
           path: |
             android/app/src/main/jniLibs
             android/app/src/main/assets/carrier-licenses
-          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/xray-core/**', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
+          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/mirrlyengine.properties', 'native/mirrlytg.properties', 'native/xray-core/**', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
 
       - name: Install NDK
         run: |
@@ -93,16 +91,8 @@ jobs:
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" "ndk;29.0.14206865"
 
-      - name: Install 32-bit host headers
-        if: steps.native-carriers-cache.outputs.cache-hit != 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-multilib
-
-      - name: Build server assets and Android core
-        run: |
-          ./scripts/build-server.sh
-          ./scripts/build-core-android.sh
+      - name: Build Android core
+        run: ./scripts/build-core-android.sh
 
       - name: Fetch Aether engine
         run: ./scripts/fetch-aether-android.sh
@@ -120,7 +110,7 @@ jobs:
           path: |
             android/app/src/main/jniLibs
             android/app/src/main/assets/carrier-licenses
-          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/xray-core/**', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
+          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/mirrlyengine.properties', 'native/mirrlytg.properties', 'native/xray-core/**', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
 
       - name: Check 16KB ELF alignment
         continue-on-error: true
@@ -140,26 +130,25 @@ jobs:
       - name: Check APK and native library sizes
         working-directory: android
         run: |
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            apk="app/build/outputs/apk/debug/app-$abi-debug.apk"
-            test -f "$apk" || { echo "missing $apk"; exit 1; }
-            size=$(stat -c%s "$apk")
-            echo "APK: $apk · $((size / 1048576)) MB"
-            if (( size > 1073741824 )); then echo "APK exceeds 1 GB"; exit 1; fi
-            entries=$(unzip -Z1 "$apk")
-            for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libaether.so; do
-              if ! grep -qx "lib/$abi/$lib" <<<"$entries"; then
-                echo "APK missing lib/$abi/$lib"
-                exit 1
-              fi
-            done
-            other=$(grep -E '^lib/[^/]+/' <<<"$entries" | grep -v "^lib/$abi/" || true)
-            if [[ -n "$other" ]]; then
-              echo "APK $apk contains foreign native libraries:"
-              echo "$other" | head -10
+          abi=arm64-v8a
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$apk" || { echo "missing $apk"; exit 1; }
+          size=$(stat -c%s "$apk")
+          echo "APK: $apk · $((size / 1048576)) MB"
+          if (( size > 1073741824 )); then echo "APK exceeds 1 GB"; exit 1; fi
+          entries=$(unzip -Z1 "$apk")
+          for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libaether.so libmirrlyengine.so libmasquevpn.so; do
+            if ! grep -qx "lib/$abi/$lib" <<<"$entries"; then
+              echo "APK missing lib/$abi/$lib"
               exit 1
             fi
           done
+          other=$(grep -E '^lib/[^/]+/' <<<"$entries" | grep -v "^lib/$abi/" || true)
+          if [[ -n "$other" ]]; then
+            echo "APK $apk contains foreign native libraries:"
+            echo "$other" | head -10
+            exit 1
+          fi
           bad=$(find app/src/main/jniLibs -name '*.so' ! -name 'libframecraft_xray.so' -size +48M -print)
           if [[ -n "$bad" ]]; then echo "native libraries exceed 48 MB:"; echo "$bad"; exit 1; fi
           xray=$(find app/src/main/jniLibs -name 'libframecraft_xray.so' -size +128M -print)
@@ -168,5 +157,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: framecraft-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

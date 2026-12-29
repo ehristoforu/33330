@@ -20,6 +20,8 @@
     "csqtt_compat": "https://github.com/ttrroyy/csqttr.git@446293aa2e873ac5323ef6fd2316d9b81d966c11",
     "jorey": "https://github.com/Endlad2/Jorey.git@669a2a06e6ab46ba4edd5e01ca63ca5fb659be75",
     "tots": "https://github.com/Endlad2/ToTS.git@5c7dd3e7f0036011dbdac5f6dcad7b86fa10fd0b",
+    "mirrlyengine": "https://github.com/MirrlyDev/mirrlyengine.git@29f969d91d1a3e4be64a3b5ab366c7edc08f98bc",
+    "masquevpn": "https://github.com/MirrlyDev/Mirrly-TG-Proxy.git@018df5f603b49abf7d3c31583ec876f711fbfa5c",
     "stormdns": "https://github.com/iampedii/StormDNS.git@74385bc9854d4f4aab9cb7d78dc8c90de75860bd"
   }
 }

@@ -58,7 +58,7 @@ internal fun TgSettingsEngineSection(
         onApply { it.copy(tgProxyRecordFragment = v) }
     }
     Text("Профиль TLS-отпечатка", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    listOf("auto", "chrome155", "chrome", "firefox", "safari", "randomized").chunked(3).forEach { row ->
+    listOf("auto", "chrome", "chrome155", "firefox", "safari", "ios", "android", "randomized").chunked(4).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             row.forEach { fp ->
                 ProtocolChip(fp, s.tgProxyFingerprint == fp, modifier = Modifier.weight(1f)) {

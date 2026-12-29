@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Terminal
@@ -58,7 +57,6 @@ import dev.framecraft.app.ui.screens.ExportProfileDialog
 import dev.framecraft.app.ui.screens.LogsTab
 import dev.framecraft.app.ui.screens.ProfileEditorDialog
 import dev.framecraft.app.ui.screens.ProfilesTab
-import dev.framecraft.app.ui.screens.ServersTab
 import dev.framecraft.app.ui.screens.SettingsDialog
 import dev.framecraft.app.ui.screens.TgProxyTab
 import dev.framecraft.app.ui.screens.TorTab
@@ -66,7 +64,6 @@ import dev.framecraft.app.ui.screens.TunnelTab
 
 private val allNavItems = listOf(
     NavItem(0, "Соединение", Icons.Outlined.VpnKey),
-    NavItem(1, "Серверы", Icons.Outlined.Cloud),
     NavItem(2, "Профили", Icons.Outlined.Folder),
     NavItem(3, "Маршрутизация", Icons.Outlined.FilterList),
     NavItem(4, "Логи", Icons.Outlined.Terminal),
@@ -94,17 +91,11 @@ fun FrameCraftApp(
     val context = LocalContext.current
     val density = LocalDensity.current
 
-    val isAdmin = cfg.settings.interfaceRole != "user"
     val isBase = cfg.settings.netMode == "base"
     val isDns = cfg.settings.netMode == "dns"
     val netMode = cfg.settings.netMode
-    val activeNavItems = remember(isAdmin, netMode) {
-        val modeHidden = when (netMode) {
-            "base" -> setOf(1, 2)
-            "tor", "dns" -> setOf(1)
-            else -> emptySet()
-        }
-        allNavItems.filter { (isAdmin || it.id != 1) && it.id !in modeHidden }
+    val activeNavItems = remember(netMode) {
+        allNavItems.filter { netMode != "base" || it.id != 2 }
     }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -288,7 +279,6 @@ fun FrameCraftApp(
                                 onMaxLogin = onMaxLogin,
                             )
                         }
-                        1 -> ServersTab(vm = vm)
                         2 -> ProfilesTab(
                             vm = vm,
                             onAddLink = { showImport = true },

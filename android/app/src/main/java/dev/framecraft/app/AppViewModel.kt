@@ -16,6 +16,7 @@ import dev.framecraft.app.carrier.CarrierKind
 import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.carrier.QwdttPing
 import dev.framecraft.app.carrier.NativeSchema
+import dev.framecraft.app.data.LinkEncoder
 import dev.framecraft.app.data.LinkParser
 import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.xray.XrayCatalog
@@ -34,12 +35,13 @@ import dev.framecraft.app.data.ProfileCompat
 import dev.framecraft.app.data.Server
 import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.data.compatibleWithMode
-import dev.framecraft.app.deploy.AccessEntry
-import dev.framecraft.app.deploy.DeployResult
-import dev.framecraft.app.deploy.ServerAdminClient
-import dev.framecraft.app.deploy.ServerLogEntry
-import dev.framecraft.app.deploy.ServerInfo
-import dev.framecraft.app.deploy.SshDeployer
+import dev.framecraft.app.deploy.DeployAdmin
+import dev.framecraft.app.deploy.DeployBundle
+import dev.framecraft.app.deploy.DeployEngine
+import dev.framecraft.app.deploy.DeployKinds
+import dev.framecraft.app.deploy.DeployOutcome
+import dev.framecraft.app.deploy.DeployState
+import dev.framecraft.app.deploy.ManagedClient
 import dev.framecraft.app.network.FrameCraftNetworkHelper
 import dev.framecraft.app.tunnel.CoreController
 import dev.framecraft.app.tunnel.CoreState
@@ -110,23 +112,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
 
-    private val _deployLog = MutableStateFlow("")
-    val deployLog: StateFlow<String> = _deployLog
+    val deployState: StateFlow<DeployState> = DeployEngine.state
+
+    private val _adminClients = MutableStateFlow<List<ManagedClient>>(emptyList())
+    val adminClients: StateFlow<List<ManagedClient>> = _adminClients
 
     private val _pings = MutableStateFlow<Map<String, String>>(emptyMap())
     val pings: StateFlow<Map<String, String>> = _pings
 
     private val _pinging = MutableStateFlow<Set<String>>(emptySet())
     val pinging: StateFlow<Set<String>> = _pinging
-
-    private val _serverInfo = MutableStateFlow<ServerInfo?>(null)
-    val serverInfo: StateFlow<ServerInfo?> = _serverInfo
-
-    private val _accessList = MutableStateFlow<List<AccessEntry>>(emptyList())
-    val accessList: StateFlow<List<AccessEntry>> = _accessList
-
-    private val _serverLogs = MutableStateFlow<List<ServerLogEntry>>(emptyList())
-    val serverLogs: StateFlow<List<ServerLogEntry>> = _serverLogs
 
     private val _adminBusy = MutableStateFlow(false)
     val adminBusy: StateFlow<Boolean> = _adminBusy
@@ -354,7 +349,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelDnsScan() = DnsScanner.stop()
 
     fun encodeProfile(p: Profile, passphrase: String = ""): String =
-        LinkParser.encode(p, passphrase)
+        LinkEncoder.encode(p)
 
     fun removeBuiltinDnsProfiles() {
         val cfg = store.load()
@@ -901,6 +896,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setLogLevel(level: String) = updateSettings { it.copy(logLevel = level) }
 
     fun saveHost(h: ManagedHost) {
+        if (h.groupId.isNotBlank()) {
+            val now = _cfg.value.managedHosts
+            for (s in now) {
+                if (s.id == h.id || s.groupId != h.groupId) continue
+                store.upsertHost(
+                    s.copy(
+                        host = h.host,
+                        sshPort = h.sshPort,
+                        sshUser = h.sshUser,
+                        sshPassword = h.sshPassword,
+                        sshKey = h.sshKey,
+                        keyPassword = h.keyPassword,
+                        sudoPassword = h.sudoPassword,
+                        hostPin = h.hostPin.ifBlank { s.hostPin },
+                        groupName = h.groupName.ifBlank { s.groupName },
+                    ),
+                )
+            }
+        }
         store.upsertHost(h)
         _cfg.value = store.load()
     }
@@ -909,285 +923,191 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _cfg.value = store.removeHost(id)
     }
 
-    fun deploy(
-        h: ManagedHost,
+    fun createServerGroup(
+        name: String,
+        host: String,
+        sshPort: Int,
+        sshUser: String,
         sshPassword: String,
-        rawPort: Int,
-        dtlsPort: Int,
-        dns: String,
-        onDone: (DeployResult) -> Unit,
+        sshKey: String,
+        keyPassword: String,
+        sudoPassword: String,
+        kinds: List<String>,
+    ): String {
+        val groupId = java.util.UUID.randomUUID().toString()
+        val groupName = name.trim().ifBlank { host.trim() }
+        var created = emptyList<ManagedHost>()
+        for (kind in kinds.distinct()) {
+            if (DeployBundle.conflicts(kind, created) != null) continue
+            val base = DeployKinds.defaults(kind).copy(
+                groupId = groupId,
+                groupName = groupName,
+                name = "$groupName · ${DeployKinds.title(kind)}",
+                host = host.trim(),
+                sshPort = sshPort,
+                sshUser = sshUser.trim().ifBlank { "root" },
+                sshPassword = sshPassword,
+                sshKey = sshKey,
+                keyPassword = keyPassword,
+                sudoPassword = sudoPassword,
+            )
+            val module = DeployBundle.allocate(base, created)
+            created += module
+            saveHost(module)
+        }
+        if (created.isNotEmpty()) _message.value = "Сервер добавлен: протоколов ${created.size}"
+        return groupId
+    }
+
+    fun addServerProtocol(groupId: String, kind: String): String? {
+        val members = _cfg.value.managedHosts.filter { it.groupId == groupId }
+        val template = members.firstOrNull() ?: return null
+        val error = DeployBundle.conflicts(kind, members)
+        if (error != null) {
+            _message.value = error
+            return null
+        }
+        val module = DeployBundle.createModule(template, kind, members)
+        saveHost(module)
+        _message.value = "Добавлен протокол ${DeployKinds.title(kind)}"
+        return module.id
+    }
+
+    fun serverProtocolError(groupId: String, kind: String): String? =
+        DeployBundle.conflicts(kind, _cfg.value.managedHosts.filter { it.groupId == groupId })
+
+    fun deployServer(
+        h: ManagedHost,
+        uninstall: Boolean = false,
+        removeData: Boolean = false,
+        onDone: (DeployOutcome) -> Unit = {},
     ) {
         val ctx = getApplication<Application>()
-        viewModelScope.launch {
-            _deployLog.value = "Подключение к ${h.host}…"
-            val result = withContext(Dispatchers.IO) {
-                SshDeployer.deploy(
-                    ctx = ctx,
-                    host = h,
-                    sshPassword = sshPassword,
-                    connectionPassword = h.password,
-                    rawPort = rawPort,
-                    dtlsPort = dtlsPort,
-                    dns = dns,
-                )
-            }
-            _deployLog.value = result.log
-            if (result.ok) {
-                val updated = h.copy(
-                    sshPassword = sshPassword.ifBlank { h.sshPassword },
-                    hostPin = result.pin.ifBlank { h.hostPin },
-                    adminPin = result.adminPin.ifBlank { h.adminPin },
-                    adminToken = result.adminToken.ifBlank { h.adminToken },
-                    rawPort = rawPort,
-                    dtlsPort = dtlsPort,
-                    version = result.version.ifBlank { h.version },
-                )
-                saveHost(updated)
-                val existing = _cfg.value.profiles.firstOrNull { it.server.host == updated.host }
-                if (existing == null) {
-                    val p = Profile(
-                        name = updated.name.ifBlank { updated.host },
-                        server = Server(
-                            host = updated.host,
-                            port = updated.dtlsPort,
-                            rawPort = updated.rawPort,
-                            password = updated.password,
-                        ),
-                        provider = "vk",
-                        authMode = "account",
-                        dns = dns.split(",").map(String::trim).filter(String::isNotEmpty),
-                    )
-                    saveProfile(p)
+        saveHost(h)
+        val siblings = if (h.groupId.isNotBlank()) _cfg.value.managedHosts.filter { it.groupId == h.groupId } else emptyList()
+        DeployEngine.start(ctx, h, uninstall, removeData, siblings) { outcome ->
+            viewModelScope.launch {
+                if (outcome.host != h) saveHost(outcome.host)
+                if (outcome.ok) {
+                    val link = outcome.config.ifBlank { outcome.host.profileLink }
+                    if (uninstall) {
+                        _message.value = outcome.message.ifBlank { "Сервер удалён" }
+                    } else if (link.isNotBlank()) {
+                        val added = addFromLink(link)
+                        _message.value = if (added) "${outcome.message.ifBlank { "Сервер установлен" }}. Профиль добавлен"
+                        else outcome.message.ifBlank { "Сервер установлен" }
+                    } else {
+                        _message.value = outcome.message.ifBlank { "Сервер установлен" }
+                    }
+                } else {
+                    _message.value = "Деплой не удался: ${outcome.message}"
                 }
-                _message.value = "Сервер установлен. Профиль готов."
-            } else {
-                _message.value = "Деплой не удался: ${result.error}"
+                onDone(outcome)
             }
-            onDone(result)
         }
     }
 
-    fun createProfileFromHost(h: ManagedHost) {
-        val p = Profile(
-            name = h.name.ifBlank { h.host },
-            server = Server(
-                host = h.host,
-                port = h.dtlsPort.takeIf { it > 0 } ?: 56000,
-                rawPort = h.rawPort.takeIf { it > 0 } ?: 56003,
-                password = h.password,
-            ),
-            provider = "vk",
-            authMode = "account",
-        )
-        saveProfile(p)
-        setActive(p.id)
-        _message.value = "Профиль «${p.name}» создан и выбран"
-    }
+    fun cancelDeploy() = DeployEngine.cancel()
 
-    fun refreshServerAdmin(host: ManagedHost) {
+    fun refreshServerClients(host: ManagedHost) {
         viewModelScope.launch {
             _adminBusy.value = true
             _adminError.value = null
-            val infoRes = withContext(Dispatchers.IO) { ServerAdminClient.fetchInfo(host) }
-            val accRes = withContext(Dispatchers.IO) { ServerAdminClient.listAccess(host) }
-            infoRes.onSuccess { _serverInfo.value = it }
-            accRes.onSuccess { _accessList.value = it }
-            val err = infoRes.exceptionOrNull() ?: accRes.exceptionOrNull()
-            if (err != null) _adminError.value = err.message ?: "Ошибка Admin API"
+            val res = withContext(Dispatchers.IO) { DeployAdmin.list(host) }
+            res.onSuccess { _adminClients.value = it }
+                .onFailure { _adminError.value = it.message ?: "Ошибка получения списка клиентов" }
             _adminBusy.value = false
         }
     }
 
-    fun createServerAccess(
+    fun createServerClient(
         host: ManagedHost,
         label: String,
-        password: String,
+        hashes: String,
+        days: Int,
         maxDevices: Int,
-        protocols: List<String> = emptyList(),
-        methods: List<String> = emptyList(),
-        days: Int = 0,
+        password: String,
+        docUrl: String = "",
+        onDone: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
             _adminBusy.value = true
+            _adminError.value = null
             val res = withContext(Dispatchers.IO) {
-                ServerAdminClient.createAccess(host, label, password, maxDevices, protocols, methods, days)
+                DeployAdmin.create(host, label, hashes, days, maxDevices, password, docUrl)
             }
-            res.onSuccess {
-                _message.value = "Ключ создан"
-                refreshServerAdmin(host)
+            res.onSuccess { link ->
+                _message.value = if (link.isNotBlank()) "Клиент создан. Ссылка готова" else "Клиент создан"
+                refreshServerClients(host)
+                if (link.isNotBlank()) addFromLink(link)
+                onDone(true)
             }.onFailure {
-                _message.value = "Ошибка: ${it.message}"
+                _adminError.value = it.message
                 _adminBusy.value = false
+                onDone(false)
             }
         }
     }
 
-    fun updateServerAccess(
+    fun updateServerClient(
         host: ManagedHost,
-        id: String,
-        label: String? = null,
-        password: String? = null,
-        maxDevices: Int? = null,
-        addDays: Int = 0,
-        protocols: List<String>? = null,
-        methods: List<String>? = null,
+        client: ManagedClient,
+        label: String,
+        hashes: String,
+        days: Int,
+        maxDevices: Int,
+        newPassword: String = "",
+        disabled: Boolean? = null,
+        onDone: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
             _adminBusy.value = true
+            _adminError.value = null
             val res = withContext(Dispatchers.IO) {
-                ServerAdminClient.updateAccess(
-                    host = host,
-                    id = id,
-                    maxDevices = maxDevices,
-                    addDays = addDays,
-                    protocols = protocols,
-                    methods = methods,
-                    label = label,
-                    password = password,
-                )
+                DeployAdmin.update(host, client, label, hashes, days, maxDevices, newPassword, disabled)
             }
+            res.onSuccess { refreshServerClients(host); onDone(true) }
+                .onFailure {
+                    _adminError.value = it.message
+                    _adminBusy.value = false
+                    onDone(false)
+                }
+        }
+    }
+
+    fun deleteServerClient(host: ManagedHost, client: ManagedClient) {
+        viewModelScope.launch {
+            _adminBusy.value = true
+            _adminError.value = null
+            val res = withContext(Dispatchers.IO) { DeployAdmin.delete(host, client) }
             res.onSuccess {
-                _message.value = "Ключ обновлён"
-                refreshServerAdmin(host)
+                _message.value = "Клиент удалён"
+                refreshServerClients(host)
             }.onFailure {
-                _message.value = "Ошибка: ${it.message}"
+                _adminError.value = it.message
                 _adminBusy.value = false
             }
         }
     }
 
-    fun removeServerDevice(host: ManagedHost, id: String, deviceId: String) {
+    fun unbindServerClient(host: ManagedHost, client: ManagedClient, deviceId: String) {
         viewModelScope.launch {
             _adminBusy.value = true
-            val res = withContext(Dispatchers.IO) { ServerAdminClient.removeDevice(host, id, deviceId) }
-            _adminBusy.value = false
-            res.onSuccess {
-                _message.value = "Устройство отвязано"
-                refreshServerAdmin(host)
-            }.onFailure { _message.value = "Устройство: ${it.message}" }
-        }
-    }
-
-    fun toggleServerAccess(host: ManagedHost, entry: AccessEntry) {
-        viewModelScope.launch {
-            _adminBusy.value = true
-            val res = withContext(Dispatchers.IO) {
-                ServerAdminClient.updateAccess(host, entry.id, disabled = !entry.disabled)
-            }
-            res.onSuccess { refreshServerAdmin(host) }
+            val res = withContext(Dispatchers.IO) { DeployAdmin.unbind(host, client, deviceId) }
+            res.onSuccess { refreshServerClients(host) }
                 .onFailure {
-                    _message.value = "Ошибка: ${it.message}"
+                    _adminError.value = it.message
                     _adminBusy.value = false
                 }
         }
     }
 
-    fun extendServerAccess(host: ManagedHost, id: String, days: Int) {
+    fun serverClientLink(host: ManagedHost, client: ManagedClient, onLink: (String) -> Unit) {
         viewModelScope.launch {
             _adminBusy.value = true
-            val res = withContext(Dispatchers.IO) {
-                ServerAdminClient.updateAccess(host, id, addDays = days)
-            }
-            res.onSuccess {
-                _message.value = "Продлено на $days дн."
-                refreshServerAdmin(host)
-            }.onFailure {
-                _message.value = "Ошибка: ${it.message}"
-                _adminBusy.value = false
-            }
-        }
-    }
-
-    fun deleteServerAccess(host: ManagedHost, id: String) {
-        viewModelScope.launch {
-            _adminBusy.value = true
-            val res = withContext(Dispatchers.IO) { ServerAdminClient.deleteAccess(host, id) }
-            res.onSuccess {
-                _message.value = "Ключ удалён"
-                refreshServerAdmin(host)
-            }.onFailure {
-                _message.value = "Ошибка: ${it.message}"
-                _adminBusy.value = false
-            }
-        }
-    }
-
-    fun generateServerLink(
-        host: ManagedHost,
-        entry: AccessEntry,
-        protocol: String = "qwdtt",
-        method: String = "raw",
-        provider: String = "",
-        carrier: String = "",
-        mode: String = "",
-        onLink: (String) -> Unit,
-    ) {
-        viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) {
-                ServerAdminClient.generateLink(
-                    host = host,
-                    password = entry.password,
-                    name = entry.label.ifBlank { host.name.ifBlank { host.host } },
-                    invite = active()?.invite.orEmpty(),
-                    protocol = protocol,
-                    method = method,
-                    provider = provider,
-                    carrier = carrier,
-                    mode = mode,
-                )
-            }
-            res.onSuccess(onLink).onFailure { _message.value = "Ошибка: ${it.message}" }
-        }
-    }
-
-    fun restartServer(host: ManagedHost) {
-        viewModelScope.launch {
-            _adminBusy.value = true
-            val res = withContext(Dispatchers.IO) { ServerAdminClient.restartServer(host) }
+            val res = withContext(Dispatchers.IO) { DeployAdmin.link(host, client) }
             _adminBusy.value = false
-            res.onSuccess {
-                _message.value = "Сервер перезапускается"
-                refreshServerAdmin(host)
-            }.onFailure { _message.value = "Перезапуск: ${it.message}" }
-        }
-    }
-
-    fun resetServerDevices(host: ManagedHost, id: String) {
-        viewModelScope.launch {
-            _adminBusy.value = true
-            val res = withContext(Dispatchers.IO) { ServerAdminClient.resetDevices(host, id) }
-            _adminBusy.value = false
-            res.onSuccess {
-                _message.value = "Устройства ключа сброшены"
-                refreshServerAdmin(host)
-            }.onFailure { _message.value = "Сброс устройств: ${it.message}" }
-        }
-    }
-
-    fun uninstallServer(host: ManagedHost, sshPassword: String, onDone: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            _deployLog.value = "Удаление сервера ${host.host}…"
-            val res = withContext(Dispatchers.IO) {
-                runCatching { SshDeployer.uninstall(getApplication(), host.copy(sshPassword = sshPassword.ifBlank { host.sshPassword })) }
-            }
-            val r = res.getOrNull()
-            _deployLog.value = r?.log?.ifBlank { "Готово" } ?: "Ошибка: ${res.exceptionOrNull()?.message}"
-            val ok = r?.ok == true
-            if (ok) {
-                saveHost(host.copy(adminToken = "", adminPin = "", version = ""))
-                _message.value = "Сервер удалён"
-            } else {
-                _message.value = "Удаление не выполнено: ${r?.error ?: res.exceptionOrNull()?.message.orEmpty()}"
-            }
-            onDone(ok)
-        }
-    }
-
-    fun loadServerLogs(host: ManagedHost) {
-        viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) { ServerAdminClient.fetchLogs(host) }
-            res.onSuccess { _serverLogs.value = it }
-                .onFailure { _message.value = "Логи сервера: ${it.message}" }
+            res.onSuccess(onLink).onFailure { _adminError.value = it.message }
         }
     }
 

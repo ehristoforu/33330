@@ -5,7 +5,6 @@ import (
 	"compress/flate"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -24,49 +23,180 @@ import (
 
 var ErrNotLink = errors.New("link: not recognized")
 
-const (
-	prefixV1     = "framecraft://v1/"
-	prefixConfig = "framecraft://config?"
-	prefixShort  = "framecraft://connect?"
-)
-
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 func unb64(s string) ([]byte, error) {
 	return base64.RawURLEncoding.DecodeString(strings.TrimSpace(s))
 }
 
-func Encode(p config.Profile, passphrase string) (string, error) {
+func Encode(p config.Profile, _ string) (string, error) {
 	p.Defaults()
-	b, err := json.Marshal(p)
+	peer := net.JoinHostPort(p.Server.Host, strconv.Itoa(p.Server.Port))
+	name := p.Name
+	switch p.Protocol {
+	case config.ProtocolQWDTT:
+		q := url.Values{}
+		q.Set("name", name)
+		q.Set("peer", peer)
+		q.Set("hashes", p.Invite)
+		q.Set("workers", strconv.Itoa(p.Workers))
+		q.Set("port", "9000")
+		if p.Server.RawPort > 0 {
+			q.Set("raw", strconv.Itoa(p.Server.RawPort))
+		}
+		q.Set("direct", strconv.Itoa(p.Server.RawPort+1))
+		q.Set("pass", p.Server.Password)
+		if strings.EqualFold(p.Provider, config.ProviderVKTeams) {
+			q.Set("provider", "teams")
+		}
+		return "qwdtt://config?" + q.Encode(), nil
+	case config.ProtocolWDTTPlus:
+		var meta struct {
+			WgPort    int `json:"wg_port"`
+			LocalPort int `json:"local_port"`
+		}
+		if p.CarrierConfig != "" {
+			_ = json.Unmarshal([]byte(p.CarrierConfig), &meta)
+		}
+		if meta.WgPort <= 0 {
+			meta.WgPort = 56001
+		}
+		if meta.LocalPort <= 0 {
+			meta.LocalPort = 9000
+		}
+		q := url.Values{}
+		q.Set("v", "1")
+		q.Set("host", p.Server.Host)
+		q.Set("dtls", strconv.Itoa(p.Server.Port))
+		q.Set("wg", strconv.Itoa(meta.WgPort))
+		q.Set("local", strconv.Itoa(meta.LocalPort))
+		q.Set("password", p.Server.Password)
+		q.Set("hashes", p.Invite)
+		q.Set("name", first(name, "WDTT Plus "+p.Server.Host))
+		return "wdtt://connect?" + q.Encode(), nil
+	case config.ProtocolCSQTT:
+		q := url.Values{}
+		q.Set("v", "2")
+		q.Set("host", p.Server.Host)
+		q.Set("peer", strconv.Itoa(p.Server.Port))
+		q.Set("password", p.Server.Password)
+		if name != "" {
+			q.Set("name", name)
+		}
+		if p.Invite != "" {
+			q.Set("hashes", p.Invite)
+		}
+		if strings.EqualFold(p.Provider, config.ProviderVKTeams) {
+			q.Set("prefer_teams", "1")
+		}
+		return "csqtt://connect?" + q.Encode(), nil
+	case config.ProtocolMRTT:
+		q := url.Values{}
+		q.Set("v", "2")
+		q.Set("host", p.Server.Host)
+		q.Set("peer", strconv.Itoa(p.Server.Port))
+		q.Set("password", p.Server.Password)
+		if name != "" {
+			q.Set("name", name)
+		}
+		blob, err := encryptQuery("mrtt-chiper-key", "connect?"+q.Encode())
+		if err != nil {
+			return "", err
+		}
+		return "mrtt://" + b64(blob), nil
+	case config.ProtocolFreeTurn:
+		obj := map[string]any{
+			"name":     name,
+			"peer":     peer,
+			"provider": "vk",
+			"vk":       p.Invite,
+			"password": p.Server.Password,
+		}
+		if p.Carrier == config.CarrierDirect || strings.EqualFold(p.Provider, config.ProviderManual) {
+			obj["provider"] = "direct"
+		}
+		raw, err := json.Marshal(obj)
+		if err != nil {
+			return "", err
+		}
+		return "freeturn://" + b64(raw), nil
+	case config.ProtocolOpenFlux:
+		obj := map[string]any{
+			"name":       name,
+			"secret":     p.Server.Password,
+			"transports": []map[string]string{{"type": "direct", "dial": peer}},
+		}
+		raw, err := json.Marshal(obj)
+		if err != nil {
+			return "", err
+		}
+		var z bytes.Buffer
+		w, _ := flate.NewWriter(&z, flate.BestCompression)
+		_, _ = w.Write(raw)
+		_ = w.Close()
+		return "openflux://v1/" + b64(z.Bytes()), nil
+	case config.ProtocolOpenFluxK:
+		raw := strings.TrimSpace(p.CarrierConfig)
+		if raw == "" || !json.Valid([]byte(raw)) {
+			return "", errors.New("link: openfluxkey profile has no configuration")
+		}
+		return "openflux://import?data=" + base64.RawURLEncoding.EncodeToString([]byte(raw)), nil
+	case config.ProtocolOLCRTC:
+		host := p.Room.URL
+		if host == "" {
+			host = p.Invite
+		}
+		if host == "" {
+			return "", errors.New("link: olcrtc profile has no room")
+		}
+		transport := "datachannel"
+		if p.Obfs == "rtp-srtp" {
+			transport = "vp8channel"
+		}
+		return "olcrtc://jitsi?" + transport + "@" + url.PathEscape(host) + "#" + p.Server.Password + "$" + url.QueryEscape(name), nil
+	case config.ProtocolSSTP:
+		u := url.URL{Scheme: "sstp", Host: peer, User: url.UserPassword(p.TurnUser, p.TurnPass)}
+		if name != "" {
+			u.Fragment = name
+		}
+		return u.String(), nil
+	case config.ProtocolToTS:
+		raw := strings.TrimSpace(p.CarrierConfig)
+		if raw == "" || !json.Valid([]byte(raw)) {
+			return "", errors.New("link: tots profile has no configuration")
+		}
+		return "tots://" + base64.RawURLEncoding.EncodeToString([]byte(raw)), nil
+	case config.ProtocolJorey:
+		raw := strings.TrimSpace(p.CarrierConfig)
+		if raw == "" || !json.Valid([]byte(raw)) {
+			return "", errors.New("link: jorey profile has no configuration")
+		}
+		return "jorey://" + base64.RawURLEncoding.EncodeToString([]byte(raw)), nil
+	default:
+		return "", fmt.Errorf("link: protocol %s has no foreign link format", p.Protocol)
+	}
+}
+
+func encryptQuery(seed, plain string) ([]byte, error) {
+	key := sha256.Sum256([]byte(seed))
+	block, err := aes.NewCipher(key[:])
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if passphrase != "" {
-		salt := make([]byte, 16)
-		_, _ = rand.Read(salt)
-		key := pbkdf2Key([]byte(passphrase), salt, 210000, 32)
-		block, _ := aes.NewCipher(key)
-		gcm, _ := cipher.NewGCM(block)
-		nonce := make([]byte, gcm.NonceSize())
-		_, _ = rand.Read(nonce)
-		enc := gcm.Seal(nil, nonce, b, nil)
-		blob := append(salt, nonce...)
-		blob = append(blob, enc...)
-		return prefixV1 + b64(blob) + "?enc=1", nil
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
 	}
-	var z bytes.Buffer
-	w, _ := flate.NewWriter(&z, flate.BestCompression)
-	_, _ = w.Write(b)
-	_ = w.Close()
-	return prefixV1 + b64(z.Bytes()), nil
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return gcm.Seal(nonce, nonce, []byte(plain), nil), nil
 }
 
 func Decode(raw string) (config.Profile, error) {
 	raw = strings.TrimSpace(raw)
 	low := strings.ToLower(raw)
 	switch {
-	case strings.HasPrefix(low, "framecraft://"):
-		return parseFrameCraft(raw)
 	case strings.HasPrefix(low, "qwdtt:"):
 		return fromQWDTT(raw)
 	case strings.HasPrefix(low, "wdtt://"):
@@ -76,9 +206,14 @@ func Decode(raw string) (config.Profile, error) {
 	case strings.HasPrefix(low, "mrtt://"):
 		return fromEncryptedQuery(raw, "mrtt://", "mrtt-chiper-key", obfs.SaltMRTT)
 	case strings.HasPrefix(low, "csqtt://"):
+		if strings.HasPrefix(low, "csqtt://connect?") {
+			return fromCSQTTQuery(raw)
+		}
 		return fromEncryptedQuery(raw, "csqtt://", "csqtt-chiper-key", obfs.SaltCSQTT)
 	case strings.HasPrefix(low, "olcrtc://"):
 		return fromOlcrtc(raw)
+	case strings.HasPrefix(low, "openflux://import"):
+		return fromOpenFluxKey(raw)
 	case strings.HasPrefix(low, "openflux://"):
 		return fromOpenFlux(raw)
 	case strings.Contains(low, "vk.com/call/join/"), strings.Contains(low, "vk.ru/call/join/"):
@@ -91,103 +226,38 @@ func Decode(raw string) (config.Profile, error) {
 	return config.Profile{}, ErrNotLink
 }
 
-func parseFrameCraft(raw string) (config.Profile, error) {
-	var p config.Profile
-	low := strings.ToLower(raw)
-	if strings.HasPrefix(low, prefixConfig) || strings.HasPrefix(low, prefixShort) {
-		u, err := url.Parse(raw)
-		if err != nil {
-			return p, err
-		}
-		q := u.Query()
-		p.Name = q.Get("name")
-		p.Server.Host = q.Get("host")
-		p.Server.Port = atoi(q.Get("port"), 56000)
-		p.Server.Password = first(q.Get("pass"), q.Get("password"))
-		p.Carrier = first(q.Get("carrier"), config.CarrierTurn)
-		p.Provider = first(q.Get("provider"), first(q.Get("vk"), ""))
-		if p.Provider == "" {
-			p.Provider = config.ProviderVK
-		}
-		if strings.EqualFold(p.Provider, "teams") {
-			p.Provider = config.ProviderVKTeams
-		}
-		p.Invite = first(q.Get("invite"), q.Get("hash"))
-		if p.Invite == "" && q.Get("vk") != "" {
-			p.Invite = q.Get("vk")
-		}
-		p.Protocol = q.Get("protocol")
-		p.Method = q.Get("method")
-		p.Mode = first(q.Get("mode"), config.ModeRaw)
-		p.Obfs = q.Get("obfs")
-		p.WrapSalt = q.Get("wrapSalt")
-		p.Workers = atoi(q.Get("workers"), 9)
-		p.Defaults()
-		return p, nil
-	}
-	if !strings.HasPrefix(low, prefixV1) {
-		return p, ErrNotLink
-	}
-	body := raw[len(prefixV1):]
-	enc := false
-	if i := strings.IndexAny(body, "?#"); i >= 0 {
-		q := body[i+1:]
-		body = body[:i]
-		enc = strings.Contains(q, "enc=1")
-	}
-	blob, err := unb64(body)
-	if err != nil {
-		return p, err
-	}
-	if enc {
-		if len(blob) < 28 {
-			return p, errors.New("link: encrypted payload too short")
-		}
-		return p, errors.New("link: passphrase required")
-	}
-	var err2 error
-	if r := flate.NewReader(bytes.NewReader(blob)); r != nil {
-		if plain, err := io.ReadAll(io.LimitReader(r, 1<<20)); err == nil && json.Valid(plain) {
-			err2 = json.Unmarshal(plain, &p)
-			if err2 == nil {
-				p.Defaults()
-				return p, nil
-			}
-		}
-	}
-	if err := json.Unmarshal(blob, &p); err != nil {
-		return p, err
-	}
-	p.Defaults()
-	return p, nil
+func DecodePass(raw, _ string) (config.Profile, error) {
+	return Decode(raw)
 }
 
-func DecodePass(raw, passphrase string) (config.Profile, error) {
-	var p config.Profile
-	if !strings.HasPrefix(strings.ToLower(raw), prefixV1) {
-		return p, ErrNotLink
-	}
-	body := raw[len(prefixV1):]
-	if i := strings.IndexAny(body, "?#"); i >= 0 {
-		body = body[:i]
-	}
-	blob, err := unb64(body)
+func fromCSQTTQuery(raw string) (config.Profile, error) {
+	u, err := url.Parse(raw)
 	if err != nil {
-		return p, err
+		return config.Profile{}, err
 	}
-	if len(blob) < 28 {
-		return p, errors.New("link: short")
+	q := u.Query()
+	if q.Get("v") != "" && q.Get("v") != "2" {
+		return config.Profile{}, errors.New("csqtt: unsupported link version")
 	}
-	salt, nonce, ct := blob[:16], blob[16:28], blob[28:]
-	key := pbkdf2Key([]byte(passphrase), salt, 210000, 32)
-	block, _ := aes.NewCipher(key)
-	gcm, _ := cipher.NewGCM(block)
-	plain, err := gcm.Open(nil, nonce, ct, nil)
-	if err != nil {
-		return p, errors.New("link: wrong passphrase")
+	host := strings.TrimSpace(q.Get("host"))
+	port := atoi(q.Get("peer"), 46000)
+	if host == "" {
+		return config.Profile{}, errors.New("csqtt: missing host")
 	}
-	if err := json.Unmarshal(plain, &p); err != nil {
-		return p, err
+	p := config.Profile{
+		Name:     first(q.Get("name"), q.Get("remark"), "CSQTT "+host),
+		Carrier:  config.CarrierTurn,
+		Provider: config.ProviderVK,
+		AuthMode: "account",
+		Invite:   q.Get("hashes"),
+		Protocol: config.ProtocolCSQTT,
+		Method:   config.MethodRaw,
+		Mode:     config.ModeRaw,
+		Server:   config.Server{Host: host, Port: port, Password: q.Get("password")},
+	}
+	if strings.EqualFold(q.Get("prefer_teams"), "1") || strings.EqualFold(q.Get("prefer_teams"), "true") {
+		p.Provider = config.ProviderVKTeams
+		p.AuthMode = "guest"
 	}
 	p.Defaults()
 	return p, nil
@@ -226,6 +296,36 @@ func fromQWDTT(raw string) (config.Profile, error) {
 
 func fromWDTT(raw string) (config.Profile, error) {
 	var p config.Profile
+	if strings.HasPrefix(strings.ToLower(raw), "wdtt://connect?") {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return p, err
+		}
+		q := u.Query()
+		host := strings.TrimSpace(q.Get("host"))
+		if host == "" {
+			return p, errors.New("wdtt: missing host")
+		}
+		dtls := atoi(first(q.Get("dtls"), q.Get("peer")), 56000)
+		name := first(q.Get("name"), "WDTT Plus "+host)
+		cfg, _ := json.Marshal(map[string]any{
+			"type": "wdttplus", "name": name, "server": host, "server_port": dtls,
+			"password": q.Get("password"), "hashes": q.Get("hashes"),
+			"wg_port": atoi(q.Get("wg"), 56001), "local_port": atoi(q.Get("local"), 9000),
+		})
+		p.Name = name
+		p.Server = config.Server{Host: host, Port: dtls, Password: q.Get("password")}
+		p.Carrier = config.CarrierTurn
+		p.Provider = config.ProviderVKAnon
+		p.AuthMode = "hashes"
+		p.Invite = q.Get("hashes")
+		p.Protocol = config.ProtocolWDTTPlus
+		p.Method = config.MethodRaw
+		p.Mode = config.ModeRaw
+		p.CarrierConfig = string(cfg)
+		p.Defaults()
+		return p, nil
+	}
 	body := raw[len("wdtt://"):]
 	f := strings.Split(body, ":")
 	if len(f) < 6 {
@@ -242,6 +342,41 @@ func fromWDTT(raw string) (config.Profile, error) {
 	p.Protocol = config.ProtocolQWDTT
 	p.Method = config.MethodRaw
 	p.Mode = config.ModeRaw
+	p.Defaults()
+	return p, nil
+}
+
+func fromOpenFluxKey(raw string) (config.Profile, error) {
+	var p config.Profile
+	u, err := url.Parse(raw)
+	if err != nil {
+		return p, err
+	}
+	data := u.Query().Get("data")
+	if data == "" {
+		return p, errors.New("openfluxkey: missing data")
+	}
+	if blob, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(data, "=")); err == nil {
+		data = string(blob)
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(data), &obj); err != nil {
+		return p, err
+	}
+	host := str(obj["doc_url"])
+	if host == "" {
+		if urls, ok := obj["doc_urls"].([]any); ok && len(urls) > 0 {
+			host = str(urls[0])
+		}
+	}
+	if parsed, err := url.Parse(host); err == nil && parsed.Hostname() != "" {
+		host = parsed.Hostname()
+	}
+	p.Name = first(str(obj["name"]), str(obj["tag"]), "OpenFlux Key")
+	p.Server = config.Server{Host: host, Port: 443}
+	p.Protocol = config.ProtocolOpenFluxK
+	p.Method = config.MethodRaw
+	p.CarrierConfig = data
 	p.Defaults()
 	return p, nil
 }
@@ -493,33 +628,4 @@ func str(v any) string {
 		return ""
 	}
 	return fmt.Sprint(v)
-}
-
-func pbkdf2Key(password, salt []byte, iter, keyLen int) []byte {
-	prf := hmac.New(sha256.New, password)
-	hashLen := prf.Size()
-	blocks := (keyLen + hashLen - 1) / hashLen
-	out := make([]byte, 0, blocks*hashLen)
-	var buf [4]byte
-	for block := 1; block <= blocks; block++ {
-		prf.Reset()
-		prf.Write(salt)
-		buf[0] = byte(block >> 24)
-		buf[1] = byte(block >> 16)
-		buf[2] = byte(block >> 8)
-		buf[3] = byte(block)
-		prf.Write(buf[:])
-		u := prf.Sum(nil)
-		t := append([]byte(nil), u...)
-		for i := 1; i < iter; i++ {
-			prf.Reset()
-			prf.Write(u)
-			u = prf.Sum(nil)
-			for j := range t {
-				t[j] ^= u[j]
-			}
-		}
-		out = append(out, t...)
-	}
-	return out[:keyLen]
 }

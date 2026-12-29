@@ -450,6 +450,14 @@ data class ManagedHost(
     val rawPort: Int = 56003,
     val password: String = "",
     val version: String = "",
+    val kind: String = "qwdtt",
+    val extra: String = "{}",
+    val sudoPassword: String = "",
+    val keyPassword: String = "",
+    val installed: Boolean = false,
+    val profileLink: String = "",
+    val groupId: String = "",
+    val groupName: String = "",
 ) {
     fun toJson() = JSONObject().apply {
         put("id", id); put("name", name); put("host", host)
@@ -458,6 +466,11 @@ data class ManagedHost(
         put("adminPort", adminPort); put("adminToken", adminToken); put("adminPin", adminPin)
         put("dtlsPort", dtlsPort); put("rawPort", rawPort)
         put("password", password); put("version", version)
+        put("kind", kind); put("extra", extra)
+        put("sudoPassword", sudoPassword); put("keyPassword", keyPassword)
+        put("installed", installed); put("profileLink", profileLink)
+        if (groupId.isNotBlank()) put("groupId", groupId)
+        if (groupName.isNotBlank()) put("groupName", groupName)
     }
 
     companion object {
@@ -469,6 +482,10 @@ data class ManagedHost(
             o.optInt("adminPort", 56002), o.optString("adminToken"), o.optString("adminPin"),
             o.optInt("dtlsPort", 56001), o.optInt("rawPort", 56003),
             o.optString("password"), o.optString("version"),
+            o.optString("kind").ifBlank { "qwdtt" }, o.optString("extra").ifBlank { "{}" },
+            o.optString("sudoPassword"), o.optString("keyPassword"),
+            o.optBoolean("installed", false), o.optString("profileLink"),
+            o.optString("groupId"), o.optString("groupName"),
         )
     }
 }

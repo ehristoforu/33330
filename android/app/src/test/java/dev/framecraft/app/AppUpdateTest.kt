@@ -32,33 +32,35 @@ class AppUpdateTest {
     }
 
     @Test
-    fun splitApkSelectionByDeviceAbi() {
+    fun singleApkSelection() {
         val json = """
+            {"tag_name":"v2.0.0","body":"note","prerelease":false,
+             "assets":[
+               {"name":"framecraft-2.0.0.apk","browser_download_url":"https://x/app.apk"},
+               {"name":"SHA256SUMS","browser_download_url":"https://x/s"}
+             ]}
+        """.trimIndent()
+        assertEquals("framecraft-2.0.0.apk", AppUpdate.parseRelease(json)?.apkName)
+        assertEquals("https://x/app.apk", AppUpdate.parseRelease(json)?.apkUrl)
+        val legacy = """
             {"tag_name":"v1.11.21","body":"note","prerelease":false,
              "assets":[
-               {"name":"framecraft-1.11.21-arm64-v8a.apk","browser_download_url":"https://x/arm64.apk"},
                {"name":"framecraft-1.11.21-armeabi-v7a.apk","browser_download_url":"https://x/v7.apk"},
+               {"name":"framecraft-1.11.21-arm64-v8a.apk","browser_download_url":"https://x/arm64.apk"},
                {"name":"framecraft-1.11.21-x86_64.apk","browser_download_url":"https://x/x86.apk"},
                {"name":"SHA256SUMS","browser_download_url":"https://x/s"}
              ]}
         """.trimIndent()
-        assertEquals("framecraft-1.11.21-arm64-v8a.apk", AppUpdate.parseRelease(json, listOf("arm64-v8a"))?.apkName)
-        assertEquals("https://x/arm64.apk", AppUpdate.parseRelease(json, listOf("arm64-v8a"))?.apkUrl)
-        assertEquals("framecraft-1.11.21-armeabi-v7a.apk", AppUpdate.parseRelease(json, listOf("armeabi-v7a"))?.apkName)
-        assertEquals("https://x/v7.apk", AppUpdate.parseRelease(json, listOf("armeabi-v7a"))?.apkUrl)
-        assertEquals("framecraft-1.11.21-x86_64.apk", AppUpdate.parseRelease(json, listOf("x86_64", "x86"))?.apkName)
-        assertEquals("framecraft-1.11.21-x86_64.apk", AppUpdate.parseRelease(json, listOf("x86"))?.apkName)
-        assertEquals("arm64-v8a", AppUpdate.canonicalAbi("arm64-v8a"))
-        assertEquals("armeabi-v7a", AppUpdate.canonicalAbi("armeabi"))
-        assertEquals("x86_64", AppUpdate.canonicalAbi("x86"))
-        val legacy = """
+        assertEquals("framecraft-1.11.21-arm64-v8a.apk", AppUpdate.parseRelease(legacy)?.apkName)
+        assertEquals("https://x/arm64.apk", AppUpdate.parseRelease(legacy)?.apkUrl)
+        val both = """
             {"tag_name":"v1.11.21","body":"note","prerelease":false,
              "assets":[
                {"name":"framecraft-1.11.21-arm64-v8a.apk","browser_download_url":"https://x/arm64.apk"},
                {"name":"framecraft-1.11.21.apk","browser_download_url":"https://x/universal.apk"}
              ]}
         """.trimIndent()
-        assertEquals("framecraft-1.11.21.apk", AppUpdate.parseRelease(legacy, listOf("mips"))?.apkName)
+        assertEquals("framecraft-1.11.21.apk", AppUpdate.parseRelease(both)?.apkName)
     }
 
     @Test
@@ -75,7 +77,7 @@ class AppUpdateTest {
               {"tag_name":"v1.9.8","body":"no apk","assets":[]}
             ]
         """.trimIndent()
-        val list = AppUpdate.parseReleases(json, listOf("arm64-v8a"))
+        val list = AppUpdate.parseReleases(json)
         assertEquals(listOf("1.9.11", "1.9.10"), list.map { it.version })
         assertEquals("2026-12-24T20:00:00Z", list[0].publishedAt)
         assertTrue(list[1].prerelease)

@@ -133,7 +133,7 @@ func (c *Client) Connect(ctx context.Context) error {
 				return ctx.Err()
 			}
 			if got == 0 {
-				return errors.New("tunnel: auth timeout (server silent — is framecraft-server running, port open, password match?)")
+				return errors.New("tunnel: auth timeout (server silent, port closed or password mismatch)")
 			}
 			return fmt.Errorf("tunnel: auth timeout (%d stray replies, no CONF/DENIED)", got)
 		case <-retryTick.C:
@@ -144,7 +144,7 @@ func (c *Client) Connect(ctx context.Context) error {
 			if msg.err != nil {
 				if errors.Is(msg.err, context.DeadlineExceeded) && ctx.Err() == nil {
 					if got == 0 {
-						return errors.New("tunnel: auth timeout (server silent — is framecraft-server running, port open, password match?)")
+						return errors.New("tunnel: auth timeout (server silent, port closed or password mismatch)")
 					}
 					return fmt.Errorf("tunnel: auth timeout (%d stray replies, no CONF/DENIED)", got)
 				}

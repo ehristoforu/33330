@@ -28,7 +28,7 @@ object MirrlyEngine {
         "1:149.154.175.50,2:149.154.167.51,3:149.154.175.100,4:149.154.167.91,5:91.108.56.130,203:91.105.192.100"
     const val DEFAULT_FAKE_TLS_DOMAIN_HEX = "7777772e676f6f676c652e636f6d"
 
-    private val profiles = listOf("chrome", "firefox", "safari", "randomized")
+    private val profiles = listOf("chrome", "firefox", "safari", "ios", "randomized")
 
     @Volatile var verboseLogs: Boolean = false
     @Volatile private var protectHandler: ((Int) -> Boolean)? = null
@@ -212,7 +212,7 @@ object MirrlyEngine {
                 runCatching { library.SetZombiePoolMaxAgeSecs(MirrlyConfig.resolveZombieAge(s, net.isMobile)) }
                 runCatching { library.SetScreenState(flag(net.screenOn), flag(net.powerSave)) }
                 runCatching { library.SetBatteryQoSLevel(MirrlyConfig.resolveBatteryQos(s.tgProxyBatteryQos, net.screenOn, net.powerSave)) }
-                runCatching { library.ResetNetworkSockets() }
+                runCatching { library.SoftHandoverReconnect() }
             }
             LIFECYCLE_NETWORK_OFFLINE -> runCatching { library.SuspendNetworkSockets() }
         }

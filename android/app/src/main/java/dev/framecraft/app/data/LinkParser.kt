@@ -18,58 +18,6 @@ import javax.crypto.spec.SecretKeySpec
 
 object LinkParser {
 
-    fun encode(profile: Profile, passphrase: String = "", includeTokens: Boolean = false): String {
-        val clean = if (includeTokens) {
-            profile
-        } else {
-            profile.copy(
-                vkAccessToken = "",
-                maxToken = "",
-                carrierConfig = stripAccountTokens(profile.carrierConfig),
-            )
-        }
-        val plain = clean.toJson().toString().toByteArray(Charsets.UTF_8)
-        if (passphrase.isNotEmpty()) {
-            val rng = SecureRandom()
-            val salt = ByteArray(16).also { rng.nextBytes(it) }
-            val nonce = ByteArray(12).also { rng.nextBytes(it) }
-            val key = pbkdf2(passphrase, salt, 210000)
-            val c = Cipher.getInstance("AES/GCM/NoPadding")
-            c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
-            val enc = c.doFinal(plain)
-            val blob = ByteArray(salt.size + nonce.size + enc.size)
-            System.arraycopy(salt, 0, blob, 0, salt.size)
-            System.arraycopy(nonce, 0, blob, salt.size, nonce.size)
-            System.arraycopy(enc, 0, blob, salt.size + nonce.size, enc.size)
-            return "framecraft://v1/" + b64e(blob) + "?enc=1"
-        }
-        val deflater = Deflater(Deflater.BEST_COMPRESSION, true)
-        deflater.setInput(plain)
-        deflater.finish()
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(4096)
-        while (!deflater.finished()) {
-            val n = deflater.deflate(buf)
-            if (n <= 0) break
-            out.write(buf, 0, n)
-        }
-        deflater.end()
-        return "framecraft://v1/" + b64e(out.toByteArray())
-    }
-
-    private fun stripAccountTokens(raw: String): String {
-        if (raw.isBlank()) return raw
-        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return raw
-        var changed = false
-        for (key in listOf("vk_access_token", "max_token", "vk_token", "turn_account")) {
-            if (obj.has(key)) {
-                obj.remove(key)
-                changed = true
-            }
-        }
-        return if (changed) obj.toString() else raw
-    }
-
     fun parseMany(rawIn: String, passphrase: String = ""): List<Profile> {
         val text = rawIn.trim()
         if (text.isEmpty()) throw IllegalArgumentException("empty input")
@@ -103,7 +51,6 @@ object LinkParser {
         val raw = rawIn.trim().removePrefix("﻿").trim()
         val low = raw.lowercase()
         return when {
-            low.startsWith("framecraft://") -> parseFrameCraft(raw, passphrase)
             low.startsWith("openflux://import") -> fromOpenFluxKey(raw)
             low.startsWith("openflux://") -> fromOpenFlux(raw)
             low.startsWith("olcrtc://") -> fromOlcrtc(raw)
@@ -262,66 +209,6 @@ object LinkParser {
         )
     }
 
-    private fun parseFrameCraft(raw: String, passphrase: String): Profile {
-        val low = raw.lowercase()
-        if (low.startsWith("framecraft://config") || low.startsWith("framecraft://connect")) {
-            val query = parseQuery(raw.substringAfter('?', "")).mapValues { decodeComponent(it.value) }
-            val host = query["host"] ?: query["server"]?.substringBefore(':')
-            val port = query["port"]?.toIntOrNull()
-                ?: query["server"]?.substringAfter(':', "56000")?.toIntOrNull() ?: 56000
-            val rawPort = query["rawPort"]?.toIntOrNull() ?: query["raw"]?.toIntOrNull() ?: 56003
-            val prov = query["provider"] ?: "vk"
-            return Profile(
-                name = query["name"] ?: "FrameCraft",
-                server = Server(host.orEmpty(), port, rawPort, query["pass"] ?: query["password"] ?: ""),
-                carrier = query["carrier"] ?: "turn",
-                provider = prov,
-                authMode = query["auth"] ?: query["authMode"] ?: when (prov) {
-                    "vk-anon" -> "hashes"; "ok" -> "guest"; "jitsi" -> "room"; else -> "account"
-                },
-                invite = query["invite"] ?: query["vk"] ?: "",
-                protocol = query["protocol"]?.takeIf { it.isNotBlank() } ?: "turn",
-                method = query["method"]?.takeIf { it.isNotBlank() } ?: "raw",
-                mode = query["mode"] ?: "raw",
-                obfs = query["obfs"] ?: "rtp-chacha",
-                wrapSalt = query["wrapSalt"].orEmpty(),
-                transport = query["transport"] ?: "udp",
-                workers = query["workers"]?.toIntOrNull() ?: 9,
-                mtu = query["mtu"]?.toIntOrNull() ?: 1280,
-                jitsiRoom = query["jitsiRoom"].orEmpty(),
-            )
-        }
-        if (!low.startsWith("framecraft://v1/")) throw IllegalArgumentException("bad framecraft link")
-        var body = raw.substring("framecraft://v1/".length)
-        val query = if (body.contains('?')) body.substringAfter('?') else ""
-        body = body.substringBefore('?').substringBefore('#')
-        val blob = b64d(body)
-        if (query.contains("enc=1")) {
-            require(passphrase.isNotEmpty()) { "encrypted link: passphrase required" }
-            require(blob.size >= 28) { "encrypted link: too short" }
-            return fromJson(JSONObject(String(decryptGcm(blob, passphrase), Charsets.UTF_8)))
-        }
-        inflateAny(blob)?.let { plain ->
-            val str = String(plain, Charsets.UTF_8)
-            if (str.trimStart().startsWith("{")) return fromJson(JSONObject(str))
-        }
-        val rawStr = String(blob, Charsets.UTF_8)
-        if (rawStr.trimStart().startsWith("{")) return fromJson(JSONObject(rawStr))
-        if (blob.size >= 28 && passphrase.isNotEmpty()) {
-            return fromJson(JSONObject(String(decryptGcm(blob, passphrase), Charsets.UTF_8)))
-        }
-        throw IllegalArgumentException("encrypted or invalid framecraft://v1 link")
-    }
-
-    private fun decryptGcm(blob: ByteArray, passphrase: String): ByteArray {
-        val salt = blob.copyOfRange(0, 16)
-        val nonce = blob.copyOfRange(16, 28)
-        val key = pbkdf2(passphrase, salt, 210000)
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
-        return c.doFinal(blob.copyOfRange(28, blob.size))
-    }
-
     private fun inflateAny(blob: ByteArray): ByteArray? {
         for (nowrap in booleanArrayOf(true, false)) {
             val inflater = Inflater(nowrap)
@@ -445,6 +332,39 @@ object LinkParser {
 
     private fun fromQwdtt(raw: String): Profile {
         val low = raw.lowercase()
+        if (low.startsWith("wdtt://connect?")) {
+            val q = parseQuery(raw.substringAfter('?', "")).mapValues { decodeComponent(it.value) }
+            val host = q["host"].orEmpty().trim()
+            require(host.isNotEmpty()) { "wdtt: нет host" }
+            val dtls = q["dtls"]?.toIntOrNull() ?: q["peer"]?.toIntOrNull() ?: 56000
+            val wg = q["wg"]?.toIntOrNull() ?: 56001
+            val local = q["local"]?.toIntOrNull() ?: 9000
+            val password = q["password"].orEmpty()
+            val hashes = q["hashes"].orEmpty()
+            val name = q["name"]?.takeIf { it.isNotBlank() } ?: "WDTT Plus $host"
+            val cfg = JSONObject().apply {
+                put("type", "wdttplus")
+                put("name", name)
+                put("server", host)
+                put("server_port", dtls)
+                put("password", password)
+                put("hashes", hashes)
+                put("wg_port", wg)
+                put("local_port", local)
+                put("workers", 18)
+            }
+            return Profile(
+                name = name,
+                server = Server(host, dtls, 56003, password),
+                provider = "vk-anon",
+                authMode = "hashes",
+                invite = hashes,
+                protocol = "wdttplus",
+                method = "raw",
+                mode = "raw",
+                carrierConfig = cfg.toString(),
+            )
+        }
         if (low.startsWith("wdtt://")) {
             val value = raw.substring(7)
             val main = value.substringBefore('#')
@@ -1131,28 +1051,4 @@ object LinkParser {
 
     private fun b64dSafe(s: String): ByteArray? = b64decodeLoose(s)
 
-    private fun pbkdf2(pass: String, salt: ByteArray, iter: Int): ByteArray {
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(pass.toByteArray(), "HmacSHA256"))
-        val out = ByteArray(32)
-        var block = 1
-        var off = 0
-        while (off < out.size) {
-            mac.reset()
-            mac.update(salt)
-            mac.update(byteArrayOf((block ushr 24).toByte(), (block ushr 16).toByte(), (block ushr 8).toByte(), block.toByte()))
-            var u = mac.doFinal()
-            val t = u.copyOf()
-            for (i in 1 until iter) {
-                mac.reset()
-                u = mac.doFinal(u)
-                for (j in t.indices) t[j] = (t[j].toInt() xor u[j].toInt()).toByte()
-            }
-            val n = minOf(t.size, out.size - off)
-            System.arraycopy(t, 0, out, off, n)
-            off += n
-            block++
-        }
-        return out
-    }
 }

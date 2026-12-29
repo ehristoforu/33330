@@ -168,7 +168,7 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                             if (netMode == "dns") "DNS-ключ (dnst://, masterdns://, soar:// и др.) или JSON"
                             else if (netMode == "tor") "Ссылка профиля, конфигурация или JSON"
                             else if (netMode == "xray") "В режиме Ray используются встроенные подписки"
-                            else "framecraft://, qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, tots://, jorey:// или JSON"
+                            else "qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, dnst://, tots://, jorey:// или JSON"
                         )
                     },
                     minLines = 3,
@@ -203,11 +203,11 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
 @Composable
 fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    var pass by remember { mutableStateOf("") }
     var showQr by remember { mutableStateOf(false) }
-    val uri = remember(profile, pass) { vm.encodeProfile(profile, pass) }
+    val exported = remember(profile) { runCatching { vm.encodeProfile(profile) } }
+    val uri = exported.getOrNull()
 
-    if (showQr) {
+    if (showQr && uri != null) {
         QrCodeDialog(
             title = profile.name.ifBlank { "Профиль FrameCraft" },
             payload = uri,
@@ -226,50 +226,50 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
         title = { Text("Экспорт профиля", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = pass,
-                    onValueChange = { pass = it },
-                    label = { Text("Пароль шифрования (необязательно)") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Surface(
-                    shape = AppShapes.lg,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
+                if (uri == null) {
                     Text(
-                        text = uri,
-                        fontFamily = FontFamily.Monospace,
+                        exported.exceptionOrNull()?.message ?: "Не удалось собрать ссылку",
                         style = MaterialTheme.typography.bodySmall,
-                        maxLines = 4,
-                        modifier = Modifier.padding(10.dp),
+                        color = MaterialTheme.colorScheme.error,
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = {
-                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("FrameCraft Link", uri))
-                            Toast.makeText(ctx, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
-                        },
+                } else {
+                    Surface(
                         shape = AppShapes.lg,
-                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Копировать")
+                        Text(
+                            text = uri,
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 4,
+                            modifier = Modifier.padding(10.dp),
+                        )
                     }
-                    OutlinedButton(
-                        onClick = { showQr = true },
-                        shape = AppShapes.lg,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("QR-код")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = {
+                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("FrameCraft Link", uri))
+                                Toast.makeText(ctx, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+                            },
+                            shape = AppShapes.lg,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Копировать")
+                        }
+                        OutlinedButton(
+                            onClick = { showQr = true },
+                            shape = AppShapes.lg,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("QR-код")
+                        }
                     }
                 }
             }

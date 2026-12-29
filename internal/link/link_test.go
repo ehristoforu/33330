@@ -3,6 +3,7 @@ package link
 import (
 	"bytes"
 	"compress/flate"
+	"strings"
 	"testing"
 
 	"github.com/framecraft/framecraft/internal/config"
@@ -11,6 +12,7 @@ import (
 func TestRoundTrip(t *testing.T) {
 	p := config.Profile{
 		Name:     "Test",
+		Protocol: config.ProtocolQWDTT,
 		Carrier:  config.CarrierTurn,
 		Provider: config.ProviderVK,
 		Invite:   "https://vk.com/call/join/abc",
@@ -19,6 +21,9 @@ func TestRoundTrip(t *testing.T) {
 	s, err := Encode(p, "")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.HasPrefix(s, "qwdtt://config?") {
+		t.Fatalf("not a native qwdtt link: %s", s)
 	}
 	got, err := Decode(s)
 	if err != nil {
@@ -55,20 +60,66 @@ func TestWDTT(t *testing.T) {
 	}
 }
 
-func TestEncodePassphrase(t *testing.T) {
-	p := config.Profile{Name: "x", Server: config.Server{Host: "h", Port: 1, Password: "p"}}
-	s, err := Encode(p, "pass")
+func TestEncodeCSQTT(t *testing.T) {
+	p := config.Profile{
+		Name:     "X",
+		Protocol: config.ProtocolCSQTT,
+		Server:   config.Server{Host: "1.2.3.4", Port: 46000, Password: "pw"},
+	}
+	s, err := Encode(p, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Decode(s); err == nil {
-		t.Fatal("expected passphrase error")
+	if !strings.HasPrefix(s, "csqtt://connect?") {
+		t.Fatalf("not a native csqtt link: %s", s)
 	}
-	got, err := DecodePass(s, "pass")
+	got, err := Decode(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Server.Password != "p" {
+	if got.Server.Password != "pw" || got.Protocol != config.ProtocolCSQTT {
+		t.Fatalf("unexpected: %+v", got)
+	}
+}
+
+func TestEncodeWDTTPlus(t *testing.T) {
+	p := config.Profile{
+		Name:          "W",
+		Protocol:      config.ProtocolWDTTPlus,
+		Server:        config.Server{Host: "1.2.3.4", Port: 56000, Password: "pw"},
+		CarrierConfig: `{"wg_port":56011,"local_port":9001}`,
+	}
+	s, err := Encode(p, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(s, "wdtt://connect?") {
+		t.Fatalf("not a native wdtt link: %s", s)
+	}
+	got, err := Decode(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Protocol != config.ProtocolWDTTPlus || got.Server.Password != "pw" || got.Server.Host != "1.2.3.4" {
+		t.Fatalf("unexpected: %+v", got)
+	}
+}
+
+func TestEncodeMRTT(t *testing.T) {
+	p := config.Profile{
+		Name:     "M",
+		Protocol: config.ProtocolMRTT,
+		Server:   config.Server{Host: "1.2.3.4", Port: 46000, Password: "pw"},
+	}
+	s, err := Encode(p, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Decode(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Protocol != config.ProtocolMRTT || got.Server.Password != "pw" {
 		t.Fatalf("unexpected: %+v", got)
 	}
 }
@@ -109,26 +160,6 @@ func TestQwDTTTeamsProvider(t *testing.T) {
 }
 
 func TestProtocolMethodFields(t *testing.T) {
-	p := config.Profile{
-		Name:     "Universal",
-		Protocol: config.ProtocolOLCRTC,
-		Method:   config.MethodTurn,
-		Server:   config.Server{Host: "srv.example", Port: 56000, RawPort: 56003, Password: "pw"},
-	}
-	s, err := Encode(p, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.HasPrefix([]byte(s), []byte("framecraft://v1/")) {
-		t.Fatalf("not framecraft link: %s", s)
-	}
-	got, err := Decode(s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Protocol != config.ProtocolOLCRTC || got.Method != config.MethodTurn {
-		t.Fatalf("protocol/method lost: %+v", got)
-	}
 	legacy, err := Decode("qwdtt://config?peer=1.2.3.4:56000&pass=x")
 	if err != nil {
 		t.Fatal(err)
@@ -142,14 +173,7 @@ func TestProtocolMethodFields(t *testing.T) {
 	if m, ok := NormalizeMethod("WireGuard"); !ok || m != config.MethodWG {
 		t.Fatalf("method alias: %v %v", m, ok)
 	}
-}
-
-func TestQueryProtocolMethod(t *testing.T) {
-	got, err := Decode("framecraft://connect?host=1.2.3.4&pass=x&protocol=csqtt&method=dtls")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Protocol != config.ProtocolCSQTT || got.Method != config.MethodDTLS {
-		t.Fatalf("query protocol/method: %+v", got)
+	if _, err := Decode("framecraft://v1/abc"); err == nil {
+		t.Fatal("custom framecraft link must not be accepted")
 	}
 }

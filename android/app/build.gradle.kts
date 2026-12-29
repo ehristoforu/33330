@@ -6,6 +6,8 @@ plugins {
 }
 
 val framecraftKeystore = System.getenv("FRAMECRAFT_KEYSTORE")
+val framecraftRepo = providers.gradleProperty("framecraft.repo").get().trim()
+check(framecraftRepo.isNotBlank()) { "framecraft.repo is empty" }
 val slipnetConfigKey = run {
     val fromEnv = System.getenv("CONFIG_ENCRYPTION_KEY")?.trim().orEmpty()
     val raw = if (fromEnv.isNotEmpty()) {
@@ -25,7 +27,6 @@ val slipnetConfigKey = run {
 android {
     namespace = "dev.framecraft.app"
     compileSdk = 35
-    // hev-socks5-tunnel (C) собирается ndk-build вместе с приложением.
     ndkVersion = "29.0.14206865"
 
     signingConfigs {
@@ -67,14 +68,9 @@ android {
                 ?: "0.6.0"
         }
         buildConfigField("String", "SLIPNET_CONFIG_ENCRYPTION_KEY", "\"$slipnetConfigKey\"")
-    }
-
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = false
+        buildConfigField("String", "REPO", "\"$framecraftRepo\"")
+        ndk {
+            abiFilters.add("arm64-v8a")
         }
     }
 
@@ -91,7 +87,7 @@ android {
 
     sourceSets {
         getByName("main") {
-            jniLibs.srcDirs("src/main/jniLibs", "src/main/tglibs")
+            jniLibs.srcDirs("src/main/jniLibs")
             assets.srcDir(rootProject.file("../strategies"))
         }
     }
@@ -124,7 +120,6 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.github.mwiede:jsch:0.2.20")
     implementation("com.google.zxing:core:3.5.3")
-    // Tor и pluggable transports (как в Orbot, GPL-3.0).
     implementation("info.guardianproject:tor-android:0.4.8.16")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation("com.netzarchitekten:IPtProxy:5.10.0")

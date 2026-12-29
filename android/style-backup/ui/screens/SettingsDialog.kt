@@ -264,7 +264,7 @@ fun SettingsDialog(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             FrameCraftMark(size = 32.dp)
-                            Text("FrameCraft v${BuildConfig.VERSION_NAME} · AGPL-3.0-or-later", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("FrameCraft v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         }
                         OutlinedButton(
                             onClick = {
