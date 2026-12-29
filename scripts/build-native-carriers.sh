@@ -52,7 +52,11 @@ for ABI in "$@"; do
       chmod 0755 "$LIBS_OUT/$base"
     done
     for f in "$d"/*-LICENSE "$d"/*-NOTICE "$d"/SOURCES.txt; do
-      [[ -f "$f" ]] && cp "$f" "$LIC_OUT/"
+      [[ -f "$f" ]] || continue
+      dest="$LIC_OUT/$(basename "$f")"
+      rm -f "$dest"
+      cp "$f" "$dest"
+      chmod 0644 "$dest"
     done
   done
 done
