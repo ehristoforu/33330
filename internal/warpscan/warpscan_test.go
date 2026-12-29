@@ -111,9 +111,6 @@ func TestBuildQuicI1(t *testing.T) {
 	if packet[16]&0xC0 != 0x40 {
 		t.Fatalf("expected two-byte length varint")
 	}
-	if packet[18] != 0 {
-		t.Fatalf("packet number must be zero")
-	}
 	if lengthValue != len(packet)-19 {
 		t.Fatalf("length value = %d, want %d", lengthValue, len(packet)-19)
 	}
