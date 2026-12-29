@@ -47,27 +47,58 @@ object AppUpdate {
         return parts.map { it.toIntOrNull() ?: return null }
     }
 
-    fun parseRelease(json: String): ReleaseInfo? {
+    fun deviceAbis(): List<String> = runCatching {
+        android.os.Build.SUPPORTED_ABIS?.toList().orEmpty()
+    }.getOrDefault(emptyList()).filter { it.isNotBlank() }
+
+    fun canonicalAbi(raw: String): String? = when (raw.trim().lowercase()) {
+        "arm64-v8a", "arm64", "arm64_v8a", "aarch64", "v8", "armv8" -> "arm64-v8a"
+        "armeabi-v7a", "armeabi", "armeabi_v7a", "armv7", "armv7a", "v7", "arm" -> "armeabi-v7a"
+        "x86_64", "x64", "amd64", "x86", "i386", "i686" -> "x86_64"
+        else -> null
+    }
+
+    internal fun assetAbi(name: String): String? {
+        val base = name.substringBeforeLast('.').lowercase()
+        return when {
+            base.endsWith("-arm64-v8a") || base.endsWith("-arm64") || base.endsWith("-v8") -> "arm64-v8a"
+            base.endsWith("-armeabi-v7a") || base.endsWith("-armeabi") || base.endsWith("-armv7") ||
+                base.endsWith("-v7") -> "armeabi-v7a"
+            base.endsWith("-x86_64") || base.endsWith("-x86") -> "x86_64"
+            else -> null
+        }
+    }
+
+    internal fun selectApk(apks: List<Pair<String, String>>, abis: List<String>): Pair<String, String>? {
+        if (apks.isEmpty()) return null
+        for (abi in abis) {
+            val target = canonicalAbi(abi) ?: continue
+            apks.firstOrNull { assetAbi(it.first) == target }?.let { return it }
+        }
+        return apks.firstOrNull { assetAbi(it.first) == null } ?: apks.first()
+    }
+
+    fun parseRelease(json: String, abis: List<String> = emptyList()): ReleaseInfo? {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
         val tag = o.optString("tag_name")
         val version = parseVersion(tag)?.joinToString(".") ?: return null
         val assets = o.optJSONArray("assets") ?: return null
-        var apk = ""
-        var apkName = ""
+        val apks = ArrayList<Pair<String, String>>()
         var sha = ""
         for (i in 0 until assets.length()) {
             val a = assets.optJSONObject(i) ?: continue
             val name = a.optString("name")
             val url = a.optString("browser_download_url")
             when {
-                name.startsWith("framecraft") && name.endsWith(".apk") -> {
-                    apk = url
-                    apkName = name
+                name.startsWith("framecraft") && name.endsWith(".apk") && url.isNotBlank() -> {
+                    apks += name to url
                 }
                 name == "SHA256SUMS" -> sha = url
             }
         }
-        if (apk.isBlank()) return null
+        val picked = selectApk(apks, abis) ?: return null
+        val apkName = picked.first
+        val apk = picked.second
         val body = if (o.isNull("body")) "" else o.optString("body").takeUnless { it == "null" }.orEmpty()
         return ReleaseInfo(
             version = version,
@@ -81,13 +112,13 @@ object AppUpdate {
         )
     }
 
-    fun parseReleases(json: String): List<ReleaseInfo> {
+    fun parseReleases(json: String, abis: List<String> = emptyList()): List<ReleaseInfo> {
         val arr = runCatching { org.json.JSONArray(json) }.getOrNull() ?: return emptyList()
         val out = ArrayList<ReleaseInfo>(arr.length())
         for (i in 0 until arr.length()) {
             val item = arr.optJSONObject(i) ?: continue
             if (item.optBoolean("draft", false)) continue
-            parseRelease(item.toString())?.let { out += it }
+            parseRelease(item.toString(), abis)?.let { out += it }
         }
         out.sortWith(Comparator { a, b -> compareVersions(b.version, a.version) })
         return out
@@ -99,14 +130,14 @@ object AppUpdate {
             .firstOrNull { it.size >= 2 && it[1] == name }
             ?.get(0)
 
-    fun fetchLatest(timeoutMs: Int = 15_000): Result<ReleaseInfo> = runCatching {
+    fun fetchLatest(timeoutMs: Int = 15_000, abis: List<String> = deviceAbis()): Result<ReleaseInfo> = runCatching {
         val body = readText(API, timeoutMs)
-        parseRelease(body) ?: throw IllegalStateException("в релизе нет APK")
+        parseRelease(body, abis) ?: throw IllegalStateException("в релизе нет APK")
     }
 
-    fun fetchReleases(timeoutMs: Int = 15_000): Result<List<ReleaseInfo>> = runCatching {
+    fun fetchReleases(timeoutMs: Int = 15_000, abis: List<String> = deviceAbis()): Result<List<ReleaseInfo>> = runCatching {
         val body = readText(RELEASES_API, timeoutMs)
-        parseReleases(body).ifEmpty { throw IllegalStateException("в релизах нет APK") }
+        parseReleases(body, abis).ifEmpty { throw IllegalStateException("в релизах нет APK") }
     }
 
     fun fetchChecksum(info: ReleaseInfo, timeoutMs: Int = 8_000): String? {

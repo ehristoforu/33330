@@ -136,35 +136,52 @@ jobs:
             ./gradlew assembleDebug --build-cache --parallel --stacktrace
           fi
 
-      - name: Verify universal APK contents
+      - name: Verify split APK contents
         run: |
-          apk="android/app/build/outputs/apk/release/app-release.apk"
-          [[ -f "$apk" ]] || apk="android/app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$apk"
-          entries=$(unzip -Z1 "$apk")
+          if [[ "$HAS_KEYSTORE" == "1" ]]; then
+            dir=release
+            build=release
+          else
+            dir=debug
+            build=debug
+          fi
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f 2>/dev/null | sort | tail -1 || true)
           for abi in arm64-v8a armeabi-v7a x86_64; do
+            apk="android/app/build/outputs/apk/$dir/app-$abi-$build.apk"
+            test -f "$apk" || { echo "missing $apk"; exit 1; }
+            entries=$(unzip -Z1 "$apk")
             for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libframecraft_tgcheck.so libaether.so; do
               if ! grep -qx "lib/$abi/$lib" <<<"$entries"; then
-                echo "APK missing lib/$abi/$lib"
+                echo "APK $apk missing lib/$abi/$lib"
                 exit 1
               fi
             done
+            other=$(grep -E '^lib/[^/]+/' <<<"$entries" | grep -v "^lib/$abi/" || true)
+            if [[ -n "$other" ]]; then
+              echo "APK $apk contains foreign native libraries:"
+              echo "$other" | head -10
+              exit 1
+            fi
+            if [[ -n "$apksigner" ]]; then
+              "$apksigner" verify "$apk"
+            fi
           done
-          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f 2>/dev/null | sort | tail -1 || true)
-          if [[ -n "$apksigner" ]]; then
-            "$apksigner" verify "$apk"
-          fi
 
       - name: Stage release assets
         env:
           VERSION: ${{ inputs.version }}
         run: |
           mkdir -p out
-          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
-            cp android/app/build/outputs/apk/release/app-release.apk out/framecraft-$VERSION.apk
+          if [[ "$HAS_KEYSTORE" == "1" ]]; then
+            dir=release
+            build=release
           else
-            cp android/app/build/outputs/apk/debug/app-debug.apk out/framecraft-$VERSION.apk
+            dir=debug
+            build=debug
           fi
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "android/app/build/outputs/apk/$dir/app-$abi-$build.apk" "out/framecraft-$VERSION-$abi.apk"
+          done
           cp dist/framecraft-server-linux-amd64 out/
           cp dist/framecraft-server-linux-arm64 out/
           cp deploy/install.sh out/
@@ -181,4 +198,4 @@ jobs:
           notes=$(printf '%b' "$NOTES")
           args=(release create "v$VERSION" --title "$VERSION" --notes "$notes")
           [[ "$PRERELEASE" == "true" ]] && args+=(--prerelease)
-          gh "${args[@]}" out/framecraft-$VERSION.apk out/framecraft-server-linux-amd64 out/framecraft-server-linux-arm64 out/install.sh out/SHA256SUMS out/VERSION
+          gh "${args[@]}" out/framecraft-$VERSION-arm64-v8a.apk out/framecraft-$VERSION-armeabi-v7a.apk out/framecraft-$VERSION-x86_64.apk out/framecraft-server-linux-amd64 out/framecraft-server-linux-arm64 out/install.sh out/SHA256SUMS out/VERSION

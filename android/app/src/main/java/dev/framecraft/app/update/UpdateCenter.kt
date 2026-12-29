@@ -115,7 +115,7 @@ object UpdateCenter {
         val appCtx = ctx.applicationContext
         scope.launch {
             try {
-                AppUpdate.fetchReleases().onSuccess { list ->
+                AppUpdate.fetchReleases(abis = AppUpdate.deviceAbis()).onSuccess { list ->
                     applyReleases(appCtx, list, current)
                     _lastCheckedAt.value = System.currentTimeMillis()
                     val sel = _selected.value

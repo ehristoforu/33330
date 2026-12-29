@@ -66,10 +66,16 @@ android {
                 ?: rootProject.file("../VERSION").takeIf { it.exists() }?.readText()?.trim()
                 ?: "0.6.0"
         }
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-        }
         buildConfigField("String", "SLIPNET_CONFIG_ENCRYPTION_KEY", "\"$slipnetConfigKey\"")
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
+        }
     }
 
     buildFeatures {

@@ -140,19 +140,25 @@ jobs:
       - name: Check APK and native library sizes
         working-directory: android
         run: |
-          apk=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
-          test -n "$apk"
-          size=$(stat -c%s "$apk")
-          echo "APK: $apk · $((size / 1048576)) MB"
-          if (( size > 1073741824 )); then echo "APK exceeds 1 GB"; exit 1; fi
-          entries=$(unzip -Z1 "$apk")
           for abi in arm64-v8a armeabi-v7a x86_64; do
+            apk="app/build/outputs/apk/debug/app-$abi-debug.apk"
+            test -f "$apk" || { echo "missing $apk"; exit 1; }
+            size=$(stat -c%s "$apk")
+            echo "APK: $apk · $((size / 1048576)) MB"
+            if (( size > 1073741824 )); then echo "APK exceeds 1 GB"; exit 1; fi
+            entries=$(unzip -Z1 "$apk")
             for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libaether.so; do
               if ! grep -qx "lib/$abi/$lib" <<<"$entries"; then
                 echo "APK missing lib/$abi/$lib"
                 exit 1
               fi
             done
+            other=$(grep -E '^lib/[^/]+/' <<<"$entries" | grep -v "^lib/$abi/" || true)
+            if [[ -n "$other" ]]; then
+              echo "APK $apk contains foreign native libraries:"
+              echo "$other" | head -10
+              exit 1
+            fi
           done
           bad=$(find app/src/main/jniLibs -name '*.so' ! -name 'libframecraft_xray.so' -size +48M -print)
           if [[ -n "$bad" ]]; then echo "native libraries exceed 48 MB:"; echo "$bad"; exit 1; fi
