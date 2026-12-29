@@ -196,8 +196,8 @@ class OpenVpnConfigTest {
         val csv = """
             *vpn_servers
             #HostName,IP,Score,Ping,Speed,CountryLong,CountryShort,NumVpnSessions,Uptime,TotalUsers,TotalTraffic,LogType,Operator,Message,OpenVPN_ConfigData_Base64
-            "vpn1.example","203.0.113.20",100,30,5000000,"Japan","JP",10,100,20,1000,2days,"","operator","",$b64A
-            "vpn2.example","198.51.100.7",50,120,9000000,"United States","US",5,50,10,500,2days,"","operator","",$b64B
+            "vpn1.example","203.0.113.20",100,30,5000000,"Japan","JP",10,100,20,1000,2days,"","operator",$b64A
+            "vpn2.example","198.51.100.7",50,120,9000000,"United States","US",5,50,10,500,2days,"","operator",$b64B
             *
         """.trimIndent()
         val parsed = VpnGateClient.parseCsv(csv)
