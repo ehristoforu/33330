@@ -127,7 +127,7 @@ func buildSIPI1() ([]byte, error) {
 	tag := binary.BigEndian.Uint32(rnd[4:8])
 	callID := fmt.Sprintf("%d@pc33.atlanta.com", binary.BigEndian.Uint32(rnd[0:4]))
 	viaHost := fmt.Sprintf("192.168.%d.%d", 1+int(rnd[0])%254, 2+int(rnd[1])%252)
-	cseq := 10000 + int(binary.BigEndian.Uint16(rnd[2:4])%90000)
+	cseq := 10000 + int(binary.BigEndian.Uint16(rnd[2:4]))%90000
 	text := "OPTIONS sip:" + host + " SIP/2.0\r\n" +
 		"Via: SIP/2.0/UDP " + viaHost + ":5060;branch=z9hG4bK" + branch + "\r\n" +
 		"Max-Forwards: 70\r\n" +
