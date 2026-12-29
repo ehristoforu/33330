@@ -43,6 +43,9 @@ import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
 import dev.framecraft.app.connect.ModeSecrets
+import dev.framecraft.app.connect.OpenVpnEngine
+import dev.framecraft.app.connect.RiseupClient
+import dev.framecraft.app.connect.VpnGateClient
 import dev.framecraft.app.connect.ProtonConfigBuilder
 import dev.framecraft.app.connect.ProtonProbe
 import dev.framecraft.app.connect.ProtonProtocol
@@ -330,6 +333,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     BaseModeCatalog.AUTOWARP -> startDirectMode(cfg, BaseModeCatalog.AUTOWARP)
                     BaseModeCatalog.AETHER -> startAetherMode(cfg)
                     BaseModeCatalog.PROTON -> startProtonMode(cfg)
+                    BaseModeCatalog.RISEUP -> startFreeVpnMode(cfg, BaseModeCatalog.RISEUP)
+                    BaseModeCatalog.VPNGATE -> startFreeVpnMode(cfg, BaseModeCatalog.VPNGATE)
                     BaseModeCatalog.MASQUE -> startMasqueMode(cfg)
                     else -> startBase(cfg)
                 }
@@ -680,7 +685,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     error("Aether: SOCKS не поднялся")
                 }
                 CoreController.updatePipeline(provider = PipelineStepState.OK)
-                val opened = openAetherTun(cfg, port)
+                val opened = openSocksTun(cfg, port, "Aether")
                 if (opened.isFailure) {
                     AetherEngine.stop(launch)
                     aetherLaunch = null
@@ -702,7 +707,13 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
     }
 
-    private fun openAetherTun(cfg: AppConfig, socksPort: Int): Result<Unit> = synchronized(nativeLock) {
+    private fun openSocksTun(
+        cfg: AppConfig,
+        socksPort: Int,
+        title: String,
+        username: String = "",
+        password: String = "",
+    ): Result<Unit> = synchronized(nativeLock) {
         if (tun != null || stopping) {
             return@synchronized Result.failure(
                 if (stopping) DnsRouter.Cancelled() else IllegalStateException("TUN уже открыт"),
@@ -711,7 +722,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         val mtu = BASE_MTU
         val routing = cfg.settings.routing
         val builder = Builder()
-            .setSession("FrameCraft Aether")
+            .setSession("FrameCraft $title")
             .setMtu(mtu)
             .addAddress("198.18.0.1", 32)
         addTunDnsServers(builder, listOf("198.18.0.2"))
@@ -743,7 +754,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         dev.framecraft.app.tor.HevTunnel.ensure(this)
         val rc = runCatching {
             dev.framecraft.app.tor.HevTunnel.nativeStart(
-                dev.framecraft.app.tor.HevTunnel.config(socksPort, mtu),
+                dev.framecraft.app.tor.HevTunnel.config(socksPort, mtu, username, password),
                 fd.fd,
             )
         }.getOrElse { e ->
@@ -756,7 +767,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         hevOn = true
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
-        CoreController.log("[aether] TUN готов · MTU $mtu")
+        CoreController.log("[mode] $title TUN готов · MTU $mtu")
         startTorStats()
         Result.success(Unit)
     }
@@ -996,6 +1007,103 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 CoreController.log("[mode] Proton ошибка: $message")
                 if (!baseStale(session)) fatal("Proton: $message")
+            }
+        }
+    }
+
+    private fun startFreeVpnMode(cfg: dev.framecraft.app.data.AppConfig, modeKey: String) {
+        val riseup = modeKey == BaseModeCatalog.RISEUP
+        val label = if (riseup) "RiseupVPN" else "VPN Gate"
+        val provider = if (riseup) "riseup" else "vpngate"
+        val session = synchronized(this) {
+            baseSession += 1
+            baseWatchSession = baseSession
+            baseSession
+        }
+        thread(name = "framecraft-$modeKey", isDaemon = true) {
+            try {
+                CoreController.markConnecting(label, modeKey, provider)
+                CoreController.beginPipeline(
+                    cfg.settings.connectionPipelineEnabled,
+                    provider = PipelineStepState.RUNNING,
+                    carrier = PipelineStepState.RUNNING,
+                    auth = PipelineStepState.RUNNING,
+                )
+                Telemetry.reset()
+                if (baseStale(session)) return@thread
+                val s = FrameCraftStore(this).load().settings
+                val attempts = if (riseup) {
+                    CoreController.log("[mode] Riseup: загрузка шлюзов")
+                    val cache = RiseupClient.ensure(this)
+                        .getOrElse { error("RiseupVPN: ${it.message ?: "API недоступно"}") }
+                    RiseupClient.attempts(cache, s)
+                } else {
+                    CoreController.log("[mode] VPN Gate: загрузка списка")
+                    val cache = VpnGateClient.ensure(this)
+                        .getOrElse { error("VPN Gate: ${it.message ?: "API недоступно"}") }
+                    VpnGateClient.profiles(cache, s)
+                }
+                if (stopping || baseStale(session)) return@thread
+                if (attempts.isEmpty()) error("$label: нет подходящих серверов")
+                CoreController.log("[mode] $label: кандидатов ${attempts.size}")
+                var selected: OpenVpnEngine.Session? = null
+                var lastError = ""
+                for ((index, attempt) in attempts.withIndex()) {
+                    if (stopping || baseStale(session)) return@thread
+                    CoreController.log("[mode] $label: попытка ${index + 1}/${attempts.size} · ${attempt.label}")
+                    val started = OpenVpnEngine.start(this, attempt) { line ->
+                        val clean = line.trim().take(300)
+                        if (clean.isNotEmpty()) CoreController.log("[mode] $label: $clean")
+                    }
+                    val active = started.getOrElse { error ->
+                        lastError = error.message?.takeIf { it.isNotBlank() } ?: "не запустился"
+                        CoreController.log("[mode] $label: ${attempt.label} · $lastError")
+                        null
+                    }
+                    if (active != null) {
+                        selected = active
+                        break
+                    }
+                }
+                val active = selected ?: error("$label: нет подключения" + if (lastError.isNotBlank()) " · $lastError" else "")
+                if (stopping || baseStale(session)) {
+                    OpenVpnEngine.stop()
+                    return@thread
+                }
+                CoreController.updatePipeline(provider = PipelineStepState.OK)
+                val opened = openSocksTun(cfg, active.socksPort, label, active.username, active.password)
+                if (opened.isFailure) {
+                    OpenVpnEngine.stop()
+                    if (!baseStale(session)) error("$label: ${opened.exceptionOrNull()?.message ?: "TUN не поднялся"}")
+                    return@thread
+                }
+                modeOn = true
+                CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
+                updateNotification("$label подключён")
+                CoreController.log("[mode] $label подключён · SOCKS 127.0.0.1:${active.socksPort}")
+                AutoProbe.run(s, active.socksPort)
+                watchdog?.interrupt()
+                watchdog = thread(name = "framecraft-$modeKey-watch", isDaemon = true) {
+                    while (!stopping && modeOn && !baseStale(session) && hevOn) {
+                        if (!sleepQuietly(3000)) break
+                        if (!OpenVpnEngine.isAlive()) {
+                            if (!stopping && !userStopped) fatal("$label: соединение остановилось")
+                            break
+                        }
+                        val hevAlive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }.getOrDefault(true)
+                        if (!hevAlive) {
+                            if (!stopping && !userStopped) fatal("$label: туннель остановился")
+                            break
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                CoreController.log("[mode] $label ошибка: $message")
+                OpenVpnEngine.stop()
+                if (!baseStale(session) && !stopping && !userStopped) {
+                    fatal(if (message.startsWith(label)) message else "$label: $message")
+                }
             }
         }
     }
@@ -2537,6 +2645,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 scheduleReconnect("сеть: $reason", fast = true)
             } else if (activeMode(s) == BaseModeCatalog.AETHER && (hevOn || aetherLaunch?.process?.isAlive == true)) {
                 scheduleReconnect("сеть: $reason", fast = true)
+            } else if ((activeMode(s) == BaseModeCatalog.RISEUP || activeMode(s) == BaseModeCatalog.VPNGATE) &&
+                (hevOn || OpenVpnEngine.isAlive())
+            ) {
+                scheduleReconnect("сеть: $reason", fast = true)
             }
             return
         }
@@ -2773,6 +2885,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             runCatching { WarpEngine.stopMasque() }
             runCatching { AetherEngine.stop(aetherLaunch) }
             aetherLaunch = null
+            runCatching { OpenVpnEngine.stop() }
             modeOn = false
             masqueSession = false
             modeUnderlyingSystem = false

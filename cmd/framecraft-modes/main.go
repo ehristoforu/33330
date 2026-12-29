@@ -12,12 +12,13 @@ import (
 	"time"
 
 	"github.com/framecraft/framecraft/internal/awgmode"
+	"github.com/framecraft/framecraft/internal/leap"
 	"github.com/framecraft/framecraft/internal/warpscan"
 	"github.com/framecraft/framecraft/internal/wgmode"
 )
 
 func main() {
-	action := flag.String("action", "", "enroll-warp | run-direct | validate | probe-awg | probe-many | scan-warp")
+	action := flag.String("action", "", "enroll-warp | run-direct | validate | probe-awg | probe-many | scan-warp | obfs4-proxy")
 	configPath := flag.String("config", "", "path to json config")
 	tunSock := flag.String("tun-sock", "", "abstract unix socket for tun fd")
 	timeoutMs := flag.Int("timeout-ms", 4200, "probe timeout")
@@ -36,6 +37,8 @@ func main() {
 		err = runProbeMany(*configPath, *timeoutMs)
 	case "scan-warp":
 		err = runScan(*configPath)
+	case "obfs4-proxy":
+		err = runObfs4Proxy(*configPath)
 	default:
 		err = fmt.Errorf("unknown action %q", *action)
 	}
@@ -237,4 +240,34 @@ func runDirect(configPath, tunSock string) error {
 	}
 	defer fd.Close()
 	return awgmode.RunDevice(ctx, fd, cfg, logf)
+}
+
+func runObfs4Proxy(configPath string) error {
+	if configPath == "" {
+		return fmt.Errorf("config required")
+	}
+	raw, err := os.ReadFile(configPath)
+	if err != nil {
+		return err
+	}
+	var cfg leap.Obfs4Config
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return fmt.Errorf("obfs4 config: %w", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	out, err := json.Marshal(struct {
+		OK   bool   `json:"ok"`
+		Addr string `json:"addr"`
+	}{OK: true, Addr: cfg.Listen})
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(out))
+	return leap.RunObfs4Proxy(ctx, cfg, func(format string, args ...any) {
+		fmt.Fprintf(os.Stderr, format+"\n", args...)
+	})
 }

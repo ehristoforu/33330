@@ -28,6 +28,8 @@ object BaseModeCatalog {
     const val AUTOWARP = "autowarp"
     const val AETHER = "aether"
     const val PROTON = "proton"
+    const val RISEUP = "riseup"
+    const val VPNGATE = "vpngate"
     const val MASQUE = "masque"
     const val HYBRID = "hybrid"
     const val AUTO = "auto"
@@ -40,12 +42,16 @@ object BaseModeCatalog {
         ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 или HTTP/2"),
         ModeOption(AETHER, "Aether", "WARP через Aether с выбором страны выхода"),
         ModeOption(PROTON, "Proton", "Бесплатные серверы Proton на 24 часа"),
+        ModeOption(RISEUP, "Riseup", "Бесплатные шлюзы RiseupVPN: OpenVPN и obfs4"),
+        ModeOption(VPNGATE, "VPN Gate", "Публичные шлюзы VPN Gate (OpenVPN)"),
     )
 
     fun normalize(key: String): String = when (key.trim().lowercase()) {
         AUTOWARP, "warp", "awg", "auto-warp", "warp-auto" -> AUTOWARP
         AETHER, "aether-warp" -> AETHER
         PROTON, "protonvpn", "proton-vpn", "proton_vpn" -> PROTON
+        RISEUP, "riseupvpn", "riseup-vpn", "leap" -> RISEUP
+        VPNGATE, "vpn-gate", "vpn gate" -> VPNGATE
         MASQUE -> MASQUE
         HYBRID -> HYBRID
         AUTO -> AUTO
@@ -164,6 +170,34 @@ object BaseModeCatalog {
         PresetOption("awg15", "AWG 1.5"),
         PresetOption("wg", "WireGuard"),
     )
+
+    val riseupTransports = listOf(
+        PresetOption("auto", "Авто"),
+        PresetOption("obfs4", "obfs4"),
+        PresetOption("direct", "Напрямую"),
+    )
+
+    fun normalizeRiseupTransport(key: String): String {
+        val clean = key.trim().lowercase()
+        return if (riseupTransports.any { it.key == clean }) clean else "auto"
+    }
+
+    fun riseupTransportLabel(key: String): String =
+        riseupTransports.firstOrNull { it.key == normalizeRiseupTransport(key) }?.label ?: "Авто"
+
+    val vpngateSorts = listOf(
+        PresetOption("score", "Оценка"),
+        PresetOption("ping", "Задержка"),
+        PresetOption("speed", "Скорость"),
+    )
+
+    fun normalizeVpngateSort(key: String): String {
+        val clean = key.trim().lowercase()
+        return if (vpngateSorts.any { it.key == clean }) clean else "score"
+    }
+
+    fun vpngateSortLabel(key: String): String =
+        vpngateSorts.firstOrNull { it.key == normalizeVpngateSort(key) }?.label ?: "Оценка"
 
     fun normalizeProtonProtocol(key: String): String {
         val clean = key.trim().lowercase()

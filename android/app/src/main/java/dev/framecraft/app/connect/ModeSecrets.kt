@@ -119,6 +119,69 @@ object ModeSecrets {
                 (jmin == 0 || jmax == 0 || jmin <= jmax)
     }
 
+    private const val KEY_RISEUP = "riseup_cache"
+
+    data class RiseupCache(
+        val caPem: String,
+        val clientPem: String,
+        val eipJson: String,
+        val fetchedAtMs: Long,
+    ) {
+        fun isValid(): Boolean = caPem.contains("BEGIN CERTIFICATE") && clientPem.contains("BEGIN CERTIFICATE") &&
+            clientPem.contains("PRIVATE KEY") && eipJson.isNotBlank()
+    }
+
+    fun saveRiseupCache(context: Context, cache: RiseupCache) {
+        val json = JSONObject()
+            .put("caPem", cache.caPem)
+            .put("clientPem", cache.clientPem)
+            .put("eipJson", cache.eipJson)
+            .put("fetchedAtMs", cache.fetchedAtMs)
+        prefs(context).edit().putString(KEY_RISEUP, SecureStore.encrypt(json.toString())).apply()
+    }
+
+    fun loadRiseupCache(context: Context): RiseupCache? {
+        val raw = prefs(context).getString(KEY_RISEUP, null)?.takeIf { it.isNotBlank() } ?: return null
+        val obj = runCatching { JSONObject(SecureStore.decrypt(raw)) }.getOrNull() ?: return null
+        val cache = RiseupCache(
+            caPem = obj.optString("caPem"),
+            clientPem = obj.optString("clientPem"),
+            eipJson = obj.optString("eipJson"),
+            fetchedAtMs = obj.optLong("fetchedAtMs", 0L),
+        )
+        return cache.takeIf { it.isValid() }
+    }
+
+    fun clearRiseupCache(context: Context) {
+        prefs(context).edit().remove(KEY_RISEUP).apply()
+    }
+
+    private const val KEY_VPNGATE = "vpngate_cache"
+
+    data class VpnGateCache(
+        val csv: String,
+        val fetchedAtMs: Long,
+    )
+
+    fun saveVpnGateCache(context: Context, cache: VpnGateCache) {
+        val json = JSONObject()
+            .put("csv", cache.csv)
+            .put("fetchedAtMs", cache.fetchedAtMs)
+        prefs(context).edit().putString(KEY_VPNGATE, SecureStore.encrypt(json.toString())).apply()
+    }
+
+    fun loadVpnGateCache(context: Context): VpnGateCache? {
+        val raw = prefs(context).getString(KEY_VPNGATE, null)?.takeIf { it.isNotBlank() } ?: return null
+        val obj = runCatching { JSONObject(SecureStore.decrypt(raw)) }.getOrNull() ?: return null
+        val csv = obj.optString("csv")
+        if (csv.isBlank()) return null
+        return VpnGateCache(csv = csv, fetchedAtMs = obj.optLong("fetchedAtMs", 0L))
+    }
+
+    fun clearVpnGateCache(context: Context) {
+        prefs(context).edit().remove(KEY_VPNGATE).apply()
+    }
+
     private const val KEY_PROTON = "proton_cache"
 
     fun saveProtonCache(context: Context, cache: ProtonCache) {

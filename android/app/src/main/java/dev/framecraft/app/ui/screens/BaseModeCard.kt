@@ -104,6 +104,7 @@ fun BaseModeCard(
                 listOf(BaseModeCatalog.BASE, BaseModeCatalog.AUTO, BaseModeCatalog.HYBRID),
                 listOf(BaseModeCatalog.AUTOWARP, BaseModeCatalog.MASQUE, BaseModeCatalog.AETHER),
                 listOf(BaseModeCatalog.PROTON),
+                listOf(BaseModeCatalog.RISEUP, BaseModeCatalog.VPNGATE),
             )
             rows.forEach { row ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -174,6 +175,16 @@ fun BaseModeCard(
             BaseModeCatalog.AETHER -> AetherModeSection(settings = settings)
             BaseModeCatalog.PROTON -> ProtonModeSection(
                 vm = vm,
+                settings = settings,
+                running = running,
+                onStatus = onStatus,
+            )
+            BaseModeCatalog.RISEUP -> RiseupModeSection(
+                settings = settings,
+                running = running,
+                onStatus = onStatus,
+            )
+            BaseModeCatalog.VPNGATE -> VpnGateModeSection(
                 settings = settings,
                 running = running,
                 onStatus = onStatus,
@@ -249,6 +260,8 @@ fun BaseModeCard(
         ExpandableSection(visible = expanded) {
             if (mode == BaseModeCatalog.PROTON) {
                 ProtonModeSettings(vm = vm, settings = settings, enabled = !running)
+            } else if (mode == BaseModeCatalog.RISEUP || mode == BaseModeCatalog.VPNGATE) {
+                FreeVpnModeSettings(vm = vm, mode = mode, settings = settings, enabled = !running)
             } else {
                 ModeAdvancedSettings(
                     mode = mode,

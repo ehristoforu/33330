@@ -334,6 +334,8 @@ data class AppSettings(
     val awgJunkPreset: String = "auto",
     val awgI1Preset: String = "auto",
     val warpIpv4Only: Boolean = false,
+    val riseupTransport: String = "auto",
+    val vpngateSort: String = "score",
     val warpBackgroundScan: Boolean = false,
     val baseExitCountries: String = "",
     val baseExitCountriesExclude: Boolean = false,
@@ -542,6 +544,8 @@ data class AppConfig(
             put("awgJunkPreset", settings.awgJunkPreset)
             put("awgI1Preset", settings.awgI1Preset)
             put("warpIpv4Only", settings.warpIpv4Only)
+            put("riseupTransport", settings.riseupTransport)
+            put("vpngateSort", settings.vpngateSort)
             put("warpBackgroundScan", settings.warpBackgroundScan)
             put("baseExitCountries", settings.baseExitCountries)
             put("baseExitCountriesExclude", settings.baseExitCountriesExclude)
@@ -783,6 +787,12 @@ data class AppConfig(
                         if (it in setOf("auto", "off", "compact", "full", "dynamic", "dual-dns", "dual-quic")) it else "auto"
                     },
                     warpIpv4Only = s.optBoolean("warpIpv4Only", false),
+                    riseupTransport = s.optString("riseupTransport", "auto").let {
+                        if (it in setOf("auto", "obfs4", "direct")) it else "auto"
+                    },
+                    vpngateSort = s.optString("vpngateSort", "score").let {
+                        if (it in setOf("score", "ping", "speed")) it else "score"
+                    },
                     warpBackgroundScan = s.optBoolean("warpBackgroundScan", false),
                     baseExitCountries = dev.framecraft.app.connect.BaseExitPolicy.serialize(
                         dev.framecraft.app.connect.BaseExitPolicy.parse(s.optString("baseExitCountries", "")),
