@@ -111,8 +111,8 @@ func TestBuildQuicI1(t *testing.T) {
 	if packet[16]&0xC0 != 0x40 {
 		t.Fatalf("expected two-byte length varint")
 	}
-	if lengthValue != len(packet)-19 {
-		t.Fatalf("length value = %d, want %d", lengthValue, len(packet)-19)
+	if lengthValue != len(packet)-18 {
+		t.Fatalf("length value = %d, want %d", lengthValue, len(packet)-18)
 	}
 	if _, err := buildQuicI1("  "); err == nil {
 		t.Fatalf("empty sni must fail")
