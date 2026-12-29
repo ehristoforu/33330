@@ -61,7 +61,7 @@ func normalize(in []string) []string {
 			if strings.Contains(s, "]:") {
 				out = append(out, s)
 			} else {
-				out = append(out, strings.Trim(s, "[]")+":53")
+				out = append(out, "["+strings.Trim(s, "[]")+"]:53")
 			}
 			continue
 		}
