@@ -5,7 +5,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+
+data class WarpScanProgress(
+    val phase: String,
+    val profile: String,
+    val completed: Int,
+    val total: Int,
+    val found: Int,
+)
 
 data class WarpScanResult(
     val endpoint: String,
@@ -18,29 +27,26 @@ data class WarpScanResult(
 )
 
 object WarpScanner {
-    private const val CONCURRENCY = 64
-    private const val PROBES = 1
-    private const val TIMEOUT_MS = 950
+    private const val CONCURRENCY = 10
+    private const val TIMEOUT_MS = 2000
     private const val PROCESS_TIMEOUT_MS = 48_000L
 
     fun scan(
         context: Context,
         identity: WarpIdentity,
         timeoutMs: Int = TIMEOUT_MS,
-        probes: Int = PROBES,
+        onProgress: (WarpScanProgress) -> Unit = {},
     ): Result<List<WarpScanResult>> = runCatching {
         val bin = WarpEngine.binary(context)
         if (!bin.isFile) error("модуль режимов не установлен")
         if (identity.privateKey.isBlank()) error("нет ключа WARP")
         val seeds = (WarpEndpoints.load(context) + BaseModeCatalog.verifiedEndpoints).distinct()
-        if (seeds.isEmpty()) error("нет точек для проверки")
         val config = JSONObject()
             .put("privateKey", identity.privateKey)
             .put("endpoints", JSONArray(seeds))
             .put("reserved", JSONArray(identity.reserved))
             .put("timeoutMs", timeoutMs)
             .put("concurrency", CONCURRENCY)
-            .put("probes", probes)
         if (identity.peerPublicKey.isNotBlank()) config.put("peerPublicKey", identity.peerPublicKey)
         val dir = File(context.noBackupFilesDir, "modes").apply { mkdirs() }
         val cfg = File(dir, "scan-${System.currentTimeMillis()}.json")
@@ -49,10 +55,31 @@ object WarpScanner {
             val proc = ProcessBuilder(bin.absolutePath, "-action", "scan-warp", "-config", cfg.absolutePath)
                 .redirectErrorStream(false)
                 .start()
-            val outBuf = StringBuilder()
+            val finalRef = AtomicReference<JSONObject?>(null)
             val errBuf = StringBuilder()
             val outReader = thread(name = "framecraft-scan-out", isDaemon = true) {
-                runCatching { outBuf.append(proc.inputStream.bufferedReader().use { it.readText() }) }
+                runCatching {
+                    proc.inputStream.bufferedReader().use { reader ->
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            val trimmed = line.trim()
+                            if (!trimmed.startsWith("{")) continue
+                            val obj = runCatching { JSONObject(trimmed) }.getOrNull() ?: continue
+                            if (obj.optString("type") == "progress") {
+                                val progress = WarpScanProgress(
+                                    phase = obj.optString("phase"),
+                                    profile = obj.optString("profile"),
+                                    completed = obj.optInt("completed", 0),
+                                    total = obj.optInt("total", 0),
+                                    found = obj.optInt("found", 0),
+                                )
+                                runCatching { onProgress(progress) }
+                            } else if (obj.has("ok")) {
+                                finalRef.set(obj)
+                            }
+                        }
+                    }
+                }
             }
             val errReader = thread(name = "framecraft-scan-err", isDaemon = true) {
                 runCatching { errBuf.append(proc.errorStream.bufferedReader().use { it.readText() }) }
@@ -64,10 +91,8 @@ object WarpScanner {
             }
             outReader.join(1500)
             errReader.join(1500)
-            val out = outBuf.toString()
+            val obj = finalRef.get()
             val err = errBuf.toString()
-            val text = out.lines().lastOrNull { it.trim().startsWith("{") } ?: out.trim()
-            val obj = runCatching { JSONObject(text) }.getOrNull()
             if (proc.exitValue() != 0 || obj == null || !obj.optBoolean("ok", false)) {
                 val msg = runCatching { JSONObject(err.trim().lines().last()).optString("error") }.getOrNull()
                     ?: obj?.optString("error").orEmpty()

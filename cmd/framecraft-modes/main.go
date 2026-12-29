@@ -151,6 +151,15 @@ type scanOutput struct {
 	Error   string            `json:"error,omitempty"`
 }
 
+type scanProgress struct {
+	Type      string `json:"type"`
+	Phase     string `json:"phase"`
+	Profile   string `json:"profile,omitempty"`
+	Completed int    `json:"completed"`
+	Total     int    `json:"total"`
+	Found     int    `json:"found"`
+}
+
 func runScan(configPath string) error {
 	if configPath == "" {
 		return fmt.Errorf("config required")
@@ -167,6 +176,19 @@ func runScan(configPath string) error {
 	defer stop()
 	ctx, cancel := context.WithTimeout(sigCtx, 40*time.Second)
 	defer cancel()
+	cfg.Progress = func(progress warpscan.Progress) {
+		line, marshalErr := json.Marshal(scanProgress{
+			Type:      "progress",
+			Phase:     progress.Phase,
+			Profile:   progress.Profile,
+			Completed: progress.Completed,
+			Total:     progress.Total,
+			Found:     progress.Found,
+		})
+		if marshalErr == nil {
+			fmt.Println(string(line))
+		}
+	}
 	results, err := warpscan.Scan(ctx, cfg)
 	if err != nil {
 		return err

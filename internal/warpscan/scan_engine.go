@@ -10,18 +10,22 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/framecraft/framecraft/internal/awgmode"
 )
 
 const (
-	primarySampleCount   = 16
-	extendedSampleCount  = 3
-	hostsPerSubnet       = 4
-	maxVerifyTargets     = 420
-	defaultJunkMinFloor  = 10
-	defaultJunkSpanFloor = 20
+	defaultTunnelJobs   = 10
+	maxTunnelJobs       = 24
+	hostsPerSubnet      = 5
+	portSampleCount     = 12
+	extendedSampleCount = 4
+	i1WorkingThreshold  = 50
+	defaultJunkMinFloor = 10
+	defaultJunkSpanMin  = 20
 )
 
-var warpHostSubnets = []string{
+var wgPoolsV4 = []string{
 	"8.6.112.",
 	"8.34.70.",
 	"8.34.146.",
@@ -31,9 +35,7 @@ var warpHostSubnets = []string{
 	"8.39.214.",
 	"8.47.69.",
 	"162.159.192.",
-	"162.159.193.",
 	"162.159.195.",
-	"162.159.204.",
 	"188.114.96.",
 	"188.114.97.",
 	"188.114.98.",
@@ -50,19 +52,56 @@ var extendedWarpPorts = []int{
 	5956, 7103, 7152, 7156, 7281, 7559, 8319, 8742, 8854, 8886,
 }
 
-var warpStaticHosts = []string{"8.39.125.125", "8.6.112.112"}
+type Progress struct {
+	Phase     string
+	Profile   string
+	Completed int
+	Total     int
+	Found     int
+}
 
-type scanContext struct {
+type Config struct {
+	Candidates    []string       `json:"candidates"`
+	Endpoints     []string       `json:"endpoints"`
+	PrivateKey    string         `json:"privateKey"`
+	PeerPublicKey string         `json:"peerPublicKey,omitempty"`
+	Reserved      []int          `json:"reserved,omitempty"`
+	TimeoutMs     int            `json:"timeoutMs"`
+	Concurrency   int            `json:"concurrency"`
+	Probes        int            `json:"probes"`
+	JunkCount     int            `json:"junkCount"`
+	JunkMin       int            `json:"junkMin"`
+	JunkMax       int            `json:"junkMax"`
+	Progress      func(Progress) `json:"-"`
+}
+
+type scanSettings struct {
 	privateKey    []byte
 	peerPublicKey []byte
 	reserved      [3]byte
 	timeout       time.Duration
-	concurrency   int
-	probes        int
+	extendedWait  time.Duration
+	jobs          int
 	junkCount     int
 	junkMin       int
 	junkMax       int
 	rng           *rand.Rand
+	progress      *progressReporter
+	bestResults   []Result
+}
+
+type progressReporter struct {
+	mu   sync.Mutex
+	emit func(Progress)
+}
+
+func (p *progressReporter) report(phase string, profile string, completed int, total int, found int) {
+	if p == nil || p.emit == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.emit(Progress{Phase: phase, Profile: profile, Completed: completed, Total: total, Found: found})
 }
 
 func Scan(ctx context.Context, cfg Config) ([]Result, error) {
@@ -82,29 +121,30 @@ func Scan(ctx context.Context, cfg Config) ([]Result, error) {
 	if err != nil {
 		seed = 1
 	}
-	sc := &scanContext{
+	rng := rand.New(rand.NewSource(int64(seed)))
+	sc := &scanSettings{
 		privateKey:    privateKey,
 		peerPublicKey: peerPublicKey,
 		reserved:      reservedBytes(cfg.Reserved),
-		timeout:       time.Duration(clamp(cfg.TimeoutMs, defaultTimeoutMs, 100, maxTimeoutMs)) * time.Millisecond,
-		concurrency:   clamp(cfg.Concurrency, 64, 1, maxConcurrency),
-		probes:        clamp(cfg.Probes, 1, 1, maxProbes),
-		rng:           rand.New(rand.NewSource(int64(seed))),
+		timeout:       time.Duration(clamp(cfg.TimeoutMs, 2000, 100, maxTimeoutMs)) * time.Millisecond,
+		jobs:          clamp(cfg.Concurrency, defaultTunnelJobs, 1, maxTunnelJobs),
+		rng:           rng,
+		progress:      &progressReporter{emit: cfg.Progress},
 	}
-	sc.junkCount, sc.junkMin, sc.junkMax = junkParameters(cfg, sc.rng)
+	sc.extendedWait = sc.timeout
+	if sc.extendedWait > 1000*time.Millisecond {
+		sc.extendedWait = 1000 * time.Millisecond
+	}
+	sc.junkCount, sc.junkMin, sc.junkMax = junkParameters(cfg, rng)
 	explicit := uniqueCandidates(cfg.Candidates)
 	if len(explicit) > 0 {
-		return scanExplicit(ctx, sc, explicit), nil
+		return scanExplicit(ctx, cfg, sc, explicit), nil
 	}
-	seeds := uniqueCandidates(cfg.Endpoints)
-	if len(seeds) == 0 {
-		return nil, errors.New("empty candidate list")
-	}
-	hosts := buildHosts(seeds, sc.rng)
+	hosts := buildHosts(cfg.Endpoints, rng)
 	if len(hosts) == 0 {
 		return nil, errors.New("empty candidate list")
 	}
-	return scanWarpscout(ctx, sc, hosts, validEndpoints(seeds)), nil
+	return scanWarpscout(ctx, cfg, sc, hosts), nil
 }
 
 func reservedBytes(raw []int) [3]byte {
@@ -131,15 +171,15 @@ func junkParameters(cfg Config, rng *rand.Rand) (int, int, int) {
 	minimum = clamp(minimum, defaultJunkMinFloor, 0, 1200)
 	maximum := cfg.JunkMax
 	if maximum <= 0 {
-		maximum = minimum + defaultJunkSpanFloor + rng.Intn(81)
+		maximum = minimum + defaultJunkSpanMin + rng.Intn(81)
 	}
-	maximum = clamp(maximum, minimum+defaultJunkSpanFloor, minimum, 1400)
+	maximum = clamp(maximum, minimum+defaultJunkSpanMin, minimum, 1400)
 	return count, minimum, maximum
 }
 
 func buildHosts(endpoints []string, rng *rand.Rand) []string {
 	seen := make(map[string]struct{})
-	out := make([]string, 0, len(warpHostSubnets)*hostsPerSubnet+len(warpStaticHosts))
+	out := make([]string, 0, len(wgPoolsV4)*hostsPerSubnet+len(endpoints))
 	add := func(host string) {
 		if host == "" {
 			return
@@ -150,24 +190,23 @@ func buildHosts(endpoints []string, rng *rand.Rand) []string {
 		seen[host] = struct{}{}
 		out = append(out, host)
 	}
-	for _, endpoint := range endpoints {
-		host, _, ok := splitEndpoint(endpoint)
-		if ok {
-			add(host)
+	for _, prefix := range wgPoolsV4 {
+		bits := make([]int, 256)
+		for i := range bits {
+			bits[i] = i
+		}
+		rng.Shuffle(len(bits), func(i, j int) { bits[i], bits[j] = bits[j], bits[i] })
+		for i := 0; i < hostsPerSubnet && i < len(bits); i++ {
+			add(prefix + strconv.Itoa(bits[i]))
 		}
 	}
-	for _, host := range warpStaticHosts {
-		add(host)
-	}
-	for _, prefix := range warpHostSubnets {
-		used := make(map[int]struct{}, hostsPerSubnet)
-		for len(used) < hostsPerSubnet {
-			octet := 1 + rng.Intn(254)
-			if _, exists := used[octet]; exists {
-				continue
-			}
-			used[octet] = struct{}{}
-			add(prefix + strconv.Itoa(octet))
+	for _, endpoint := range endpoints {
+		host, _, ok := splitEndpoint(endpoint)
+		if !ok {
+			continue
+		}
+		if ip := net.ParseIP(host); ip != nil && ip.To4() != nil {
+			add(host)
 		}
 	}
 	return out
@@ -193,213 +232,234 @@ func splitEndpoint(raw string) (string, int, bool) {
 	return host, port, true
 }
 
-func validEndpoints(raw []string) []string {
-	out := make([]string, 0, len(raw))
-	for _, item := range raw {
-		host, port, ok := splitEndpoint(item)
-		if !ok {
-			continue
-		}
-		out = append(out, net.JoinHostPort(host, strconv.Itoa(port)))
-	}
-	return out
-}
-
-func scanExplicit(ctx context.Context, sc *scanContext, candidates []string) []Result {
-	for _, profile := range defaultI1Profiles() {
+func scanWarpscout(ctx context.Context, cfg Config, sc *scanSettings, hosts []string) []Result {
+	profiles := defaultI1Profiles()
+	var best []Result
+	for _, profile := range profiles {
 		if ctx.Err() != nil {
 			break
 		}
-		i1, err := profile.build()
+		spec, err := profile.build()
 		if err != nil {
 			continue
 		}
-		results := probeTargets(ctx, sc, candidates, i1, sc.probes)
-		if len(results) > 0 {
+		sc.progress.report("mask", profile.name, 0, 0, len(best))
+		tunnels, err := createTunnels(cfg, sc, spec)
+		if err != nil {
+			continue
+		}
+		results := runProfile(ctx, sc, tunnels, hosts, profile.name)
+		closeTunnels(tunnels)
+		if len(results) > len(best) {
+			best = results
+			sc.bestResults = best
+		}
+		if len(results) > 0 && len(results)*100/len(hosts) >= i1WorkingThreshold {
 			return results
 		}
 	}
-	return []Result{}
+	if best == nil {
+		return []Result{}
+	}
+	return best
 }
 
-func scanWarpscout(ctx context.Context, sc *scanContext, hosts []string, seeds []string) []Result {
-	profiles := defaultI1Profiles()
-	for _, profile := range profiles {
-		if ctx.Err() != nil {
-			return []Result{}
-		}
-		i1, err := profile.build()
-		if err != nil {
-			continue
-		}
-		ports := discoverPorts(ctx, sc, hosts, primaryWarpPorts, primarySampleCount, i1)
-		if len(ports) == 0 {
-			continue
-		}
-		results := verifyHosts(ctx, sc, hosts, ports, seeds, i1)
-		if len(results) > 0 {
-			return results
-		}
+func runProfile(ctx context.Context, sc *scanSettings, tunnels []*awgmode.ScanTunnel, hosts []string, profileName string) []Result {
+	port := discoverPort(ctx, sc, tunnels, hosts, primaryWarpPorts, portSampleCount, profileName, sc.timeout)
+	if port == 0 {
+		port = discoverPort(ctx, sc, tunnels, hosts, extendedWarpPorts, extendedSampleCount, profileName, sc.extendedWait)
 	}
-	for _, profile := range profiles {
-		if ctx.Err() != nil {
-			return []Result{}
-		}
-		i1, err := profile.build()
-		if err != nil {
-			continue
-		}
-		ports := discoverPorts(ctx, sc, hosts, extendedWarpPorts, extendedSampleCount, i1)
-		if len(ports) == 0 {
-			continue
-		}
-		results := verifyHosts(ctx, sc, hosts, ports, seeds, i1)
-		if len(results) > 0 {
-			return results
-		}
-	}
-	return []Result{}
-}
-
-func discoverPorts(ctx context.Context, sc *scanContext, hosts []string, ports []int, sampleCount int, i1 []byte) []int {
-	sample := sampleHosts(hosts, sampleCount, sc.rng)
-	if len(sample) == 0 || len(ports) == 0 {
+	if port == 0 {
 		return nil
 	}
-	type portTarget struct {
+	return verifyHosts(ctx, sc, tunnels, hosts, port, profileName)
+}
+
+func createTunnels(cfg Config, sc *scanSettings, spec string) ([]*awgmode.ScanTunnel, error) {
+	peer := strings.TrimSpace(cfg.PeerPublicKey)
+	if peer == "" {
+		peer = defaultPeerPublicKey
+	}
+	base := awgmode.Config{
+		Endpoint:      "127.0.0.1:1",
+		PrivateKey:    strings.TrimSpace(cfg.PrivateKey),
+		PeerPublicKey: peer,
+		Reserved:      cfg.Reserved,
+		AwgStealth:    false,
+		Awg: awgmode.AwgParams{
+			Jc:   sc.junkCount,
+			Jmin: sc.junkMin,
+			Jmax: sc.junkMax,
+			H1:   1,
+			H2:   2,
+			H3:   3,
+			H4:   4,
+			I1:   spec,
+		},
+	}
+	tunnels := make([]*awgmode.ScanTunnel, 0, sc.jobs)
+	for len(tunnels) < sc.jobs {
+		tunnel, err := awgmode.NewScanTunnel(base)
+		if err != nil {
+			break
+		}
+		tunnels = append(tunnels, tunnel)
+	}
+	if len(tunnels) == 0 {
+		return nil, errors.New("no scan tunnels available")
+	}
+	return tunnels, nil
+}
+
+func closeTunnels(tunnels []*awgmode.ScanTunnel) {
+	for _, tunnel := range tunnels {
+		tunnel.Close()
+	}
+}
+
+func discoverPort(ctx context.Context, sc *scanSettings, tunnels []*awgmode.ScanTunnel, hosts []string, ports []int, sampleCount int, profileName string, wait time.Duration) int {
+	sample := sampleHosts(hosts, sampleCount, sc.rng)
+	if len(sample) == 0 || len(ports) == 0 {
+		return 0
+	}
+	type target struct {
 		endpoint string
 		port     int
 	}
-	targets := make([]portTarget, 0, len(sample)*len(ports))
+	targets := make([]target, 0, len(sample)*len(ports))
 	for _, host := range sample {
 		for _, port := range ports {
-			targets = append(targets, portTarget{
+			targets = append(targets, target{
 				endpoint: net.JoinHostPort(host, strconv.Itoa(port)),
 				port:     port,
 			})
 		}
 	}
-	hits := make(chan int, len(targets))
-	sem := make(chan struct{}, sc.concurrency)
-	var wg sync.WaitGroup
-	for _, target := range targets {
-		wg.Add(1)
-		go func(item portTarget) {
-			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-			case <-ctx.Done():
-				return
-			}
-			defer func() { <-sem }()
-			if _, ok := probeEndpoint(
-				ctx,
-				item.endpoint,
-				sc.privateKey,
-				sc.peerPublicKey,
-				sc.reserved,
-				sc.timeout,
-				1,
-				i1,
-				sc.junkCount,
-				sc.junkMin,
-				sc.junkMax,
-			); ok {
-				hits <- item.port
-			}
-		}(target)
-	}
-	go func() {
-		wg.Wait()
-		close(hits)
-	}()
-	found := make(map[int]bool)
-	for port := range hits {
-		found[port] = true
-	}
-	if len(found) == 0 {
-		return nil
-	}
-	open := make([]int, 0, len(found))
-	for _, port := range ports {
-		if found[port] {
-			open = append(open, port)
+	probeCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	sc.progress.report("ports", profileName, 0, len(targets), len(sc.bestResults))
+	var mu sync.Mutex
+	completed := 0
+	winnerPort := 0
+	runTunnelPool(tunnels, len(targets), func(tunnel *awgmode.ScanTunnel, index int) {
+		if probeCtx.Err() != nil {
+			return
 		}
-	}
-	return open
+		target := targets[index]
+		if _, ok := tunnel.Handshake(probeCtx, target.endpoint, wait); ok {
+			mu.Lock()
+			if winnerPort == 0 {
+				winnerPort = target.port
+				cancel()
+			}
+			mu.Unlock()
+			return
+		}
+		if probeCtx.Err() != nil {
+			return
+		}
+		mu.Lock()
+		completed++
+		done := completed
+		mu.Unlock()
+		sc.progress.report("ports", profileName, done, len(targets), len(sc.bestResults))
+	})
+	return winnerPort
 }
 
-func verifyHosts(ctx context.Context, sc *scanContext, hosts []string, ports []int, seeds []string, i1 []byte) []Result {
-	seen := make(map[string]struct{})
-	targets := make([]string, 0, len(hosts)*len(ports)+len(seeds))
-	add := func(endpoint string) {
-		if endpoint == "" {
-			return
-		}
-		if _, exists := seen[endpoint]; exists {
-			return
-		}
-		if len(targets) >= maxVerifyTargets {
-			return
-		}
-		seen[endpoint] = struct{}{}
-		targets = append(targets, endpoint)
-	}
+func verifyHosts(ctx context.Context, sc *scanSettings, tunnels []*awgmode.ScanTunnel, hosts []string, port int, profileName string) []Result {
+	targets := make([]string, 0, len(hosts))
 	for _, host := range hosts {
-		for _, port := range ports {
-			add(net.JoinHostPort(host, strconv.Itoa(port)))
-		}
+		targets = append(targets, net.JoinHostPort(host, strconv.Itoa(port)))
 	}
-	for _, seed := range seeds {
-		add(seed)
-	}
-	return probeTargets(ctx, sc, targets, i1, sc.probes)
-}
-
-func probeTargets(ctx context.Context, sc *scanContext, targets []string, i1 []byte, probes int) []Result {
-	if len(targets) == 0 {
-		return []Result{}
-	}
+	sc.progress.report("verify", profileName, 0, len(targets), 0)
 	results := make(chan Result, len(targets))
-	sem := make(chan struct{}, sc.concurrency)
-	var wg sync.WaitGroup
-	for _, endpoint := range targets {
-		wg.Add(1)
-		go func(item string) {
-			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-			case <-ctx.Done():
-				return
-			}
-			defer func() { <-sem }()
-			if result, ok := probeEndpoint(
-				ctx,
-				item,
-				sc.privateKey,
-				sc.peerPublicKey,
-				sc.reserved,
-				sc.timeout,
-				probes,
-				i1,
-				sc.junkCount,
-				sc.junkMin,
-				sc.junkMax,
-			); ok {
+	var mu sync.Mutex
+	completed := 0
+	found := 0
+	runTunnelPool(tunnels, len(targets), func(tunnel *awgmode.ScanTunnel, index int) {
+		if ctx.Err() != nil {
+			return
+		}
+		endpoint := targets[index]
+		if elapsed, ok := tunnel.Handshake(ctx, endpoint, sc.timeout); ok {
+			if result, valid := resultFromEndpoint(endpoint, elapsed); valid {
 				results <- result
+				mu.Lock()
+				found++
+				mu.Unlock()
 			}
-		}(endpoint)
-	}
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		mu.Lock()
+		completed++
+		done := completed
+		hits := found
+		mu.Unlock()
+		sc.progress.report("verify", profileName, done, len(targets), hits)
+	})
+	close(results)
 	out := make([]Result, 0, len(targets))
 	for result := range results {
 		out = append(out, result)
 	}
 	sortResults(out)
 	return out
+}
+
+func resultFromEndpoint(endpoint string, elapsed time.Duration) (Result, bool) {
+	host, portRaw, err := net.SplitHostPort(endpoint)
+	if err != nil {
+		return Result{}, false
+	}
+	port, err := strconv.Atoi(portRaw)
+	if err != nil || port < 1 || port > 65535 {
+		return Result{}, false
+	}
+	rtt := elapsed.Milliseconds()
+	if rtt < 1 {
+		rtt = 1
+	}
+	return Result{
+		Endpoint:    net.JoinHostPort(host, portRaw),
+		Host:        host,
+		Port:        port,
+		AvgRttMs:    rtt,
+		MinRttMs:    rtt,
+		LossPercent: 0,
+		Responses:   1,
+		Probes:      1,
+		Cookie:      false,
+	}, true
+}
+
+func runTunnelPool(tunnels []*awgmode.ScanTunnel, n int, fn func(tunnel *awgmode.ScanTunnel, index int)) {
+	if n <= 0 || len(tunnels) == 0 {
+		return
+	}
+	workers := len(tunnels)
+	if workers > n {
+		workers = n
+	}
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		tunnel := tunnels[i]
+		wg.Add(1)
+		go func(tunnel *awgmode.ScanTunnel) {
+			defer wg.Done()
+			for index := range jobs {
+				fn(tunnel, index)
+			}
+		}(tunnel)
+	}
+	for i := 0; i < n; i++ {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
 }
 
 func sortResults(results []Result) {
@@ -415,7 +475,7 @@ func sortResults(results []Result) {
 }
 
 func sampleHosts(hosts []string, count int, rng *rand.Rand) []string {
-	if len(hosts) <= count {
+	if count <= 0 || count >= len(hosts) {
 		return append([]string(nil), hosts...)
 	}
 	indices := rng.Perm(len(hosts))[:count]
@@ -424,4 +484,62 @@ func sampleHosts(hosts []string, count int, rng *rand.Rand) []string {
 		out = append(out, hosts[index])
 	}
 	return out
+}
+
+func scanExplicit(ctx context.Context, cfg Config, sc *scanSettings, candidates []string) []Result {
+	timeout := time.Duration(clamp(cfg.TimeoutMs, 700, 100, maxTimeoutMs)) * time.Millisecond
+	junkCount, junkMin, junkMax := sc.junkCount, sc.junkMin, sc.junkMax
+	for _, profile := range defaultI1Profiles() {
+		if ctx.Err() != nil {
+			break
+		}
+		spec, err := profile.build()
+		if err != nil {
+			continue
+		}
+		i1 := specBytes(spec)
+		results := make(chan Result, len(candidates))
+		sem := make(chan struct{}, clamp(cfg.Concurrency, 64, 1, maxConcurrency))
+		var wg sync.WaitGroup
+		for _, endpoint := range candidates {
+			wg.Add(1)
+			go func(item string) {
+				defer wg.Done()
+				select {
+				case sem <- struct{}{}:
+				case <-ctx.Done():
+					return
+				}
+				defer func() { <-sem }()
+				if result, ok := probeEndpoint(
+					ctx,
+					item,
+					sc.privateKey,
+					sc.peerPublicKey,
+					sc.reserved,
+					timeout,
+					clamp(cfg.Probes, 1, 1, maxProbes),
+					i1,
+					junkCount,
+					junkMin,
+					junkMax,
+				); ok {
+					results <- result
+				}
+			}(endpoint)
+		}
+		go func() {
+			wg.Wait()
+			close(results)
+		}()
+		out := make([]Result, 0, len(candidates))
+		for result := range results {
+			out = append(out, result)
+		}
+		if len(out) > 0 {
+			sortResults(out)
+			return out
+		}
+	}
+	return []Result{}
 }

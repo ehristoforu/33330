@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +20,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.os.Handler
+import android.os.Looper
 import com.mirrly.tgproxy.service.masque.MasqueNativeEngine
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.connect.BaseModeCatalog
@@ -58,6 +61,12 @@ fun BaseModeCard(
     var scannedCount by remember { mutableStateOf(0) }
     var scannedBest by remember { mutableStateOf("") }
     var scannedRtt by remember { mutableStateOf(0L) }
+    var scanPhase by remember { mutableStateOf("") }
+    var scanProfile by remember { mutableStateOf("") }
+    var scanCompleted by remember { mutableStateOf(0) }
+    var scanTotal by remember { mutableStateOf(0) }
+    var scanFound by remember { mutableStateOf(0) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var masqueIdentity by remember { mutableStateOf<String?>(null) }
     var awgProfile by remember { mutableStateOf<ParsedVpnConfig?>(null) }
     val scope = rememberCoroutineScope()
@@ -175,6 +184,34 @@ fun BaseModeCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (scanBusy) {
+                    if (scanTotal > 0) {
+                        LinearProgressIndicator(
+                            progress = { (scanCompleted.toFloat() / scanTotal.toFloat()).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    val phaseLabel = when (scanPhase) {
+                        "mask" -> "Подбор маски I1"
+                        "ports" -> "Поиск портов"
+                        "verify" -> "Проверка точек"
+                        else -> "Сканирование"
+                    }
+                    Text(
+                        buildString {
+                            append(phaseLabel)
+                            if (scanPhase == "mask" && scanProfile.isNotBlank()) append(" · $scanProfile")
+                            if (scanTotal > 0) append(" · $scanCompleted / $scanTotal")
+                            if (scanFound > 0) append(" · найдено $scanFound")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 AppSecondaryButton(
                     text = when {
                         scanBusy -> "Сканирование…"
@@ -187,10 +224,29 @@ fun BaseModeCard(
                             onStatus("WARP: сначала получите ключ")
                         } else if (!scanBusy) {
                             scanBusy = true
+                            scanPhase = ""
+                            scanProfile = ""
+                            scanCompleted = 0
+                            scanTotal = 0
+                            scanFound = 0
                             onStatus("WARP: проверка точек…")
                             scope.launch {
-                                val result = withContext(Dispatchers.IO) { WarpScanner.scan(ctx, identity) }
+                                val result = withContext(Dispatchers.IO) {
+                                    WarpScanner.scan(ctx, identity) { progress ->
+                                        mainHandler.post {
+                                            scanPhase = progress.phase
+                                            scanProfile = progress.profile
+                                            scanCompleted = progress.completed
+                                            scanTotal = progress.total
+                                            scanFound = progress.found
+                                        }
+                                    }
+                                }
                                 scanBusy = false
+                                scanPhase = ""
+                                scanProfile = ""
+                                scanCompleted = 0
+                                scanTotal = 0
                                 result.fold(
                                     onSuccess = { found ->
                                         val stored = WarpEndpoints.load(ctx)

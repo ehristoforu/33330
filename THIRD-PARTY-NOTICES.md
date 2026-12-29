@@ -332,6 +332,9 @@ CottenDNS (tajirax). Исходники и лицензии, скопирова�
 - **wintun** в составе submodule hev-socks5-tunnel распространяется по
   отдельной лицензии на prebuilt binaries (`third-part/wintun/LICENSE.txt`),
   которая не является MIT/BSD; на Android бинарники wintun не используются.
+- **warpscout** (https://github.com/vernette/warpscout) — MIT License,
+  Copyright (c) 2026 Nikita S.; схема сканирования WARP-эндпоинтов и
+  тестовый I1-пакет адаптированы для FrameCraft.
 - **Данные внешних коллекций мостов** загружаются по сети и не входят в APK;
   для `scriptzteam/Tor-Bridges-Collector-v2` лицензия в репозитории не
   указана, для `igareck/vpn-configs-for-russia` действует GPL-3.0.

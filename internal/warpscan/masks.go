@@ -6,55 +6,69 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
-var quicCloudflareDomains = []string{
-	"cdnjs.cloudflare.com",
-	"speed.cloudflare.com",
-	"about.gitlab.com",
-	"osu.ppy.sh",
-	"code.blender.org",
+var i1Hosts = []string{
 	"www.apple.com",
 	"www.google.com",
 	"www.microsoft.com",
 	"cdn.jsdelivr.net",
 }
 
-var quicNeutralDomains = []string{
-	"ozon.ru",
-	"yandex.ru",
-	"vk.ru",
-	"mail.ru",
-	"gosuslugi.ru",
-	"dzen.ru",
-	"wildberries.ru",
-	"avito.ru",
-	"dnevnik.ru",
-	"rzd.ru",
-	"kinopoisk.ru",
-	"sberbank.ru",
-}
-
 type i1Profile struct {
 	name  string
-	build func() ([]byte, error)
+	build func() (string, error)
 }
 
 func defaultI1Profiles() []i1Profile {
 	return []i1Profile{
-		{name: "quic-cloudflare", build: func() ([]byte, error) { return buildQuicI1(pickSNI(quicCloudflareDomains)) }},
-		{name: "quic-neutral", build: func() ([]byte, error) { return buildQuicI1(pickSNI(quicNeutralDomains)) }},
-		{name: "dns", build: buildDNSI1},
-		{name: "sip", build: buildSIPI1},
-		{name: "stun", build: buildSTUNI1},
+		{name: "default", build: func() (string, error) { return "<b 0x" + warpscoutStaticI1Hex + ">", nil }},
+		{name: "dns", build: buildDNSI1Spec},
+		{name: "quic", build: buildQuicI1Spec},
+		{name: "sip", build: buildSIPI1Spec},
+		{name: "stun", build: buildSTUNI1Spec},
 	}
 }
 
-func pickSNI(pool []string) string {
-	if len(pool) == 0 {
-		return ""
+func buildSpec(packet []byte, err error) (string, error) {
+	if err != nil {
+		return "", err
 	}
-	return pool[randomIndex(len(pool))]
+	if len(packet) == 0 {
+		return "", fmt.Errorf("empty i1 packet")
+	}
+	return "<b 0x" + hex.EncodeToString(packet) + ">", nil
+}
+
+func buildQuicI1Spec() (string, error) {
+	return buildSpec(buildQuicI1(pickHost()))
+}
+
+func buildDNSI1Spec() (string, error) {
+	return buildSpec(buildDNSI1())
+}
+
+func buildSIPI1Spec() (string, error) {
+	return buildSpec(buildSIPI1())
+}
+
+func buildSTUNI1Spec() (string, error) {
+	return buildSpec(buildSTUNI1())
+}
+
+func specBytes(spec string) []byte {
+	clean := strings.TrimSpace(spec)
+	if strings.HasPrefix(clean, "<b 0x") && strings.HasSuffix(clean, ">") {
+		if raw, err := hex.DecodeString(clean[5 : len(clean)-1]); err == nil {
+			return raw
+		}
+	}
+	return []byte(clean)
+}
+
+func pickHost() string {
+	return i1Hosts[randomIndex(len(i1Hosts))]
 }
 
 func randomIndex(n int) int {
@@ -69,7 +83,7 @@ func randomIndex(n int) int {
 }
 
 func buildDNSI1() ([]byte, error) {
-	domain := pickSNI(quicCloudflareDomains)
+	domain := pickHost()
 	qname, err := dnsQName(domain)
 	if err != nil {
 		return nil, err
@@ -118,7 +132,7 @@ func dnsQName(domain string) ([]byte, error) {
 }
 
 func buildSIPI1() ([]byte, error) {
-	host := pickSNI(quicCloudflareDomains)
+	host := pickHost()
 	var rnd [8]byte
 	if _, err := rand.Read(rnd[:]); err != nil {
 		return nil, err
