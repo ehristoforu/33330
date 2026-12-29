@@ -101,9 +101,7 @@ internal fun ModeAdvancedSettings(
                 )
             }
         }
-        if (mode == BaseModeCatalog.AUTOWARP || mode == BaseModeCatalog.HYBRID ||
-            mode == BaseModeCatalog.MASQUE || mode == BaseModeCatalog.PROTON
-        ) {
+        if (mode != BaseModeCatalog.BASE && mode != BaseModeCatalog.AUTO && mode != BaseModeCatalog.AETHER) {
             ModeSectionLabel("Точка входа")
             val endpoints = if (mode == BaseModeCatalog.MASQUE) {
                 BaseModeCatalog.endpoints.filter { it.key == "auto" || it.key == "custom" }

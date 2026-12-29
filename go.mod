@@ -20,23 +20,6 @@ require (
 )
 
 require (
-	0xacab.org/leap/obfsvpn v1.5.1
-	filippo.io/edwards25519 v1.1.0 // indirect
-	github.com/dchest/siphash v1.2.3 // indirect
-	github.com/klauspost/cpuid/v2 v2.2.9 // indirect
-	github.com/klauspost/reedsolomon v1.12.4 // indirect
-	github.com/pkg/errors v0.9.1 // indirect
-	github.com/quic-go/quic-go v0.55.0 // indirect
-	github.com/templexxx/cpu v0.1.1 // indirect
-	github.com/templexxx/xorsimd v0.4.3 // indirect
-	github.com/tjfoc/gmsm v1.4.1 // indirect
-	github.com/xtaci/kcp-go/v5 v5.6.18 // indirect
-	gitlab.com/yawning/edwards25519-extra v0.0.0-20231005122941-2149dcafc266 // indirect
-	gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/goptlib v1.6.0 // indirect
-	gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird v0.0.0-20260115133752-0b10edbb61e0 // indirect
-)
-
-require (
 	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261116
 	github.com/andybalholm/brotli v1.2.0 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect

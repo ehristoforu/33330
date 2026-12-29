@@ -169,12 +169,7 @@ fun StatusStrip(
             val t = tor.transport.ifBlank { "Авто" }
             "Tor · $t" + if (tor.bridgeCount > 0) " (${tor.bridgeCount})" else ""
         }
-        isBase -> when (BaseModeCatalog.normalize(baseMode)) {
-            BaseModeCatalog.AETHER -> "Base · Aether"
-            BaseModeCatalog.RISEUP -> "Base · RiseupVPN"
-            BaseModeCatalog.VPNGATE -> "Base · VPN Gate"
-            else -> "Base · локальный профиль"
-        }
+        isBase -> if (BaseModeCatalog.normalize(baseMode) == BaseModeCatalog.AETHER) "Base · Aether" else "Base · локальный профиль"
         isRay -> "Ray · " + core.activeProvider.ifBlank { "Авто" }
         isDns -> "DNS · туннель"
         else -> {

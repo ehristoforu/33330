@@ -277,8 +277,6 @@ CottenDNS (tajirax). Исходники и лицензии, скопирова�
 | [github.com/pion/srtp/v3](https://pkg.go.dev/github.com/pion/srtp/v3) | v3.1.3 | MIT |
 | [github.com/pion/stun/v4](https://pkg.go.dev/github.com/pion/stun/v4) | v4.0.1 | MIT |
 | [github.com/wlynxg/anet](https://pkg.go.dev/github.com/wlynxg/anet) | v0.0.5 | BSD-3-Clause |
-| [0xacab.org/leap/obfsvpn](https://pkg.go.dev/0xacab.org/leap/obfsvpn) | v1.5.1 | BSD-2-Clause |
-| [gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird](https://pkg.go.dev/gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird) | v0.0.0-20260115133752-0b10edbb61e0 | BSD-2-Clause; GPL-3.0 (отдельные файлы) |
 | [golang.org/x/net](https://pkg.go.dev/golang.org/x/net) | v0.50.0 | BSD-3-Clause |
 | [golang.org/x/time](https://pkg.go.dev/golang.org/x/time) | v0.14.0 | BSD-3-Clause |
 | [golang.zx2c4.com/wintun](https://pkg.go.dev/golang.zx2c4.com/wintun) | v0.0.0-20230126152724-0fa3db229ce2 | MIT |
