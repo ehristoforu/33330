@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -259,15 +261,21 @@ func runObfs4Proxy(configPath string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	out, err := json.Marshal(struct {
-		OK   bool   `json:"ok"`
-		Addr string `json:"addr"`
-	}{OK: true, Addr: cfg.Listen})
-	if err != nil {
-		return err
-	}
-	fmt.Println(string(out))
+	var readyOnce sync.Once
 	return leap.RunObfs4Proxy(ctx, cfg, func(format string, args ...any) {
-		fmt.Fprintf(os.Stderr, format+"\n", args...)
+		line := fmt.Sprintf(format, args...)
+		fmt.Fprintln(os.Stderr, line)
+		if !strings.Contains(line, "RUNNING") || !strings.Contains(line, "Update state") {
+			return
+		}
+		readyOnce.Do(func() {
+			out, err := json.Marshal(struct {
+				OK   bool   `json:"ok"`
+				Addr string `json:"addr"`
+			}{OK: true, Addr: cfg.Listen})
+			if err == nil {
+				fmt.Println(string(out))
+			}
+		})
 	})
 }

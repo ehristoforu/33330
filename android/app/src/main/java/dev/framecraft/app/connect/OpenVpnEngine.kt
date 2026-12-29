@@ -129,7 +129,7 @@ object OpenVpnEngine {
                 }
             }
         }
-        if (!ready.await(4, TimeUnit.SECONDS) || !ok.get() || !proc.isAlive) {
+        if (!ready.await(20, TimeUnit.SECONDS) || !ok.get() || !proc.isAlive) {
             stopProcess(proc)
             runCatching { cfg.delete() }
             error("obfs4-прокси не запустился")
