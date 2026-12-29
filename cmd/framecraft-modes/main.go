@@ -163,8 +163,10 @@ func runScan(configPath string) error {
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return fmt.Errorf("scan-warp config: %w", err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx, cancel := context.WithTimeout(sigCtx, 40*time.Second)
+	defer cancel()
 	results, err := warpscan.Scan(ctx, cfg)
 	if err != nil {
 		return err

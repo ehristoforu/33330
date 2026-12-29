@@ -25,34 +25,6 @@ var quicInitialSalt = []byte{
 	0x9a, 0xe6, 0xa4, 0xc8, 0x0c, 0xad, 0xcc, 0xbb, 0x7f, 0x0a,
 }
 
-var quicSNIDomains = []string{
-	"cdnjs.cloudflare.com",
-	"speed.cloudflare.com",
-	"about.gitlab.com",
-	"osu.ppy.sh",
-	"code.blender.org",
-	"ozon.ru",
-	"yandex.ru",
-	"vk.ru",
-	"mail.ru",
-	"gosuslugi.ru",
-	"dzen.ru",
-	"wildberries.ru",
-	"avito.ru",
-	"www.apple.com",
-	"www.google.com",
-	"www.microsoft.com",
-	"cdn.jsdelivr.net",
-}
-
-func randomSNI() string {
-	var raw [4]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return quicSNIDomains[0]
-	}
-	return quicSNIDomains[int(binary.LittleEndian.Uint32(raw[:]))%len(quicSNIDomains)]
-}
-
 func buildQuicI1(sni string) ([]byte, error) {
 	sni = strings.TrimSpace(sni)
 	if sni == "" {

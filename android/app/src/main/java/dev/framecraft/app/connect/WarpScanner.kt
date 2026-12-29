@@ -18,31 +18,29 @@ data class WarpScanResult(
 )
 
 object WarpScanner {
-    private const val CONCURRENCY = 56
-    private const val PROBES = 2
+    private const val CONCURRENCY = 64
+    private const val PROBES = 1
     private const val TIMEOUT_MS = 950
+    private const val PROCESS_TIMEOUT_MS = 48_000L
 
     fun scan(
         context: Context,
         identity: WarpIdentity,
-        count: Int = 56,
         timeoutMs: Int = TIMEOUT_MS,
         probes: Int = PROBES,
     ): Result<List<WarpScanResult>> = runCatching {
         val bin = WarpEngine.binary(context)
         if (!bin.isFile) error("модуль режимов не установлен")
         if (identity.privateKey.isBlank()) error("нет ключа WARP")
-        val candidates = WarpEndpoints.scanCandidates(context, count)
-        if (candidates.isEmpty()) error("нет точек для проверки")
+        val seeds = (WarpEndpoints.load(context) + BaseModeCatalog.verifiedEndpoints).distinct()
+        if (seeds.isEmpty()) error("нет точек для проверки")
         val config = JSONObject()
-            .put("candidates", JSONArray(candidates))
             .put("privateKey", identity.privateKey)
+            .put("endpoints", JSONArray(seeds))
+            .put("reserved", JSONArray(identity.reserved))
             .put("timeoutMs", timeoutMs)
             .put("concurrency", CONCURRENCY)
             .put("probes", probes)
-            .put("junkCount", 4)
-            .put("junkMin", 10)
-            .put("junkMax", 50)
         if (identity.peerPublicKey.isNotBlank()) config.put("peerPublicKey", identity.peerPublicKey)
         val dir = File(context.noBackupFilesDir, "modes").apply { mkdirs() }
         val cfg = File(dir, "scan-${System.currentTimeMillis()}.json")
@@ -59,9 +57,7 @@ object WarpScanner {
             val errReader = thread(name = "framecraft-scan-err", isDaemon = true) {
                 runCatching { errBuf.append(proc.errorStream.bufferedReader().use { it.readText() }) }
             }
-            val batches = (candidates.size + CONCURRENCY - 1) / CONCURRENCY
-            val waitMs = (timeoutMs + 100L) * probes.coerceAtLeast(1) * batches.coerceAtLeast(1) + 5000L
-            if (!proc.waitFor(waitMs.coerceAtMost(45_000L), TimeUnit.MILLISECONDS)) {
+            if (!proc.waitFor(PROCESS_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 proc.destroyForcibly()
                 proc.waitFor(1000, TimeUnit.MILLISECONDS)
                 error("истекло время сканирования")

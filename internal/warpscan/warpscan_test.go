@@ -119,6 +119,56 @@ func TestBuildQuicI1(t *testing.T) {
 	}
 }
 
+func TestBuildInitiationReserved(t *testing.T) {
+	privateKey := testPrivateKey()
+	peerPublic := testPublicKey(t)
+	ephemeral := make([]byte, 32)
+	for i := range ephemeral {
+		ephemeral[i] = byte(17 + i)
+	}
+	reserved := [3]byte{108, 125, 1}
+	message, err := buildInitiationWithReserved(privateKey, peerPublic, ephemeral, 0x55667788, reserved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if message[1] != reserved[0] || message[2] != reserved[1] || message[3] != reserved[2] {
+		t.Fatalf("reserved bytes not applied: % x", message[0:4])
+	}
+	macKey := hashParts(labelMac1, peerPublic)
+	wantMac1, err := keyedHash128(macKey[:], message[:116])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 16; i++ {
+		if message[116+i] != wantMac1[i] {
+			t.Fatalf("mac1 mismatch at %d", i)
+		}
+	}
+	response := make([]byte, responseSize)
+	response[0] = messageTypeResponse
+	response[1], response[2], response[3] = reserved[0], reserved[1], reserved[2]
+	binary.LittleEndian.PutUint32(response[8:12], 0x55667788)
+	if matched, cookie := matchResponse(response, 0x55667788); !matched || cookie {
+		t.Fatalf("response with reserved bytes not matched")
+	}
+}
+
+func TestI1ProfilesBuild(t *testing.T) {
+	profiles := defaultI1Profiles()
+	if len(profiles) < 4 {
+		t.Fatalf("profiles = %d, want at least 4", len(profiles))
+	}
+	for _, profile := range profiles {
+		packet, err := profile.build()
+		if err != nil {
+			t.Fatalf("%s: %v", profile.name, err)
+		}
+		if len(packet) < 16 {
+			t.Fatalf("%s: packet too short: %d", profile.name, len(packet))
+		}
+	}
+}
+
 func TestScanLocalEndpoint(t *testing.T) {
 	server, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
 	if err != nil {

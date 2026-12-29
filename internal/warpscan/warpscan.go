@@ -6,14 +6,11 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"hash"
 	"net"
-	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"golang.org/x/crypto/blake2s"
@@ -44,8 +41,10 @@ var (
 
 type Config struct {
 	Candidates    []string `json:"candidates"`
+	Endpoints     []string `json:"endpoints"`
 	PrivateKey    string   `json:"privateKey"`
 	PeerPublicKey string   `json:"peerPublicKey,omitempty"`
+	Reserved      []int    `json:"reserved,omitempty"`
 	TimeoutMs     int      `json:"timeoutMs"`
 	Concurrency   int      `json:"concurrency"`
 	Probes        int      `json:"probes"`
@@ -66,79 +65,12 @@ type Result struct {
 	Cookie      bool   `json:"cookie"`
 }
 
-func Scan(ctx context.Context, cfg Config) ([]Result, error) {
-	privateKey, err := decodeKey(cfg.PrivateKey, "privateKey")
-	if err != nil {
-		return nil, err
-	}
-	peerRaw := strings.TrimSpace(cfg.PeerPublicKey)
-	if peerRaw == "" {
-		peerRaw = defaultPeerPublicKey
-	}
-	peerPublicKey, err := decodeKey(peerRaw, "peerPublicKey")
-	if err != nil {
-		return nil, err
-	}
-	candidates := uniqueCandidates(cfg.Candidates)
-	if len(candidates) == 0 {
-		return nil, errors.New("empty candidate list")
-	}
-	timeout := time.Duration(clamp(cfg.TimeoutMs, defaultTimeoutMs, 100, maxTimeoutMs)) * time.Millisecond
-	concurrency := clamp(cfg.Concurrency, 48, 1, maxConcurrency)
-	if concurrency > len(candidates) {
-		concurrency = len(candidates)
-	}
-	probes := clamp(cfg.Probes, 2, 1, maxProbes)
-	junkCount := clamp(cfg.JunkCount, 0, 0, 32)
-	junkMin := clamp(cfg.JunkMin, 0, 0, 1200)
-	junkMax := clamp(cfg.JunkMax, junkMin, junkMin, 1400)
-	sem := make(chan struct{}, concurrency)
-	results := make(chan Result, len(candidates))
-	var wg sync.WaitGroup
-	for _, candidate := range candidates {
-		wg.Add(1)
-		go func(endpoint string) {
-			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-			case <-ctx.Done():
-				return
-			}
-			defer func() { <-sem }()
-			i1, _ := buildQuicI1(randomSNI())
-			if result, ok := probeEndpoint(ctx, endpoint, privateKey, peerPublicKey, timeout, probes, i1, junkCount, junkMin, junkMax); ok {
-				results <- result
-			}
-		}(candidate)
-	}
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-	out := make([]Result, 0, len(candidates))
-	for result := range results {
-		out = append(out, result)
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].LossPercent != out[j].LossPercent {
-			return out[i].LossPercent < out[j].LossPercent
-		}
-		if out[i].AvgRttMs != out[j].AvgRttMs {
-			return out[i].AvgRttMs < out[j].AvgRttMs
-		}
-		return out[i].Endpoint < out[j].Endpoint
-	})
-	return out, nil
-}
-
 func probeEndpoint(
 	ctx context.Context,
 	endpoint string,
 	privateKey []byte,
 	peerPublicKey []byte,
+	reserved [3]byte,
 	timeout time.Duration,
 	probes int,
 	i1 []byte,
@@ -171,13 +103,6 @@ func probeEndpoint(
 	if junkCount > 0 {
 		sendJunk(conn, junkCount, junkMin, junkMax)
 	}
-	if len(i1) > 0 || junkCount > 0 {
-		select {
-		case <-ctx.Done():
-			return Result{}, false
-		case <-time.After(12 * time.Millisecond):
-		}
-	}
 	var totalRtt int64
 	var minRtt int64
 	responses := 0
@@ -191,7 +116,7 @@ func probeEndpoint(
 		if err != nil {
 			break
 		}
-		message, err := buildInitiation(privateKey, peerPublicKey, senderIndex)
+		message, err := buildInitiation(privateKey, peerPublicKey, senderIndex, reserved)
 		if err != nil {
 			break
 		}
@@ -244,14 +169,13 @@ func matchResponse(packet []byte, senderIndex uint32) (bool, bool) {
 	if len(packet) < 4 {
 		return false, false
 	}
-	kind := binary.LittleEndian.Uint32(packet[:4])
 	switch {
-	case kind == messageTypeResponse && len(packet) >= responseSize:
+	case packet[0] == messageTypeResponse && len(packet) >= responseSize:
 		if binary.LittleEndian.Uint32(packet[8:12]) != senderIndex {
 			return false, false
 		}
 		return true, false
-	case kind == messageTypeCookie && len(packet) >= cookieSize:
+	case packet[0] == messageTypeCookie && len(packet) >= cookieSize:
 		if binary.LittleEndian.Uint32(packet[4:8]) != senderIndex {
 			return false, false
 		}
@@ -283,15 +207,19 @@ func sendJunk(conn net.Conn, count int, minSize int, maxSize int) {
 	}
 }
 
-func buildInitiation(privateKey []byte, peerPublicKey []byte, senderIndex uint32) ([]byte, error) {
+func buildInitiation(privateKey []byte, peerPublicKey []byte, senderIndex uint32, reserved [3]byte) ([]byte, error) {
 	ephemeralPrivate := make([]byte, 32)
 	if _, err := rand.Read(ephemeralPrivate); err != nil {
 		return nil, err
 	}
-	return buildInitiationWith(privateKey, peerPublicKey, ephemeralPrivate, senderIndex)
+	return buildInitiationWithReserved(privateKey, peerPublicKey, ephemeralPrivate, senderIndex, reserved)
 }
 
 func buildInitiationWith(privateKey []byte, peerPublicKey []byte, ephemeralPrivate []byte, senderIndex uint32) ([]byte, error) {
+	return buildInitiationWithReserved(privateKey, peerPublicKey, ephemeralPrivate, senderIndex, [3]byte{})
+}
+
+func buildInitiationWithReserved(privateKey []byte, peerPublicKey []byte, ephemeralPrivate []byte, senderIndex uint32, reserved [3]byte) ([]byte, error) {
 	staticPublic, err := curve25519.X25519(privateKey, curve25519.Basepoint)
 	if err != nil {
 		return nil, err
@@ -326,6 +254,9 @@ func buildInitiationWith(privateKey []byte, peerPublicKey []byte, ephemeralPriva
 	}
 	message := make([]byte, initiationSize)
 	binary.LittleEndian.PutUint32(message[0:4], messageTypeInitiation)
+	message[1] = reserved[0]
+	message[2] = reserved[1]
+	message[3] = reserved[2]
 	binary.LittleEndian.PutUint32(message[4:8], senderIndex)
 	copy(message[8:40], ephemeralPublic)
 	copy(message[40:88], encryptedStatic)
