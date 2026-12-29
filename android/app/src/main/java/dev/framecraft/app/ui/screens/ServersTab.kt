@@ -414,7 +414,7 @@ private fun ServerOverviewScreen(
                 }
             }
         }
-        if (!panel && (DeployAdmin.available(host) || host.kind == DeployKinds.CSQTT)) {
+        if (panel == null && (DeployAdmin.available(host) || host.kind == DeployKinds.CSQTT)) {
             AppSectionCard {
                 AppPrimaryButton(text = "Клиенты и ключи (${clients.size})", onClick = onOpenClients, icon = Icons.Filled.People, modifier = Modifier.fillMaxWidth())
             }

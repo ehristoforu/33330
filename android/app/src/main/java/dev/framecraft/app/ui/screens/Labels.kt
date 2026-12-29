@@ -12,6 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun UptimeBadge(connectedSinceMs: Long, modifier: Modifier = Modifier) {
@@ -86,4 +89,11 @@ fun formatBytes(bytes: Long): String {
     val mb = kb / 1024.0
     if (mb < 1024.0) return "%.1f МБ".format(mb)
     return "%.2f ГБ".format(mb / 1024.0)
+}
+
+fun expiryLabel(expiresAt: Long): String {
+    if (expiresAt <= 0) return "Срок: бессрочно"
+    val expired = expiresAt * 1000L < System.currentTimeMillis()
+    val fmt = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
+    return (if (expired) "Истёк: " else "До: ") + fmt.format(Date(expiresAt * 1000L))
 }
