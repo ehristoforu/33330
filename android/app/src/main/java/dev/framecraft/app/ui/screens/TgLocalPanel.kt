@@ -228,6 +228,9 @@ fun TgLocalPanel(vm: AppViewModel) {
             TgLocalLinkRow(
                 link = link,
                 statsOpen = statsOpen,
+                onOpen = {
+                    if (link.isNotBlank()) openTelegramLink(ctx, link, haptics)
+                },
                 onCopy = {
                     copyToClipboard(ctx, "FrameCraft TG", link)
                     haptics.confirm()

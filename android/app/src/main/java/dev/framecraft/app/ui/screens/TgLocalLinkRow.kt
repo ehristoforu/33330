@@ -1,8 +1,11 @@
 package dev.framecraft.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +19,7 @@ import dev.framecraft.app.ui.components.AppSecondaryButton
 internal fun TgLocalLinkRow(
     link: String,
     statsOpen: Boolean,
+    onOpen: () -> Unit,
     onCopy: () -> Unit,
     onRestart: () -> Unit,
     onToggleStats: () -> Unit,
@@ -26,22 +30,33 @@ internal fun TgLocalLinkRow(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        AppPrimaryButton(
-            text = "Ссылка",
-            onClick = onCopy,
-            enabled = link.isNotBlank(),
-            modifier = Modifier.weight(1f),
-        )
-        AppSecondaryButton(
-            text = "Перезапуск",
-            onClick = onRestart,
-            modifier = Modifier.weight(1f),
-        )
-        AppSecondaryButton(
-            text = if (statsOpen) "Свернуть" else "Статистика",
-            onClick = onToggleStats,
-            modifier = Modifier.weight(1f),
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            AppPrimaryButton(
+                text = "В Телеграм",
+                onClick = onOpen,
+                enabled = link.isNotBlank(),
+                icon = Icons.Filled.Send,
+                modifier = Modifier.weight(1f),
+            )
+            AppSecondaryButton(
+                text = "Ссылка",
+                onClick = onCopy,
+                enabled = link.isNotBlank(),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            AppSecondaryButton(
+                text = "Перезапуск",
+                onClick = onRestart,
+                modifier = Modifier.weight(1f),
+            )
+            AppSecondaryButton(
+                text = if (statsOpen) "Свернуть" else "Статистика",
+                onClick = onToggleStats,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }

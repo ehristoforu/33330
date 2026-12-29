@@ -117,7 +117,10 @@ private fun pingTone(ms: Long): Color = when {
 }
 
 private fun openInTelegram(ctx: Context, proxy: TgRemoteProxy, haptics: Haptics) {
-    val link = TgRemoteParser.buildLink(proxy)
+    openTelegramLink(ctx, TgRemoteParser.buildLink(proxy), haptics)
+}
+
+internal fun openTelegramLink(ctx: Context, link: String, haptics: Haptics) {
     haptics.tick()
     val opened = runCatching {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
