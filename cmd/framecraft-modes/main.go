@@ -146,9 +146,14 @@ func runProbeMany(configPath string, fallbackTimeoutMs int) error {
 }
 
 type scanOutput struct {
-	OK      bool              `json:"ok"`
-	Results []warpscan.Result `json:"results"`
-	Error   string            `json:"error,omitempty"`
+	OK        bool              `json:"ok"`
+	Results   []warpscan.Result `json:"results"`
+	I1        string            `json:"i1,omitempty"`
+	Profile   string            `json:"profile,omitempty"`
+	JunkCount int               `json:"junkCount,omitempty"`
+	JunkMin   int               `json:"junkMin,omitempty"`
+	JunkMax   int               `json:"junkMax,omitempty"`
+	Error     string            `json:"error,omitempty"`
 }
 
 type scanProgress struct {
@@ -189,14 +194,23 @@ func runScan(configPath string) error {
 			fmt.Println(string(line))
 		}
 	}
-	results, err := warpscan.Scan(ctx, cfg)
+	outcome, err := warpscan.ScanReport(ctx, cfg)
 	if err != nil {
 		return err
 	}
+	results := outcome.Results
 	if results == nil {
 		results = []warpscan.Result{}
 	}
-	out, err := json.Marshal(scanOutput{OK: true, Results: results})
+	out, err := json.Marshal(scanOutput{
+		OK:        true,
+		Results:   results,
+		I1:        outcome.I1,
+		Profile:   outcome.Profile,
+		JunkCount: outcome.JunkCount,
+		JunkMin:   outcome.JunkMin,
+		JunkMax:   outcome.JunkMax,
+	})
 	if err != nil {
 		return err
 	}

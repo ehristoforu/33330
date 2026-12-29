@@ -25,6 +25,7 @@ object HybridWarpConfig {
             settings,
             BaseModeCatalog.AUTOWARP,
             WarpEndpoints.load(context),
+            ModeSecrets.loadWarpScanProfile(context),
         )
             .put("networkKey", runCatching {
                 dev.framecraft.app.base.autopilot.AutopilotAnalyzer.networkKey(context, !dev.framecraft.app.base.BaseSmartPicker.isWifi(context))

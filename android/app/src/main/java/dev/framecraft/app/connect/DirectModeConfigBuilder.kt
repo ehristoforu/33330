@@ -11,6 +11,7 @@ object DirectModeConfigBuilder {
         settings: AppSettings,
         mode: String,
         scannedEndpoints: List<String> = emptyList(),
+        scanProfile: ModeSecrets.WarpScanProfile? = null,
     ): JSONObject {
         if (custom != null && mode == BaseModeCatalog.AUTOWARP) {
             val awg = custom.awg
@@ -54,6 +55,17 @@ object DirectModeConfigBuilder {
             h4 = 4L,
         )
         val endpoints = endpointCandidates(settings, endpoint, scanned)
+        val applied = scanProfile?.takeIf { it.isValid() }
+        val finalAwg = if (applied != null) {
+            awg.copy(
+                jc = applied.jc,
+                jmin = applied.jmin,
+                jmax = applied.jmax,
+                i1 = applied.i1,
+            )
+        } else {
+            awg
+        }
         return JSONObject()
             .put("endpoint", endpoint)
             .put("endpoints", JSONArray(endpoints))
@@ -64,9 +76,9 @@ object DirectModeConfigBuilder {
             .put("addressV4", identity.addressV4)
             .put("addressV6", if (settings.warpIpv4Only) "" else identity.addressV6)
             .put("mtu", 1280)
-            .put("awgStealth", true)
-            .put("i1Preset", i1Key)
-            .put("awg", awgJson(awg))
+            .put("awgStealth", applied == null)
+            .put("i1Preset", if (applied != null) "off" else i1Key)
+            .put("awg", awgJson(finalAwg))
     }
 
     private fun cloudflareCustomEndpoint(raw: String): String? {

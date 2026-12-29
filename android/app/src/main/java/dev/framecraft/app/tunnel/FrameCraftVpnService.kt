@@ -501,6 +501,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     s,
                     BaseModeCatalog.AUTOWARP,
                     dev.framecraft.app.connect.WarpEndpoints.load(this),
+                    dev.framecraft.app.connect.ModeSecrets.loadWarpScanProfile(this),
                 )
                 val netKey = runCatching {
                     dev.framecraft.app.base.autopilot.AutopilotAnalyzer.networkKey(this, !dev.framecraft.app.base.BaseSmartPicker.isWifi(this))

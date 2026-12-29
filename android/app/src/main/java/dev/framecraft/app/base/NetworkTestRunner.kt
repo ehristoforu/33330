@@ -176,17 +176,23 @@ object NetworkTestRunner {
                     ModeSecrets.saveWarpIdentity(context, enrolled)
                     enrolled
                 }
+            val scanned = WarpEndpoints.load(context)
             val baseCfg = DirectModeConfigBuilder.build(
                 identity,
                 custom,
                 settings,
                 BaseModeCatalog.AUTOWARP,
-                WarpEndpoints.load(context),
+                scanned,
+                ModeSecrets.loadWarpScanProfile(context),
             )
             val endpoints = if (custom != null) {
-                listOf(custom.endpoint)
+                if (custom.isWarp) {
+                    (listOf(custom.endpoint) + scanned + BaseModeCatalog.verifiedEndpoints).distinct().take(4)
+                } else {
+                    listOf(custom.endpoint)
+                }
             } else {
-                (WarpEndpoints.load(context) + BaseModeCatalog.verifiedEndpoints).distinct().take(4)
+                (scanned + BaseModeCatalog.verifiedEndpoints).distinct().take(4)
             }
             coroutineScope {
                 val results = Channel<Result<Pair<Long, String>>>(capacity = endpoints.size)

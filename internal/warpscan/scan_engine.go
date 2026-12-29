@@ -60,6 +60,15 @@ type Progress struct {
 	Found     int
 }
 
+type Outcome struct {
+	Results   []Result
+	I1        string
+	Profile   string
+	JunkCount int
+	JunkMin   int
+	JunkMax   int
+}
+
 type Config struct {
 	Candidates    []string       `json:"candidates"`
 	Endpoints     []string       `json:"endpoints"`
@@ -88,6 +97,8 @@ type scanSettings struct {
 	rng           *rand.Rand
 	progress      *progressReporter
 	bestResults   []Result
+	selectedI1    string
+	selectedName  string
 }
 
 type progressReporter struct {
@@ -105,9 +116,17 @@ func (p *progressReporter) report(phase string, profile string, completed int, t
 }
 
 func Scan(ctx context.Context, cfg Config) ([]Result, error) {
-	privateKey, err := decodeKey(cfg.PrivateKey, "privateKey")
+	outcome, err := ScanReport(ctx, cfg)
 	if err != nil {
 		return nil, err
+	}
+	return outcome.Results, nil
+}
+
+func ScanReport(ctx context.Context, cfg Config) (Outcome, error) {
+	privateKey, err := decodeKey(cfg.PrivateKey, "privateKey")
+	if err != nil {
+		return Outcome{}, err
 	}
 	peerRaw := strings.TrimSpace(cfg.PeerPublicKey)
 	if peerRaw == "" {
@@ -115,7 +134,7 @@ func Scan(ctx context.Context, cfg Config) ([]Result, error) {
 	}
 	peerPublicKey, err := decodeKey(peerRaw, "peerPublicKey")
 	if err != nil {
-		return nil, err
+		return Outcome{}, err
 	}
 	seed, err := randomUint32()
 	if err != nil {
@@ -138,13 +157,27 @@ func Scan(ctx context.Context, cfg Config) ([]Result, error) {
 	sc.junkCount, sc.junkMin, sc.junkMax = junkParameters(cfg, rng)
 	explicit := uniqueCandidates(cfg.Candidates)
 	if len(explicit) > 0 {
-		return scanExplicit(ctx, cfg, sc, explicit), nil
+		results := scanExplicit(ctx, cfg, sc, explicit)
+		return Outcome{
+			Results:   results,
+			JunkCount: sc.junkCount,
+			JunkMin:   sc.junkMin,
+			JunkMax:   sc.junkMax,
+		}, nil
 	}
 	hosts := buildHosts(cfg.Endpoints, rng)
 	if len(hosts) == 0 {
-		return nil, errors.New("empty candidate list")
+		return Outcome{}, errors.New("empty candidate list")
 	}
-	return scanWarpscout(ctx, cfg, sc, hosts), nil
+	results := scanWarpscout(ctx, cfg, sc, hosts)
+	return Outcome{
+		Results:   results,
+		I1:        sc.selectedI1,
+		Profile:   sc.selectedName,
+		JunkCount: sc.junkCount,
+		JunkMin:   sc.junkMin,
+		JunkMax:   sc.junkMax,
+	}, nil
 }
 
 func reservedBytes(raw []int) [3]byte {
@@ -253,8 +286,12 @@ func scanWarpscout(ctx context.Context, cfg Config, sc *scanSettings, hosts []st
 		if len(results) > len(best) {
 			best = results
 			sc.bestResults = best
+			sc.selectedI1 = spec
+			sc.selectedName = profile.name
 		}
 		if len(results) > 0 && len(results)*100/len(hosts) >= i1WorkingThreshold {
+			sc.selectedI1 = spec
+			sc.selectedName = profile.name
 			return results
 		}
 	}

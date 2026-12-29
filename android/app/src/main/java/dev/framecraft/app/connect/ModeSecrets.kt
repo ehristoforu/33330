@@ -2,6 +2,7 @@ package dev.framecraft.app.connect
 
 import android.content.Context
 import dev.framecraft.app.data.SecureStore
+import org.json.JSONObject
 
 object ModeSecrets {
     private const val PREFS = "base_mode_secrets"
@@ -73,6 +74,49 @@ object ModeSecrets {
 
     fun clearWarpEndpoints(context: Context) {
         prefs(context).edit().remove(KEY_WARP_ENDPOINTS).apply()
+    }
+
+    private const val KEY_WARP_SCAN_PROFILE = "warp_scan_profile"
+
+    fun saveWarpScanProfile(context: Context, profile: WarpScanProfile) {
+        if (!profile.isValid()) return
+        val json = JSONObject()
+            .put("profile", profile.profile)
+            .put("i1", profile.i1)
+            .put("jc", profile.jc)
+            .put("jmin", profile.jmin)
+            .put("jmax", profile.jmax)
+        prefs(context).edit().putString(KEY_WARP_SCAN_PROFILE, json.toString()).apply()
+    }
+
+    fun loadWarpScanProfile(context: Context): WarpScanProfile? {
+        val raw = prefs(context).getString(KEY_WARP_SCAN_PROFILE, null)?.takeIf { it.isNotBlank() } ?: return null
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val profile = WarpScanProfile(
+            profile = obj.optString("profile"),
+            i1 = obj.optString("i1"),
+            jc = obj.optInt("jc", 0),
+            jmin = obj.optInt("jmin", 0),
+            jmax = obj.optInt("jmax", 0),
+        )
+        return profile.takeIf { it.isValid() }
+    }
+
+    fun clearWarpScanProfile(context: Context) {
+        prefs(context).edit().remove(KEY_WARP_SCAN_PROFILE).apply()
+    }
+
+    data class WarpScanProfile(
+        val profile: String,
+        val i1: String,
+        val jc: Int,
+        val jmin: Int,
+        val jmax: Int,
+    ) {
+        fun isValid(): Boolean =
+            i1.startsWith("<b 0x") && i1.endsWith(">") &&
+                jc in 0..128 && jmin in 0..1280 && jmax in 0..1280 &&
+                (jmin == 0 || jmax == 0 || jmin <= jmax)
     }
 
     private const val KEY_PROTON = "proton_cache"

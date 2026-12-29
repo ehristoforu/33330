@@ -6,6 +6,7 @@ import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
 import dev.framecraft.app.connect.DnsCatalog
 import dev.framecraft.app.connect.MasqueSmartDns
+import dev.framecraft.app.connect.ModeSecrets
 import dev.framecraft.app.connect.ParsedVpnConfig
 import dev.framecraft.app.connect.VpnConfigParser
 import dev.framecraft.app.connect.WarpEndpoints
@@ -261,6 +262,62 @@ class ModeConfigTest {
         assertFalse(WarpEndpoints.valid("188.114.96.10"))
         assertFalse(WarpEndpoints.valid(":2408"))
         assertFalse(WarpEndpoints.valid("188.114.96.10:70000"))
+    }
+
+    @Test
+    fun directBuilderAppliesScanProfile() {
+        val identity = WarpIdentity(
+            privateKey = key,
+            publicKey = peer,
+            peerPublicKey = peer,
+            reserved = listOf(1, 2, 3),
+            addressV4 = "172.16.0.2",
+        )
+        val profile = ModeSecrets.WarpScanProfile(
+            profile = "quic",
+            i1 = "<b 0x16030100ff>",
+            jc = 5,
+            jmin = 30,
+            jmax = 90,
+        )
+        val cfg = DirectModeConfigBuilder.build(
+            identity,
+            null,
+            AppSettings(awgJunkPreset = "off", awgI1Preset = "compact"),
+            BaseModeCatalog.AUTOWARP,
+            emptyList(),
+            profile,
+        )
+        assertFalse(cfg.getBoolean("awgStealth"))
+        assertEquals("off", cfg.getString("i1Preset"))
+        val awg = cfg.getJSONObject("awg")
+        assertEquals(5, awg.getInt("jc"))
+        assertEquals(30, awg.getInt("jmin"))
+        assertEquals(90, awg.getInt("jmax"))
+        assertEquals("<b 0x16030100ff>", awg.getString("i1"))
+        val invalid = profile.copy(i1 = "plain", jc = 200)
+        assertFalse(invalid.isValid())
+        val fallback = DirectModeConfigBuilder.build(
+            identity,
+            null,
+            AppSettings(),
+            BaseModeCatalog.AUTOWARP,
+            emptyList(),
+            invalid,
+        )
+        assertTrue(fallback.getBoolean("awgStealth"))
+        assertEquals("compact", fallback.getString("i1Preset"))
+        assertEquals("", fallback.getJSONObject("awg").getString("i1"))
+        val custom = ParsedVpnConfig(
+            label = "custom",
+            privateKey = key,
+            peerPublicKey = peer,
+            endpoint = "198.51.100.10:51820",
+            addressV4 = "10.0.0.2",
+            awg = AwgParams(jc = 3, jmin = 10, jmax = 20, i1 = "<r 4>"),
+        )
+        val customCfg = DirectModeConfigBuilder.build(identity, custom, AppSettings(), BaseModeCatalog.AUTOWARP, emptyList(), profile)
+        assertEquals("<r 4>", customCfg.getJSONObject("awg").getString("i1"))
     }
 
     @Test

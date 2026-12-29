@@ -99,7 +99,17 @@ object WarpScanner {
                 error(msg.takeIf { it.isNotBlank() } ?: "сканирование не удалось")
             }
             parseResults(obj).also { results ->
-                if (results.isNotEmpty()) WarpEndpoints.merge(context, results.map { it.endpoint })
+                if (results.isNotEmpty()) {
+                    WarpEndpoints.merge(context, results.map { it.endpoint })
+                    val profile = ModeSecrets.WarpScanProfile(
+                        profile = obj.optString("profile"),
+                        i1 = obj.optString("i1"),
+                        jc = obj.optInt("junkCount", 0),
+                        jmin = obj.optInt("junkMin", 0),
+                        jmax = obj.optInt("junkMax", 0),
+                    )
+                    if (profile.isValid()) ModeSecrets.saveWarpScanProfile(context, profile)
+                }
             }
         } finally {
             runCatching { cfg.delete() }
