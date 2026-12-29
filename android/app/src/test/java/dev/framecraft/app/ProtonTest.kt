@@ -12,6 +12,7 @@ import dev.framecraft.app.connect.ProtonServer
 import dev.framecraft.app.connect.ProtonService
 import dev.framecraft.app.data.AppSettings
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
