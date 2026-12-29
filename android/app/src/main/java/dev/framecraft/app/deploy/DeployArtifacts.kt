@@ -85,7 +85,7 @@ object DeployArtifacts {
             if (header[0] == 0.toByte()) break
             var name = String(header, 0, 100, Charsets.US_ASCII).substringBefore('\u0000').removePrefix("./")
             if (prefix.isNotEmpty() && name.startsWith(prefix)) name = name.removePrefix(prefix)
-            val size = String(header, 124, 12, Charsets.US_ASCII).trim { it == '\u0000' || it == ' ' }.toIntOrNull() ?: 0
+            val size = tarSize(header)
             val kind = header[156].toInt().toChar()
             var remaining = (size + 511) / 512 * 512
             if ((kind == '0' || kind == '\u0000') && (wanted.isEmpty() || name in wanted)) {
@@ -102,6 +102,12 @@ object DeployArtifacts {
             }
         }
         return files
+    }
+
+    private fun tarSize(header: ByteArray): Int {
+        val raw = String(header, 124, 12, Charsets.US_ASCII).trim { it == '\u0000' || it == ' ' }
+        if (raw.isEmpty()) return 0
+        return raw.toIntOrNull(8) ?: raw.toIntOrNull() ?: 0
     }
 
     fun parseOpenFluxResult(output: String): JSONObject {
