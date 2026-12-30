@@ -48,7 +48,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-deps-${{ runner.os }}-${{ hashFiles('android/**/*.kts', 'android/gradle/**') }}
+          restore-keys: |
+            gradle-deps-${{ runner.os }}-
 
       - name: Resolve Go modules
         run: go mod download
@@ -60,7 +69,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-${{ runner.os }}-${{ hashFiles('android/**/*.kts', 'android/gradle/**', 'android/app/src/**') }}
+          key: gradle-build-cache-${{ runner.os }}-${{ hashFiles('android/**/*.kts', 'android/gradle/**') }}
           restore-keys: |
             gradle-build-cache-${{ runner.os }}-
 
