@@ -138,33 +138,35 @@ object LanternEngine {
         }
     }
 
-    private fun connectInner(context: Context, attempt: Long): Boolean = try {
-        if (!isCurrent(attempt)) return false
-        if (!startProcess(context, attempt)) return false
-        if (!isCurrent(attempt)) return false
-        CoreController.log("[$TAG] waiting for public server configuration")
-        val response = LanternProcess.connectRequest(CONNECT_TIMEOUT_SECONDS)
-        if (!response.optBoolean("ok")) {
-            error(response.optString("error").ifBlank { "Lantern could not connect to a public server" })
-        }
-        if (!isCurrent(attempt)) return false
-        running.set(true)
-        val deadline = System.currentTimeMillis() + 10_000L
-        while (System.currentTimeMillis() < deadline) {
+    private fun connectInner(context: Context, attempt: Long): Boolean {
+        return try {
             if (!isCurrent(attempt)) return false
-            if (isRunning && isSocksReady()) {
-                CoreController.log("[$TAG] connected to public server; local proxy ready")
-                return true
+            if (!startProcess(context, attempt)) return false
+            if (!isCurrent(attempt)) return false
+            CoreController.log("[$TAG] waiting for public server configuration")
+            val response = LanternProcess.connectRequest(CONNECT_TIMEOUT_SECONDS)
+            if (!response.optBoolean("ok")) {
+                error(response.optString("error").ifBlank { "Lantern could not connect to a public server" })
             }
-            Thread.sleep(150L)
+            if (!isCurrent(attempt)) return false
+            running.set(true)
+            val deadline = System.currentTimeMillis() + 10_000L
+            while (System.currentTimeMillis() < deadline) {
+                if (!isCurrent(attempt)) return false
+                if (isRunning && isSocksReady()) {
+                    CoreController.log("[$TAG] connected to public server; local proxy ready")
+                    return true
+                }
+                Thread.sleep(150L)
+            }
+            error("engine reported connected but its local proxy did not open")
+        } catch (t: Throwable) {
+            if (isCurrent(attempt)) {
+                lastError = t.message ?: t.javaClass.simpleName
+                CoreController.log("[$TAG] connect failed: $lastError")
+            }
+            false
         }
-        error("engine reported connected but its local proxy did not open")
-    } catch (t: Throwable) {
-        if (isCurrent(attempt)) {
-            lastError = t.message ?: t.javaClass.simpleName
-            CoreController.log("[$TAG] connect failed: $lastError")
-        }
-        false
     }
 
     private fun isSocksReady(): Boolean = try {

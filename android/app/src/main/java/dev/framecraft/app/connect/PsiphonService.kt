@@ -10,14 +10,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.net.ServerSocket
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 object PsiphonService {
     private const val PREFS = "framecraft_psiphon"
     private const val KEY_SHAPE = "ladder_shape"
     private const val KEY_RUNG = "winning_rung"
 
-    private val lock = Any()
+    private val lock = ReentrantLock()
+    private val signal = lock.newCondition()
     private val tx = AtomicLong(0L)
     private val rx = AtomicLong(0L)
 
@@ -94,7 +98,7 @@ object PsiphonService {
         val gen = stopTunnelOnly(app)
         val localPort = reservePort()
         if (localPort <= 0) return Result.failure(IllegalStateException("нет свободного локального порта"))
-        synchronized(lock) {
+        lock.withLock {
             configJson = PsiphonConfig.build(settings, localPort, psiphonDir(app).absolutePath, rung, regionPin).toString()
             socksPort = localPort
             connected = false
@@ -108,16 +112,16 @@ object PsiphonService {
         } catch (t: Throwable) {
             return Result.failure(IllegalStateException(t.message ?: "ошибка создания Psiphon"))
         }
-        synchronized(lock) {
+        lock.withLock {
             if (gen != generation) return Result.failure(IllegalStateException("отменено"))
             tunnel = created
         }
         return try {
             created.startTunneling(entries)
             val deadline = System.currentTimeMillis() + (timeoutSeconds + 8) * 1000L
-            synchronized(lock) {
+            lock.withLock {
                 while (gen == generation && !connected && !exited && !cancelled && System.currentTimeMillis() < deadline) {
-                    lock.wait(200L)
+                    signal.await(200L, TimeUnit.MILLISECONDS)
                 }
             }
             if (gen == generation && connected && !exited) {
@@ -147,11 +151,11 @@ object PsiphonService {
 
     fun stop() {
         cancelled = true
-        synchronized(lock) {
+        lock.withLock {
             generation += 1
             connected = false
             exited = true
-            lock.notifyAll()
+            signal.signalAll()
         }
         val current = tunnel
         tunnel = null
@@ -163,11 +167,11 @@ object PsiphonService {
     private fun stopTunnelOnly(app: Context): Int {
         val current: PsiphonTunnel?
         val gen: Int
-        synchronized(lock) {
+        lock.withLock {
             gen = ++generation
             connected = false
             exited = true
-            lock.notifyAll()
+            signal.signalAll()
             current = tunnel
             tunnel = null
         }
@@ -220,20 +224,20 @@ object PsiphonService {
 
     internal fun handleConnected(gen: Int) {
         if (gen != generation) return
-        synchronized(lock) {
+        lock.withLock {
             connected = true
-            lock.notifyAll()
+            signal.signalAll()
         }
     }
 
     internal fun handleExiting(gen: Int) {
         if (gen != generation) return
         val wasConnected: Boolean
-        synchronized(lock) {
+        lock.withLock {
             exited = true
             wasConnected = connected
             connected = false
-            lock.notifyAll()
+            signal.signalAll()
         }
         if (wasConnected && !cancelled) {
             CoreController.log("[psiphon] туннель остановился")
@@ -287,7 +291,7 @@ object PsiphonService {
     }
 
     private fun update(transform: (PsiphonUiState) -> PsiphonUiState) {
-        synchronized(lock) {
+        lock.withLock {
             _state.value = transform(_state.value)
         }
     }
