@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.connect.BaseModeCatalog
+import dev.framecraft.app.connect.CountryLabels
 import dev.framecraft.app.connect.ProtonCache
 import dev.framecraft.app.connect.ProtonServer
 import dev.framecraft.app.connect.ProtonService
@@ -194,7 +195,12 @@ private fun ProtonServerDialog(
     onPick: (ProtonServer) -> Unit,
     onAuto: () -> Unit,
 ) {
-    val countries = remember(cache.servers) { cache.countries() }
+    val countries = remember(cache.servers) {
+        cache.countries().sortedBy { CountryLabels.name(it).lowercase(Locale.ROOT) }
+    }
+    val countryCounts = remember(cache.servers) {
+        cache.servers.groupingBy { it.exitCountry }.eachCount()
+    }
     val country = settings.protonServerCountry.trim().uppercase(Locale.ROOT)
     val servers = remember(cache.servers, country) { cache.serversFor(country) }
     AlertDialog(
@@ -208,7 +214,7 @@ private fun ProtonServerDialog(
                 ) {
                     ProtocolChip("Все", country.isEmpty()) { onCountry("") }
                     countries.forEach { code ->
-                        ProtocolChip(code, country == code) { onCountry(code) }
+                        ProtocolChip("${CountryLabels.label(code)} (${countryCounts[code] ?: 0})", country == code) { onCountry(code) }
                     }
                 }
                 LazyColumn(

@@ -83,9 +83,15 @@ data class MozillaServer(
 ) {
     val displayName: String
         get() {
-            val place = listOf(countryName, cityName).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            val where = if (place.isNotEmpty()) place.joinToString(" · ") else countryCode
-            return if (where.isBlank()) addr else "$where — $addr"
+            val title = CountryLabels.label(countryCode, countryName)
+            val city = cityName.trim()
+            val details = city.takeIf { it.isNotEmpty() && !it.equals(countryName.trim(), ignoreCase = true) }
+            val base = title.ifBlank { city.ifBlank { countryName.trim() } }
+            return when {
+                details == null -> base
+                base.isBlank() -> details
+                else -> "$base ($details)"
+            }
         }
 
     companion object {
@@ -127,8 +133,8 @@ data class MozillaServerList(
 ) {
     fun serversFor(country: String): List<MozillaServer> {
         val code = country.trim().uppercase()
-        if (code.isEmpty()) return servers
-        return servers.filter { it.countryCode == code }
+        val pool = if (code.isEmpty()) servers else servers.filter { it.countryCode == code }
+        return pool.sortedWith(compareBy<MozillaServer> { it.countryName.lowercase() }.thenBy { it.cityName.lowercase() })
     }
 
     companion object {
@@ -150,8 +156,9 @@ data class MozillaServerList(
             }
             return MozillaServerList(
                 updatedAt = o.optString("updated_at", ""),
-                countries = countries,
-                servers = MozillaServer.parseList(o.optJSONArray("servers")),
+                countries = countries.filter { it.code != "REC" && it.code.length == 2 },
+                servers = MozillaServer.parseList(o.optJSONArray("servers"))
+                    .filter { !it.recommended && it.countryCode != "REC" },
                 selected = o.optString("selected", ""),
             )
         }

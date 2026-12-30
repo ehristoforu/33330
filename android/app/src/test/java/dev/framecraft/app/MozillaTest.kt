@@ -136,4 +136,35 @@ class MozillaTest {
         assertTrue(list.servers.isEmpty())
         assertFalse(list.servers.any { it.recommended })
     }
+
+    @Test
+    fun hidesRecommendedServerAndAddress() {
+        val list = MozillaServerList.fromJson(
+            JSONObject(
+                """
+                {
+                  "countries": [{"code":"REC","name":"Recommended","count":1},{"code":"NL","name":"Netherlands","count":1}],
+                  "servers": [
+                    {"addr":"1.2.3.4:443","country_code":"REC","country_name":"Recommended","recommended":true},
+                    {"addr":"5.6.7.8:443","country_code":"NL","country_name":"Netherlands","city_name":"Amsterdam"}
+                  ]
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(list.countries.none { it.code == "REC" })
+        assertEquals(1, list.servers.size)
+        val label = list.servers[0].displayName
+        assertFalse(label.contains("5.6.7.8"))
+        assertTrue(label.contains("Нидерланды"))
+        assertTrue(label.contains("Amsterdam"))
+    }
+
+    @Test
+    fun patchCarriesSystemDns() {
+        val patch = dev.framecraft.app.connect.mozillaPatch(AppSettings(), listOf("192.168.1.1"))
+        val dns = patch.getJSONArray("system_dns")
+        assertEquals(1, dns.length())
+        assertEquals("192.168.1.1", dns.getString(0))
+    }
 }

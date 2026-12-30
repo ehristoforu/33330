@@ -17,10 +17,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.framecraft.app.connect.CountryLabels
 import dev.framecraft.app.connect.MozillaServer
 import dev.framecraft.app.connect.MozillaServerList
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.ProtocolChip
+import java.util.Locale
 
 @Composable
 internal fun MozillaServerDialog(
@@ -37,6 +39,10 @@ internal fun MozillaServerDialog(
 ) {
     val country = selectedCountry.trim().uppercase()
     val servers = list.serversFor(country)
+    val countries = list.countries.sortedBy { CountryLabels.name(it.code, it.name).lowercase(Locale.ROOT) }
+    val visible = servers.groupBy { it.displayName }.map { (_, group) ->
+        group.firstOrNull { it.addr == selectedAddr } ?: group.first()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Серверы Mozilla", fontWeight = FontWeight.Medium) },
@@ -73,8 +79,9 @@ internal fun MozillaServerDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ProtocolChip("Все", country.isEmpty()) { onCountry("") }
-                    list.countries.forEach { item ->
-                        ProtocolChip("${item.code} · ${item.name}", country == item.code) {
+                    countries.forEach { item ->
+                        val title = CountryLabels.label(item.code, item.name)
+                        ProtocolChip("$title (${item.count})", country == item.code) {
                             onCountry(item.code)
                         }
                     }
@@ -92,7 +99,7 @@ internal fun MozillaServerDialog(
                             onClick = onAuto,
                         )
                     }
-                    items(servers, key = { it.addr }) { server ->
+                    items(visible, key = { it.addr }) { server ->
                         ProtocolChip(
                             label = server.displayName,
                             selected = selectedAddr == server.addr,

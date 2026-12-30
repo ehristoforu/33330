@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
+import dev.framecraft.app.connect.CountryLabels
 import dev.framecraft.app.connect.MozillaServerList
 import dev.framecraft.app.connect.MozillaService
 import dev.framecraft.app.data.AppSettings
@@ -128,11 +129,13 @@ internal fun MozillaModeSection(
     val serverText = when {
         settings.mozillaServer.isNotBlank() -> {
             val match = state?.serverList?.servers?.firstOrNull { it.addr == settings.mozillaServer }
-            "Сервер: ${match?.displayName ?: settings.mozillaServer}"
+            val country = match?.countryCode?.takeIf { it.isNotBlank() } ?: settings.mozillaCountry
+            "Сервер: ${match?.displayName ?: CountryLabels.name(country).ifBlank { "выбранный" }}"
         }
         settings.mozillaCountry.isNotBlank() -> {
-            val match = state?.serverList?.countries?.firstOrNull { it.code == settings.mozillaCountry.uppercase() }
-            "Страна: ${if (match != null) "${match.name} (${match.code})" else settings.mozillaCountry}"
+            val code = settings.mozillaCountry.uppercase()
+            val match = state?.serverList?.countries?.firstOrNull { it.code == code }
+            "Страна: ${CountryLabels.name(code, match?.name.orEmpty())}"
         }
         else -> "Сервер: авто (рекомендуемый)"
     }

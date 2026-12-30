@@ -15,7 +15,15 @@ data class ProtonServer(
     val publicKey: String = "",
 ) {
     val cleanName: String get() = name.replace("-FREE#", "_")
-    val displayName: String get() = "$cleanName (${city.ifBlank { exitCountry }}) [$load%]"
+    val displayName: String
+        get() {
+            val title = if (exitCountry.length == 2) CountryLabels.label(exitCountry) else cleanName
+            val details = buildList {
+                if (city.isNotBlank()) add(city.trim())
+                add("нагрузка $load%")
+            }.joinToString(", ")
+            return "$title ($details)"
+        }
     val valid: Boolean get() = id.isNotBlank() && entryIp.isNotBlank() && publicKey.isNotBlank()
 
     fun toJson(): JSONObject = JSONObject()
