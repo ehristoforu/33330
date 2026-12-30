@@ -6,6 +6,12 @@
 лицензий и уведомлений сохраняются.
 
 Ниже перечислены сторонние проекты, исходные ссылки и лицензии.
+
+Режим Mozilla в Base использует адаптированные части Arman VPN
+(`internal/mozilla`, GPL-3.0; текст лицензии — `internal/mozilla/LICENSE`):
+Firefox Accounts, Guardian ProxyPass и квоты, список серверов, H2/H1/H3 CONNECT,
+маскировку TLS, мультиаккаунтинг и вход через WebView. Исходный код Arman VPN
+остаётся под GPL-3.0; адаптированные файлы сохраняют эту лицензию.
 Закреплённые ревизии нативных модулей и их зависимости указаны в
 `native-carriers.lock.json`, `native/*.properties` и `native/scripts/`.
 
@@ -34,6 +40,7 @@
 | yaml (heiher) | https://github.com/heiher/yaml | MIT |
 | wintun (prebuilt) | https://www.wintun.net/ | Proprietary |
 | Aether | https://github.com/CluvexStudio/Aether | AGPL-3.0-only |
+| Arman VPN (arman-vpn-client) | https://github.com/armanlife/arman-vpn-client | GPL-3.0 |
 | Mirrly Engine | https://github.com/MirrlyDev/mirrlyengine | GPL-3.0 |
 | Mirrly TG Proxy | https://github.com/MirrlyDev/Mirrly-TG-Proxy | GPL-3.0 |
 | masquevpn | https://github.com/MirrlyDev/Mirrly-TG-Proxy/tree/v2.1.8/masquevpn | MIT |
@@ -133,6 +140,8 @@
 | mattn/go-isatty | https://github.com/mattn/go-isatty | MIT |
 | ogen-go/ogen | https://github.com/ogen-go/ogen | Apache-2.0 |
 | refraction-networking/utls | https://github.com/refraction-networking/utls | BSD-3-Clause |
+| quic-go/quic-go | https://github.com/quic-go/quic-go | MIT |
+| quic-go/qpack | https://github.com/quic-go/qpack | MIT |
 | segmentio/asm | https://github.com/segmentio/asm | MIT-0 |
 | shopspring/decimal | https://github.com/shopspring/decimal | MIT |
 | wlynxg/anet | https://github.com/wlynxg/anet | BSD-3-Clause |
