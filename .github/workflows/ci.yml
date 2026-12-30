@@ -138,7 +138,7 @@ jobs:
           echo "APK: $apk · $((size / 1048576)) MB"
           if (( size > 1073741824 )); then echo "APK exceeds 1 GB"; exit 1; fi
           entries=$(unzip -Z1 "$apk")
-          for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libaether.so libmirrlyengine.so libmasquevpn.so; do
+          for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libframecraft_mozilla.so libaether.so libmirrlyengine.so libmasquevpn.so; do
             if ! grep -qx "lib/$abi/$lib" <<<"$entries"; then
               echo "APK missing lib/$abi/$lib"
               exit 1

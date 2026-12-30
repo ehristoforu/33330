@@ -140,7 +140,7 @@ jobs:
           apk="android/app/build/outputs/apk/$dir/app-$build.apk"
           test -f "$apk" || { echo "missing $apk"; exit 1; }
           entries=$(unzip -Z1 "$apk")
-          for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libframecraft_tgcheck.so libaether.so libmirrlyengine.so libmasquevpn.so; do
+          for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libframecraft_tgcheck.so libframecraft_mozilla.so libaether.so libmirrlyengine.so libmasquevpn.so; do
             if ! grep -qx "lib/$abi/$lib" <<<"$entries"; then
               echo "APK $apk missing lib/$abi/$lib"
               exit 1
