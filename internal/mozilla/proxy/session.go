@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	maxDistinctOpenTimeoutTargets = 3
-	maxDistinctBadGatewayTargets  = 3
+	maxDistinctOpenTimeoutTargets = 2
+	maxDistinctBadGatewayTargets  = 2
 )
 
 var (

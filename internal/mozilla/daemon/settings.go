@@ -214,11 +214,18 @@ func (d *Daemon) UpdateSettings(p SettingsPatch) error {
 	if err := next.Validate(); err != nil {
 		return fmt.Errorf("invalid settings: %w", err)
 	}
+	if reflect.DeepEqual(prev, next) {
+		return nil
+	}
 	if err := saveConfig(d.paths, next); err != nil {
 		return err
 	}
-	if err := applyNetwork(next); err != nil {
-		return err
+	if !reflect.DeepEqual(prev.Network, next.Network) ||
+		!reflect.DeepEqual(prev.DNS, next.DNS) ||
+		prev.Proxy.IPVersion != next.Proxy.IPVersion {
+		if err := applyNetwork(next); err != nil {
+			return err
+		}
 	}
 	logx.Verbose.Store(next.Logging.Verbose)
 	d.mu.Lock()

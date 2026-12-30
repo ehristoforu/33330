@@ -23,6 +23,8 @@ type watchedConn struct {
 	written  atomic.Int64 // bytes the system took
 	// writtenAtRead is written when data last arrived.
 	writtenAtRead atomic.Int64
+	lastWrite     atomic.Int64 // UnixNano of the last write that took bytes
+	writing       atomic.Int32 // writes in progress
 	errOnce       sync.Once
 	err           atomic.Pointer[error]
 }
@@ -42,8 +44,13 @@ func (c *watchedConn) Read(p []byte) (int, error) {
 }
 
 func (c *watchedConn) Write(p []byte) (int, error) {
+	c.writing.Add(1)
 	n, err := c.Conn.Write(p)
+	c.writing.Add(-1)
 	c.written.Add(int64(n))
+	if n > 0 {
+		c.lastWrite.Store(time.Now().UnixNano())
+	}
 	c.fail(err)
 	return n, err
 }
@@ -60,10 +67,26 @@ func (c *watchedConn) readSince(t time.Time) bool {
 }
 
 // uploading reports whether an upload may be why nothing arrives: much left
-// since data last arrived, and that was not too long ago.
+// since data last arrived, or a write is in progress, and that was not too
+// long ago.
 func (c *watchedConn) uploading() bool {
-	return c.written.Load()-c.writtenAtRead.Load() >= upstreamBusyWrite &&
-		time.Since(time.Unix(0, c.lastRead.Load())) < upstreamBusyGrace
+	return c.uploadingSince(time.Time{})
+}
+
+// uploadingSince is uploading for a check that started at sent: a write in
+// progress or any bytes written since sent count, while the connection has
+// read something within upstreamBusyGrace.
+func (c *watchedConn) uploadingSince(sent time.Time) bool {
+	if time.Since(time.Unix(0, c.lastRead.Load())) >= upstreamBusyGrace {
+		return false
+	}
+	if c.writing.Load() > 0 {
+		return true
+	}
+	if c.written.Load()-c.writtenAtRead.Load() >= upstreamBusyWrite {
+		return true
+	}
+	return !sent.IsZero() && c.lastWrite.Load() > sent.UnixNano()
 }
 
 // failure is the connection's first read or write error, nil while none.

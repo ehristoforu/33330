@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -23,9 +24,10 @@ import (
 // the answer: a connection the network stopped carrying (some cut the
 // connection to a server every minute or so) is found quickly, while the
 // tunnels on it wait. After a PING goes unanswered the next one is sent
-// after upstreamKeepAliveRetry, not a full interval later, so a dead
-// connection on a flaky link is found in about eight seconds rather than
-// twenty. Tests shorten them.
+// after upstreamKeepAliveRetry, not a full interval later. A PING is taken
+// as proof of death only once the server has answered one; a server that
+// never answers them is judged by traffic, errors, and new tunnels timing
+// out, so idle tunnels are not torn down over and over. Tests shorten them.
 var (
 	upstreamKeepAliveInterval    = 5 * time.Second
 	upstreamKeepAlivePingTimeout = 4 * time.Second
@@ -62,6 +64,7 @@ type h2ProxySession struct {
 	watched   *watchedConn
 	opened    time.Time
 	proxyHost string
+	edge      netip.Addr
 	token     string
 	timeout   time.Duration
 	tokenMu   sync.RWMutex
@@ -72,8 +75,16 @@ type h2ProxySession struct {
 	// alive is cleared once a keepalive PING fails or the session is closed,
 	// so the pool can skip it before binding a client connection to it.
 	alive atomic.Bool
+	// pingAnswered records that this server answered a PING at least once;
+	// servers that do not are judged by real traffic and errors instead.
+	pingAnswered atomic.Bool
+	// suspect is set while PINGs go unanswered on a server that has not
+	// answered them yet: new tunnels then get a short timeout and trigger a
+	// rebuild at once when they time out.
+	suspect atomic.Bool
 	// stopKeepAlive stops the keepalive goroutine on Close.
 	stopKeepAlive context.CancelFunc
+	endedOnce     sync.Once
 }
 
 func newH2ProxySession(proxyURL *url.URL, token string, timeout time.Duration) (*h2ProxySession, error) {
@@ -105,6 +116,7 @@ func dialH2ProxySession(ctx context.Context, proxyURL *url.URL, token string, ti
 	if err != nil {
 		return nil, err
 	}
+	edge := sessionEdge(proxyHost)
 
 	transport, err := newUpstreamH2Transport()
 	if err != nil {
@@ -126,6 +138,7 @@ func dialH2ProxySession(ctx context.Context, proxyURL *url.URL, token string, ti
 		proxyHost:     proxyHost,
 		token:         token,
 		timeout:       timeout,
+		edge:          edge,
 		stopKeepAlive: cancel,
 	}
 	session.alive.Store(true)
@@ -146,7 +159,7 @@ func newUpstreamH2Transport() (*http2.Transport, error) {
 	// MAX_CONCURRENT_STREAMS is reached, rather than failing as if the
 	// connection were gone.
 	transport.StrictMaxConcurrentStreams = true
-	transport.ReadIdleTimeout = 30 * time.Second
+	transport.ReadIdleTimeout = 0
 	transport.PingTimeout = 15 * time.Second
 	transport.WriteByteTimeout = 30 * time.Second
 	return transport, nil
@@ -175,6 +188,8 @@ func (s *h2ProxySession) runKeepAlive(ctx context.Context) {
 			cancel()
 			if err == nil {
 				misses = 0
+				s.pingAnswered.Store(true)
+				s.suspect.Store(false)
 				timer.Reset(upstreamKeepAliveInterval)
 				continue
 			}
@@ -182,10 +197,11 @@ func (s *h2ProxySession) runKeepAlive(ctx context.Context) {
 				return
 			}
 			closed := s.cc.State().Closed
-			if !closed && (s.watched.readSince(sent) || s.watched.uploading()) {
+			if !closed && (s.watched.readSince(sent) || s.watched.uploadingSince(sent)) {
 				// Busy, not dead: data came while the PING waited, or it
 				// waits behind an upload.
 				misses = 0
+				s.suspect.Store(false)
 				timer.Reset(upstreamKeepAliveInterval)
 				continue
 			}
@@ -194,8 +210,18 @@ func (s *h2ProxySession) runKeepAlive(ctx context.Context) {
 				timer.Reset(upstreamKeepAliveRetry)
 				continue
 			}
+			if !s.pingAnswered.Load() && !closed && s.watched.failure() == nil {
+				if !s.suspect.Swap(true) {
+					logx.Debug("upstream HTTP/2 keepalive PING unanswered proxy=%s misses=%d; judging by traffic and new tunnels err=%s", s.proxyHost, misses, logx.Err(err))
+				}
+				misses = 0
+				timer.Reset(upstreamKeepAliveInterval)
+				continue
+			}
 			s.alive.Store(false)
-			reportConnectionLost(s.proxyHost, s.watched.RemoteAddr(), time.Since(s.opened), s.cc.State().StreamsActive, s.watched.failure(), err)
+			lived := time.Since(s.opened)
+			s.noteEnded()
+			reportConnectionLost(s.proxyHost, s.watched.RemoteAddr(), lived, s.cc.State().StreamsActive, s.watched.failure(), err)
 			// The tunnels waiting on the dead connection fail now and
 			// are retried on a new session, instead of waiting out
 			// their CONNECT timeout.
@@ -229,6 +255,11 @@ func (s *h2ProxySession) saturated() bool {
 // a session whose streams are all in use.
 const saturatedOpenWait = 10 * time.Second
 
+// suspectOpenWait bounds a new tunnel on a session whose keepalive PINGs go
+// unanswered: one timeout then counts as the session being unhealthy, so it
+// is rebuilt instead of waiting out the full CONNECT timeout.
+const suspectOpenWait = 6 * time.Second
+
 // errSessionSaturated is a tunnel that found no free stream in time. The
 // session is busy, not broken: it is neither counted against its health nor
 // rebuilt (which would fetch a new pass for nothing).
@@ -241,6 +272,10 @@ func (s *h2ProxySession) OpenTunnel(authority string) (net.Conn, error) {
 	if busy && (timeout <= 0 || timeout > saturatedOpenWait) {
 		timeout = saturatedOpenWait
 	}
+	if s.suspect.Load() && (timeout <= 0 || timeout > suspectOpenWait) {
+		timeout = suspectOpenWait
+	}
+	attemptAt := time.Now()
 	resp, cancel, err := roundTripWithOpenTimeout(timeout, func(ctx context.Context) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodConnect, "http://"+authority, reqBody)
 		if err != nil {
@@ -259,20 +294,34 @@ func (s *h2ProxySession) OpenTunnel(authority string) (net.Conn, error) {
 		if busy && errors.As(err, &timeoutErr) {
 			return nil, fmt.Errorf("%w: %w", errSessionSaturated, err)
 		}
-		return nil, s.health.observe(authority, err)
+		if s.suspect.Load() && errors.As(err, &timeoutErr) &&
+			!s.watched.readSince(attemptAt) && !s.watched.uploadingSince(attemptAt) {
+			s.noteEnded()
+			return nil, fmt.Errorf("%w: %w", errProxySessionUnhealthy, err)
+		}
+		observed := s.health.observe(authority, err)
+		if errors.Is(observed, errProxySessionUnhealthy) {
+			s.noteEnded()
+		}
+		return nil, observed
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		cancel()
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 		_ = resp.Body.Close()
 		reqBody.failRead(io.ErrClosedPipe)
-		return nil, s.health.observe(authority, &proxyConnectHTTPError{
+		observed := s.health.observe(authority, &proxyConnectHTTPError{
 			statusCode: resp.StatusCode,
 			status:     resp.Status,
 			body:       strings.TrimSpace(string(body)),
 		})
+		if errors.Is(observed, errProxySessionUnhealthy) {
+			s.noteEnded()
+		}
+		return nil, observed
 	}
 	s.health.observe(authority, nil)
+	s.suspect.Store(false)
 
 	return &tunnelConn{
 		reader:  resp.Body,
@@ -281,6 +330,12 @@ func (s *h2ProxySession) OpenTunnel(authority string) (net.Conn, error) {
 		name:    "h2-connect-stream",
 		cancel:  cancel,
 	}, nil
+}
+
+func (s *h2ProxySession) noteEnded() {
+	s.endedOnce.Do(func() {
+		noteSessionEnded(s.proxyHost, s.edge, time.Since(s.opened))
+	})
 }
 
 func (s *h2ProxySession) bearerToken() string {

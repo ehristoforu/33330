@@ -215,8 +215,9 @@ func spareEdgesFor(host string) []netip.Addr {
 	for _, a := range list {
 		switch {
 		case ok && a == w:
-		case edgeStalled(host, a):
-			// Its handshake passes and nothing more: last.
+		case edgeStalled(host, a) || edgeUnstable(host, a):
+			// Its handshake passes and nothing more, or it keeps dropping
+			// sessions early: last.
 			stalled = append(stalled, a)
 		default:
 			out = append(out, a)
@@ -295,9 +296,91 @@ var ownFailed sync.Map
 // sessions carry nothing goes last.
 const stallAvoid = 10 * time.Minute
 
+// A server address whose sessions keep dying soon after opening is avoided
+// like a stalled one, so a path that drops connections is left for another
+// address before the server failover reaches another server.
+const (
+	earlyLossLife    = 45 * time.Second
+	earlyLossLimit   = 2
+	earlyLossWindow  = 5 * time.Minute
+	unstableEdgeLife = 10 * time.Minute
+)
+
 // stalledEdges holds, by "host|address", when a session there died before
 // carrying anything (StallEdge).
 var stalledEdges sync.Map
+
+// unstableEdges holds, by "host|address", until when an address is avoided
+// after its sessions kept dying early.
+var unstableEdges sync.Map
+
+// earlyLosses counts recent early deaths of sessions by "host|address".
+var earlyLosses struct {
+	mu sync.Mutex
+	at map[string][]time.Time
+}
+
+// noteSessionEnded records that a session on proxyHost's edge (invalid:
+// the server's own address) died after lived; when the same address loses
+// sessions early repeatedly, the next redial tries another address first.
+func noteSessionEnded(proxyHost string, edge netip.Addr, lived time.Duration) {
+	if lived >= earlyLossLife || resolver.UpstreamProxy() != "" {
+		return
+	}
+	host, _, err := net.SplitHostPort(proxyHost)
+	if err != nil {
+		return
+	}
+	host = strings.ToLower(host)
+	if !strings.HasSuffix(host, spareHostSuffix) {
+		return
+	}
+	key := host + "|" + edge.String()
+	now := time.Now()
+	earlyLosses.mu.Lock()
+	recent := earlyLosses.at[key][:0]
+	for _, at := range earlyLosses.at[key] {
+		if now.Sub(at) < earlyLossWindow {
+			recent = append(recent, at)
+		}
+	}
+	recent = append(recent, now)
+	if len(recent) < earlyLossLimit {
+		if earlyLosses.at == nil {
+			earlyLosses.at = make(map[string][]time.Time)
+		}
+		earlyLosses.at[key] = recent
+		earlyLosses.mu.Unlock()
+		return
+	}
+	delete(earlyLosses.at, key)
+	earlyLosses.mu.Unlock()
+	if !edge.IsValid() {
+		ownFailed.Store(host, now)
+		logx.Info("Guardian server dropped the connection early at its own address; trying spare addresses next proxy=%s", proxyHost)
+		return
+	}
+	unstableEdges.Store(host+"|"+edge.String(), now.Add(unstableEdgeLife))
+	if w, ok := workingSpares.Load(host); ok && w.(netip.Addr) == edge {
+		workingSpares.Delete(host)
+	}
+	logx.Info("Guardian server dropped the connection early on an address; trying another address next proxy=%s edge=%s", proxyHost, edge)
+}
+
+// edgeUnstable reports whether a was avoided after its sessions kept dying
+// early.
+func edgeUnstable(host string, a netip.Addr) bool {
+	key := strings.ToLower(host) + "|" + a.String()
+	v, ok := unstableEdges.Load(key)
+	if !ok {
+		return false
+	}
+	if time.Now().After(v.(time.Time)) {
+		unstableEdges.Delete(key)
+		return false
+	}
+	return true
+}
 
 // sessionEdge is the address a new session of proxyHost's is on: the spare
 // that answered last, or an invalid one for the server's own address.
@@ -346,6 +429,10 @@ func ForgetEdgeFailures() {
 	ownFailed.Clear()
 	workingSpares.Clear()
 	stalledEdges.Clear()
+	unstableEdges.Clear()
+	earlyLosses.mu.Lock()
+	earlyLosses.at = nil
+	earlyLosses.mu.Unlock()
 }
 
 func ownFailedRecently(host string) bool {

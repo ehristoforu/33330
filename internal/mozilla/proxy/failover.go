@@ -19,11 +19,9 @@ const (
 	// move the upstream to another server of the location. A rebuild
 	// counts once, and rebuilds are spaced (redials 0, 10 s, 30 s; new
 	// passes 10 s apart and more), so a dead server is left within about
-	// 10 to 40 seconds; one or two failures in a row are what a short
-	// network blip (a Wi-Fi roam, a mobile handover) does, and must not
-	// move the server. It matches the failure tracker's three distinct
-	// failing targets.
-	serverFailoverStrikes = 3
+	// 10 to 40 seconds; one failure is what a short network blip (a
+	// Wi-Fi roam, a mobile handover) does, and must not move the server.
+	serverFailoverStrikes = 2
 
 	// serverAvoidTime is how long a server that reached
 	// serverFailoverStrikes is skipped. It outlasts several rounds of the
@@ -38,9 +36,9 @@ const (
 	// the strikes in a row): a network that cuts the connection to the
 	// server every minute or so, as some Iranian networks do, lets every new
 	// session work for a while and then drops it. A short blip is one or
-	// two drops; four in five minutes is a server this network will not
+	// two drops; three in five minutes is a server this network will not
 	// keep.
-	serverDropLimit  = 4
+	serverDropLimit  = 3
 	serverDropWindow = 5 * time.Minute
 )
 

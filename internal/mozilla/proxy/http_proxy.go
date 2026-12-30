@@ -146,10 +146,10 @@ func (s *SOCKSServer) openTarget(client net.Conn, target, clientAddr, inbound st
 	if errors.As(err, &warpErr) {
 		reason = warpErr.Reason()
 	}
-	refused := portRefused(target, err)
-	if refused {
+	if portRefused(target, err) {
 		s.Notices.record(NoticePort, port, host)
-		reason = "Guardian proxy does not connect to port " + port
+		logx.Debug("Guardian proxy does not connect to port %s; it connects to ports %s only client=%s target=%s", port, UpstreamPortsText, clientAddr, logx.Target(target))
+		return nil, err
 	}
 	logx.Debug("upstream tunnel open failed client=%s target=%s err=%s", clientAddr, logx.Target(target), logx.Err(err))
 	if errors.Is(err, context.Canceled) || isNotConnected(err) ||
@@ -166,11 +166,7 @@ func (s *SOCKSServer) openTarget(client net.Conn, target, clientAddr, inbound st
 		if held > 0 {
 			more = fmt.Sprintf(" (and %d more connections waited on the previous reason)", held)
 		}
-		if refused {
-			logx.Debug("Guardian proxy does not connect to port %s; it connects to ports %s only client=%s target=%s%s", port, UpstreamPortsText, clientAddr, logx.Target(target), more)
-		} else {
-			logx.Warn("upstream tunnel open failed client=%s target=%s err=%s%s", clientAddr, logx.Target(target), logx.Err(err), more)
-		}
+		logx.Warn("upstream tunnel open failed client=%s target=%s err=%s%s", clientAddr, logx.Target(target), logx.Err(err), more)
 	}
 	return nil, err
 }
