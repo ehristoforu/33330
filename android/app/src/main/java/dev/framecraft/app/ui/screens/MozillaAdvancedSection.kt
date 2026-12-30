@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.PresetOption
 import dev.framecraft.app.data.AppSettings
+import dev.framecraft.app.ui.components.ProtocolChip
 
 @Composable
 internal fun MozillaAdvancedSection(
