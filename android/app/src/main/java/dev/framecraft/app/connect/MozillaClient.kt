@@ -49,6 +49,14 @@ class MozillaClient(
     fun disconnect(): MozillaState =
         MozillaState.fromJson(post("/proxy/disconnect", JSONObject()))
 
+    fun network(connected: Boolean, dnsServers: List<String>): MozillaState {
+        val dns = JSONArray()
+        dnsServers.forEach { dns.put(it) }
+        return MozillaState.fromJson(
+            post("/network", JSONObject().put("connected", connected).put("dns_servers", dns)),
+        )
+    }
+
     fun activateAccount(id: String): MozillaState =
         MozillaState.fromJson(post("/accounts/activate", JSONObject().put("id", id)))
 

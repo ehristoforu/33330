@@ -6,8 +6,6 @@ import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.tunnel.CoreController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.json.JSONArray
-import org.json.JSONObject
 
 data class MozillaUiState(
     val starting: Boolean = false,
@@ -40,7 +38,7 @@ object MozillaService {
         val c = ensureProcess(app).getOrElse { return Result.failure(it) }
         val settings = FrameCraftStore(app).load().settings
         return runCatching {
-            applyState(c.updateConfig(buildPatch(settings)))
+            applyState(c.updateConfig(mozillaPatch(settings, mozillaSystemDns(app))))
         }.recordError()
     }
 
@@ -67,7 +65,20 @@ object MozillaService {
         val app = context.applicationContext ?: context
         val c = ensureProcess(app).getOrElse { return Result.failure(it) }
         return runCatching {
-            val state = c.updateConfig(buildPatch(settings))
+            val state = c.updateConfig(mozillaPatch(settings, mozillaSystemDns(app)))
+            applyState(state)
+            state
+        }.recordError()
+    }
+
+    fun notifyNetwork(
+        context: Context,
+        connected: Boolean,
+        dnsServers: List<String> = if (connected) mozillaSystemDns(context) else emptyList(),
+    ): Result<MozillaState> {
+        val c = client ?: return Result.failure(IllegalStateException("движок Mozilla не запущен"))
+        return runCatching {
+            val state = c.network(connected, dnsServers)
             applyState(state)
             state
         }.recordError()
@@ -78,6 +89,7 @@ object MozillaService {
         ensureStarted(app).getOrElse { return Result.failure(it) }
         val c = client ?: return Result.failure(IllegalStateException("движок Mozilla не запущен"))
         return runCatching {
+            runCatching { c.disconnect() }
             val state = c.connect(90)
             applyState(state)
             state
@@ -153,40 +165,6 @@ object MozillaService {
             client = null
             setUi { it.copy(starting = false, ready = false) }
         }
-    }
-
-    fun buildPatch(settings: AppSettings): JSONObject {
-        val server = settings.mozillaServer.trim()
-        val country = if (server.isNotEmpty()) "" else settings.mozillaCountry.trim()
-        val dns = JSONArray()
-        settings.mozillaDnsServers.forEach { value ->
-            val clean = value.trim()
-            if (clean.isNotEmpty()) dns.put(clean)
-        }
-        return JSONObject()
-            .put("transport", BaseModeCatalog.normalizeMozillaTransport(settings.mozillaTransport))
-            .put("ip_version", BaseModeCatalog.normalizeMozillaIpVersion(settings.mozillaIpVersion))
-            .put("country", country)
-            .put("server", server)
-            .put("upstream_connections", settings.mozillaUpstreamConnections.coerceIn(1, 16))
-            .put("max_connections", settings.mozillaMaxConnections.coerceIn(0, 4096))
-            .put("idle_sleep_minutes", settings.mozillaIdleSleepMinutes.coerceIn(0, 1440))
-            .put("switch_threshold_percent", settings.mozillaSwitchThresholdPercent.coerceIn(1, 100).toDouble())
-            .put("api_relay", settings.mozillaApiRelay.trim())
-            .put("api_relay_enabled", settings.mozillaApiRelayEnabled)
-            .put("api_relay_ech", BaseModeCatalog.normalizeMozillaEch(settings.mozillaApiRelayEch))
-            .put("api_relay_ech_config", settings.mozillaApiRelayEchConfig.trim())
-            .put("guardian_endpoint", settings.mozillaGuardianEndpoint.trim().ifBlank { "https://vpn.mozilla.org" })
-            .put("hello_split", BaseModeCatalog.normalizeMozillaHelloSplit(settings.mozillaHelloSplit))
-            .put("edge", settings.mozillaEdge.trim())
-            .put("upstream_proxy", settings.mozillaUpstreamProxy.trim())
-            .put("upstream_proxy_enabled", settings.mozillaUpstreamProxyEnabled)
-            .put("upstream_proxy_type", BaseModeCatalog.normalizeMozillaProxyType(settings.mozillaUpstreamProxyType))
-            .put("upstream_proxy_username", settings.mozillaUpstreamProxyUsername.trim())
-            .put("upstream_proxy_password", settings.mozillaUpstreamProxyPassword)
-            .put("dns_servers", dns)
-            .put("dns_fallback_to_system", settings.mozillaDnsFallbackToSystem)
-            .put("verbose", settings.mozillaVerbose)
     }
 
     private fun ensureProcess(app: Context): Result<MozillaClient> = synchronized(processLock) {

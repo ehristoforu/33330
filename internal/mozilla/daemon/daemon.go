@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/framecraft/framecraft/internal/mozilla/accounts"
@@ -27,6 +28,8 @@ type Daemon struct {
 
 	failover *proxy.ServerFailover
 	signins  *signInRegistry
+
+	networkChanges atomic.Uint64
 
 	mu          sync.Mutex
 	cfg         config.Config

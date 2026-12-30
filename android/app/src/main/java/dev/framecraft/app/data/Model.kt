@@ -362,7 +362,7 @@ data class AppSettings(
     val mozillaIpVersion: String = "auto",
     val mozillaUpstreamConnections: Int = 1,
     val mozillaMaxConnections: Int = 256,
-    val mozillaIdleSleepMinutes: Int = 15,
+    val mozillaIdleSleepMinutes: Int = 0,
     val mozillaSwitchThresholdPercent: Int = 95,
     val mozillaApiRelay: String = "",
     val mozillaApiRelayEnabled: Boolean = false,
@@ -518,7 +518,7 @@ data class ManagedHost(
 }
 
 data class AppConfig(
-    val version: Int = 9,
+    val version: Int = 10,
     val activeId: String = "",
     val settings: AppSettings = AppSettings(),
     val profiles: List<Profile> = emptyList(),
@@ -770,7 +770,7 @@ data class AppConfig(
                 ?: SplitTunnel()
 
             return AppConfig(
-                version = 9,
+                version = 10,
                 activeId = o.optString("activeId"),
                 settings = AppSettings(
                     theme = s.optString("theme", "dark"),
@@ -890,7 +890,7 @@ data class AppConfig(
                     protonJmax = s.optInt("protonJmax", 3).coerceIn(0, 1280),
                     mozillaServer = s.optString("mozillaServer", "").trim().take(253),
                     mozillaCountry = s.optString("mozillaCountry", "").trim().uppercase()
-                        .takeIf { it == "REC" || (it.length == 2 && it.all { ch -> ch in 'A'..'Z' }) }.orEmpty(),
+                        .takeIf { it.length == 2 && it.all { ch -> ch in 'A'..'Z' } }.orEmpty(),
                     mozillaTransport = dev.framecraft.app.connect.BaseModeCatalog.normalizeMozillaTransport(
                         s.optString("mozillaTransport", "h2"),
                     ),
@@ -899,7 +899,9 @@ data class AppConfig(
                     ),
                     mozillaUpstreamConnections = s.optInt("mozillaUpstreamConnections", 1).coerceIn(1, 16),
                     mozillaMaxConnections = s.optInt("mozillaMaxConnections", 256).coerceIn(0, 4096),
-                    mozillaIdleSleepMinutes = s.optInt("mozillaIdleSleepMinutes", 15).coerceIn(0, 1440),
+                    mozillaIdleSleepMinutes = s.optInt("mozillaIdleSleepMinutes", 0).let { value ->
+                        if (oldVersion < 10 && value == 15) 0 else value
+                    }.coerceIn(0, 1440),
                     mozillaSwitchThresholdPercent = s.optInt("mozillaSwitchThresholdPercent", 95).coerceIn(1, 100),
                     mozillaApiRelay = s.optString("mozillaApiRelay", "").trim().take(512),
                     mozillaApiRelayEnabled = s.optBoolean("mozillaApiRelayEnabled", false),

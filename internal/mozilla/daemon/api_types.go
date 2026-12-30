@@ -88,6 +88,11 @@ type ConnectRequest struct {
 	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
 }
 
+type NetworkRequest struct {
+	Connected  bool     `json:"connected"`
+	DNSServers []string `json:"dns_servers,omitempty"`
+}
+
 type AccountIDRequest struct {
 	ID string `json:"id"`
 }

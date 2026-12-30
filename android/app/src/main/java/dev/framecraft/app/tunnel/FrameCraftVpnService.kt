@@ -849,8 +849,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         val builder = Builder()
             .setSession("FrameCraft Mozilla")
             .setMtu(mtu)
-            .addAddress("198.18.0.1", 32)
-        addTunDnsServers(builder, listOf("198.18.0.2"))
+            .addAddress("172.19.0.1", 30)
+        addTunDnsServers(builder, listOf("172.19.0.2"))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
@@ -861,7 +861,13 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         runCatching { builder.addDisallowedApplication(packageName) }
         runCatching { builder.addDisallowedApplication("com.android.vending") }
         applyRoutingPackages(builder, routing)
-        applyUnderlying(builder)
+        val underlying = defaultNetwork ?: physicalNetwork()
+        if (underlying != null) {
+            defaultNetwork = underlying
+            runCatching { builder.setUnderlyingNetworks(arrayOf(underlying)) }
+        } else {
+            applyUnderlying(builder)
+        }
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             return@synchronized Result.failure(IllegalStateException("TUN: establish(): ${e.message ?: e.javaClass.simpleName}"))
         } ?: return@synchronized Result.failure(IllegalStateException("TUN: establish() вернул null"))
@@ -879,7 +885,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         dev.framecraft.app.tor.HevTunnel.ensure(this)
         val rc = runCatching {
             dev.framecraft.app.tor.HevTunnel.nativeStart(
-                dev.framecraft.app.tor.HevTunnel.config(socksPort, mtu),
+                dev.framecraft.app.tor.HevTunnel.config(socksPort, mtu, mozilla = true),
                 fd.fd,
             )
         }.getOrElse { e ->
@@ -891,10 +897,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             return@synchronized Result.failure(IllegalStateException("hev вернул код $rc"))
         }
         hevOn = true
-        CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
+        CoreController.setTunReady("172.19.0.1", dns = "172.19.0.2", mtu = mtu)
         CoreController.log("[mozilla] TUN готов · MTU $mtu")
         startTorStats()
         Result.success(Unit)
+    }
+
+    private fun notifyMozillaNetwork(connected: Boolean) {
+        thread(name = "framecraft-mozilla-net", isDaemon = true) {
+            runCatching { MozillaService.notifyNetwork(this@FrameCraftVpnService, connected) }
+        }
     }
 
     private fun startMozillaWatchdog(session: Int) {
@@ -2351,7 +2363,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     }
 
     private fun systemUnderlying(): Boolean =
-        modeUnderlyingSystem || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        activeModeKey != BaseModeCatalog.MOZILLA &&
+            (modeUnderlyingSystem || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
 
     private fun applyUnderlying(builder: Builder) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -2554,7 +2567,13 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
-        runCatching { cm.registerNetworkCallback(request, cb) }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                cm.registerBestMatchingNetworkCallback(request, cb, mainHandler)
+            } else {
+                cm.registerNetworkCallback(request, cb)
+            }
+        }
         netCallback = cb
     }
 
@@ -2589,6 +2608,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 networkDown = true
                 CoreController.log("[net] сеть пропала — жду восстановления")
                 runCatching { TgProxy.onNetworkChanged() }
+                if (activeModeKey == BaseModeCatalog.MOZILLA) notifyMozillaNetwork(false)
             }
             return
         }
@@ -2622,7 +2642,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         CoreController.log("[net] $reason")
         runCatching { TgProxy.onNetworkChanged() }
         runCatching { ProbeRunner.onNetworkChanged() }
-        scheduleNetworkSettle(reason)
+        if (activeModeKey == BaseModeCatalog.MOZILLA && modeOn) {
+            notifyMozillaNetwork(true)
+        } else {
+            scheduleNetworkSettle(reason)
+        }
         }
     }
 
@@ -2673,7 +2697,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             } else if (activeMode(s) == BaseModeCatalog.AETHER && (hevOn || aetherLaunch?.process?.isAlive == true)) {
                 scheduleReconnect("сеть: $reason", fast = true)
             } else if (activeMode(s) == BaseModeCatalog.MOZILLA && (hevOn || modeOn)) {
-                scheduleReconnect("сеть: $reason", fast = true)
+                notifyMozillaNetwork(true)
             }
             return
         }
@@ -2936,11 +2960,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             tun = null
             ProbeRunner.reset()
         }
-        if (wasMozilla) {
-            thread(name = "framecraft-mozilla-disconnect", isDaemon = true) {
-                MozillaService.disconnectVpn()
-            }
-        }
+        if (wasMozilla) MozillaService.disconnectVpn()
         runCatching { CoreController.stop(preserveError = preserveError) }
     }
 
@@ -3239,6 +3259,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         CoreController.log("[lifecycle] пробуждение после сна: обновление сети")
         runCatching { refreshNetwork() }
         if (!networkDown) runCatching { TgProxy.onNetworkChanged() }
+        if (activeModeKey == BaseModeCatalog.MOZILLA && modeOn) {
+            notifyMozillaNetwork(true)
+        }
         if (modeOn && masqueSession) {
             underlyingGen += 1
             runCatching { MasqueNativeEngine.nativeNotifyNetworkChanged(underlyingGen) }
@@ -3280,7 +3303,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     runCatching { TgProxy.onScreenState(true, powerSave) }
                     if (!stopping && !userStopped && tunnelAlive()) acquireLocks(currentSettings())
                     val offAt = screenOffAt
-                    if (wokeFromDoze || (offAt > 0L && System.currentTimeMillis() - offAt >= 15_000L)) recoverAfterSleep()
+                    val mozillaWake = activeModeKey == BaseModeCatalog.MOZILLA && modeOn
+                    if (wokeFromDoze || mozillaWake || (offAt > 0L && System.currentTimeMillis() - offAt >= 15_000L)) {
+                        recoverAfterSleep()
+                    }
                     return
                 }
                 if (stopping || userStopped) return
@@ -3295,6 +3321,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 ) {
                     CoreController.log("[lifecycle] изменилось время: обновление сети")
                     runCatching { refreshNetwork() }
+                    if (activeModeKey == BaseModeCatalog.MOZILLA && modeOn) notifyMozillaNetwork(true)
                     if (modeOn && masqueSession) runCatching { MasqueNativeEngine.nativeRequestRecovery() }
                     if (CoreController.isRunning()) runCatching { CoreController.feedLine("PROBE") }
                     return

@@ -167,7 +167,7 @@ func (s *SOCKSServer) openTarget(client net.Conn, target, clientAddr, inbound st
 			more = fmt.Sprintf(" (and %d more connections waited on the previous reason)", held)
 		}
 		if refused {
-			logx.Warn("Mozilla's proxy does not connect to port %s; it connects to ports %s only client=%s target=%s%s", port, UpstreamPortsText, clientAddr, logx.Target(target), more)
+			logx.Debug("Mozilla's proxy does not connect to port %s; it connects to ports %s only client=%s target=%s%s", port, UpstreamPortsText, clientAddr, logx.Target(target), more)
 		} else {
 			logx.Warn("upstream tunnel open failed client=%s target=%s err=%s%s", clientAddr, logx.Target(target), logx.Err(err), more)
 		}

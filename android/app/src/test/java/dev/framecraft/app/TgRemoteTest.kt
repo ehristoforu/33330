@@ -249,7 +249,7 @@ class TgRemoteTest {
         val cfg = AppConfig(settings = AppSettings(tgRemoteExtraSources = "https://raw.example/a.txt"))
         val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString()))
         assertEquals("https://raw.example/a.txt", back.settings.tgRemoteExtraSources)
-        assertEquals(9, back.version)
+        assertEquals(10, back.version)
     }
 
     @Test

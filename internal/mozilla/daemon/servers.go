@@ -114,17 +114,18 @@ func (d *Daemon) serverListView() ServerListView {
 	seen := make(map[string]bool, len(candidates))
 	counts := make(map[string]*CountryView)
 	for _, c := range candidates {
+		if c.IsRecommended() {
+			continue
+		}
 		key := strings.ToLower(c.Addr + "|" + c.CountryCode + "|" + c.CityCode + "|" + c.CityName)
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		recommended := c.IsRecommended()
 		code := strings.ToUpper(strings.TrimSpace(c.CountryCode))
 		name := strings.TrimSpace(c.CountryName)
-		if recommended && code == "" {
-			code = serverlist.RecommendedCountryCode
-			name = "Recommended"
+		if code == "" || code == serverlist.RecommendedCountryCode {
+			continue
 		}
 		servers = append(servers, ServerView{
 			Addr:        c.Addr,
@@ -132,7 +133,7 @@ func (d *Daemon) serverListView() ServerListView {
 			CountryCode: code,
 			CityName:    c.CityName,
 			CityCode:    c.CityCode,
-			Recommended: recommended,
+			Recommended: false,
 		})
 		if code != "" {
 			entry := counts[code]
@@ -148,12 +149,6 @@ func (d *Daemon) serverListView() ServerListView {
 		countryList = append(countryList, *entry)
 	}
 	sort.SliceStable(countryList, func(i, j int) bool {
-		if countryList[i].Code == serverlist.RecommendedCountryCode {
-			return true
-		}
-		if countryList[j].Code == serverlist.RecommendedCountryCode {
-			return false
-		}
 		if countryList[i].Name != countryList[j].Name {
 			return countryList[i].Name < countryList[j].Name
 		}

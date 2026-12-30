@@ -88,6 +88,7 @@ func (a *APIServer) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /servers/refresh", a.refreshServers)
 	mux.HandleFunc("POST /proxy/connect", a.connect)
 	mux.HandleFunc("POST /proxy/disconnect", a.disconnect)
+	mux.HandleFunc("POST /network", a.network)
 	mux.HandleFunc("POST /accounts/activate", a.activateAccount)
 	mux.HandleFunc("POST /accounts/remove", a.removeAccount)
 	mux.HandleFunc("POST /accounts/enabled", a.setAccountEnabled)
@@ -161,6 +162,16 @@ func (a *APIServer) connect(w http.ResponseWriter, r *http.Request) {
 
 func (a *APIServer) disconnect(w http.ResponseWriter, r *http.Request) {
 	a.d.Disconnect()
+	writeJSON(w, http.StatusOK, a.d.stateView())
+}
+
+func (a *APIServer) network(w http.ResponseWriter, r *http.Request) {
+	var req NetworkRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	a.d.NetworkChanged(req.Connected, req.DNSServers)
 	writeJSON(w, http.StatusOK, a.d.stateView())
 }
 

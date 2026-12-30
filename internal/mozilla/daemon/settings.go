@@ -35,6 +35,7 @@ type SettingsPatch struct {
 	UpstreamProxyUsername  *string   `json:"upstream_proxy_username"`
 	UpstreamProxyPassword  *string   `json:"upstream_proxy_password"`
 	DNSServers             *[]string `json:"dns_servers"`
+	SystemDNS              *[]string `json:"system_dns"`
 	DNSFallbackToSystem    *bool     `json:"dns_fallback_to_system"`
 	Verbose                *bool     `json:"verbose"`
 }
@@ -187,6 +188,9 @@ func (d *Daemon) UpdateSettings(p SettingsPatch) error {
 			}
 		}
 		next.DNS.Servers = servers
+	}
+	if p.SystemDNS != nil && len(*p.SystemDNS) > 0 {
+		setSystemDNS(*p.SystemDNS)
 	}
 	if p.DNSFallbackToSystem != nil {
 		next.DNS.FallbackToSystem = *p.DNSFallbackToSystem

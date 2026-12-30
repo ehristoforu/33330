@@ -58,27 +58,40 @@ object HevTunnel {
 
     external fun nativeGetStats(): LongArray?
 
-    fun config(socksPort: Int, mtu: Int, username: String = "", password: String = ""): String = buildString {
+    fun config(
+        socksPort: Int,
+        mtu: Int,
+        username: String = "",
+        password: String = "",
+        mozilla: Boolean = false,
+    ): String = buildString {
         appendLine("misc:")
         appendLine("  log-level: warn")
         appendLine("  task-stack-size: 86016")
+        if (mozilla) {
+            appendLine("  connect-timeout: 30000")
+            appendLine("  tcp-read-write-timeout: 86400000")
+            appendLine("  udp-read-write-timeout: 120000")
+            appendLine("  max-session-count: 3000")
+        }
         appendLine("tunnel:")
-        appendLine("  ipv4: 198.18.0.1")
-        appendLine("  ipv6: 'fc00::1'")
+        appendLine("  ipv4: ${if (mozilla) "172.19.0.1" else "198.18.0.1"}")
+        appendLine("  ipv6: '${if (mozilla) "fdfe:dcba:9876::1" else "fc00::1"}'")
         appendLine("  mtu: $mtu")
         appendLine("socks5:")
         appendLine("  address: 127.0.0.1")
         appendLine("  port: $socksPort")
         appendLine("  udp: 'udp'")
+        if (mozilla) appendLine("  pipeline: true")
         if (username.isNotEmpty() && password.isNotEmpty()) {
             appendLine("  username: '${username.replace("'", "''")}'")
             appendLine("  password: '${password.replace("'", "''")}'")
         }
         appendLine("mapdns:")
-        appendLine("  address: 198.18.0.2")
+        appendLine("  address: ${if (mozilla) "172.19.0.2" else "198.18.0.2"}")
         appendLine("  port: 53")
-        appendLine("  network: 240.0.0.0")
-        appendLine("  netmask: 240.0.0.0")
+        appendLine("  network: ${if (mozilla) "198.18.0.0" else "240.0.0.0"}")
+        appendLine("  netmask: ${if (mozilla) "255.254.0.0" else "240.0.0.0"}")
         appendLine("  cache-size: 10000")
     }
 }
