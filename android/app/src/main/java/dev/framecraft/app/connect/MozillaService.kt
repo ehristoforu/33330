@@ -40,9 +40,7 @@ object MozillaService {
         val c = ensureProcess(app).getOrElse { return Result.failure(it) }
         val settings = FrameCraftStore(app).load().settings
         return runCatching {
-            val state = c.updateConfig(buildPatch(settings))
-            applyState(state)
-            state
+            applyState(c.updateConfig(buildPatch(settings)))
         }.recordError()
     }
 
@@ -69,7 +67,9 @@ object MozillaService {
         val app = context.applicationContext ?: context
         val c = ensureProcess(app).getOrElse { return Result.failure(it) }
         return runCatching {
-            applyState(c.updateConfig(buildPatch(settings)))
+            val state = c.updateConfig(buildPatch(settings))
+            applyState(state)
+            state
         }.recordError()
     }
 
