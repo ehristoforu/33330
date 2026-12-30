@@ -356,6 +356,33 @@ data class AppSettings(
     val protonJc: Int = 3,
     val protonJmin: Int = 1,
     val protonJmax: Int = 3,
+    val mozillaServer: String = "",
+    val mozillaCountry: String = "",
+    val mozillaTransport: String = "h2",
+    val mozillaIpVersion: String = "auto",
+    val mozillaUpstreamConnections: Int = 1,
+    val mozillaMaxConnections: Int = 256,
+    val mozillaIdleSleepMinutes: Int = 15,
+    val mozillaSwitchThresholdPercent: Int = 95,
+    val mozillaApiRelay: String = "",
+    val mozillaApiRelayEnabled: Boolean = false,
+    val mozillaApiRelayEch: String = "on",
+    val mozillaApiRelayEchConfig: String = "",
+    val mozillaGuardianEndpoint: String = "https://vpn.mozilla.org",
+    val mozillaHelloSplit: String = "auto",
+    val mozillaEdge: String = "",
+    val mozillaUpstreamProxy: String = "",
+    val mozillaUpstreamProxyEnabled: Boolean = false,
+    val mozillaUpstreamProxyType: String = "",
+    val mozillaUpstreamProxyUsername: String = "",
+    val mozillaUpstreamProxyPassword: String = "",
+    val mozillaDnsServers: List<String> = listOf(
+        "https://1.1.1.1/dns-query",
+        "https://8.8.8.8/dns-query",
+        "https://9.9.9.9/dns-query",
+    ),
+    val mozillaDnsFallbackToSystem: Boolean = true,
+    val mozillaVerbose: Boolean = false,
     val masqueTransport: String = "auto",
     val masqueSni: String = "",
     val warpDnsPreset: String = "auto",
@@ -581,6 +608,29 @@ data class AppConfig(
             put("protonJc", settings.protonJc)
             put("protonJmin", settings.protonJmin)
             put("protonJmax", settings.protonJmax)
+            put("mozillaServer", settings.mozillaServer)
+            put("mozillaCountry", settings.mozillaCountry)
+            put("mozillaTransport", settings.mozillaTransport)
+            put("mozillaIpVersion", settings.mozillaIpVersion)
+            put("mozillaUpstreamConnections", settings.mozillaUpstreamConnections)
+            put("mozillaMaxConnections", settings.mozillaMaxConnections)
+            put("mozillaIdleSleepMinutes", settings.mozillaIdleSleepMinutes)
+            put("mozillaSwitchThresholdPercent", settings.mozillaSwitchThresholdPercent)
+            put("mozillaApiRelay", settings.mozillaApiRelay)
+            put("mozillaApiRelayEnabled", settings.mozillaApiRelayEnabled)
+            put("mozillaApiRelayEch", settings.mozillaApiRelayEch)
+            put("mozillaApiRelayEchConfig", settings.mozillaApiRelayEchConfig)
+            put("mozillaGuardianEndpoint", settings.mozillaGuardianEndpoint)
+            put("mozillaHelloSplit", settings.mozillaHelloSplit)
+            put("mozillaEdge", settings.mozillaEdge)
+            put("mozillaUpstreamProxy", settings.mozillaUpstreamProxy)
+            put("mozillaUpstreamProxyEnabled", settings.mozillaUpstreamProxyEnabled)
+            put("mozillaUpstreamProxyType", settings.mozillaUpstreamProxyType)
+            put("mozillaUpstreamProxyUsername", settings.mozillaUpstreamProxyUsername)
+            put("mozillaUpstreamProxyPassword", settings.mozillaUpstreamProxyPassword)
+            put("mozillaDnsServers", JSONArray(settings.mozillaDnsServers))
+            put("mozillaDnsFallbackToSystem", settings.mozillaDnsFallbackToSystem)
+            put("mozillaVerbose", settings.mozillaVerbose)
             put("masqueTransport", settings.masqueTransport)
             put("masqueSni", settings.masqueSni)
             put("warpDnsPreset", settings.warpDnsPreset)
@@ -785,6 +835,7 @@ data class AppConfig(
                         when (it.trim().lowercase()) {
                             "warp", "awg", "autowarp", "auto-warp", "warp-auto" -> "autowarp"
                             "proton", "protonvpn", "proton-vpn", "proton_vpn" -> "proton"
+                            "mozilla", "mozillavpn", "mozilla-vpn", "mozilla_vpn", "firefox", "fxa" -> "mozilla"
                             "masque", "hybrid", "auto" -> it.trim().lowercase()
                             else -> "base"
                         }
@@ -837,6 +888,46 @@ data class AppConfig(
                     protonJc = s.optInt("protonJc", 3).coerceIn(0, 128),
                     protonJmin = s.optInt("protonJmin", 1).coerceIn(0, 1280),
                     protonJmax = s.optInt("protonJmax", 3).coerceIn(0, 1280),
+                    mozillaServer = s.optString("mozillaServer", "").trim().take(253),
+                    mozillaCountry = s.optString("mozillaCountry", "").trim().uppercase()
+                        .takeIf { it == "REC" || (it.length == 2 && it.all { ch -> ch in 'A'..'Z' }) }.orEmpty(),
+                    mozillaTransport = dev.framecraft.app.connect.BaseModeCatalog.normalizeMozillaTransport(
+                        s.optString("mozillaTransport", "h2"),
+                    ),
+                    mozillaIpVersion = dev.framecraft.app.connect.BaseModeCatalog.normalizeMozillaIpVersion(
+                        s.optString("mozillaIpVersion", "auto"),
+                    ),
+                    mozillaUpstreamConnections = s.optInt("mozillaUpstreamConnections", 1).coerceIn(1, 16),
+                    mozillaMaxConnections = s.optInt("mozillaMaxConnections", 256).coerceIn(0, 4096),
+                    mozillaIdleSleepMinutes = s.optInt("mozillaIdleSleepMinutes", 15).coerceIn(0, 1440),
+                    mozillaSwitchThresholdPercent = s.optInt("mozillaSwitchThresholdPercent", 95).coerceIn(1, 100),
+                    mozillaApiRelay = s.optString("mozillaApiRelay", "").trim().take(512),
+                    mozillaApiRelayEnabled = s.optBoolean("mozillaApiRelayEnabled", false),
+                    mozillaApiRelayEch = dev.framecraft.app.connect.BaseModeCatalog.normalizeMozillaEch(
+                        s.optString("mozillaApiRelayEch", "on"),
+                    ),
+                    mozillaApiRelayEchConfig = s.optString("mozillaApiRelayEchConfig", "").trim().take(1024),
+                    mozillaGuardianEndpoint = s.optString("mozillaGuardianEndpoint", "https://vpn.mozilla.org").trim()
+                        .ifBlank { "https://vpn.mozilla.org" }.take(253),
+                    mozillaHelloSplit = dev.framecraft.app.connect.BaseModeCatalog.normalizeMozillaHelloSplit(
+                        s.optString("mozillaHelloSplit", "auto"),
+                    ),
+                    mozillaEdge = s.optString("mozillaEdge", "").trim().take(128),
+                    mozillaUpstreamProxy = s.optString("mozillaUpstreamProxy", "").trim().take(253),
+                    mozillaUpstreamProxyEnabled = s.optBoolean("mozillaUpstreamProxyEnabled", false),
+                    mozillaUpstreamProxyType = dev.framecraft.app.connect.BaseModeCatalog.normalizeMozillaProxyType(
+                        s.optString("mozillaUpstreamProxyType", ""),
+                    ),
+                    mozillaUpstreamProxyUsername = s.optString("mozillaUpstreamProxyUsername", "").trim().take(255),
+                    mozillaUpstreamProxyPassword = s.optString("mozillaUpstreamProxyPassword", "").trim().take(255),
+                    mozillaDnsServers = s.optJSONArray("mozillaDnsServers")?.let { a ->
+                        List(a.length()) { i -> a.optString(i).trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                            .take(8)
+                    } ?: listOf("https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query", "https://9.9.9.9/dns-query"),
+                    mozillaDnsFallbackToSystem = s.optBoolean("mozillaDnsFallbackToSystem", true),
+                    mozillaVerbose = s.optBoolean("mozillaVerbose", false),
                     masqueTransport = s.optString("masqueTransport", "auto").let {
                         if (it in setOf("auto", "http3", "http2")) it else "auto"
                     },

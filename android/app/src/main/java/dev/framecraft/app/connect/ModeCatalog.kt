@@ -28,6 +28,7 @@ object BaseModeCatalog {
     const val AUTOWARP = "autowarp"
     const val AETHER = "aether"
     const val PROTON = "proton"
+    const val MOZILLA = "mozilla"
     const val MASQUE = "masque"
     const val HYBRID = "hybrid"
     const val AUTO = "auto"
@@ -40,12 +41,14 @@ object BaseModeCatalog {
         ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 или HTTP/2"),
         ModeOption(AETHER, "Aether", "WARP через Aether с выбором страны выхода"),
         ModeOption(PROTON, "Proton", "Бесплатные серверы Proton на 24 часа"),
+        ModeOption(MOZILLA, "Mozilla", "Firefox Accounts: бесплатные серверы Mozilla VPN"),
     )
 
     fun normalize(key: String): String = when (key.trim().lowercase()) {
         AUTOWARP, "warp", "awg", "auto-warp", "warp-auto" -> AUTOWARP
         AETHER, "aether-warp" -> AETHER
         PROTON, "protonvpn", "proton-vpn", "proton_vpn" -> PROTON
+        MOZILLA, "mozillavpn", "mozilla-vpn", "mozilla_vpn", "firefox", "fxa" -> MOZILLA
         MASQUE -> MASQUE
         HYBRID -> HYBRID
         AUTO -> AUTO
@@ -172,6 +175,69 @@ object BaseModeCatalog {
 
     fun protonProtocolLabel(key: String): String =
         protonProtocols.firstOrNull { it.key == normalizeProtonProtocol(key) }?.label ?: "Авто"
+
+
+    val mozillaTransports = listOf(
+        PresetOption("h2", "HTTP/2"),
+        PresetOption("h3", "HTTP/3"),
+        PresetOption("h1", "HTTP/1.1"),
+    )
+
+    val mozillaIpVersions = listOf(
+        PresetOption("auto", "Авто"),
+        PresetOption("dual", "Dual"),
+        PresetOption("ipv6_first", "IPv6"),
+        PresetOption("ipv4", "IPv4"),
+        PresetOption("ipv6", "IPv6 only"),
+    )
+
+    val mozillaHelloSplits = listOf(
+        PresetOption("auto", "Авто"),
+        PresetOption("off", "Выкл"),
+        PresetOption("first-byte", "Первый байт"),
+        PresetOption("sni", "SNI"),
+        PresetOption("record", "Запись"),
+    )
+
+    val mozillaEchModes = listOf(
+        PresetOption("on", "Авто"),
+        PresetOption("require", "Обязательно"),
+        PresetOption("off", "Выкл"),
+    )
+
+    val mozillaProxyTypes = listOf(
+        PresetOption("", "Авто"),
+        PresetOption("socks5", "SOCKS5"),
+        PresetOption("http", "HTTP"),
+    )
+
+    fun normalizeMozillaTransport(key: String): String {
+        val clean = key.trim().lowercase()
+        return if (mozillaTransports.any { it.key == clean }) clean else "h2"
+    }
+
+    fun normalizeMozillaIpVersion(key: String): String {
+        val clean = key.trim().lowercase()
+        return if (mozillaIpVersions.any { it.key == clean }) clean else "auto"
+    }
+
+    fun normalizeMozillaHelloSplit(key: String): String {
+        val clean = key.trim().lowercase()
+        return if (clean == "auto") "auto" else if (mozillaHelloSplits.any { it.key == clean }) clean else "auto"
+    }
+
+    fun normalizeMozillaEch(key: String): String {
+        val clean = key.trim().lowercase()
+        return if (mozillaEchModes.any { it.key == clean }) clean else "on"
+    }
+
+    fun normalizeMozillaProxyType(key: String): String {
+        val clean = key.trim().lowercase()
+        return if (clean == "socks5" || clean == "http") clean else ""
+    }
+
+    fun mozillaTransportLabel(key: String): String =
+        mozillaTransports.firstOrNull { it.key == normalizeMozillaTransport(key) }?.label ?: "HTTP/2"
 
     fun endpointFor(settings: dev.framecraft.app.data.AppSettings): String = when (settings.warpEndpointPreset) {
         "custom" -> settings.customWarpEndpoint.trim()

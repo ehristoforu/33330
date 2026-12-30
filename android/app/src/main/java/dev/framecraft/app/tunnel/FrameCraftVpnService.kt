@@ -43,6 +43,7 @@ import dev.framecraft.app.carrier.NativeCarrierRegistry
 import dev.framecraft.app.connect.BaseModeCatalog
 import dev.framecraft.app.connect.DirectModeConfigBuilder
 import dev.framecraft.app.connect.ModeSecrets
+import dev.framecraft.app.connect.MozillaService
 import dev.framecraft.app.connect.ProtonConfigBuilder
 import dev.framecraft.app.connect.ProtonProbe
 import dev.framecraft.app.connect.ProtonProtocol
@@ -330,6 +331,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     BaseModeCatalog.AUTOWARP -> startDirectMode(cfg, BaseModeCatalog.AUTOWARP)
                     BaseModeCatalog.AETHER -> startAetherMode(cfg)
                     BaseModeCatalog.PROTON -> startProtonMode(cfg)
+                    BaseModeCatalog.MOZILLA -> startMozillaMode(cfg)
                     BaseModeCatalog.MASQUE -> startMasqueMode(cfg)
                     else -> startBase(cfg)
                 }
@@ -774,6 +776,139 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val hevAlive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }.getOrDefault(true)
                 if (!hevAlive) {
                     if (!stopping && !userStopped) fatal("Aether: туннель остановился")
+                    break
+                }
+            }
+        }
+    }
+
+
+    private fun startMozillaMode(cfg: dev.framecraft.app.data.AppConfig) {
+        val session = synchronized(this) {
+            baseSession += 1
+            baseWatchSession = baseSession
+            baseSession
+        }
+        thread(name = "framecraft-mozilla", isDaemon = true) {
+            try {
+                CoreController.markConnecting("Mozilla", BaseModeCatalog.MOZILLA, "mozilla")
+                CoreController.beginPipeline(
+                    cfg.settings.connectionPipelineEnabled,
+                    provider = PipelineStepState.RUNNING,
+                    carrier = PipelineStepState.RUNNING,
+                    auth = PipelineStepState.RUNNING,
+                )
+                Telemetry.reset()
+                if (baseStale(session)) return@thread
+                val s = FrameCraftStore(this).load().settings
+                MozillaService.ensureStarted(this).getOrElse {
+                    error("Mozilla: ${it.message ?: "движок не запустился"}")
+                }
+                if (baseStale(session) || stopping) return@thread
+                CoreController.updatePipeline(provider = PipelineStepState.OK)
+                val state = MozillaService.connectVpn(this, s).getOrElse {
+                    error("Mozilla: ${it.message ?: "подключение не удалось"}")
+                }
+                if (baseStale(session) || stopping) {
+                    MozillaService.disconnectVpn()
+                    return@thread
+                }
+                val socksPort = MozillaService.socksPort()
+                if (socksPort <= 0) error("Mozilla: SOCKS не запущен")
+                CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
+                val opened = openMozillaTun(cfg, socksPort)
+                if (opened.isFailure) {
+                    MozillaService.disconnectVpn()
+                    if (!baseStale(session)) error("Mozilla: ${opened.exceptionOrNull()?.message ?: "TUN не поднялся"}")
+                    return@thread
+                }
+                modeOn = true
+                updateNotification("Mozilla подключён")
+                val transport = state.engine.transport.ifBlank { state.config.transport }
+                CoreController.log("[mode] Mozilla подключён · SOCKS 127.0.0.1:$socksPort · $transport")
+                AutoProbe.run(s, socksPort)
+                startMozillaWatchdog(session)
+            } catch (t: Throwable) {
+                val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                MozillaService.disconnectVpn()
+                if (!baseStale(session) && !stopping && !userStopped) {
+                    fatal(if (message.startsWith("Mozilla")) message else "Mozilla: $message")
+                }
+            }
+        }
+    }
+
+    private fun openMozillaTun(cfg: AppConfig, socksPort: Int): Result<Unit> = synchronized(nativeLock) {
+        if (tun != null || stopping) {
+            return@synchronized Result.failure(
+                if (stopping) DnsRouter.Cancelled() else IllegalStateException("TUN уже открыт"),
+            )
+        }
+        val mtu = BASE_MTU
+        val routing = cfg.settings.routing
+        val builder = Builder()
+            .setSession("FrameCraft Mozilla")
+            .setMtu(mtu)
+            .addAddress("198.18.0.1", 32)
+        addTunDnsServers(builder, listOf("198.18.0.2"))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                builder.setMetered(false)
+                builder.allowFamily(android.system.OsConstants.AF_INET)
+            }
+        }
+        applyRouting(builder, routing)
+        runCatching { builder.addDisallowedApplication(packageName) }
+        runCatching { builder.addDisallowedApplication("com.android.vending") }
+        applyRoutingPackages(builder, routing)
+        applyUnderlying(builder)
+        val fd = runCatching { builder.establish() }.getOrElse { e ->
+            return@synchronized Result.failure(IllegalStateException("TUN: establish(): ${e.message ?: e.javaClass.simpleName}"))
+        } ?: return@synchronized Result.failure(IllegalStateException("TUN: establish() вернул null"))
+        tun = fd
+        onTunUp()
+        hevOn = false
+        if (!sleepQuietly(DELAY_FD_LISTEN_MS)) {
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(DnsRouter.Cancelled())
+        }
+        if (stopping || userStopped) {
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(DnsRouter.Cancelled())
+        }
+        dev.framecraft.app.tor.HevTunnel.ensure(this)
+        val rc = runCatching {
+            dev.framecraft.app.tor.HevTunnel.nativeStart(
+                dev.framecraft.app.tor.HevTunnel.config(socksPort, mtu),
+                fd.fd,
+            )
+        }.getOrElse { e ->
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(IllegalStateException("hev не запустился: ${e.message ?: e.javaClass.simpleName}"))
+        }
+        if (rc != 0) {
+            cleanupNativeTun(fd)
+            return@synchronized Result.failure(IllegalStateException("hev вернул код $rc"))
+        }
+        hevOn = true
+        CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
+        CoreController.log("[mozilla] TUN готов · MTU $mtu")
+        startTorStats()
+        Result.success(Unit)
+    }
+
+    private fun startMozillaWatchdog(session: Int) {
+        watchdog?.interrupt()
+        watchdog = thread(name = "framecraft-mozilla-watch", isDaemon = true) {
+            while (!stopping && modeOn && !baseStale(session) && hevOn) {
+                if (!sleepQuietly(3000)) break
+                if (!MozillaService.processAlive()) {
+                    if (!stopping && !userStopped) fatal("Mozilla: процесс остановился")
+                    break
+                }
+                val hevAlive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }.getOrDefault(true)
+                if (!hevAlive) {
+                    if (!stopping && !userStopped) fatal("Mozilla: туннель остановился")
                     break
                 }
             }
@@ -2537,6 +2672,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 scheduleReconnect("сеть: $reason", fast = true)
             } else if (activeMode(s) == BaseModeCatalog.AETHER && (hevOn || aetherLaunch?.process?.isAlive == true)) {
                 scheduleReconnect("сеть: $reason", fast = true)
+            } else if (activeMode(s) == BaseModeCatalog.MOZILLA && (hevOn || modeOn)) {
+                scheduleReconnect("сеть: $reason", fast = true)
             }
             return
         }
@@ -2743,6 +2880,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
 
     @Synchronized
     private fun stopTunnel(preserveError: Boolean) {
+        val wasMozilla = activeModeKey == BaseModeCatalog.MOZILLA
         stopping = true
         runCatching { DnsRouter.stop() }
         synchronized(this) {
@@ -2797,6 +2935,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             runCatching { tun?.close() }
             tun = null
             ProbeRunner.reset()
+        }
+        if (wasMozilla) {
+            thread(name = "framecraft-mozilla-disconnect", isDaemon = true) {
+                MozillaService.disconnectVpn()
+            }
         }
         runCatching { CoreController.stop(preserveError = preserveError) }
     }

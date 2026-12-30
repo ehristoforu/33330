@@ -103,7 +103,7 @@ fun BaseModeCard(
             val rows = listOf(
                 listOf(BaseModeCatalog.BASE, BaseModeCatalog.AUTO, BaseModeCatalog.HYBRID),
                 listOf(BaseModeCatalog.AUTOWARP, BaseModeCatalog.MASQUE, BaseModeCatalog.AETHER),
-                listOf(BaseModeCatalog.PROTON),
+                listOf(BaseModeCatalog.PROTON, BaseModeCatalog.MOZILLA),
             )
             rows.forEach { row ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -173,6 +173,12 @@ fun BaseModeCard(
             }
             BaseModeCatalog.AETHER -> AetherModeSection(settings = settings)
             BaseModeCatalog.PROTON -> ProtonModeSection(
+                vm = vm,
+                settings = settings,
+                running = running,
+                onStatus = onStatus,
+            )
+            BaseModeCatalog.MOZILLA -> MozillaModeSection(
                 vm = vm,
                 settings = settings,
                 running = running,
@@ -249,6 +255,8 @@ fun BaseModeCard(
         ExpandableSection(visible = expanded) {
             if (mode == BaseModeCatalog.PROTON) {
                 ProtonModeSettings(vm = vm, settings = settings, enabled = !running)
+            } else if (mode == BaseModeCatalog.MOZILLA) {
+                MozillaModeSettings(vm = vm, settings = settings, enabled = !running)
             } else {
                 ModeAdvancedSettings(
                     mode = mode,
