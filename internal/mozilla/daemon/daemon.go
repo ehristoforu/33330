@@ -210,7 +210,7 @@ func (d *Daemon) accountsChanged() error {
 }
 
 func (d *Daemon) switchAccount(e *engine) {
-	c := e.controller()
+	c := e.currentController()
 	if c == nil {
 		return
 	}

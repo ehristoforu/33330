@@ -77,20 +77,20 @@ func configuredTransport(cfg config.Config) string {
 }
 
 func (e *engine) currentTransport() string {
-	if c := e.controller(); c != nil {
+	if c := e.currentController(); c != nil {
 		return c.Transport()
 	}
 	return e.transport
 }
 
-func (e *engine) controller() *proxy.Controller {
+func (e *engine) currentController() *proxy.Controller {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.controller
 }
 
 func (e *engine) hasController() bool {
-	return e.controller() != nil
+	return e.currentController() != nil
 }
 
 func (e *engine) setError(err error) {
