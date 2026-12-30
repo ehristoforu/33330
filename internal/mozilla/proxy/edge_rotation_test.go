@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"net/netip"
+	"net/url"
 	"testing"
 	"time"
 )
@@ -12,6 +13,12 @@ func TestEarlySessionLossRotatesSpare(t *testing.T) {
 	const host = "p.m1.fastly-masque.net"
 	server := host + ":2499"
 	edge := netip.MustParseAddr("23.235.42.50")
+	noteRecommended(&url.URL{Host: server}, true)
+	t.Cleanup(func() {
+		recommendedMu.Lock()
+		delete(recommendedHosts, host)
+		recommendedMu.Unlock()
+	})
 	workingSpares.Store(host, edge)
 	noteSessionEnded(server, edge, 10*time.Second)
 	if _, ok := workingSpare(host); !ok {
