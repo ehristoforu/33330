@@ -59,7 +59,7 @@ class LanternTest {
         assertEquals(listOf("DE", "FR", "PL"), snapshot.countries())
         assertEquals(listOf("s-a", "s-b", "s-c"), snapshot.serversFor("").map { it.tag })
         assertEquals(listOf("s-a"), snapshot.serversFor("de").map { it.tag })
-        val first = snapshot.servers.first()
+        val first = snapshot.serversFor("").first()
         assertEquals(30L, first.pingMs)
         assertTrue(first.probed)
         val label = LanternCatalog.serverLabel(snapshot.serversFor("FR").single())

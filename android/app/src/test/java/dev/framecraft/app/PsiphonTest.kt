@@ -19,7 +19,7 @@ class PsiphonTest {
         assertEquals(PsiphonCatalog.CDN, PsiphonCatalog.normalizeMode("CDN"))
         assertEquals(PsiphonCatalog.AUTO, PsiphonCatalog.normalizeMode("other"))
         assertEquals("RU", PsiphonCatalog.normalizeRegion(" ru "))
-        assertEquals("RU", PsiphonCatalog.normalizeRegion("invalid-region"))
+        assertEquals(PsiphonCatalog.REGION_AUTO, PsiphonCatalog.normalizeRegion("invalid-region"))
         assertEquals(PsiphonCatalog.REGION_AUTO, PsiphonCatalog.normalizeRegion(""))
         assertEquals(PsiphonCatalog.DNS_RUSSIA, PsiphonCatalog.normalizeDnsPreset("unknown"))
         assertEquals("auto", PsiphonCatalog.normalizeDeviceRegion(""))
@@ -43,7 +43,7 @@ class PsiphonTest {
         assertEquals(listOf("CDN"), PsiphonConfig.rungs(AppSettings(psiphonMode = "cdn")).map { it.name })
         assertEquals(listOf("D"), PsiphonConfig.rungs(AppSettings(psiphonMode = "direct")).map { it.name })
         assertEquals(listOf("C"), PsiphonConfig.rungs(AppSettings(psiphonMode = "inproxy")).map { it.name })
-        assertTrue(auto.first().cdn)
+        assertFalse(auto.first().cdn)
         assertTrue(auto[0].disableTactics)
         assertTrue(auto[2].inproxy)
     }
