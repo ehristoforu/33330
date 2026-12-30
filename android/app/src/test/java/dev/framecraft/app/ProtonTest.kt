@@ -2,6 +2,7 @@ package dev.framecraft.app
 
 import dev.framecraft.app.connect.BaseExitPolicy
 import dev.framecraft.app.connect.BaseModeCatalog
+import dev.framecraft.app.connect.CountryLabels
 import dev.framecraft.app.connect.ProtonCache
 import dev.framecraft.app.connect.ProtonClient
 import dev.framecraft.app.connect.ProtonConfigBuilder
@@ -53,7 +54,7 @@ class ProtonTest {
             .put(server.copy(id = "broken", entryIp = "", publicKey = "").toJson())
         val list = ProtonServer.parseList(array)
         assertEquals(2, list.size)
-        assertEquals("US_2 (Los Angeles) [63%]", server.displayName)
+        assertEquals("${CountryLabels.label("US")} (Los Angeles, нагрузка 63%)", server.displayName)
         val cache = ProtonCache("{\"accessToken\":\"x\"}", 100_000L, 10L, list)
         assertEquals(listOf("NL", "US"), cache.countries())
         assertEquals("srv-nl", cache.serversFor("").first().id)
