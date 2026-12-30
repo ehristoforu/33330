@@ -18,7 +18,7 @@ const (
 	ConnectionTestURL     = "https://www.google.com/generate_204"
 	ConnectionTestTimeout = 15 * time.Second
 
-	// A response this quick is the way to Mozilla and nothing else, so it
+	// A response this quick is the way to Guardian and nothing else, so it
 	// is taken as it is. A slower one may be the moment rather than the
 	// path: when the VPN comes on, every program's waiting connections go
 	// through the new tunnel at once and a measurement taken among them

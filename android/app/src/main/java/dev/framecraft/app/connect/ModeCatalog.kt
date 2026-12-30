@@ -41,7 +41,7 @@ object BaseModeCatalog {
         ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 или HTTP/2"),
         ModeOption(AETHER, "Aether", "WARP через Aether с выбором страны выхода"),
         ModeOption(PROTON, "Proton", "Бесплатные серверы Proton на 24 часа"),
-        ModeOption(MOZILLA, "Mozilla", "Firefox Accounts: бесплатные серверы Mozilla VPN"),
+        ModeOption(MOZILLA, "Guardian", "Бесплатные серверы Guardian по аккаунту"),
     )
 
     fun normalize(key: String): String = when (key.trim().lowercase()) {

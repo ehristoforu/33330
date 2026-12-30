@@ -24,7 +24,7 @@ var (
 	upstreamTLSSessions     = tls.NewLRUClientSessionCache(32)
 	upstreamFirefoxSessions = utls.NewLRUClientSessionCache(32)
 
-	// upstreamGoTLS is set once Firefox's hello failed where Go's passed: a
+	// upstreamGoTLS is set once browser hello failed where Go's passed: a
 	// network or server that takes only Go's gets it without another failure
 	// on each new connection, until the program restarts.
 	upstreamGoTLS atomic.Bool
@@ -36,14 +36,14 @@ var (
 )
 
 // TakeUpstreamHandshakeFailures returns how many TLS handshakes with
-// Mozilla's servers failed since the last call, and starts again from zero.
+// Guardian servers failed since the last call, and starts again from zero.
 func TakeUpstreamHandshakeFailures() int64 { return upstreamHandshakeFailures.Swap(0) }
 
 // firefoxHandshakeShare is how much of the time left the Firefox hello may
 // use, leaving the rest to Go's for a network that drops it silently.
 const firefoxHandshakeShare = 2
 
-// The protocols a connection to Mozilla speaks over TLS (ALPN).
+// The protocols a connection to Guardian speaks over TLS (ALPN).
 const (
 	alpnH2 = "h2"
 	alpnH1 = "http/1.1"
@@ -61,7 +61,7 @@ func negotiated(proto, got string) error {
 	return errProxyHTTP2Unavailable
 }
 
-// firefoxHandshake completes TLS on raw with Firefox's hello, for HTTP/2.
+// firefoxHandshake completes TLS on raw with browser hello, for HTTP/2.
 func firefoxHandshake(ctx context.Context, raw net.Conn, name string) (net.Conn, error) {
 	return firefoxHandshakeFor(alpnH2)(ctx, raw, name)
 }
@@ -192,10 +192,10 @@ func dialUpstreamTLSFor(ctx context.Context, proxyURL *url.URL, proxyHost, proto
 	// Each server's failure is for a verbose log: on a network that drops
 	// the handshakes, every server tried would add a line. What counts is
 	// whether Go's hello then passes, said once.
-	logx.Debug("upstream TLS with Firefox's hello failed; trying Go's proxy=%s err=%s", proxyHost, logx.Err(err))
+	logx.Debug("upstream TLS with browser hello failed; trying Go's proxy=%s err=%s", proxyHost, logx.Err(err))
 	conn, raw, err = upstreamHandshake(ctx, proxyHost, name, goShake)
 	if err == nil && upstreamGoTLS.CompareAndSwap(false, true) {
-		logx.Info("this network answers Go's TLS hello but not Firefox's; using Go's until the program restarts proxy=%s", proxyHost)
+		logx.Info("this network answers Go's TLS hello but not the browser's; using Go's until the program restarts proxy=%s", proxyHost)
 	}
 	noteHandshakeFailure(ctx, err)
 	return conn, raw, err

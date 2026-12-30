@@ -64,8 +64,8 @@ internal fun MozillaModeSection(
             val result = withContext(Dispatchers.IO) { MozillaService.refreshServers(ctx) }
             serversRefreshing = false
             val message = result.fold(
-                onSuccess = { "Mozilla: серверов ${it.serverList.servers.size}" },
-                onFailure = { "Mozilla: ${it.message ?: "список серверов недоступен"}" },
+                onSuccess = { "Guardian: серверов ${it.serverList.servers.size}" },
+                onFailure = { "Guardian: ${it.message ?: "список серверов недоступен"}" },
             )
             onStatus(message)
         }
@@ -78,8 +78,8 @@ internal fun MozillaModeSection(
             val result = withContext(Dispatchers.IO) { MozillaService.refreshQuota(ctx, id) }
             quotaRefreshing = false
             val message = result.fold(
-                onSuccess = { "Mozilla: квота обновлена" },
-                onFailure = { "Mozilla: ${it.message ?: "квота недоступна"}" },
+                onSuccess = { "Guardian: квота обновлена" },
+                onFailure = { "Guardian: ${it.message ?: "квота недоступна"}" },
             )
             onStatus(message)
         }
@@ -88,14 +88,14 @@ internal fun MozillaModeSection(
     fun refreshAfterAdd() {
         scope.launch {
             val stateResult = withContext(Dispatchers.IO) { MozillaService.refreshState(ctx) }
-            stateResult.onSuccess { onStatus("Mozilla: аккаунт добавлен · ${it.accounts.size}") }
+            stateResult.onSuccess { onStatus("Guardian: аккаунт добавлен · ${it.accounts.size}") }
             withContext(Dispatchers.IO) { MozillaService.refreshQuota(ctx, "") }
         }
     }
 
     LaunchedEffect(Unit) {
         val started = withContext(Dispatchers.IO) { MozillaService.ensureStarted(ctx) }
-        started.onFailure { onStatus("Mozilla: ${it.message ?: "движок не запустился"}") }
+        started.onFailure { onStatus("Guardian: ${it.message ?: "движок не запустился"}") }
         withContext(Dispatchers.IO) { MozillaService.refreshState(ctx) }
         val list = MozillaService.state.value.state?.serverList
         if (list == null || list.servers.isEmpty()) {
@@ -228,7 +228,7 @@ internal fun MozillaModeSection(
                 )
             }
             AppSecondaryButton(
-                text = "Серверы Mozilla",
+                text = "Серверы Guardian",
                 onClick = { serversOpen = true },
                 enabled = !running && !serversRefreshing,
                 modifier = Modifier.fillMaxWidth(),
@@ -279,16 +279,16 @@ internal fun MozillaModeSection(
             onAuto = {
                 save { it.copy(mozillaServer = "", mozillaCountry = "") }
                 serversOpen = false
-                onStatus("Mozilla: авто-выбор сервера")
+                onStatus("Guardian: авто-выбор сервера")
             },
             onCountry = { code ->
                 save { it.copy(mozillaCountry = code, mozillaServer = "") }
-                onStatus("Mozilla: страна ${code.ifBlank { "авто" }}")
+                onStatus("Guardian: страна ${code.ifBlank { "авто" }}")
             },
             onPick = { server ->
                 save { it.copy(mozillaServer = server.addr, mozillaCountry = "") }
                 serversOpen = false
-                onStatus("Mozilla: сервер ${server.displayName}")
+                onStatus("Guardian: сервер ${server.displayName}")
             },
         )
     }
@@ -306,25 +306,25 @@ internal fun MozillaModeSection(
             onActivate = { id ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { MozillaService.activateAccount(ctx, id) }
-                    onStatus(result.fold({ "Mozilla: активный аккаунт выбран" }, { "Mozilla: ${it.message}" }))
+                    onStatus(result.fold({ "Guardian: активный аккаунт выбран" }, { "Guardian: ${it.message}" }))
                 }
             },
             onEnabledChange = { id, enabled ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { MozillaService.setAccountEnabled(ctx, id, enabled) }
-                    onStatus(result.fold({ "Mozilla: аккаунт ${if (enabled) "включён" else "отключён"}" }, { "Mozilla: ${it.message}" }))
+                    onStatus(result.fold({ "Guardian: аккаунт ${if (enabled) "включён" else "отключён"}" }, { "Guardian: ${it.message}" }))
                 }
             },
             onRemove = { id ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { MozillaService.removeAccount(ctx, id) }
-                    onStatus(result.fold({ "Mozilla: аккаунт удалён" }, { "Mozilla: ${it.message}" }))
+                    onStatus(result.fold({ "Guardian: аккаунт удалён" }, { "Guardian: ${it.message}" }))
                 }
             },
             onOrder = { ids ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { MozillaService.setAccountOrder(ctx, ids) }
-                    onStatus(result.fold({ "Mozilla: порядок сохранён" }, { "Mozilla: ${it.message}" }))
+                    onStatus(result.fold({ "Guardian: порядок сохранён" }, { "Guardian: ${it.message}" }))
                 }
             },
             onRefreshQuota = { id -> refreshQuota(id) },
@@ -335,7 +335,7 @@ internal fun MozillaModeSection(
         AlertDialog(
             onDismissRequest = { addChoice = false },
             title = { Text("Добавить аккаунт", fontWeight = FontWeight.Medium) },
-            text = { Text("Выберите способ входа в Firefox Accounts.", style = MaterialTheme.typography.bodyMedium) },
+            text = { Text("Выберите способ входа в аккаунт Guardian.", style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 AppPrimaryButton(
                     text = "По паролю",

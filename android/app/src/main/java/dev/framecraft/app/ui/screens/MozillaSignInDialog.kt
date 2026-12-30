@@ -116,7 +116,7 @@ internal fun MozillaSignInDialog(
             cancelActive()
             onDismiss()
         },
-        title = { Text("Вход в Firefox Accounts", fontWeight = FontWeight.Medium) },
+        title = { Text("Вход в аккаунт Guardian", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (current == null) {
@@ -140,7 +140,7 @@ internal fun MozillaSignInDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "Аккаунт Mozilla используется для получения бесплатного ProxyPass и показа квоты.",
+                        "Аккаунт Guardian используется для получения бесплатного ProxyPass и показа квоты.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -277,8 +277,8 @@ private fun localizedError(view: MozillaSignIn): String? {
             "wrong_totp" -> "Неверный код аутентификатора"
             "too_many_codes" -> "Слишком много неверных кодов, начните заново"
             "timed_out" -> "Время ожидания истекло"
-            "network" -> "Нет связи с Mozilla"
-            "dns" -> "Не удалось разрешить адрес Mozilla"
+            "network" -> "Нет связи с сервером"
+            "dns" -> "Не удалось разрешить адрес сервера"
             "blocked" -> "Проверка Fastly отклонила вход"
             "token_blocked" -> "Финальный запрос токена отклонён"
             else -> view.error.takeIf { it.isNotBlank() }

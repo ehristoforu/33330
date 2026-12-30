@@ -4,7 +4,7 @@ import "net/netip"
 
 // Other addresses of Mozilla's MASQUE servers.
 //
-// Mozilla's servers share Fastly's addresses 23.235.42.0/24 (November
+// Guardian servers share Fastly's addresses 23.235.42.0/24 (November
 // 2026), and any of them answers for any server's name on port 2499 with
 // the server's certificate, but the address decides where the traffic
 // leaves. All 254 were mapped on 2026-11-26, a real connection through each

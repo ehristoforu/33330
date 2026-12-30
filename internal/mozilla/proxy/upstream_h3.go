@@ -135,7 +135,7 @@ func newH3ProxySession(proxyURL *url.URL, token string, timeout time.Duration) (
 		}
 		if conn, udpConn, err = dialAll(ips, budget); err == nil {
 			if i > 0 {
-				logx.Info("Mozilla's server answered over %s after %s failed proxy=%s err=%s", stepName(step), stepName(steps[0]), proxyHost, logx.Err(failed.first))
+				logx.Info("Guardian server answered over %s after %s failed proxy=%s err=%s", stepName(step), stepName(steps[0]), proxyHost, logx.Err(failed.first))
 			}
 			break
 		}

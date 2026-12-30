@@ -1,4 +1,4 @@
-// Package accounts stores Firefox Accounts credentials for the multi-account
+// Package accounts stores Guardian account credentials for the multi-account
 // daemon and decides which account supplies the ProxyPass: one account is
 // active at a time, and the next account in priority order takes over when
 // the active one reaches its quota threshold or can no longer be used.
@@ -93,7 +93,7 @@ type Account struct {
 	// RetryAt is when a reserved or unavailable account may be used again.
 	RetryAt time.Time `json:"retry_at,omitzero"`
 	Usage   *Usage    `json:"usage,omitempty"`
-	// DeviceID is the FxA device record ("Firefox's built-in VPN") of the
+	// DeviceID is the FxA device record ("FrameCraft Guardian") of the
 	// account's refresh token, and DeviceToken a short fingerprint of that
 	// token, so a new sign-in registers a new record.
 	DeviceID    string `json:"device_id,omitempty"`
@@ -206,7 +206,7 @@ func (s *Store) Save(acc Account) error {
 // retry time, usage) and keeps the rest of the record as it is on disk.
 // The manager holds copies loaded at start; saving a whole copy would
 // erase what others wrote since, such as the device record, which then
-// made every start register a new "Firefox's built-in VPN" entry.
+// made every start register a new "FrameCraft Guardian" entry.
 func (s *Store) SaveState(acc Account) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -380,7 +380,7 @@ func (s *Store) readAccountLocked(id string) (Account, error) {
 	switch acc.ReasonCode {
 	case ReasonSignInConfirm, ReasonSignInFailed, ReasonSignInWait, ReasonSignInRetry:
 		acc.Status = StatusReauthRequired
-		acc.ReasonCode, acc.Reason, acc.ReasonDetail = ReasonSignInRequired, "Firefox Account sign-in required", ""
+		acc.ReasonCode, acc.Reason, acc.ReasonDetail = ReasonSignInRequired, "Guardian account sign-in required", ""
 		acc.RetryAt = time.Time{}
 	}
 	return acc, nil

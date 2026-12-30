@@ -7,7 +7,7 @@ import (
 )
 
 // NotConnected marks a connection's failure that is the program's own
-// failure to connect to Mozilla. That failure is logged once where it
+// failure to connect to Guardian. That failure is logged once where it
 // happens, so the many connections waiting on it are not logged again
 // (only at Debug).
 func NotConnected(err error) error {

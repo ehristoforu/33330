@@ -26,7 +26,7 @@ var errProxyHTTP1Unavailable = errors.New("proxy did not take HTTP/1.1")
 const h1SpareAge = 20 * time.Second
 
 // h1ProxySession is proxy.transport "h1": every tunnel is a TLS connection
-// of its own to Mozilla's server carrying one HTTP/1.1 CONNECT, as a
+// of its own to Guardian server carrying one HTTP/1.1 CONNECT, as a
 // browser behind an HTTPS proxy does. Nothing is shared between tunnels, so
 // a network that slows or cuts long connections cuts one tunnel, not all of
 // them; each tunnel costs a TLS handshake (resumed where it can be), and one

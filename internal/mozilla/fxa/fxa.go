@@ -1,4 +1,4 @@
-// Package fxa implements the Firefox Accounts client: password login with
+// Package fxa implements the Guardian account client: password login with
 // HAWK-authenticated session calls, sign-in verification, OAuth token
 // issuance and refresh, the Fastly anti-bot challenge that guards the
 // account API, and the local OAuth token cache.
@@ -105,7 +105,7 @@ func (e *fxaAPIError) Redacted() string {
 // ErrReauthRequired signals that FxA permanently rejected the stored
 // credential (refresh token or session token), e.g. after the session was
 // revoked server-side. Retrying cannot help; the user must sign in again.
-var ErrReauthRequired = errors.New("Firefox Account sign-in required")
+var ErrReauthRequired = errors.New("Guardian account sign-in required")
 
 // Is lets errors.Is match ErrReauthRequired for credential rejections. FxA
 // answers an invalid or revoked token with HTTP 400 (invalid_grant), 401,
@@ -148,7 +148,7 @@ func (e *emailCaseError) Unwrap() error { return e.err }
 // ErrChallengeBlocked marks a call Fastly's bot check refused for good:
 // its challenge could not be solved, or HTTP 406 kept coming back.
 // Surfaces suggest the app's browser sign-in when they see it.
-var ErrChallengeBlocked = errors.New("Mozilla's security check refused this sign-in from this program")
+var ErrChallengeBlocked = errors.New("Guardian's security check refused this sign-in from this program")
 
 func fxaDo(ctx context.Context, newRequest func() (*http.Request, error)) (*http.Response, error) {
 	return fxaDoWith406Fallback(ctx, newRequest, nil)
@@ -595,7 +595,7 @@ func refreshAtOAuthEndpoint(req *http.Request) (*http.Response, error) {
 		return nil, nil
 	}
 	if resp.StatusCode == http.StatusOK {
-		logx.Info("OAuth refresh accepted by Mozilla's OAuth endpoint after HTTP 406")
+		logx.Info("OAuth refresh accepted by Guardian's OAuth endpoint after HTTP 406")
 		return resp, nil
 	}
 	defer resp.Body.Close()
@@ -609,7 +609,7 @@ func refreshAtOAuthEndpoint(req *http.Request) (*http.Response, error) {
 			return nil, apiErr
 		}
 	}
-	return nil, fmt.Errorf("Mozilla's OAuth endpoint returned HTTP %d", resp.StatusCode)
+	return nil, fmt.Errorf("Guardian's OAuth endpoint returned HTTP %d", resp.StatusCode)
 }
 
 func Login(ctx context.Context, email, password string) (*LoginResponse, error) {

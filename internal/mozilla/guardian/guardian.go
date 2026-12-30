@@ -215,7 +215,7 @@ func RefreshProxyUsage(ctx context.Context, endpoint, accessToken string) (*Prox
 	if errors.Is(err, ErrNotEntitled) {
 		usage, err = fetchProxyUsage(ctx, http.MethodGet, endpoint, accessToken)
 		if errors.Is(err, ErrNotEntitled) {
-			return nil, fmt.Errorf("Mozilla denied access to this account's VPN quota (HTTP 403): %w", ErrNotEntitled)
+			return nil, fmt.Errorf("Guardian denied access to this account's VPN quota (HTTP 403): %w", ErrNotEntitled)
 		}
 	}
 	return usage, err

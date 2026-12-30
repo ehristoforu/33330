@@ -177,7 +177,7 @@ func countryCode(s string) string {
 }
 
 // warpRemember is how long a network's strikes are kept (a connection
-// that did not get through to Mozilla directly): after it, the network is
+// that did not get through to Guardian directly): after it, the network is
 // tried directly again, in case it has changed.
 const warpRemember = 24 * time.Hour
 
@@ -578,7 +578,7 @@ func writeLastConn(dir string, h gatewayHistory, addrs []string) {
 // works: the engine needs one before its first tunnel, and gets it from
 // Cloudflare's WARP API, which a network that blocks Mozilla may block as
 // well. The API is called directly first, then through upstream, the
-// program's own proxy, which reaches it through Mozilla. It returns how it
+// program's own proxy, which reaches it through Guardian. It returns how it
 // got through.
 func (builtin) Prepare(ctx context.Context, register func(ctx context.Context, upstream string) error, upstream string) (string, error) {
 	err := register(ctx, "")
@@ -591,7 +591,7 @@ func (builtin) Prepare(ctx context.Context, register func(ctx context.Context, u
 	if err2 := register(ctx, upstream); err2 != nil {
 		return "", errors.Join(err, err2)
 	}
-	return "through Mozilla", nil
+	return "through Guardian", nil
 }
 
 // writePrivate writes data to path for this user alone, through a file

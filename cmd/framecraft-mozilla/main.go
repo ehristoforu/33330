@@ -12,7 +12,7 @@ import (
 )
 
 func main() {
-	dataDir := flag.String("data-dir", "", "directory holding Mozilla config, accounts and cache")
+	dataDir := flag.String("data-dir", "", "directory holding Guardian config, accounts and cache")
 	listen := flag.String("listen", "127.0.0.1:10810", "local SOCKS5/HTTP proxy listen address")
 	apiAddr := flag.String("api", "", "local control API listen address")
 	apiToken := flag.String("api-token", "", "token required in the X-Framecraft-Token header")
@@ -26,7 +26,7 @@ func main() {
 
 	d, err := daemon.New(*dataDir, *listen)
 	if err != nil {
-		logx.Error("starting Mozilla daemon failed err=%s", logx.Err(err))
+		logx.Error("starting Guardian daemon failed err=%s", logx.Err(err))
 		os.Exit(1)
 	}
 	if *verbose {
@@ -34,7 +34,7 @@ func main() {
 	}
 	if err := d.Start(); err != nil {
 		d.Close()
-		logx.Error("starting Mozilla proxy failed err=%s", logx.Err(err))
+		logx.Error("starting Guardian proxy failed err=%s", logx.Err(err))
 		os.Exit(1)
 	}
 
@@ -43,7 +43,7 @@ func main() {
 		api, err = daemon.StartAPI(d, *apiAddr, *apiToken)
 		if err != nil {
 			d.Close()
-			logx.Error("starting Mozilla API failed err=%s", logx.Err(err))
+			logx.Error("starting Guardian API failed err=%s", logx.Err(err))
 			os.Exit(1)
 		}
 	}

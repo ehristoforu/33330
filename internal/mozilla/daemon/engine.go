@@ -156,7 +156,7 @@ func (e *engine) sleepIfIdle() {
 	if c != nil {
 		_ = c.Close()
 		_ = proxy.WriteIdleStatus(e.d.paths.Status, proxy.StatusSleeping)
-		logx.Info("no connection through Mozilla for %s; the proxy sleeps until the next connection", limit)
+		logx.Info("no connection through Guardian for %s; the proxy sleeps until the next connection", limit)
 	}
 }
 
@@ -337,7 +337,7 @@ func (e *engine) connect(ctx context.Context) error {
 	e.d.devicesOnce.Do(func() {
 		go e.d.pool.EnsureDevices(context.Background())
 	})
-	logx.Info("connected to Mozilla upstream=%s location=%s selection_source=%s transport=%s account=%s proxy_pass_exp=%s",
+	logx.Info("connected to Guardian upstream=%s location=%s selection_source=%s transport=%s account=%s proxy_pass_exp=%s",
 		selected.Addr, selected.CountryCodeOrUnknown(), source, controller.Transport(),
 		logx.Email(e.d.pool.ActiveName()), pass.ExpiresAt().Format(time.RFC3339))
 	return nil

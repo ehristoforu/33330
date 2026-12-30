@@ -8,7 +8,7 @@ import (
 
 // Notice kinds.
 const (
-	// NoticePort is a CONNECT to a port Mozilla's proxy refuses; Detail is
+	// NoticePort is a CONNECT to a port Guardian proxy refuses; Detail is
 	// the port.
 	NoticePort = "port"
 	// NoticeCommand is a SOCKS command other than CONNECT, such as UDP
@@ -27,7 +27,7 @@ const (
 )
 
 // Notice is a kind of request this proxy cannot serve because of a limit
-// of Mozilla's proxy or of this program, so the dashboard can explain it.
+// of Guardian proxy or of this program, so the dashboard can explain it.
 // Hosts are the latest distinct destinations (names or addresses), newest
 // first; they stay in memory for the dashboard and never reach the log
 // unless logging is verbose.

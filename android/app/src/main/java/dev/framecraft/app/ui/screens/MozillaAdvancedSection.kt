@@ -35,7 +35,7 @@ internal fun MozillaAdvancedSection(
             onSave { it.copy(mozillaTransport = key) }
         }
         Text(
-            "Подключение к серверам Mozilla: HTTP/2, HTTP/3 или HTTP/1.1. При сбое транспорт меняется на запасной.",
+            "Подключение к серверам Guardian: HTTP/2, HTTP/3 или HTTP/1.1. При сбое транспорт меняется на запасной.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

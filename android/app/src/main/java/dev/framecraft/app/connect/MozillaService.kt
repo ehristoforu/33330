@@ -76,7 +76,7 @@ object MozillaService {
         connected: Boolean,
         dnsServers: List<String> = if (connected) mozillaSystemDns(context) else emptyList(),
     ): Result<MozillaState> {
-        val c = client ?: return Result.failure(IllegalStateException("движок Mozilla не запущен"))
+        val c = client ?: return Result.failure(IllegalStateException("движок Guardian не запущен"))
         return runCatching {
             val state = c.network(connected, dnsServers)
             applyState(state)
@@ -87,7 +87,7 @@ object MozillaService {
     fun connectVpn(context: Context, settings: AppSettings): Result<MozillaState> {
         val app = context.applicationContext ?: context
         ensureStarted(app).getOrElse { return Result.failure(it) }
-        val c = client ?: return Result.failure(IllegalStateException("движок Mozilla не запущен"))
+        val c = client ?: return Result.failure(IllegalStateException("движок Guardian не запущен"))
         return runCatching {
             runCatching { c.disconnect() }
             val state = c.connect(90)
@@ -102,7 +102,7 @@ object MozillaService {
             val updated = c.disconnect()
             applyState(updated)
         }.onFailure {
-            CoreController.log("[mozilla] отключение: ${it.message.orEmpty()}")
+            CoreController.log("[guardian] отключение: ${it.message.orEmpty()}")
         }
     }
 
@@ -178,14 +178,14 @@ object MozillaService {
         client = null
         setUi { it.copy(starting = true, ready = false, error = "") }
         if (!MozillaEngine.available(app)) {
-            val error = IllegalStateException("Mozilla: модуль не установлен")
+            val error = IllegalStateException("Guardian: модуль не установлен")
             setUi { it.copy(starting = false, error = error.message.orEmpty()) }
             return Result.failure(error)
         }
         val (socksPort, apiPort) = MozillaEngine.reservePorts()
         val token = MozillaEngine.generateToken()
         val started = MozillaEngine.start(app, socksPort, apiPort, token) { line ->
-            CoreController.log("[mozilla] ${line.trim().take(300)}")
+            CoreController.log("[guardian] ${line.trim().take(300)}")
         }.getOrElse { error ->
             setUi { it.copy(starting = false, error = error.message.orEmpty()) }
             return Result.failure(error)
@@ -203,7 +203,7 @@ object MozillaService {
         }
         if (!healthy) {
             MozillaEngine.stop(started)
-            val error = IllegalStateException("Mozilla: движок не запустился")
+            val error = IllegalStateException("Guardian: движок не запустился")
             setUi { it.copy(starting = false, ready = false, error = error.message.orEmpty()) }
             return Result.failure(error)
         }

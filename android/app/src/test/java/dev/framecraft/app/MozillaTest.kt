@@ -22,6 +22,14 @@ class MozillaTest {
     }
 
     @Test
+    fun modeUsesNeutralBranding() {
+        val option = BaseModeCatalog.option(BaseModeCatalog.MOZILLA)
+        assertEquals("Guardian", option.label)
+        assertFalse(option.description.contains("Mozilla", ignoreCase = true))
+        assertFalse(option.description.contains("Firefox", ignoreCase = true))
+    }
+
+    @Test
     fun settingsRoundTrip() {
         val settings = AppSettings(
             baseMode = BaseModeCatalog.MOZILLA,

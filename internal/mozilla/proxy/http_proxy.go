@@ -105,7 +105,7 @@ func (s *SOCKSServer) serveHTTP(client *bufferedConn, clientAddr string, start t
 }
 
 // openTarget opens a tunnel to target for a SOCKS5 or HTTP client, lists
-// it (Conns), and notes and logs a port Mozilla's proxy refuses, and a loop.
+// it (Conns), and notes and logs a port Guardian proxy refuses, and a loop.
 func (s *SOCKSServer) openTarget(client net.Conn, target, clientAddr, inbound string) (net.Conn, error) {
 	tracked := s.Conns.begin(inbound, clientAddr, target)
 	if egress.OwnDial(target) {
@@ -113,7 +113,7 @@ func (s *SOCKSServer) openTarget(client net.Conn, target, clientAddr, inbound st
 			host, _, _ := net.SplitHostPort(target)
 			s.Notices.record(NoticeLoop, "", host)
 			if warn {
-				logx.Warn("a loop: this program's own connections come back to its proxy as a client's (client=%s target=%s), so nothing connects; a program sends this program's own traffic into the proxy: in PassWall2 turn Localhost Proxy off, in another VPN program's TUN mode let the FrameCraft Mozilla core connect directly", clientAddr, logx.Target(target))
+				logx.Warn("a loop: this program's own connections come back to its proxy as a client's (client=%s target=%s), so nothing connects; a program sends this program's own traffic into the proxy: in PassWall2 turn Localhost Proxy off, in another VPN program's TUN mode let the FrameCraft Guardian core connect directly", clientAddr, logx.Target(target))
 			}
 		}
 	}
@@ -149,13 +149,13 @@ func (s *SOCKSServer) openTarget(client net.Conn, target, clientAddr, inbound st
 	refused := portRefused(target, err)
 	if refused {
 		s.Notices.record(NoticePort, port, host)
-		reason = "Mozilla's proxy does not connect to port " + port
+		reason = "Guardian proxy does not connect to port " + port
 	}
 	logx.Debug("upstream tunnel open failed client=%s target=%s err=%s", clientAddr, logx.Target(target), logx.Err(err))
 	if errors.Is(err, context.Canceled) || isNotConnected(err) ||
 		errors.Is(err, errRebuildCoolingDown) || errors.Is(err, ErrNoUsableSession) {
 		// The client gave up waiting (closed its connection), or the
-		// program could not connect to Mozilla, or waits to try again
+		// program could not connect to Guardian, or waits to try again
 		// after a failure: each is logged once where it happened (with a
 		// countdown that changes every second, these would not even
 		// collapse). Nothing more a log reader needs to know.
@@ -167,7 +167,7 @@ func (s *SOCKSServer) openTarget(client net.Conn, target, clientAddr, inbound st
 			more = fmt.Sprintf(" (and %d more connections waited on the previous reason)", held)
 		}
 		if refused {
-			logx.Debug("Mozilla's proxy does not connect to port %s; it connects to ports %s only client=%s target=%s%s", port, UpstreamPortsText, clientAddr, logx.Target(target), more)
+			logx.Debug("Guardian proxy does not connect to port %s; it connects to ports %s only client=%s target=%s%s", port, UpstreamPortsText, clientAddr, logx.Target(target), more)
 		} else {
 			logx.Warn("upstream tunnel open failed client=%s target=%s err=%s%s", clientAddr, logx.Target(target), logx.Err(err), more)
 		}
@@ -199,7 +199,7 @@ func httpErrorText(target string, err error) string {
 	switch {
 	case portRefused(target, err):
 		_, port, _ := net.SplitHostPort(target)
-		return fmt.Sprintf("Mozilla's proxy does not connect to port %s; it connects to ports %s only.", port, UpstreamPortsText)
+		return fmt.Sprintf("Guardian proxy does not connect to port %s; it connects to ports %s only.", port, UpstreamPortsText)
 	case errors.Is(err, ErrThisMachine):
 		return "The proxy does not connect to this computer itself."
 	case errors.Is(err, ErrBlockedByRule):
@@ -207,7 +207,7 @@ func httpErrorText(target string, err error) string {
 	case errors.Is(err, ErrNoUsableSession):
 		return "No account can supply a connection right now; see the dashboard."
 	}
-	return "The connection through Mozilla's proxy failed."
+	return "The connection through Guardian proxy failed."
 }
 
 func writeHTTPError(w io.Writer, status int, text, authenticate string) {

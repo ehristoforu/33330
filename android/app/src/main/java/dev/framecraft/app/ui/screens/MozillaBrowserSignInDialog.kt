@@ -220,7 +220,7 @@ internal fun MozillaBrowserSignInDialog(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
                 ) {
                     Text(
-                        "Вход через Firefox Accounts",
+                        "Вход через аккаунт Guardian",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
@@ -278,7 +278,7 @@ internal fun MozillaBrowserSignInDialog(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     val status = when {
-                        active == null -> "Войдите в аккаунт Mozilla на странице выше"
+                        active == null -> "Войдите в аккаунт Guardian на странице выше"
                         active.step == "done" -> "Аккаунт добавлен"
                         active.step == "failed" -> active.error.ifBlank { "Не удалось войти" }
                         active.step == "cancelled" -> "Вход отменён"

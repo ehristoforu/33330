@@ -1,5 +1,5 @@
 // Package controlplane owns the shared HTTP client for every control-plane
-// API request (Firefox Accounts, Guardian, Remote Settings). It is kept
+// API request (Guardian account, Guardian, Remote Settings). It is kept
 // separate from the data-plane CONNECT sessions and from http.DefaultClient.
 package controlplane
 
@@ -38,7 +38,7 @@ const (
 // environment (v2rayN's 127.0.0.1:10808), not running, refused every
 // sign-in and Guardian request, which then read as Mozilla being blocked.
 // The user's own relay is network.api_relay. Its TLS starts with
-// Firefox's hello (firefoxTLS).
+// browser hello (firefoxTLS).
 var defaultTransport = func() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
@@ -98,7 +98,7 @@ func quickTransport(wait time.Duration, wrap func(net.Conn) net.Conn) *http.Tran
 var firefoxSessions = utls.NewLRUClientSessionCache(64)
 
 // firefoxTLS connects with connect and completes TLS with desktop Firefox's
-// hello within wait, the way to Mozilla's servers looking like the Firefox
+// hello within wait, the way to Guardian servers looking like the Firefox
 // the User-Agent names (package firefoxtls). It offers HTTP/1.1 alone:
 // net/http speaks HTTP/2 only over its own TLS.
 func firefoxTLS(connect func(ctx context.Context, network, address string) (net.Conn, error), wait time.Duration) func(ctx context.Context, network, address string) (net.Conn, error) {
@@ -219,7 +219,7 @@ func DoDirectHTTP2(req *http.Request) (*http.Response, error) {
 	return directHTTP2Client.Do(req)
 }
 
-// SetTransport routes Firefox Accounts, Guardian, and Remote Settings
+// SetTransport routes Guardian account, Guardian, and Remote Settings
 // requests through transport (nil restores the default transport). It
 // is safe to call while requests are in flight: they keep the
 // transport they started with.

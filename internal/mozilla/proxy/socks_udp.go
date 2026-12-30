@@ -417,7 +417,7 @@ func parseUDPRequest(b []byte) (target string, payload []byte, ok bool) {
 }
 
 // udpReplyHeader is the header of the replies from target, which names it as
-// the client did (Mozilla's proxy does not say which address a name resolved
+// the client did (Guardian proxy does not say which address a name resolved
 // to).
 func udpReplyHeader(target string) []byte {
 	host, portText, err := net.SplitHostPort(target)

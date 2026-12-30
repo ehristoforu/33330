@@ -9,7 +9,7 @@ import (
 	"github.com/framecraft/framecraft/internal/mozilla/logx"
 )
 
-// The transport to Mozilla's server: HTTP/2 (one TLS connection over TCP
+// The transport to Guardian server: HTTP/2 (one TLS connection over TCP
 // for every tunnel), HTTP/3 (QUIC, over UDP), or HTTP/1.1 (a TLS connection
 // per tunnel). The user's choice (proxy.transport) is tried first; when it
 // does not connect, or keeps failing once connected, the others are used

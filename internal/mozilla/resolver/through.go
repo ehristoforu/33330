@@ -15,7 +15,7 @@ import (
 // these addresses.
 var ThroughServers = []string{"https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"}
 
-// DialFunc opens a connection, such as a tunnel through Mozilla's proxy.
+// DialFunc opens a connection, such as a tunnel through Guardian proxy.
 type DialFunc func(ctx context.Context, network, address string) (net.Conn, error)
 
 // throughClient builds the HTTP client of NewThrough; tests replace it to
@@ -52,7 +52,7 @@ func NewThrough(dial DialFunc) *Resolver {
 
 // Exchange sends a whole DNS query in wire format to every DNS-over-HTTPS
 // server at once and returns the first answer as it is, for DNS a client
-// sends through the proxy (Mozilla does not connect to port 53). Servers
+// sends through the proxy (Guardian does not connect to port 53). Servers
 // of other kinds are not asked.
 func (r *Resolver) Exchange(ctx context.Context, query []byte) ([]byte, error) {
 	var servers []*dohServer

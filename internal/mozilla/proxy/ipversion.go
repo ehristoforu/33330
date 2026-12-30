@@ -12,7 +12,7 @@ import (
 	"github.com/framecraft/framecraft/internal/mozilla/resolver"
 )
 
-// proxy.ip_version, for the connections to Mozilla's servers alone (the
+// proxy.ip_version, for the connections to Guardian servers alone (the
 // sign-in, the DNS, and the API keep their own way):
 //
 //   - "auto" (the default; empty too): IPv4 first, IPv6 when no IPv4
@@ -106,7 +106,7 @@ func dialUpstream(ctx context.Context, address string) (net.Conn, error) {
 	}
 	if at, ok := edgeAddress(address); ok {
 		// The custom edge in place of the server's own address.
-		logx.Debug("connecting to Mozilla's server through the custom edge proxy=%s edge=%s", address, at)
+		logx.Debug("connecting to Guardian server through the custom edge proxy=%s edge=%s", address, at)
 		return resolver.Dial(ctx, "tcp", at)
 	}
 	steps := upstreamSteps()
@@ -126,7 +126,7 @@ func dialUpstream(ctx context.Context, address string) (net.Conn, error) {
 		cancel()
 		if err == nil {
 			if i > 0 {
-				logx.Info("Mozilla's server answered over %s after %s failed proxy=%s err=%s", stepName(step), stepName(steps[0]), address, logx.Err(failed.first))
+				logx.Info("Guardian server answered over %s after %s failed proxy=%s err=%s", stepName(step), stepName(steps[0]), address, logx.Err(failed.first))
 			}
 			return conn, nil
 		}

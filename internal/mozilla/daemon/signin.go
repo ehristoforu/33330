@@ -64,7 +64,7 @@ type signInView struct {
 	Updated          time.Time `json:"updated"`
 }
 
-// signIn runs one interactive Firefox Accounts sign-in in the background.
+// signIn runs one interactive Guardian account sign-in in the background.
 // Whenever FxA needs something from the person (a code or a CAPTCHA
 // answer), it publishes a "need_*" step and waits for input.
 type signIn struct {
@@ -346,7 +346,7 @@ func (s *signIn) browserSignIn(ctx context.Context, d *Daemon, email, sessionTok
 
 func (s *signIn) signIn(ctx context.Context, d *Daemon, email, password string) (string, error) {
 	ctx = fxa.WithCaptchaSolver(ctx, func(ctx context.Context, image string) (string, error) {
-		return s.ask(ctx, stepCaptcha, "Firefox Accounts asks for a CAPTCHA. Type the characters shown.", signInProblem{}, image)
+		return s.ask(ctx, stepCaptcha, "Guardian account asks for a CAPTCHA. Type the characters shown.", signInProblem{}, image)
 	})
 
 	resp, err := fxa.Login(ctx, email, password)
@@ -360,9 +360,9 @@ func (s *signIn) signIn(ctx context.Context, d *Daemon, email, password string) 
 				return "", sendErr
 			}
 		} else {
-			problem = signInProblem{signInUnblockRejected, "That unblock code was not accepted. Check it against the latest email from Mozilla and try again."}
+			problem = signInProblem{signInUnblockRejected, "That unblock code was not accepted. Check it against the latest email from Guardian and try again."}
 		}
-		code, askErr := s.ask(ctx, stepUnblockCode, fmt.Sprintf("Firefox Accounts blocked this sign-in as unusual and emailed an unblock code to %s. Enter it.", email), problem, "")
+		code, askErr := s.ask(ctx, stepUnblockCode, fmt.Sprintf("Guardian account blocked this sign-in as unusual and emailed an unblock code to %s. Enter it.", email), problem, "")
 		if askErr != nil {
 			return "", askErr
 		}
@@ -442,13 +442,13 @@ func (s *signIn) verify(ctx context.Context, email string, resp *fxa.LoginRespon
 		status := fxa.HTTPStatus(err)
 		switch {
 		case failure.code == signInBlocked:
-			problem = signInProblem{signInBlocked, "Mozilla's security check blocked code verification. Try again."}
+			problem = signInProblem{signInBlocked, "Guardian's security check blocked code verification. Try again."}
 		case failure.code == signInNetwork, failure.code == signInDNS:
 			problem = failure
 		case failure.code == signInThrottled:
 			return err
 		case status >= 500 && status < 600:
-			problem = signInProblem{"", "Mozilla could not verify the code right now. Try again."}
+			problem = signInProblem{"", "Guardian could not verify the code right now. Try again."}
 		case fxa.Errno(err) == 107: // invalid input format
 			problem = signInProblem{"", "Enter only the digits of the verification code and try again."}
 		default:
@@ -470,14 +470,14 @@ func codeProblem(err error, totp bool) signInProblem {
 	if totp {
 		return signInProblem{signInWrongTOTP, "Wrong code. Enter the code the authenticator app shows now."}
 	}
-	return signInProblem{signInWrongCode, "Wrong or expired code. Use the code from the latest email from Mozilla; an older code stops working when a new one is sent."}
+	return signInProblem{signInWrongCode, "Wrong or expired code. Use the code from the latest email from Guardian; an older code stops working when a new one is sent."}
 }
 
 // signInFailure explains why a sign-in failed.
 func signInFailure(err error) signInProblem {
 	switch fxa.Errno(err) {
 	case 102:
-		return signInProblem{signInNoAccount, "No Firefox Account exists for this email."}
+		return signInProblem{signInNoAccount, "No Guardian account exists for this email."}
 	case 103:
 		return signInProblem{signInWrongPassword, "Incorrect password."}
 	case 114:
@@ -493,9 +493,9 @@ func signInFailure(err error) signInProblem {
 	case errors.Is(err, errSignInTimedOut):
 		return signInProblem{signInTimedOut, "The sign-in took too long. Start it again."}
 	case errors.Is(err, errSignInTokenBlocked):
-		return signInProblem{signInTokenBlocked, "Mozilla did not complete the final step of adding the account (HTTP 406)."}
+		return signInProblem{signInTokenBlocked, "Guardian did not complete the final step of adding the account (HTTP 406)."}
 	case errors.Is(err, fxa.ErrChallengeBlocked):
-		return signInProblem{signInBlocked, "Mozilla's security check refused this sign-in from here. Sign in with the browser option instead."}
+		return signInProblem{signInBlocked, "Guardian's security check refused this sign-in from here. Sign in with the browser option instead."}
 	case fxa.HTTPStatus(err) == http.StatusTooManyRequests:
 		return signInProblem{signInThrottled, "Too many attempts. Wait a while and try again."}
 	}

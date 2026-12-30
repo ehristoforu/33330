@@ -229,7 +229,7 @@ func (p *AccountPool) Record(acc accounts.Account, pass *guardian.ProxyPassInfo,
 		return AccountSkipped
 	case errors.Is(err, fxa.ErrReauthRequired):
 		logx.Warn("account needs a new sign-in account=%s err=%s", logx.Email(acc.Name()), logx.Err(err))
-		why := accounts.Why{Code: accounts.ReasonSignInRequired, Text: "Firefox Account sign-in required"}
+		why := accounts.Why{Code: accounts.ReasonSignInRequired, Text: "Guardian account sign-in required"}
 		p.warnIfFailed(acc, p.mgr.MarkReauthRequired(acc.ID, why))
 		p.Forget(acc.ID)
 		return AccountSkipped
@@ -331,7 +331,7 @@ func (p *AccountPool) noteRevoked(acc accounts.Account, err error) {
 	p.Record(acc, nil, err)
 }
 
-// EnsureDevice registers this program as "Firefox's built-in VPN" in the
+// EnsureDevice registers this program as "FrameCraft Guardian" in the
 // account's connected services, once per refresh token.
 func (p *AccountPool) EnsureDevice(ctx context.Context, id string) {
 	if !DeviceRegistration.Load() {
@@ -353,11 +353,11 @@ func (p *AccountPool) EnsureDevice(ctx context.Context, id string) {
 	defer cancel()
 	device, err := fxa.RegisterDevice(ctx, creds.RefreshToken, "", fxa.DeviceName)
 	if errors.Is(err, fxa.ErrReauthRequired) {
-		// Mozilla refused the refresh token: it was revoked (for example
+		// Guardian refused the refresh token: it was revoked (for example
 		// removed from the account's connected services). Guardian may
 		// accept the access token for hours more, so nothing else would
 		// notice before it expires.
-		logx.Warn("Mozilla refused the account's refresh token account=%s err=%s", logx.Email(acc.Name()), fxa.Message(err))
+		logx.Warn("Guardian refused the account's refresh token account=%s err=%s", logx.Email(acc.Name()), fxa.Message(err))
 		p.noteRevoked(acc, err)
 		return
 	}

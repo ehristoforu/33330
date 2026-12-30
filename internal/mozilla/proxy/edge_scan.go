@@ -24,7 +24,7 @@ import (
 // own address fails (OnSpareEdgesNeeded), a random sample of the
 // candidates, until enough answered (evasion.Addresses: Sample, Want). The
 // addresses that answered become its spare edges (SetSpareEdges). An
-// address is tried the way a connection to Mozilla is made (the server's
+// address is tried the way a connection to Guardian is made (the server's
 // name as the TLS name, its certificate checked, the ClientHello as the
 // settings send it), and then asked one HTTP/2 request without a pass
 // (probeData): the proxy refuses it, and that answer shows data goes both

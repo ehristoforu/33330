@@ -25,7 +25,7 @@ type managedSession struct {
 	expiresAt time.Time
 	refs      int
 	accepting bool
-	// afterRefusal: the pass was fetched because Mozilla refused the one
+	// afterRefusal: the pass was fetched because Guardian refused the one
 	// before (refusedAgain); a renewed pass clears it.
 	afterRefusal bool
 	// server is the address of the proxy server the session is on, and
@@ -160,7 +160,7 @@ func NewController(cfg ControllerConfig) (*Controller, error) {
 		}
 		switch transports.current() {
 		case TransportH3:
-			// QUIC would go straight to Mozilla, around WARP or the
+			// QUIC would go straight to Guardian, around WARP or the
 			// user's proxy, whose SOCKS5 connections are TCP.
 			if resolver.UpstreamProxy() != "" {
 				return nil, errH3ThroughProxy
@@ -368,7 +368,7 @@ func (c *Controller) firstToReport(ms *managedSession) bool {
 }
 
 // refusedAgain reports a CONNECT 403 or 407 on a session whose pass was
-// fetched because Mozilla refused the one before: a new pass would be
+// fetched because Guardian refused the one before: a new pass would be
 // refused too (a location the account may not use, or a refused
 // destination), so the client gets the refusal and the session goes on
 // serving the others.

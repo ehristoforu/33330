@@ -39,7 +39,7 @@ type SOCKSServer struct {
 	// the dashboard.
 	Notices *Notices
 	// Allow, when set, refuses at once a target (host, port) it rejects,
-	// without trying it: the TUN mode's rule for the ports Mozilla's proxy
+	// without trying it: the TUN mode's rule for the ports Guardian proxy
 	// does not carry.
 	Allow func(host, port string) bool
 	// AllowUDP, when set, does the same for UDP: a destination it rejects gets
@@ -47,7 +47,7 @@ type SOCKSServer struct {
 	AllowUDP func(host, port string) bool
 	// Conns, when set, lists the connections (the dashboard's Connections),
 	// as Inbound: "tun", or by the client's protocol (socks5, http) when
-	// empty. Transport tells h2 or h3 for a connection through Mozilla.
+	// empty. Transport tells h2 or h3 for a connection through Guardian.
 	Conns            *Connections
 	Inbound          string
 	Transport        func() string

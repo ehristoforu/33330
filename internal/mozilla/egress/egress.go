@@ -1,6 +1,6 @@
 // Package egress keeps the core's own connections out of the TUN adapter of
 // the desktop TUN mode. While a TUN runs (SetTun), the adapter holds the
-// default routes, so a connection the core opens itself (to Mozilla, the
+// default routes, so a connection the core opens itself (to Guardian, the
 // account and server-list APIs, DNS over HTTPS, a destination routed
 // directly) would go into the TUN, to the TUN service, and back to the
 // core's own proxy. Every outgoing socket the core opens is therefore bound

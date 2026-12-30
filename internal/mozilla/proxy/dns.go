@@ -13,10 +13,10 @@ import (
 	"github.com/framecraft/framecraft/internal/mozilla/logx"
 )
 
-// DNSPort is DNS's port, which Mozilla's proxy does not connect to. A
+// DNSPort is DNS's port, which Guardian proxy does not connect to. A
 // client's DNS sent through the proxy over TCP (PassWall2's remote DNS,
 // v2rayN's and Clash's DNS through a SOCKS outbound) is therefore answered
-// here: each query goes, as it is, to DNS over HTTPS through Mozilla, and
+// here: each query goes, as it is, to DNS over HTTPS through Guardian, and
 // the answer comes back to the client (RoutedOpener).
 const DNSPort = "53"
 

@@ -22,7 +22,7 @@ import (
 	"github.com/framecraft/framecraft/internal/mozilla/logx"
 )
 
-// CONNECT-UDP (RFC 9298) over HTTP/2: Mozilla's proxy carries UDP in an
+// CONNECT-UDP (RFC 9298) over HTTP/2: Guardian proxy carries UDP in an
 // extended CONNECT stream (RFC 8441), each packet a DATAGRAM capsule (RFC
 // 9297) with context ID 0.
 //
@@ -85,7 +85,7 @@ var (
 	errUDPStreamEnded       = errors.New("proxy ended the UDP stream")
 )
 
-// udpH2Conn is one HTTP/2 connection to Mozilla's proxy, carrying CONNECT-UDP
+// udpH2Conn is one HTTP/2 connection to Guardian proxy, carrying CONNECT-UDP
 // streams. Only writeLoop writes to the connection (HPACK needs one order),
 // and only readLoop reads from it.
 type udpH2Conn struct {

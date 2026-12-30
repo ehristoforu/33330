@@ -1,8 +1,8 @@
 // Package hellosplit sends the TLS ClientHello of the program's connections
-// to Mozilla across several TCP segments, so that a network filtering by
+// to Guardian across several TCP segments, so that a network filtering by
 // server name, whose inspection does not put segments back together, does
 // not read the name. The server gets the same bytes and the name stays the
-// real one (Mozilla's proxy refuses any other). It can also go out as two TLS
+// real one (Guardian proxy refuses any other). It can also go out as two TLS
 // records, for an inspection that does put segments together but reads only the
 // first record.
 //

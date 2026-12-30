@@ -11,11 +11,11 @@ import (
 
 // Routes of a connection in the list.
 const (
-	RouteVPN     = "vpn"     // through Mozilla's proxy
+	RouteVPN     = "vpn"     // through Guardian proxy
 	RouteDirect  = "direct"  // a routing rule sent it directly
 	RouteWarp    = "warp"    // a routing rule sent it through WARP alone
 	RouteBlocked = "blocked" // a routing rule refused it
-	RoutePort    = "port"    // Mozilla's proxy refuses its port
+	RoutePort    = "port"    // Guardian proxy refuses its port
 	RouteFailed  = "failed"  // it did not connect
 )
 
@@ -37,7 +37,7 @@ type Connection struct {
 	// Network is tcp or udp.
 	Network string `json:"network"`
 	Route   string `json:"route"`
-	// Transport is h2 or h3, for a connection through Mozilla.
+	// Transport is h2 or h3, for a connection through Guardian.
 	Transport string `json:"transport,omitempty"`
 	Up        int64  `json:"up"`
 	Down      int64  `json:"down"`

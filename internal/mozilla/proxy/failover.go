@@ -311,7 +311,7 @@ func sameCity(a, b Candidate) bool {
 // cannot when this device has no network, when the account or its pass is
 // the problem (Guardian's answers; a CONNECT 401, 403, 407, or 429), when
 // the attempt was cancelled or did not happen (a rebuild cooling down, no
-// session to use), or for a port Mozilla's proxy refuses (such a 502 never
+// session to use), or for a port Guardian proxy refuses (such a 502 never
 // gets here: it neither rebuilds nor marks a session unhealthy).
 func serverFault(err error) bool {
 	if err == nil ||

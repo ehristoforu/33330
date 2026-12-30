@@ -60,7 +60,7 @@ object MozillaEngine {
         onLine: (String) -> Unit,
     ): Result<Launch> = runCatching {
         val bin = binary(context)
-        if (!bin.isFile) error("модуль Mozilla не установлен")
+        if (!bin.isFile) error("модуль Guardian не установлен")
         val appContext = context.applicationContext ?: context
         val dir = File(appContext.filesDir, "mozilla").apply { mkdirs() }
         val args = buildArgs(dir, socksPort, apiPort)

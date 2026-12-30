@@ -27,8 +27,8 @@ func SetFirefoxVersion(version string) {
 }
 
 // FirefoxUserAgent is the User-Agent of desktop Firefox on this system,
-// which Firefox's built-in VPN sends with every request it makes: to
-// Guardian, Firefox Accounts, Remote Settings, and the proxy's CONNECT.
+// which FrameCraft Guardian sends with every request it makes: to
+// Guardian, Guardian account, Remote Settings, and the proxy's CONNECT.
 // The built-in VPN is a desktop feature, so Android gets the most common
 // desktop's: Windows.
 func FirefoxUserAgent() string {

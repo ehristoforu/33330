@@ -25,11 +25,11 @@ func LatestFirefoxVersion(ctx context.Context) (string, error) {
 	controlplane.ApplyFirefoxHeaders(req)
 	resp, err := controlplane.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("fetching Firefox versions: %w", err)
+		return "", fmt.Errorf("fetching browser versions: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("Firefox versions returned HTTP %d", resp.StatusCode)
+		return "", fmt.Errorf("browser versions returned HTTP %d", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if err != nil {
@@ -40,7 +40,7 @@ func LatestFirefoxVersion(ctx context.Context) (string, error) {
 		Release string `json:"LATEST_FIREFOX_VERSION"`
 	}
 	if err := json.Unmarshal(data, &versions); err != nil {
-		return "", fmt.Errorf("parsing Firefox versions: %w", err)
+		return "", fmt.Errorf("parsing browser versions: %w", err)
 	}
 	// The release names this program in its User-Agent.
 	controlplane.SetFirefoxVersion(versions.Release)
@@ -49,5 +49,5 @@ func LatestFirefoxVersion(ctx context.Context) (string, error) {
 			return v, nil
 		}
 	}
-	return "", fmt.Errorf("no Firefox version in the product details")
+	return "", fmt.Errorf("no browser version in the product details")
 }

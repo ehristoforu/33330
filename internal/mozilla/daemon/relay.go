@@ -200,7 +200,7 @@ func (t *relayFallback) relayFirst() bool {
 	defer t.mu.Unlock()
 	if time.Now().After(t.relayUntil) {
 		if !t.relayUntil.IsZero() {
-			logx.Info("control plane: trying Mozilla directly again")
+			logx.Info("control plane: trying Guardian directly again")
 		}
 		t.relayUntil = time.Time{}
 		return false
@@ -212,7 +212,7 @@ func (t *relayFallback) useRelay(why string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.relayUntil.IsZero() {
-		logx.Warn("control plane: Mozilla not reached directly, through relay=%s for %s err=%s", t.relay.relay.Host, relayFirstFor, why)
+		logx.Warn("control plane: Guardian not reached directly, through relay=%s for %s err=%s", t.relay.relay.Host, relayFirstFor, why)
 	}
 	t.relayUntil = time.Now().Add(relayFirstFor)
 }

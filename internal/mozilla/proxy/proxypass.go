@@ -76,11 +76,11 @@ func GuardianFailureHint(err error) string {
 	case errors.Is(err, guardian.ErrRegionUnavailable):
 		return "Guardian still refuses requests from this region (HTTP 451) after the built-in direct retry; as a fallback, set network.api_relay to your own relay in a supported region (docs/relay)"
 	case errors.Is(err, fxa.ErrReauthRequired):
-		return "the saved Firefox Account credential was rejected; sign the account in again from the dashboard"
+		return "the saved Guardian account credential was rejected; sign the account in again from the dashboard"
 	case errors.Is(err, guardian.ErrQuotaExceeded):
 		return "the account's monthly proxy quota is exhausted; wait for the quota reset"
 	case errors.Is(err, guardian.ErrNotEntitled):
-		return "the account is not entitled to the Firefox VPN proxy and activation did not grant access"
+		return "the account is not entitled to the Guardian proxy and activation did not grant access"
 	}
 	return ""
 }

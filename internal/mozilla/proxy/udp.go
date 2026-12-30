@@ -16,7 +16,7 @@ import (
 	"github.com/framecraft/framecraft/internal/mozilla/routing"
 )
 
-// UDP through Mozilla: a UDPTunnel carries one client socket's packets to one
+// UDP through Guardian: a UDPTunnel carries one client socket's packets to one
 // destination and back, over CONNECT-UDP (udp_h2.go). The Controller opens
 // them on HTTP/2 connections of their own; RoutedOpener applies the routing
 // rules and the ports; SOCKSServer serves them to clients (socks_udp.go).
@@ -38,14 +38,14 @@ type udpTunnelOpener interface {
 	OpenUDP(authority, clientKey string) (UDPTunnel, error)
 }
 
-// ErrUDPPort is UDP to a port Mozilla's proxy refuses, refused here without
+// ErrUDPPort is UDP to a port Guardian proxy refuses, refused here without
 // asking it.
-var ErrUDPPort = errors.New("Mozilla's proxy does not carry UDP to this port")
+var ErrUDPPort = errors.New("Guardian proxy does not carry UDP to this port")
 
 // PortRange is a range of ports, both ends included.
 type PortRange struct{ From, To uint16 }
 
-// udpPorts are the UDP destination ports Mozilla's proxy connects to (measured
+// udpPorts are the UDP destination ports Guardian proxy connects to (measured
 // 2026-10-30 through the tunnel; others answer 502 with Proxy-Status
 // destination_ip_prohibited: 53, 123, 500, 1194, 3479-3481, 4500, 5349, 8000,
 // 8801, 10000, 19132, 19302, 27015, 1024-49151, 65535).
@@ -55,14 +55,14 @@ var udpPorts = []PortRange{
 
 // warpUDP opens UDP to an authority through WARP while WARP carries the
 // connections (SetWarpUDP); nil otherwise. warpUDPAll sends all UDP there,
-// when WARP alone is used; otherwise only what Mozilla does not carry.
+// when WARP alone is used; otherwise only what Guardian does not carry.
 var (
 	warpUDP    atomic.Pointer[func(ctx context.Context, authority string) (UDPTunnel, error)]
 	warpUDPAll atomic.Bool
 )
 
 // SetWarpUDP sets how UDP goes through WARP, and whether all of it does
-// (all) or only to the ports Mozilla does not carry; nil while WARP does not
+// (all) or only to the ports Guardian does not carry; nil while WARP does not
 // carry the connections.
 func SetWarpUDP(open func(ctx context.Context, authority string) (UDPTunnel, error), all bool) {
 	warpUDPAll.Store(all)
@@ -85,7 +85,7 @@ func SetWarpOtherPorts(on bool) { warpOtherPortsOff.Store(!on) }
 
 // WarpCarriesUDP reports whether UDP to any port goes out now: through
 // WARP, while it carries the connections (SetWarpUDP), when all of it goes
-// there or that to the ports Mozilla does not carry.
+// there or that to the ports Guardian does not carry.
 func WarpCarriesUDP() bool {
 	return warpUDP.Load() != nil && (warpUDPAll.Load() || !warpOtherPortsOff.Load())
 }
@@ -96,10 +96,10 @@ func WarpCarriesRuleUDP() bool {
 	return warpUDP.Load() != nil
 }
 
-// UDPPorts lists the UDP ports Mozilla's proxy carries.
+// UDPPorts lists the UDP ports Guardian proxy carries.
 func UDPPorts() []PortRange { return append([]PortRange(nil), udpPorts...) }
 
-// UDPPortAllowed reports whether Mozilla's proxy carries UDP to port.
+// UDPPortAllowed reports whether Guardian proxy carries UDP to port.
 func UDPPortAllowed(port string) bool {
 	n, err := strconv.ParseUint(port, 10, 16)
 	if err != nil {
@@ -350,7 +350,7 @@ func (t countedUDPTunnel) WritePacket(p []byte) error {
 
 // OpenUDP routes a client's UDP as OpenTunnelForClient routes its TCP:
 // directly or not at all by the rules; DNS answered here (Mozilla does not
-// carry port 53); otherwise through Mozilla, on the ports it carries, and
+// carry port 53); otherwise through Guardian, on the ports it carries, and
 // through WARP while it carries the connections (SetWarpUDP).
 func (o *RoutedOpener) OpenUDP(authority, clientKey string) (UDPTunnel, error) {
 	if o.closed.Load() {
@@ -390,7 +390,7 @@ func (o *RoutedOpener) OpenUDP(authority, clientKey string) (UDPTunnel, error) {
 		return countedUDPTunnel{UDPTunnel: newDNSUDPTunnel(o.exchange), up: &o.meter.up, down: &o.meter.down, route: RouteVPN}, nil
 	}
 	// Through WARP while it carries the connections: what the WARP rules
-	// match, what Mozilla does not carry (calls of Telegram, WhatsApp, and
+	// match, what Guardian does not carry (calls of Telegram, WhatsApp, and
 	// the like use other ports), or everything when WARP alone is used and
 	// there is no Mozilla.
 	if open := warpUDP.Load(); open != nil && (warpUDPAll.Load() ||

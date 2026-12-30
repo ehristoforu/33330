@@ -143,7 +143,7 @@ type Networks interface {
 	// for people, and its country; empty when it cannot tell.
 	Operator(ctx context.Context, fetch Fetch) (key, name, country string)
 	// Strikes is how many connections in a row lately did not get through
-	// to Mozilla directly on the network, but did through the engine; 0 for
+	// to Guardian directly on the network, but did through the engine; 0 for
 	// none, or long ago.
 	Strikes(dir, key string) int
 	// Note records how a direct connection went: one that got through

@@ -791,7 +791,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         thread(name = "framecraft-mozilla", isDaemon = true) {
             try {
-                CoreController.markConnecting("Mozilla", BaseModeCatalog.MOZILLA, "mozilla")
+                CoreController.markConnecting("Guardian", BaseModeCatalog.MOZILLA, "mozilla")
                 CoreController.beginPipeline(
                     cfg.settings.connectionPipelineEnabled,
                     provider = PipelineStepState.RUNNING,
@@ -802,37 +802,37 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (baseStale(session)) return@thread
                 val s = FrameCraftStore(this).load().settings
                 MozillaService.ensureStarted(this).getOrElse {
-                    error("Mozilla: ${it.message ?: "движок не запустился"}")
+                    error("Guardian: ${it.message ?: "движок не запустился"}")
                 }
                 if (baseStale(session) || stopping) return@thread
                 CoreController.updatePipeline(provider = PipelineStepState.OK)
                 val state = MozillaService.connectVpn(this, s).getOrElse {
-                    error("Mozilla: ${it.message ?: "подключение не удалось"}")
+                    error("Guardian: ${it.message ?: "подключение не удалось"}")
                 }
                 if (baseStale(session) || stopping) {
                     MozillaService.disconnectVpn()
                     return@thread
                 }
                 val socksPort = MozillaService.socksPort()
-                if (socksPort <= 0) error("Mozilla: SOCKS не запущен")
+                if (socksPort <= 0) error("Guardian: SOCKS не запущен")
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 val opened = openMozillaTun(cfg, socksPort)
                 if (opened.isFailure) {
                     MozillaService.disconnectVpn()
-                    if (!baseStale(session)) error("Mozilla: ${opened.exceptionOrNull()?.message ?: "TUN не поднялся"}")
+                    if (!baseStale(session)) error("Guardian: ${opened.exceptionOrNull()?.message ?: "TUN не поднялся"}")
                     return@thread
                 }
                 modeOn = true
-                updateNotification("Mozilla подключён")
+                updateNotification("Guardian подключён")
                 val transport = state.engine.transport.ifBlank { state.config.transport }
-                CoreController.log("[mode] Mozilla подключён · SOCKS 127.0.0.1:$socksPort · $transport")
+                CoreController.log("[mode] Guardian подключён · SOCKS 127.0.0.1:$socksPort · $transport")
                 AutoProbe.run(s, socksPort)
                 startMozillaWatchdog(session)
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 MozillaService.disconnectVpn()
                 if (!baseStale(session) && !stopping && !userStopped) {
-                    fatal(if (message.startsWith("Mozilla")) message else "Mozilla: $message")
+                    fatal(if (message.startsWith("Guardian")) message else "Guardian: $message")
                 }
             }
         }
@@ -847,7 +847,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         val mtu = BASE_MTU
         val routing = cfg.settings.routing
         val builder = Builder()
-            .setSession("FrameCraft Mozilla")
+            .setSession("FrameCraft Guardian")
             .setMtu(mtu)
             .addAddress("172.19.0.1", 30)
         addTunDnsServers(builder, listOf("172.19.0.2"))
@@ -898,7 +898,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         hevOn = true
         CoreController.setTunReady("172.19.0.1", dns = "172.19.0.2", mtu = mtu)
-        CoreController.log("[mozilla] TUN готов · MTU $mtu")
+        CoreController.log("[guardian] TUN готов · MTU $mtu")
         startTorStats()
         Result.success(Unit)
     }
@@ -915,12 +915,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             while (!stopping && modeOn && !baseStale(session) && hevOn) {
                 if (!sleepQuietly(3000)) break
                 if (!MozillaService.processAlive()) {
-                    if (!stopping && !userStopped) fatal("Mozilla: процесс остановился")
+                    if (!stopping && !userStopped) fatal("Guardian: процесс остановился")
                     break
                 }
                 val hevAlive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }.getOrDefault(true)
                 if (!hevAlive) {
-                    if (!stopping && !userStopped) fatal("Mozilla: туннель остановился")
+                    if (!stopping && !userStopped) fatal("Guardian: туннель остановился")
                     break
                 }
             }

@@ -44,12 +44,12 @@ internal fun MozillaAccountsDialog(
     var removeTarget by remember { mutableStateOf<MozillaAccount?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Аккаунты Mozilla", fontWeight = FontWeight.Medium) },
+        title = { Text("Аккаунты Guardian", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (accounts.isEmpty()) {
                     Text(
-                        "Аккаунтов пока нет. Добавьте Firefox Account, чтобы получать ProxyPass и следить за квотой.",
+                        "Аккаунтов пока нет. Добавьте аккаунт Guardian, чтобы получать ProxyPass и следить за квотой.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

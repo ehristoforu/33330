@@ -44,7 +44,7 @@ func newFragmentClients() map[string]*http.Client {
 }
 
 // Only the TCP address changes. TLS and HTTP still identify Guardian: this
-// is the direct route's own transport, Firefox's hello and all, pointed at
+// is the direct route's own transport, browser hello and all, pointed at
 // another address. Anything less would hand Guardian a connection no
 // Firefox ever makes, which is the one thing this route cannot afford.
 func alternateTransport() *http.Transport {

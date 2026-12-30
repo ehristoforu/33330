@@ -45,7 +45,7 @@ internal fun MozillaServerDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Серверы Mozilla", fontWeight = FontWeight.Medium) },
+        title = { Text("Серверы Guardian", fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(

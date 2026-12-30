@@ -202,7 +202,7 @@ func RenewalRetryDelay(err error, now time.Time) time.Duration {
 }
 
 // WakeRetryDelay is how long client connections wait after the failures-th
-// failed attempt in a row to connect a sleeping proxy to Mozilla before
+// failed attempt in a row to connect a sleeping proxy to Guardian before
 // they may cause another (a Guardian request each). It is RenewalRetryDelay
 // for failures that retrying soon cannot fix (sign in again, a spent quota,
 // a refused region, Retry-After); others wait 10 s, doubling with each

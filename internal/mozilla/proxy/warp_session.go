@@ -11,7 +11,7 @@ import (
 // WARP alone, without Mozilla (network.warp_only): for a time when
 // Mozilla's service does not answer at all. The controller then has a
 // session that opens each tunnel through the WARP engine's SOCKS5 port
-// (SetWarpDial) instead of Mozilla's proxy; there is no pass to renew and
+// (SetWarpDial) instead of Guardian proxy; there is no pass to renew and
 // no quota to watch, and the traffic leaves where WARP does, usually the
 // user's own country. UDP does not go through it.
 

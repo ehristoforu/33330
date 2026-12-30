@@ -1,5 +1,5 @@
 // Package firefoxtls makes TLS connections that start with desktop
-// Firefox's ClientHello. Mozilla's servers sit behind Fastly, which tells
+// Firefox's ClientHello. Guardian servers sit behind Fastly, which tells
 // clients apart by their hello and may refuse requests (HTTP 406) from one
 // that is not a browser's, such as Go's own.
 package firefoxtls
@@ -80,7 +80,7 @@ func Hello(alpn ...string) *utls.ClientHelloSpec {
 	}
 }
 
-// Handshake completes TLS on raw with Firefox's hello offering alpn,
+// Handshake completes TLS on raw with browser hello offering alpn,
 // verifying the server as name against roots (nil: the system's). cache
 // lets a later connection resume the session; it may be nil.
 func Handshake(ctx context.Context, raw net.Conn, name string, roots *x509.CertPool, cache utls.ClientSessionCache, alpn ...string) (*utls.UConn, error) {

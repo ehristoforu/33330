@@ -8,7 +8,7 @@ import (
 // A loop is this program's own connections coming back to its proxy as a
 // client's: a program sends this program's traffic into the proxy
 // (PassWall2's Localhost Proxy, another VPN program's TUN), and nothing
-// connects, since the proxy needs those very connections to reach Mozilla.
+// connects, since the proxy needs those very connections to reach Guardian.
 // One client's connection to an address this program also used (a
 // browser's DNS over HTTPS at 1.1.1.1) is chance; two different such
 // addresses within loopWindow are a loop (loopWatch).

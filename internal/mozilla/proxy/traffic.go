@@ -8,7 +8,7 @@ import (
 )
 
 // Traffic is what the proxy's clients sent and received since the proxy
-// started, through Mozilla and directly (routing), and the current speed of
+// started, through Guardian and directly (routing), and the current speed of
 // both together in bytes per second.
 type Traffic struct {
 	Up         int64 `json:"up"`

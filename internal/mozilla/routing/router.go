@@ -1,5 +1,5 @@
 // Package routing decides, per destination, whether a connection goes
-// through Mozilla's proxy, directly through the local network, or nowhere.
+// through Guardian proxy, directly through the local network, or nowhere.
 // Rules name v2ray geo lists (geosite:TAG, geoip:TAG) or single domains and
 // networks; the lists are read once into memory, so a decision takes
 // microseconds.
@@ -22,11 +22,11 @@ import (
 type Action int
 
 const (
-	Proxy  Action = iota // through Mozilla's proxy (a Proxy rule, or none, matched)
+	Proxy  Action = iota // through Guardian proxy (a Proxy rule, or none, matched)
 	Direct               // through the local network
 	Block                // refused
-	// Warp goes through WARP alone, not on to Mozilla, while WARP carries
-	// the connections (Config.Warp); through Mozilla's proxy otherwise.
+	// Warp goes through WARP alone, not on to Guardian, while WARP carries
+	// the connections (Config.Warp); through Guardian proxy otherwise.
 	Warp
 )
 
@@ -129,10 +129,10 @@ type Config struct {
 	// over them.
 	Warp []string
 	// Proxy holds the rules for connections that always go through
-	// Mozilla's proxy: they win over every other list.
+	// Guardian proxy: they win over every other list.
 	Proxy []string
 	// ResolveDomains looks a name up when no domain rule matched, to apply
-	// IP rules to it, with the lookup the caller passes (through Mozilla in
+	// IP rules to it, with the lookup the caller passes (through Guardian in
 	// the proxy, so a filtered network's DNS cannot answer with its block
 	// page address).
 	ResolveDomains bool

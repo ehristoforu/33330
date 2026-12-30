@@ -134,7 +134,7 @@ func dialH2ProxySession(ctx context.Context, proxyURL *url.URL, token string, ti
 	return session, nil
 }
 
-// newUpstreamH2Transport is the HTTP/2 client of a session to Mozilla.
+// newUpstreamH2Transport is the HTTP/2 client of a session to Guardian.
 func newUpstreamH2Transport() (*http2.Transport, error) {
 	transport, err := http2.ConfigureTransports(&http.Transport{
 		HTTP2: &http.HTTP2Config{MaxReceiveBufferPerStream: upstreamStreamWindow},

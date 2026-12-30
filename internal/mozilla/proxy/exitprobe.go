@@ -19,7 +19,7 @@ const maxExitCheckResponseSize = 64 * 1024
 
 // The exit check asks for the public IPv4 and IPv6 address separately and
 // at the same time: each service host has addresses of one family only, so
-// Mozilla's proxy has to reach it over that family, and the service sees
+// Guardian proxy has to reach it over that family, and the service sees
 // the exit address of that family. A dual-stack host would show only the
 // family the proxy prefers (IPv6). Cloudflare's trace, at its IP addresses,
 // comes first: its country is the one the many sites behind Cloudflare see,

@@ -45,8 +45,8 @@ const (
 // They were settings once, and are kept here, in one place, to read and to
 // change in the code.
 const (
-	// ConnectTimeout bounds opening a connection through Mozilla: the
-	// session to Mozilla's proxy server, and each connection through it to
+	// ConnectTimeout bounds opening a connection through Guardian: the
+	// session to Guardian proxy server, and each connection through it to
 	// a site.
 	ConnectTimeout = 20 * time.Second
 	// HandshakeTimeout is how long an application connecting to the local
@@ -108,7 +108,7 @@ type TunProgram struct {
 	// Steam program (tunapi.MatchProgram).
 	Name string `json:"name"`
 	// UDPOnly sends only its UDP directly; its TCP still goes through the
-	// VPN. For a call or a game on a UDP port Mozilla does not carry.
+	// VPN. For a call or a game on a UDP port Guardian does not carry.
 	UDPOnly bool `json:"udp_only,omitempty"`
 	// Path is where the program was when it was chosen, for the settings
 	// to show; only Name decides, so a program that moved still matches.
@@ -166,7 +166,7 @@ const (
 )
 
 // Routing sends chosen destinations directly through the local network, or
-// refuses them, instead of through Mozilla's proxy (package routing). Off
+// refuses them, instead of through Guardian proxy (package routing). Off
 // by default.
 type Routing struct {
 	Enabled bool `json:"enabled"`
@@ -181,11 +181,11 @@ type Routing struct {
 	// Block wins. Direct holds the region's presets and the user's rules.
 	Direct []string `json:"direct"`
 	Block  []string `json:"block"`
-	// Proxy are rules for connections that always go through Mozilla's
+	// Proxy are rules for connections that always go through Guardian's
 	// proxy; they win over every other list (Block, Direct, and WARP's).
 	Proxy []string `json:"proxy"`
 	// WarpServices are the services whose connections go through WARP
-	// alone, not on to Mozilla, while WARP carries the connections
+	// alone, not on to Guardian, while WARP carries the connections
 	// (network.warp_enabled): services that work from Iran's address WARP
 	// shows, sent the shorter way for speed and to spare the account's
 	// quota. Names of WarpServiceRules. Warp adds rules of the user's own.
@@ -276,7 +276,7 @@ type Proxy struct {
 	// Transport is "h2" (HTTP/2 over TCP), "h3" (HTTP/3 over QUIC), or "h1"
 	// (HTTP/1.1 over TLS, a connection per tunnel).
 	Transport string `json:"transport"`
-	// IPVersion is the IP version of the connections to Mozilla's servers
+	// IPVersion is the IP version of the connections to Guardian servers
 	// alone (not the sign-in, the DNS, or the API): "auto" tries IPv4 first
 	// and IPv6 when IPv4 does not connect; "dual" both at once (dual-stack);
 	// "ipv6_first" IPv6 first, then IPv4; "ipv4" and "ipv6" keep to one.
@@ -285,7 +285,7 @@ type Proxy struct {
 	UpstreamConnections int    `json:"upstream_connections"`
 	MaxConnections      int    `json:"max_connections"`
 	// IdleSleep, when not 0, lets the proxy sleep after this long without
-	// a connection through Mozilla: its upstream session closes and the
+	// a connection through Guardian: its upstream session closes and the
 	// account renews no proxy pass and checks no quota until the next
 	// connection, a connection test, or a real-delay test wakes it.
 	IdleSleep Duration `json:"idle_sleep"`
@@ -347,28 +347,28 @@ type Network struct {
 	// cloudflare-ech.com); or the key itself, an ECHConfigList in base64.
 	APIRelayECHConfig string `json:"api_relay_ech_config"`
 	GuardianEndpoint  string `json:"guardian_endpoint"`
-	// HelloSplit is how the TLS ClientHello of the connections to Mozilla
+	// HelloSplit is how the TLS ClientHello of the connections to Guardian
 	// and to the relay goes out, for a network that filters by server name:
 	// "off" (or empty: whole), "first-byte", "sni" (cut inside the name), or
 	// "record" (two TLS records, cut inside the name).
 	HelloSplit string `json:"hello_split"`
-	// Edge, when set, is the address Mozilla's servers are reached at in
+	// Edge, when set, is the address Guardian servers are reached at in
 	// place of the ones their names resolve to: an IP, or a range (CIDR)
 	// from which each connection picks one. The server's name stays the TLS
 	// name and the certificate check (proxy.SetEdge).
 	Edge string `json:"edge,omitempty"`
 	// UpstreamProxy, when set, is the host:port of the user's own proxy, such
-	// as a v2ray client on this device: every connection to Mozilla and to the
+	// as a v2ray client on this device: every connection to Guardian and to the
 	// control plane goes through it, with the names resolved there, for a
-	// network that blocks or slows Mozilla's servers. UpstreamProxyType is
+	// network that blocks or slows Guardian servers. UpstreamProxyType is
 	// its kind: "socks5", "http" (HTTP CONNECT), or empty to find out which
 	// it speaks, SOCKS5 first (resolver.DetectProxy). HTTP/3 is not used
 	// then: either carries TCP only. UpstreamProxyUsername and
 	// UpstreamProxyPassword are its login, both or neither.
 	// UpstreamProxyEnabled uses it (UpstreamProxyInUse): while off, these stay
 	// set and the connections go directly.
-	// WarpEnabled lets the core reach Mozilla through Cloudflare's WARP (the
-	// WARP engine beside the core, internal/warp) when Mozilla's servers do
+	// WarpEnabled lets the core reach Guardian through Cloudflare's WARP (the
+	// WARP engine beside the core, internal/warp) when Guardian servers do
 	// not answer directly: WARP starts a few seconds into a connection that
 	// has not got through, and carries it when the direct one fails. Not
 	// with an upstream proxy, which takes precedence. On by default.
@@ -414,7 +414,7 @@ type Network struct {
 
 // DNS chooses how this program resolves the host names it connects to
 // itself: Mozilla's Fastly proxy servers and the account, Guardian, and
-// server-list APIs. Names that SOCKS clients send are resolved by Mozilla's
+// server-list APIs. Names that SOCKS clients send are resolved by Guardian's
 // exit, not here.
 type DNS struct {
 	// Servers are queried at the same time and the first answer wins:
@@ -433,7 +433,7 @@ type Logging struct {
 
 // DefaultDNSServers is the "Automatic" choice for the program's own
 // lookups: DNS over HTTPS, so a filtering network cannot hijack the names
-// of Mozilla's and Firefox Accounts' servers (dns.fallback_to_system still
+// of Mozilla's and Guardian account' servers (dns.fallback_to_system still
 // uses the system's DNS when none answers).
 var DefaultDNSServers = []string{
 	"https://1.1.1.1/dns-query",
@@ -529,7 +529,7 @@ func ResetConnection(cfg Config) Config {
 }
 
 // DefaultIdleSleep is how long the proxy waits without a connection
-// through Mozilla before it sleeps (proxy.idle_sleep).
+// through Guardian before it sleeps (proxy.idle_sleep).
 const DefaultIdleSleep = 15 * time.Minute
 
 // DefaultRoutingUpdateInterval is how often the routing lists are

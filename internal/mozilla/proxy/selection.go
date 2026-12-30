@@ -152,7 +152,7 @@ func selectProxyCandidate(countries []serverlist.Country, countryFilter string, 
 // "recommended"); without a filter the recommended location's, as in
 // Firefox, or every server when the list has a single country and no
 // recommended location. Every location is offered, including those the
-// server list marks locked: Mozilla's servers accept an ordinary
+// server list marks locked: Guardian servers accept an ordinary
 // account's pass on them.
 func locationMatcher(proxies []Candidate, countryFilter string) (func(Candidate) bool, error) {
 	countryFilter = strings.TrimSpace(countryFilter)
@@ -274,7 +274,7 @@ func loadProxySelection(path string) (Candidate, error) {
 
 // PersistedSelection returns the saved choice when it suits countryFilter,
 // reading only the file: no server list and no log line. The status shows
-// it before the proxy first connects to Mozilla, which selects for real.
+// it before the proxy first connects to Guardian, which selects for real.
 func PersistedSelection(path, countryFilter string) (Candidate, bool) {
 	candidate, err := loadProxySelection(path)
 	if err != nil || !proxyCandidateMatchesCountry(candidate, countryFilter) {

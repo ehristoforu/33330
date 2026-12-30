@@ -55,14 +55,14 @@ func (d *Daemon) reconnectOnNewNetwork(e *engine, c *proxy.Controller, change ui
 			return
 		}
 		if err = c.Reconnect(); err == nil {
-			logx.Info("reconnected to Mozilla on the new network")
+			logx.Info("reconnected to Guardian on the new network")
 			return
 		}
 		if errors.Is(err, proxy.ErrNoUsableSession) {
 			break
 		}
 	}
-	logx.Warn("reconnecting to Mozilla after a network change failed err=%s", logx.Err(err))
+	logx.Warn("reconnecting to Guardian after a network change failed err=%s", logx.Err(err))
 	d.rebuildAfterNetwork(e, c, change)
 }
 
@@ -81,6 +81,6 @@ func (d *Daemon) rebuildAfterNetwork(e *engine, old *proxy.Controller, change ui
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	if err := e.connect(ctx); err != nil {
-		logx.Warn("reconnecting to Mozilla on the new network failed err=%s", logx.Err(err))
+		logx.Warn("reconnecting to Guardian on the new network failed err=%s", logx.Err(err))
 	}
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/framecraft/framecraft/internal/mozilla/guardian"
 )
 
-// Failure codes say why a connection through Mozilla failed, so the apps
+// Failure codes say why a connection through Guardian failed, so the apps
 // can tell the user in their language what is wrong instead of always
 // blaming the internet; the error text stays for the details. The status
 // view's wake_error_code and the connection test's error_code carry them.
@@ -24,17 +24,17 @@ const (
 	// FailureNoNetwork: this device has no working network (no route, or
 	// names do not resolve).
 	FailureNoNetwork = "no_network"
-	// FailureUnreachable: Mozilla's servers did not answer or the
+	// FailureUnreachable: Guardian servers did not answer or the
 	// connection was cut (timeouts, resets, failed TLS handshakes), as on
 	// a network that blocks them.
 	FailureUnreachable = "unreachable"
 	// FailureInsideVPN: as unreachable, on a device whose own internet
 	// already leaves through a VPN's exit (Fastly's network: another
 	// Arman VPN, on this device or one whose proxy it uses), which lets
-	// only web ports through, not Mozilla's proxy port.
+	// only web ports through, not Guardian proxy port.
 	FailureInsideVPN = "inside_vpn"
 	// FailureUpstreamProxy: as unreachable, through the user's own SOCKS5
-	// proxy (network.upstream_proxy): the proxy, or its way to Mozilla.
+	// proxy (network.upstream_proxy): the proxy, or its way to Guardian.
 	FailureUpstreamProxy = "upstream_proxy"
 	// FailureWarp: WARP did not carry it: WARP is not up yet (it searches
 	// on a new network), or it refused that destination; while WARP
@@ -44,14 +44,14 @@ const (
 	FailureRefused = "refused"
 	// FailureLocationRefused: the server of a location the user chose
 	// kept refusing the tunnel (CONNECT 403 or 407) with a proxy pass
-	// fetched after the first refusal: Mozilla does not let this account
+	// fetched after the first refusal: Guardian does not let this account
 	// use this location (LocationRefusedError).
 	FailureLocationRefused = "location_refused"
 	// FailureSignIn: the account must sign in again.
 	FailureSignIn = "sign_in"
 	// FailureQuota: the account's monthly data is used up.
 	FailureQuota = "quota"
-	// FailureNotEntitled: Mozilla does not let the account use the VPN.
+	// FailureNotEntitled: Guardian does not let the account use the VPN.
 	FailureNotEntitled = "not_entitled"
 	// FailureRegion: Mozilla refuses requests from this region (HTTP 451).
 	FailureRegion = "region"
@@ -65,7 +65,7 @@ const (
 	FailureOther = "other"
 )
 
-// FailureCode classifies err, a failure to reach a site through Mozilla,
+// FailureCode classifies err, a failure to reach a site through Guardian,
 // into one of the Failure codes; "" for nil.
 func FailureCode(err error) string {
 	if err == nil {
@@ -128,7 +128,7 @@ type LocationRefusedError struct {
 	Err error
 }
 
-const locationRefusedText = "Mozilla does not let this account use this location"
+const locationRefusedText = "Guardian does not let this account use this location"
 
 func (e *LocationRefusedError) Error() string {
 	return locationRefusedText + ": " + e.Err.Error()

@@ -13,7 +13,7 @@ import (
 
 // DeviceName is how this program appears in the account's connected
 // services list.
-const DeviceName = "Firefox's built-in VPN"
+const DeviceName = "FrameCraft Guardian"
 
 // deviceType matches Firefox for desktop.
 const deviceType = "desktop"

@@ -53,7 +53,7 @@ type Country struct {
 	Cities []City `json:"cities"`
 	// Locked marks a location that Firefox offers only under
 	// preconditions (e.g. an upgraded account). The program offers every
-	// location regardless: Mozilla's servers accept an ordinary account's
+	// location regardless: Guardian servers accept an ordinary account's
 	// pass on locked ones too. It is shown only in the server-list dump.
 	Locked bool `json:"locked,omitempty"`
 	// FilterExpression is the Remote Settings JEXL filter that decides
@@ -114,7 +114,7 @@ func printServerList(countries []Country) {
 			flags += " [RECOMMENDED]"
 		}
 		if country.Locked {
-			flags += " [locked in Firefox]"
+			flags += " [locked]"
 		}
 		fmt.Printf("\n=== %s (%s)%s ===\n", country.Name, country.Code, flags)
 		for _, city := range country.Cities {

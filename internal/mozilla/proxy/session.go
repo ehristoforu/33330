@@ -72,7 +72,7 @@ type sessionFailureTracker struct {
 	badGatewayTargets  map[string]struct{}
 }
 
-// upstreamPorts are the destination ports Mozilla's proxy connects to. It
+// upstreamPorts are the destination ports Guardian proxy connects to. It
 // answers CONNECT to any other port with 502 Bad Gateway, which says
 // nothing about the session (measured 2026-10-10 through the tunnel: 80,
 // 443, 8080, and 8443 open; 21, 22, 25, 53, 81, 110, 143, 465, 587, 853,
@@ -84,10 +84,10 @@ var upstreamPorts = map[string]bool{"80": true, "443": true, "8080": true, "8443
 // UpstreamPortsText lists upstreamPorts for messages.
 const UpstreamPortsText = "80, 443, 8080, and 8443"
 
-// PortAllowed reports whether Mozilla's proxy connects to port.
+// PortAllowed reports whether Guardian proxy connects to port.
 func PortAllowed(port string) bool { return upstreamPorts[port] }
 
-// portRefused reports whether err is Mozilla's proxy refusing the port of
+// portRefused reports whether err is Guardian proxy refusing the port of
 // authority rather than a failure of the session or the destination.
 func portRefused(authority string, err error) bool {
 	var connectErr *proxyConnectHTTPError
