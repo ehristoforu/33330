@@ -58,8 +58,8 @@ internal object LanternProcess {
                         portRegex.find(line)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { port ->
                             if (port in 1..65535) onPort(port)
                         }
-                        val lower = line.lowercase(Locale.ROOT)
-                        onLine(line.replace(token, "[REDACTED]"), lower)
+                        val clean = line.replace(token, "[REDACTED]")
+                        onLine(clean, clean.lowercase(Locale.ROOT))
                     }
                 }
             }, "lantern-log").apply {

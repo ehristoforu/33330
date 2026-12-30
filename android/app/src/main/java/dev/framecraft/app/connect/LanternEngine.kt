@@ -62,7 +62,18 @@ object LanternEngine {
         stopRequested = false
         running.set(false)
         lastError = ""
+        tunnelAttemptActive = true
+        LanternIdleReaper.touch()
         generation.incrementAndGet()
+    }
+
+    fun attemptFinished(attempt: Long) {
+        synchronized(generationLock) {
+            val gen = generation.get()
+            if (gen == attempt || (gen == attempt + 1L && stopRequested)) {
+                tunnelAttemptActive = false
+            }
+        }
     }
 
     fun isCurrent(attempt: Long): Boolean = generation.get() == attempt && !stopRequested
@@ -71,32 +82,40 @@ object LanternEngine {
 
     fun ensureSidecar(context: Context): Boolean {
         val app = context.applicationContext ?: context
-        if (LanternProcess.isAlive() && startedConfigKey != configKey(app)) {
-            LanternProcess.stop()
-            LanternProcess.awaitPreviousStop()
-            startedConfigKey = ""
-        }
+        restartForConfigIfIdle(app)
         if (LanternControl.alive(800)) return true
         if (waitExistingSidecar()) return true
+        if (isBusy()) return false
         if (LanternProcess.isAlive()) return false
         val attempt = armForStart()
-        if (!startProcess(context, attempt)) return false
-        val ready = awaitControlReady(attempt)
+        val ready = try {
+            startProcess(context, attempt) && awaitControlReady(attempt)
+        } finally {
+            attemptFinished(attempt)
+        }
         if (ready) LanternIdleReaper.ensure()
         return ready
     }
 
     fun ensureSidecarForConnect(context: Context, attempt: Long): Boolean {
         val app = context.applicationContext ?: context
-        if (LanternProcess.isAlive() && startedConfigKey != configKey(app)) {
-            LanternProcess.stop()
-            LanternProcess.awaitPreviousStop()
-            startedConfigKey = ""
-        }
+        restartForConfig(app, isCurrent(attempt))
         if (LanternControl.alive(800)) return true
         if (waitExistingSidecar()) return true
         if (LanternProcess.isAlive()) return false
         return startProcess(context, attempt) && awaitControlReady(attempt)
+    }
+
+    private fun restartForConfigIfIdle(context: Context) {
+        restartForConfig(context, allowWhileBusy = false)
+    }
+
+    private fun restartForConfig(context: Context, allowWhileBusy: Boolean) {
+        if (!allowWhileBusy && isBusy()) return
+        if (!LanternProcess.isAlive() || startedConfigKey == configKey(context)) return
+        LanternProcess.stop()
+        LanternProcess.awaitPreviousStop()
+        startedConfigKey = ""
     }
 
     private fun configKey(context: Context): String {
@@ -107,20 +126,20 @@ object LanternEngine {
     }
 
     fun resetIdleSidecar() {
-        if (isSessionActive() || !LanternProcess.isAlive()) return
+        if (isBusy() || !LanternProcess.isAlive()) return
         LanternProcess.stop()
         LanternProcess.awaitPreviousStop()
         LanternControl.token = ""
         LanternControl.socketPath = ""
         startedConfigKey = ""
+        LanternTunHandoff.close()
     }
 
     private fun waitExistingSidecar(): Boolean {
-        if (!LanternProcess.isAlive()) return false
         val deadline = System.currentTimeMillis() + 15_000L
         while (System.currentTimeMillis() < deadline) {
-            if (!LanternProcess.isAlive()) return false
             if (LanternControl.alive(1500)) return true
+            if (!tunnelAttemptActive && !LanternProcess.isAlive()) return false
             Thread.sleep(200L)
         }
         return LanternControl.alive(1500)
@@ -131,11 +150,8 @@ object LanternEngine {
 
     fun connect(context: Context, attempt: Long): Boolean {
         tunnelAttemptActive = true
-        return try {
-            connectInner(context, attempt)
-        } finally {
-            tunnelAttemptActive = false
-        }
+        LanternIdleReaper.touch()
+        return connectInner(context, attempt)
     }
 
     private fun connectInner(context: Context, attempt: Long): Boolean {
@@ -169,7 +185,7 @@ object LanternEngine {
         }
     }
 
-    private fun isSocksReady(): Boolean = try {
+    fun isSocksReady(): Boolean = try {
         Socket().use { socket -> socket.connect(InetSocketAddress("127.0.0.1", SOCKS_PORT), 350) }
         true
     } catch (_: Throwable) {
@@ -229,9 +245,16 @@ object LanternEngine {
         LanternIdleReaper.touch()
         CoreController.log("[$TAG] sidecar started · pool=$pool · DNS $locale")
         val ready = awaitControlReady(attempt)
-        if (!ready && !stopRequested && !LanternProcess.isAlive()) {
-            lastError = "Lantern sidecar exited before ready"
-            CoreController.log("[$TAG] $lastError")
+        if (!ready && isCurrent(attempt)) {
+            if (!LanternProcess.isAlive()) {
+                lastError = "Lantern sidecar exited before ready"
+                CoreController.log("[$TAG] $lastError")
+            }
+            LanternProcess.stop()
+            LanternControl.token = ""
+            LanternControl.socketPath = ""
+            startedConfigKey = ""
+            runCatching { LanternProcess.awaitPreviousStop() }
         }
         ready
     }
@@ -276,6 +299,7 @@ object LanternEngine {
         stopRequested = true
         generation.incrementAndGet()
         running.set(false)
+        tunnelAttemptActive = false
         if (LanternProcess.isAlive()) {
             runCatching { LanternControl.request("POST", "/cancel", timeoutMs = 300) }
             runCatching { LanternControl.request("POST", "/disconnect", timeoutMs = 1200) }

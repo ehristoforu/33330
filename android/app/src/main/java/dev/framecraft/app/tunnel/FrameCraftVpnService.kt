@@ -130,6 +130,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     @Volatile private var baseRotateFailedAt = 0L
     @Volatile private var baseSession = 0
     @Volatile private var baseWatchSession = 0
+    @Volatile private var lanternHealthRecovery = false
     @Volatile private var dnsActiveId = ""
     @Volatile private var dnsSession = 0
     @Volatile private var dnsRotating = false
@@ -1014,6 +1015,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             baseWatchSession = baseSession
             baseSession
         }
+        lanternHealthRecovery = false
         thread(name = "framecraft-lantern", isDaemon = true) {
             val attempt = LanternEngine.armForStart()
             try {
@@ -1025,37 +1027,48 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     auth = PipelineStepState.RUNNING,
                 )
                 Telemetry.reset()
-                if (baseStale(session)) return@thread
+                if (baseStale(session) || stopping || userStopped) return@thread
                 if (!LanternEngine.available(this)) error("Lantern: модуль не установлен")
                 val s = FrameCraftStore(this).load().settings
                 CoreController.updatePipeline(provider = PipelineStepState.OK)
                 CoreController.log("[lantern] запуск движка")
                 if (!LanternEngine.ensureSidecarForConnect(this, attempt)) {
+                    if (!LanternEngine.isCurrent(attempt)) return@thread
                     error("Lantern: ${LanternEngine.errorMessage()}")
                 }
-                if (!LanternEngine.isCurrent(attempt)) return@thread
+                if (!LanternEngine.isCurrent(attempt) || baseStale(session)) return@thread
                 LanternEngine.onHealthVerdict = { reason ->
-                    if (!stopping && !userStopped) {
+                    if (!stopping && !userStopped && modeOn && !lanternHealthRecovery) {
+                        lanternHealthRecovery = true
                         thread(name = "framecraft-lantern-health", isDaemon = true) {
                             CoreController.log("[lantern] деградация: $reason")
-                            fatal("Lantern: соединение деградировало")
+                            if (!stopping && !userStopped && modeOn) {
+                                fatal("Lantern: соединение деградировало")
+                            }
                         }
                     }
                 }
                 if (!LanternEngine.startTunHandoffService(this, ::establishLanternTun)) {
+                    if (!LanternEngine.isCurrent(attempt)) return@thread
                     error("Lantern: ${LanternTunHandoff.errorText().ifBlank { "TUN handoff не запущен" }}")
                 }
-                if (!LanternEngine.isCurrent(attempt)) return@thread
+                if (!LanternEngine.isCurrent(attempt) || baseStale(session)) return@thread
                 CoreController.log("[lantern] подключение к публичным серверам")
                 if (!LanternEngine.connect(this, attempt)) {
+                    if (!LanternEngine.isCurrent(attempt)) return@thread
                     error("Lantern: ${LanternEngine.errorMessage()}")
                 }
-                if (!LanternEngine.isCurrent(attempt)) return@thread
+                if (!LanternEngine.isCurrent(attempt) || baseStale(session) || stopping || userStopped) return@thread
                 val pinned = s.lanternServerTag.trim()
                 if (pinned.isNotEmpty()) {
                     val selection = runCatching { LanternApi.selectServer(pinned) }.getOrNull()
-                    if (!selection.isNullOrBlank()) CoreController.log("[lantern] выбор сервера: $selection")
+                    if (!selection.isNullOrBlank()) {
+                        CoreController.log("[lantern] выбор сервера: $selection")
+                    } else {
+                        CoreController.log("[lantern] выбор сервера $pinned не применён")
+                    }
                 }
+                if (!LanternEngine.isCurrent(attempt) || baseStale(session)) return@thread
                 modeOn = true
                 updateNotification("Lantern подключён")
                 CoreController.log("[mode] Lantern подключён · TUN движка")
@@ -1065,79 +1078,78 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 if (LanternEngine.cancelConnect(attempt)) {
+                    synchronized(nativeLock) {
+                        if (LanternEngine.isStoppingAttempt(attempt)) {
+                            runCatching { tun?.close() }
+                            tun = null
+                        }
+                        modeOn = false
+                    }
                     runCatching { LanternEngine.shutdown() }
-                    runCatching { tun?.close() }
-                    tun = null
-                    modeOn = false
                 }
                 if (!baseStale(session) && !stopping && !userStopped) {
                     fatal(if (message.startsWith("Lantern")) message else "Lantern: $message")
                 }
+            } finally {
+                LanternEngine.attemptFinished(attempt)
             }
         }
     }
 
     private fun establishLanternTun(request: LanternTunRequest): ParcelFileDescriptor = synchronized(nativeLock) {
         if (stopping || userStopped) error("VPN останавливается")
-        val cfg = FrameCraftStore(this).load()
-        val routing = cfg.settings.routing
+        val routing = FrameCraftStore(this).load().settings.routing
         val builder = Builder()
             .setSession("FrameCraft Lantern")
             .setMtu(request.mtu)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching { builder.setMetered(false) }
         }
-        for ((address, prefix) in request.inet4) runCatching { builder.addAddress(address, prefix) }
+        for ((address, prefix) in request.inet4) builder.addAddress(address, prefix)
         for ((address, prefix) in request.inet6) runCatching { builder.addAddress(address, prefix) }
         if (request.autoRoute) {
             val dns = request.dnsServers.ifEmpty { listOf("172.19.0.2") }
             dns.forEach { server -> runCatching { builder.addDnsServer(InetAddress.getByName(server)) } }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 if (request.routes4.isNotEmpty()) {
-                    request.routes4.forEach { (a, p) -> runCatching { builder.addRoute(a, p) } }
+                    request.routes4.forEach { (a, p) -> builder.addRoute(a, p) }
                 } else if (request.inet4.isNotEmpty()) {
-                    runCatching { builder.addRoute("0.0.0.0", 0) }
+                    builder.addRoute("0.0.0.0", 0)
                 }
                 if (request.routes6.isNotEmpty()) {
-                    request.routes6.forEach { (a, p) -> runCatching { builder.addRoute(a, p) } }
+                    request.routes6.forEach { (a, p) -> builder.addRoute(a, p) }
                 } else if (request.inet6.isNotEmpty()) {
-                    runCatching { builder.addRoute("::", 0) }
+                    builder.addRoute("::", 0)
                 }
-                request.excludes4.forEach { (a, p) -> runCatching { builder.excludeRoute(IpPrefix(InetAddress.getByName(a), p)) } }
-                request.excludes6.forEach { (a, p) -> runCatching { builder.excludeRoute(IpPrefix(InetAddress.getByName(a), p)) } }
+                request.excludes4.forEach { (a, p) ->
+                    runCatching { builder.excludeRoute(IpPrefix(InetAddress.getByName(a), p)) }
+                }
+                request.excludes6.forEach { (a, p) ->
+                    runCatching { builder.excludeRoute(IpPrefix(InetAddress.getByName(a), p)) }
+                }
             } else {
-                val routes4 = request.routes4.ifEmpty { request.routeRanges4 }
-                if (routes4.isNotEmpty()) {
-                    routes4.forEach { (a, p) -> runCatching { builder.addRoute(a, p) } }
+                if (request.routeRanges4.isNotEmpty()) {
+                    request.routeRanges4.forEach { (a, p) -> builder.addRoute(a, p) }
                 } else if (request.inet4.isNotEmpty()) {
-                    runCatching { builder.addRoute("0.0.0.0", 0) }
+                    builder.addRoute("0.0.0.0", 0)
                 }
-                val routes6 = request.routes6.ifEmpty { request.routeRanges6 }
-                if (routes6.isNotEmpty()) {
-                    routes6.forEach { (a, p) -> runCatching { builder.addRoute(a, p) } }
+                if (request.routeRanges6.isNotEmpty()) {
+                    request.routeRanges6.forEach { (a, p) -> builder.addRoute(a, p) }
                 } else if (request.inet6.isNotEmpty()) {
-                    runCatching { builder.addRoute("::", 0) }
+                    builder.addRoute("::", 0)
                 }
             }
         }
         if (routing.domains.isNotEmpty() || routing.cidrs.isNotEmpty()) {
             applyRouting(builder, routing, tunnelIpv6 = request.inet6.isNotEmpty())
         }
-        runCatching { builder.addDisallowedApplication(packageName) }
-        runCatching { builder.addDisallowedApplication("com.android.vending") }
-        applyRoutingPackages(builder, routing)
-        val underlying = defaultNetwork ?: physicalNetwork()
-        if (underlying != null) {
-            defaultNetwork = underlying
-            runCatching { builder.setUnderlyingNetworks(arrayOf(underlying)) }
-        } else {
-            applyUnderlying(builder)
-        }
+        applyLanternPackages(builder, routing)
+        applyUnderlying(builder)
         val v4 = request.inet4.firstOrNull() ?: error("движок не передал IPv4-адрес")
         runCatching { tun?.close() }
         val pfd = builder.establish() ?: error("Android не смог поднять VPN-интерфейс")
         tun = pfd
-        onTunUp()
+        reconnectAttempt = 0
         hevOn = false
         CoreController.setTunReady(
             v4.first,
@@ -1146,6 +1158,29 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         )
         CoreController.log("[lantern] TUN создан по плану движка · MTU ${request.mtu}")
         pfd
+    }
+
+    private fun applyLanternPackages(builder: Builder, routing: dev.framecraft.app.data.SplitTunnel) {
+        val allowed = if (routing.mode == "include") {
+            routing.packages.filter { it != packageName }.distinct()
+        } else {
+            emptyList()
+        }
+        if (allowed.isNotEmpty()) {
+            allowed.forEach { pkg ->
+                runCatching { builder.addAllowedApplication(pkg) }
+                    .onFailure { CoreController.log("[routing] приложение не найдено: $pkg") }
+            }
+            return
+        }
+        runCatching { builder.addDisallowedApplication(packageName) }
+        runCatching { builder.addDisallowedApplication("com.android.vending") }
+        when (routing.mode) {
+            "include" -> disallowAllApps(builder, allowSelf = false)
+            "exclude" -> routing.packages.filter { it != packageName }.distinct().forEach { pkg ->
+                runCatching { builder.addDisallowedApplication(pkg) }
+            }
+        }
     }
 
     private fun startLanternStats(session: Int) {
@@ -1161,21 +1196,19 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun startLanternWatchdog(session: Int) {
         watchdog?.interrupt()
         watchdog = thread(name = "framecraft-lantern-watch", isDaemon = true) {
-            var misses = 0
             while (!stopping && modeOn && !baseStale(session)) {
-                if (!sleepQuietly(3000)) break
-                if (!LanternEngine.isSessionActive()) {
-                    if (!stopping && !userStopped) fatal("Lantern: процесс остановился")
-                    break
-                }
-                if (LanternEngine.isRunning) {
-                    misses = 0
-                } else {
-                    misses += 1
-                    if (misses >= 3) {
-                        if (!stopping && !userStopped) fatal("Lantern: туннель не отвечает")
+                if (!sleepQuietly(30_000L)) break
+                if (stopping || !modeOn || baseStale(session)) break
+                if (!screenInteractive()) {
+                    if (!LanternEngine.isSessionActive() && !LanternEngine.isRunning) {
+                        if (!stopping && !userStopped) fatal("Lantern: туннель остановился")
                         break
                     }
+                    continue
+                }
+                if (!LanternEngine.isRunning || !LanternEngine.isSocksReady()) {
+                    if (!stopping && !userStopped) fatal("Lantern: туннель не отвечает")
+                    break
                 }
             }
         }
@@ -2619,7 +2652,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun systemUnderlying(): Boolean =
         activeModeKey != BaseModeCatalog.MOZILLA &&
             activeModeKey != BaseModeCatalog.PSIPHON &&
-            activeModeKey != BaseModeCatalog.LANTERN &&
             (modeUnderlyingSystem || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
 
     private fun applyUnderlying(builder: Builder) {
@@ -2956,8 +2988,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 notifyMozillaNetwork(true)
             } else if (activeMode(s) == BaseModeCatalog.PSIPHON && (hevOn || modeOn)) {
                 scheduleReconnect("сеть: $reason", fast = true)
-            } else if (activeMode(s) == BaseModeCatalog.LANTERN && (tun != null || modeOn)) {
-                scheduleReconnect("сеть: $reason", fast = true)
             }
             return
         }
@@ -3220,6 +3250,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             runCatching { XrayRuntime.stop() }
             runCatching { tun?.close() }
             tun = null
+            lanternHealthRecovery = false
             ProbeRunner.reset()
         }
         if (wasMozilla) MozillaService.disconnectVpn()
@@ -3525,7 +3556,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (!networkDown) runCatching { TgProxy.onNetworkChanged() }
         if (activeModeKey == BaseModeCatalog.MOZILLA && modeOn) {
             notifyMozillaNetwork(true)
-        } else if ((activeModeKey == BaseModeCatalog.PSIPHON || activeModeKey == BaseModeCatalog.LANTERN) && modeOn) {
+        } else if (activeModeKey == BaseModeCatalog.PSIPHON && modeOn) {
+            scheduleReconnect("пробуждение после сна", fast = true)
+        } else if (activeModeKey == BaseModeCatalog.LANTERN && modeOn && !LanternEngine.isSessionActive()) {
             scheduleReconnect("пробуждение после сна", fast = true)
         }
         if (modeOn && masqueSession) {

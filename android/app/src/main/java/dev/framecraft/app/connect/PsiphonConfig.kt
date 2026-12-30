@@ -73,7 +73,7 @@ object PsiphonConfig {
         name = "D",
         label = "Все протоколы",
         timeoutSeconds = 45,
-        workerPool = pool,
+        workerPool = maxOf(pool, 16).coerceIn(4, 32),
         disableTactics = tacticsOff,
     )
 
@@ -81,7 +81,7 @@ object PsiphonConfig {
         name = "C",
         label = "In-proxy",
         timeoutSeconds = 75,
-        workerPool = pool,
+        workerPool = maxOf(pool, 16).coerceIn(4, 32),
         latencyMultiplier = 3.0,
         disableTactics = false,
         inproxy = true,

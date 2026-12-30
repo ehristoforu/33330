@@ -24,9 +24,7 @@ internal object LanternIdleReaper {
                 if (!LanternProcess.isAlive()) return@Thread
                 if (System.currentTimeMillis() - lastUse >= SIDECAR_IDLE_TIMEOUT_MS) {
                     CoreController.log("[lantern] idle sidecar stopped")
-                    LanternControl.token = ""
-                    LanternControl.socketPath = ""
-                    LanternProcess.stop()
+                    runCatching { LanternEngine.resetIdleSidecar() }
                     return@Thread
                 }
             }

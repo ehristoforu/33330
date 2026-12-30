@@ -20,7 +20,8 @@
   `shirokhorshid/psiphon-tunnel-core` (GPL-3.0; текст лицензии —
   `native/psiphon/LICENSE`). AAR модифицирован для сосуществования с IPtProxy:
   пакет `go.*` переименован в `fp.*`, JNI-библиотека `libgojni.so` — в
-  `libfpgojni.so`. Данные серверов — `android/app/src/main/assets/server_entries.txt`
+  `libfpgojni.so`, в `libfpgojni.so` пересчитана таблица динамических символов
+  ELF (`DT_HASH`) под новые имена. Данные серверов — `android/app/src/main/assets/server_entries.txt`
   из MSN-GUARD. Ревизия и источник — `native/psiphon.properties`.
 - `native/lanternbridge` — форк Radiance (GPL-3.0; текст лицензии —
   `native/lanternbridge/third_party/radiance/LICENSE`), собранный в

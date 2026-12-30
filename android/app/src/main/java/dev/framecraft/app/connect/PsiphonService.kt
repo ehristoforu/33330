@@ -81,7 +81,7 @@ object PsiphonService {
                 lastError = "Psiphon: ${result.exceptionOrNull()?.message ?: "ступень ${rung.name} не сработала"}"
             }
         } catch (t: Throwable) {
-            lastError = "Psiphon: ${t.message ?: t.javaClass.simpleName}"
+            lastError = "Psiphon: ${errorDetail(t)}"
         }
         update { it.copy(starting = false, connected = false, error = lastError) }
         return Result.failure(IllegalStateException(lastError))
@@ -110,7 +110,8 @@ object PsiphonService {
         val created = try {
             PsiphonTunnel.newPsiphonTunnel(host).also { it.setVpnMode(false) }
         } catch (t: Throwable) {
-            return Result.failure(IllegalStateException(t.message ?: "ошибка создания Psiphon"))
+            CoreController.log("[psiphon] ошибка создания: ${errorDetail(t)}")
+            return Result.failure(IllegalStateException(errorDetail(t)))
         }
         lock.withLock {
             if (gen != generation) return Result.failure(IllegalStateException("отменено"))
@@ -143,8 +144,22 @@ object PsiphonService {
             }
         } catch (t: Throwable) {
             stopTunnelOnly(app)
-            Result.failure(IllegalStateException(t.message ?: t.javaClass.simpleName))
+            Result.failure(IllegalStateException(errorDetail(t)))
         }
+    }
+
+    private fun errorDetail(t: Throwable): String {
+        val parts = ArrayList<String>()
+        var current: Throwable? = t
+        var depth = 0
+        while (current != null && depth < 4) {
+            val name = current.javaClass.simpleName.ifBlank { current.javaClass.name }
+            val message = current.message?.trim().orEmpty()
+            parts.add(if (message.isEmpty() || message == name) name else "$name: $message")
+            current = current.cause
+            depth++
+        }
+        return parts.joinToString(" | ").take(500)
     }
 
     private fun reservePort(): Int = runCatching { ServerSocket(0).use { it.localPort } }.getOrDefault(0)

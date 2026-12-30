@@ -20,68 +20,100 @@ internal object LanternTunHandoff {
     fun errorText(): String = error
 
     fun start(context: Context, establishTun: (LanternTunRequest) -> ParcelFileDescriptor): Boolean {
+        val path = File(File(context.applicationContext.filesDir, "lantern-radiance"), "data")
+            .let { File(it, SOCKET_NAME) }
+        val staleSocket: LocalSocket?
+        val staleThread: Thread?
         synchronized(lock) {
-            if (thread?.isAlive == true) return true
-            val root = File(context.applicationContext.filesDir, "lantern-radiance")
-            val path = File(File(root, "data"), SOCKET_NAME)
-            if (!awaitSocket(path, 10_000L)) {
-                error = "sidecar did not expose its TUN handoff socket"
-                CoreController.log("[$TAG] $error")
-                return false
-            }
-            val worker = Thread({
-                try {
-                    LocalSocket().use { local ->
-                        local.connect(LocalSocketAddress(path.absolutePath, LocalSocketAddress.Namespace.FILESYSTEM))
-                        socket = local
-                        CoreController.log("[$TAG] handoff connected — waiting for engine TUN requests")
-                        val reader = BufferedReader(InputStreamReader(local.inputStream))
-                        while (true) {
-                            val line = reader.readLine() ?: break
-                            if (!line.startsWith("OPEN ")) continue
-                            val reply = try {
-                                val request = LanternTunRequest.parse(line.removePrefix("OPEN "))
-                                CoreController.log(
-                                    "[$TAG] engine requested TUN (mtu=${request.mtu}, v4=${request.inet4.joinToString(",")})",
-                                )
-                                val pfd = establishTun(request)
-                                local.setFileDescriptorsForSend(arrayOf(pfd.fileDescriptor))
-                                "OK ${pfd.fd}"
-                            } catch (t: Throwable) {
-                                error = "TUN establish failed: ${t.message ?: t.javaClass.simpleName}"
-                                CoreController.log("[$TAG] $error")
-                                "ERR ${t.message ?: t.javaClass.simpleName}".replace('\n', ' ')
-                            }
-                            local.outputStream.write((reply + "\n").toByteArray(Charsets.UTF_8))
-                            local.outputStream.flush()
-                        }
-                    }
-                } catch (t: Throwable) {
-                    CoreController.log("[$TAG] handoff ended: ${t.message ?: t.javaClass.simpleName}")
-                } finally {
-                    socket = null
-                    thread = null
-                }
-            }, "lantern-tun-handoff").apply { isDaemon = true }
-            thread = worker
-            worker.start()
+            if (thread?.isAlive == true && socket != null) return true
+            staleSocket = socket
+            staleThread = thread
+            socket = null
+            thread = null
         }
+        runCatching { staleSocket?.close() }
+        if (staleThread != null && staleThread !== Thread.currentThread()) {
+            runCatching { staleThread.join(800L) }
+        }
+        val local = connectWithRetry(path, 10_000L)
+        if (local == null) {
+            error = "sidecar did not expose its TUN handoff socket"
+            CoreController.log("[$TAG] $error")
+            return false
+        }
+        val worker = Thread({ serve(local, establishTun) }, "lantern-tun-handoff").apply { isDaemon = true }
+        synchronized(lock) {
+            socket = local
+            thread = worker
+        }
+        worker.start()
         return true
     }
 
-    fun close() {
-        runCatching { socket?.close() }
-        val worker = thread
-        thread = null
-        if (worker != null && worker !== Thread.currentThread()) runCatching { worker.join(800L) }
+    private fun serve(local: LocalSocket, establishTun: (LanternTunRequest) -> ParcelFileDescriptor) {
+        try {
+            CoreController.log("[$TAG] handoff connected — waiting for engine TUN requests")
+            val reader = BufferedReader(InputStreamReader(local.inputStream))
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (!line.startsWith("OPEN ")) continue
+                val reply = try {
+                    val request = LanternTunRequest.parse(line.removePrefix("OPEN "))
+                    CoreController.log(
+                        "[$TAG] engine requested TUN (mtu=${request.mtu}, v4=${request.inet4.joinToString(",")}" +
+                            ", v6=${request.inet6.joinToString(",")})",
+                    )
+                    val pfd = establishTun(request)
+                    local.setFileDescriptorsForSend(arrayOf(pfd.fileDescriptor))
+                    "OK ${pfd.fd}"
+                } catch (t: Throwable) {
+                    error = "TUN establish failed: ${t.message ?: t.javaClass.simpleName}"
+                    CoreController.log("[$TAG] $error")
+                    "ERR ${t.message ?: t.javaClass.simpleName}".replace('\n', ' ')
+                }
+                local.outputStream.write((reply + "\n").toByteArray(Charsets.UTF_8))
+                local.outputStream.flush()
+            }
+        } catch (t: Throwable) {
+            CoreController.log("[$TAG] handoff ended: ${t.message ?: t.javaClass.simpleName}")
+        } finally {
+            runCatching { local.close() }
+            synchronized(lock) {
+                if (socket === local) {
+                    socket = null
+                    thread = null
+                }
+            }
+        }
     }
 
-    private fun awaitSocket(path: File, timeoutMs: Long): Boolean {
+    fun close() {
+        val currentSocket: LocalSocket?
+        val currentThread: Thread?
+        synchronized(lock) {
+            currentSocket = socket
+            currentThread = thread
+            socket = null
+            thread = null
+        }
+        runCatching { currentSocket?.close() }
+        if (currentThread != null && currentThread !== Thread.currentThread()) {
+            runCatching { currentThread.join(800L) }
+        }
+    }
+
+    private fun connectWithRetry(path: File, timeoutMs: Long): LocalSocket? {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            if (path.exists()) return true
-            Thread.sleep(200L)
+            val local = LocalSocket()
+            try {
+                local.connect(LocalSocketAddress(path.absolutePath, LocalSocketAddress.Namespace.FILESYSTEM))
+                return local
+            } catch (t: Throwable) {
+                runCatching { local.close() }
+                runCatching { Thread.sleep(200L) }
+            }
         }
-        return path.exists()
+        return null
     }
 }

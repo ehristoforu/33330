@@ -49,6 +49,14 @@ class PsiphonTest {
     }
 
     @Test
+    fun directAndInproxyRungsMatchDefaultWorkerPool() {
+        val rungs = PsiphonConfig.rungs(AppSettings())
+        assertEquals(12, rungs[0].workerPool)
+        assertEquals(16, rungs[1].workerPool)
+        assertEquals(16, rungs[2].workerPool)
+    }
+
+    @Test
     fun buildAppliesRussiaDefaultsAndRegionPin() {
         val settings = AppSettings()
         val auto = PsiphonConfig.build(settings, 1080, "/data/psiphon", PsiphonConfig.rungs(settings).first())

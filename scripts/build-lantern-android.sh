@@ -17,6 +17,7 @@ if [[ ! -d "$ANDROID_NDK_HOME" ]]; then
   exit 2
 fi
 
+export GOTOOLCHAIN="go1.26.10"
 TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 CC="$TOOLCHAIN/aarch64-linux-android28-clang"
 CXX="$TOOLCHAIN/aarch64-linux-android28-clang++"
