@@ -94,6 +94,7 @@ android {
 
     packaging {
         jniLibs.useLegacyPackaging = true
+        jniLibs.pickFirsts += "**/libc++_shared.so"
     }
 
     externalNativeBuild {
@@ -123,6 +124,7 @@ dependencies {
     implementation("info.guardianproject:tor-android:0.4.8.16")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation("com.netzarchitekten:IPtProxy:5.10.0")
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

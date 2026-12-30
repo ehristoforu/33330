@@ -84,10 +84,11 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
         else -> "Turn"
     }
     val protocolLabel = when (cfg.settings.netMode) {
-        "base" -> if (BaseModeCatalog.normalize(cfg.settings.baseMode) == BaseModeCatalog.AETHER) {
-            "Aether · " + BaseModeCatalog.aetherProtocolLabel(cfg.settings.aetherProtocol)
-        } else {
-            "Base"
+        "base" -> when (val mode = BaseModeCatalog.normalize(cfg.settings.baseMode)) {
+            BaseModeCatalog.AETHER -> "Aether · " + BaseModeCatalog.aetherProtocolLabel(cfg.settings.aetherProtocol)
+            BaseModeCatalog.PSIPHON -> "Psiphon"
+            BaseModeCatalog.LANTERN -> "Lantern"
+            else -> if (mode == BaseModeCatalog.PROTON || mode == BaseModeCatalog.MOZILLA) BaseModeCatalog.label(mode) else "Base"
         }
         "xray" -> "Ray · " + dev.framecraft.app.xray.XrayCatalog.label(cfg.settings.xrayMode)
         "tor" -> listOfNotNull("Tor", activeProfile?.name?.takeIf { it.isNotBlank() }).joinToString(" · ")

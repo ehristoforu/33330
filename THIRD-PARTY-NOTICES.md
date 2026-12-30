@@ -15,6 +15,18 @@
 Закреплённые ревизии нативных модулей и их зависимости указаны в
 `native-carriers.lock.json`, `native/*.properties` и `native/scripts/`.
 
+Режимы Psiphon и Lantern в Base используют:
+- `android/app/libs/psiphon.aar`, собранный из форка
+  `shirokhorshid/psiphon-tunnel-core` (GPL-3.0; текст лицензии —
+  `native/psiphon/LICENSE`). AAR модифицирован для сосуществования с IPtProxy:
+  пакет `go.*` переименован в `fp.*`, JNI-библиотека `libgojni.so` — в
+  `libfpgojni.so`. Данные серверов — `android/app/src/main/assets/server_entries.txt`
+  из MSN-GUARD. Ревизия и источник — `native/psiphon.properties`.
+- `native/lanternbridge` — форк Radiance (GPL-3.0; текст лицензии —
+  `native/lanternbridge/third_party/radiance/LICENSE`), собранный в
+  `liblantern.so` скриптом `scripts/build-lantern-android.sh`. Происхождение и
+  изменения — `native/lanternbridge/PROVENANCE.md`, `native/lantern.properties`.
+
 | Проект | Ссылка | Лицензия |
 |---|---|---|
 | AndroidX (Compose, Core, Activity, Lifecycle, WebKit, LocalBroadcastManager) | https://github.com/androidx/androidx | Apache-2.0 |
@@ -28,6 +40,12 @@
 | Tor | https://github.com/torproject/tor | BSD-3-Clause |
 | jtorctl | https://github.com/guardianproject/jtorctl | BSD-3-Clause |
 | IPtProxy | https://github.com/tladesignz/IPtProxy | MIT |
+| Psiphon Tunnel Core (Shirokhorshid fork, AAR) | https://github.com/shirokhorshid/psiphon-tunnel-core | GPL-3.0 |
+| Lantern Radiance (vendored fork) | https://github.com/getlantern/radiance | GPL-3.0 |
+| Lantern / lantern-box | https://github.com/getlantern/lantern | GPL-3.0 |
+| sing-box-minimal | https://github.com/getlantern/sing-box-minimal | GPL-3.0 |
+| sing-shadowsocks | https://github.com/getlantern/sing-shadowsocks | GPL-3.0 |
+| sing-tun (sagernet) | https://github.com/SagerNet/sing-tun | GPL-3.0 |
 | Lyrebird | https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird | GPL-3.0 |
 | Snowflake | https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/snowflake | BSD-3-Clause |
 | desugar_jdk_libs | https://github.com/google/desugar_jdk_libs | GPL-2.0-with-classpath-exception |

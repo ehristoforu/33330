@@ -103,7 +103,8 @@ fun BaseModeCard(
             val rows = listOf(
                 listOf(BaseModeCatalog.BASE, BaseModeCatalog.AUTO, BaseModeCatalog.HYBRID),
                 listOf(BaseModeCatalog.AUTOWARP, BaseModeCatalog.MASQUE, BaseModeCatalog.AETHER),
-                listOf(BaseModeCatalog.PROTON, BaseModeCatalog.MOZILLA),
+                listOf(BaseModeCatalog.PROTON, BaseModeCatalog.MOZILLA, BaseModeCatalog.PSIPHON),
+                listOf(BaseModeCatalog.LANTERN),
             )
             rows.forEach { row ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -184,6 +185,18 @@ fun BaseModeCard(
                 running = running,
                 onStatus = onStatus,
             )
+            BaseModeCatalog.PSIPHON -> PsiphonModeSection(
+                vm = vm,
+                settings = settings,
+                running = running,
+                onStatus = onStatus,
+            )
+            BaseModeCatalog.LANTERN -> LanternModeSection(
+                vm = vm,
+                settings = settings,
+                running = running,
+                onStatus = onStatus,
+            )
             BaseModeCatalog.MASQUE -> {
                 val libOk = remember { runCatching { MasqueNativeEngine.ensureLoaded() }.getOrDefault(false) }
                 val ready = !masqueIdentity.isNullOrBlank()
@@ -257,6 +270,10 @@ fun BaseModeCard(
                 ProtonModeSettings(vm = vm, settings = settings, enabled = !running)
             } else if (mode == BaseModeCatalog.MOZILLA) {
                 MozillaModeSettings(vm = vm, settings = settings, enabled = !running)
+            } else if (mode == BaseModeCatalog.PSIPHON) {
+                PsiphonModeSettings(vm = vm, settings = settings, enabled = !running)
+            } else if (mode == BaseModeCatalog.LANTERN) {
+                LanternModeSettings(vm = vm, settings = settings, enabled = !running)
             } else {
                 ModeAdvancedSettings(
                     mode = mode,

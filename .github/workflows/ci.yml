@@ -107,6 +107,19 @@ jobs:
       - name: Fetch Aether engine
         run: ./scripts/fetch-aether-android.sh
 
+      - name: Cache Lantern sidecar
+        id: lantern-sidecar-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            android/app/src/main/jniLibs/arm64-v8a/liblantern.so
+            android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
+          key: lantern-sidecar-${{ runner.os }}-${{ hashFiles('native/lanternbridge/**', 'scripts/build-lantern-android.sh') }}
+
+      - name: Build Lantern sidecar
+        if: steps.lantern-sidecar-cache.outputs.cache-hit != 'true'
+        run: ./scripts/build-lantern-android.sh
+
       - name: Build native carriers from pinned sources
         id: native-carriers
         if: steps.native-carriers-cache.outputs.cache-hit != 'true'
@@ -147,7 +160,7 @@ jobs:
           echo "APK: $apk · $((size / 1048576)) MB"
           if (( size > 1073741824 )); then echo "APK exceeds 1 GB"; exit 1; fi
           entries=$(unzip -Z1 "$apk")
-          for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libframecraft_mozilla.so libaether.so libmirrlyengine.so libmasquevpn.so; do
+          for lib in libframecraft.so libframecraft_base.so libframecraft_modes.so libframecraft_mozilla.so libaether.so libmirrlyengine.so libmasquevpn.so liblantern.so libfpgojni.so; do
             if ! grep -qx "lib/$abi/$lib" <<<"$entries"; then
               echo "APK missing lib/$abi/$lib"
               exit 1

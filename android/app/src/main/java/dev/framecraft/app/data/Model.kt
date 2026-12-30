@@ -383,6 +383,21 @@ data class AppSettings(
     ),
     val mozillaDnsFallbackToSystem: Boolean = true,
     val mozillaVerbose: Boolean = false,
+    val psiphonMode: String = "auto",
+    val psiphonRegion: String = "auto",
+    val psiphonDeviceRegion: String = "RU",
+    val psiphonDnsPreset: String = "russia",
+    val psiphonDnsCustom: String = "",
+    val psiphonCdnEdges: String = "",
+    val psiphonCdnSni: String = "",
+    val psiphonWorkerPool: Int = 12,
+    val psiphonDisableTactics: Boolean = true,
+    val psiphonInproxy: Boolean = true,
+    val psiphonUpstreamProxy: String = "",
+    val lanternPool: String = "global",
+    val lanternDnsRegion: String = "russia",
+    val lanternLocale: String = "",
+    val lanternServerTag: String = "",
     val masqueTransport: String = "auto",
     val masqueSni: String = "",
     val warpDnsPreset: String = "auto",
@@ -631,6 +646,21 @@ data class AppConfig(
             put("mozillaDnsServers", JSONArray(settings.mozillaDnsServers))
             put("mozillaDnsFallbackToSystem", settings.mozillaDnsFallbackToSystem)
             put("mozillaVerbose", settings.mozillaVerbose)
+            put("psiphonMode", settings.psiphonMode)
+            put("psiphonRegion", settings.psiphonRegion)
+            put("psiphonDeviceRegion", settings.psiphonDeviceRegion)
+            put("psiphonDnsPreset", settings.psiphonDnsPreset)
+            put("psiphonDnsCustom", settings.psiphonDnsCustom)
+            put("psiphonCdnEdges", settings.psiphonCdnEdges)
+            put("psiphonCdnSni", settings.psiphonCdnSni)
+            put("psiphonWorkerPool", settings.psiphonWorkerPool)
+            put("psiphonDisableTactics", settings.psiphonDisableTactics)
+            put("psiphonInproxy", settings.psiphonInproxy)
+            put("psiphonUpstreamProxy", settings.psiphonUpstreamProxy)
+            put("lanternPool", settings.lanternPool)
+            put("lanternDnsRegion", settings.lanternDnsRegion)
+            put("lanternLocale", settings.lanternLocale)
+            put("lanternServerTag", settings.lanternServerTag)
             put("masqueTransport", settings.masqueTransport)
             put("masqueSni", settings.masqueSni)
             put("warpDnsPreset", settings.warpDnsPreset)
@@ -836,6 +866,8 @@ data class AppConfig(
                             "warp", "awg", "autowarp", "auto-warp", "warp-auto" -> "autowarp"
                             "proton", "protonvpn", "proton-vpn", "proton_vpn" -> "proton"
                             "mozilla", "mozillavpn", "mozilla-vpn", "mozilla_vpn", "firefox", "fxa" -> "mozilla"
+                            "psiphon", "psiphonvpn", "psiphon-vpn", "psiphon_vpn" -> "psiphon"
+                            "lantern", "lanternvpn", "lantern-vpn", "lantern_vpn", "radiance" -> "lantern"
                             "masque", "hybrid", "auto" -> it.trim().lowercase()
                             else -> "base"
                         }
@@ -930,6 +962,34 @@ data class AppConfig(
                     } ?: listOf("https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query", "https://9.9.9.9/dns-query"),
                     mozillaDnsFallbackToSystem = s.optBoolean("mozillaDnsFallbackToSystem", true),
                     mozillaVerbose = s.optBoolean("mozillaVerbose", false),
+                    psiphonMode = dev.framecraft.app.connect.PsiphonCatalog.normalizeMode(
+                        s.optString("psiphonMode", "auto"),
+                    ),
+                    psiphonRegion = dev.framecraft.app.connect.PsiphonCatalog.normalizeRegion(
+                        s.optString("psiphonRegion", "auto"),
+                    ),
+                    psiphonDeviceRegion = dev.framecraft.app.connect.PsiphonCatalog.normalizeDeviceRegion(
+                        s.optString("psiphonDeviceRegion", "RU"),
+                    ),
+                    psiphonDnsPreset = dev.framecraft.app.connect.PsiphonCatalog.normalizeDnsPreset(
+                        s.optString("psiphonDnsPreset", "russia"),
+                    ),
+                    psiphonDnsCustom = s.optString("psiphonDnsCustom", "").trim().take(512),
+                    psiphonCdnEdges = s.optString("psiphonCdnEdges", "").trim().take(1024),
+                    psiphonCdnSni = s.optString("psiphonCdnSni", "").trim().take(512),
+                    psiphonWorkerPool = s.optInt("psiphonWorkerPool", 12).coerceIn(4, 32),
+                    psiphonDisableTactics = s.optBoolean("psiphonDisableTactics", true),
+                    psiphonInproxy = s.optBoolean("psiphonInproxy", true),
+                    psiphonUpstreamProxy = s.optString("psiphonUpstreamProxy", "").trim().take(253),
+                    lanternPool = dev.framecraft.app.connect.LanternCatalog.normalizePool(
+                        s.optString("lanternPool", "global"),
+                    ),
+                    lanternDnsRegion = dev.framecraft.app.connect.LanternCatalog.normalizeDnsRegion(
+                        s.optString("lanternDnsRegion", "russia"),
+                    ),
+                    lanternLocale = s.optString("lanternLocale", "").trim().take(35)
+                        .takeIf { it.matches(Regex("[A-Za-z]{2,8}(-[A-Za-z0-9]{2,8})*")) }.orEmpty(),
+                    lanternServerTag = s.optString("lanternServerTag", "").trim().take(200),
                     masqueTransport = s.optString("masqueTransport", "auto").let {
                         if (it in setOf("auto", "http3", "http2")) it else "auto"
                     },

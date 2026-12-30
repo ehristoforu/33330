@@ -29,6 +29,8 @@ object BaseModeCatalog {
     const val AETHER = "aether"
     const val PROTON = "proton"
     const val MOZILLA = "mozilla"
+    const val PSIPHON = "psiphon"
+    const val LANTERN = "lantern"
     const val MASQUE = "masque"
     const val HYBRID = "hybrid"
     const val AUTO = "auto"
@@ -42,6 +44,8 @@ object BaseModeCatalog {
         ModeOption(AETHER, "Aether", "WARP через Aether с выбором страны выхода"),
         ModeOption(PROTON, "Proton", "Бесплатные серверы Proton на 24 часа"),
         ModeOption(MOZILLA, "Guardian", "Бесплатные серверы Guardian по аккаунту"),
+        ModeOption(PSIPHON, "Psiphon", "Публичные серверы Psiphon с обходом блокировок"),
+        ModeOption(LANTERN, "Lantern", "Публичные серверы Lantern с авто-выбором"),
     )
 
     fun normalize(key: String): String = when (key.trim().lowercase()) {
@@ -49,6 +53,8 @@ object BaseModeCatalog {
         AETHER, "aether-warp" -> AETHER
         PROTON, "protonvpn", "proton-vpn", "proton_vpn" -> PROTON
         MOZILLA, "mozillavpn", "mozilla-vpn", "mozilla_vpn", "firefox", "fxa" -> MOZILLA
+        PSIPHON, "psiphonvpn", "psiphon-vpn", "psiphon_vpn" -> PSIPHON
+        LANTERN, "lanternvpn", "lantern-vpn", "lantern_vpn", "radiance" -> LANTERN
         MASQUE -> MASQUE
         HYBRID -> HYBRID
         AUTO -> AUTO
