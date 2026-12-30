@@ -28,7 +28,7 @@ var ErrThisMachine = fmt.Errorf("%w: the proxy does not connect to this machine 
 const directDialTimeout = 15 * time.Second
 
 // pushDirectTimeout bounds the direct try of Google's push server, and
-// pushThroughMozillaFor is how long its connections then go through Mozilla
+// pushThroughMozillaFor is how long its connections then go through Guardian
 // without trying directly again.
 const (
 	pushDirectTimeout     = 5 * time.Second
@@ -42,7 +42,7 @@ type RouteCounts struct {
 	Blocked int64 `json:"blocked"`
 }
 
-// RoutedOpener opens each tunnel through Mozilla's proxy, directly through
+// RoutedOpener opens each tunnel through Guardian proxy, directly through
 // the local network, or not at all, as its router decides. Without a
 // router everything goes through the proxy, and with or without one, an address
 // of the local network that no rule blocks goes directly (LocalAddress). The
@@ -54,10 +54,10 @@ type RoutedOpener struct {
 	// clients on other devices; tests replace them.
 	dial, dialRemote func(ctx context.Context, network, address string) (net.Conn, error)
 	// lookup resolves names for the router's IP rules (routing
-	// resolve_domains) through Mozilla; tests replace it.
+	// resolve_domains) through Guardian; tests replace it.
 	lookup routing.LookupFunc
 	// exchange answers the DNS a client sends through the proxy, which
-	// Mozilla does not carry (DNSPort), with DNS over HTTPS through
+	// Guardian does not carry (DNSPort), with DNS over HTTPS through
 	// Mozilla; tests replace it.
 	exchange ExchangeFunc
 	dnsNoted atomic.Bool
@@ -113,7 +113,7 @@ func refuseThisMachine(_, address string, _ syscall.RawConn) error {
 }
 
 // LocalAddress reports whether host is an address of this machine or the local
-// network, which Mozilla's proxy cannot reach.
+// network, which Guardian proxy cannot reach.
 func LocalAddress(host string) bool {
 	ip, err := netip.ParseAddr(host)
 	if err != nil {
@@ -125,7 +125,7 @@ func LocalAddress(host string) bool {
 
 // warpDial opens a connection through WARP alone while WARP carries the
 // connections (SetWarpDial); nil otherwise, and the rules that send a
-// connection through WARP send it through Mozilla instead.
+// connection through WARP send it through Guardian instead.
 var warpDial atomic.Pointer[func(ctx context.Context, network, address string) (net.Conn, error)]
 
 // SetWarpDial sets how a connection goes through WARP alone; nil while
@@ -209,7 +209,7 @@ func (o *RoutedOpener) OpenTunnel(authority string) (net.Conn, error) {
 	return o.OpenTunnelForClient(authority, "")
 }
 
-// throughMozilla is authority as it can go through Mozilla, which connects
+// throughMozilla is authority as it can go through Guardian, which connects
 // to web ports only: git over SSH to GitHub (github.com:22) goes to
 // ssh.github.com:443, GitHub's SSH server on the HTTPS port, with the same
 // protocol and host keys; Google's push server on its own ports goes to
@@ -256,8 +256,13 @@ func pushServer(authority string) (string, bool) {
 	return host, true
 }
 
+// SystemDNSPort is DNS over TLS, which Android's Private DNS uses and
+// the upstream proxy does not carry; those connections go directly over
+// the local network so the system resolver keeps working under the TUN.
+const SystemDNSPort = "853"
+
 // Carried reports whether a connection to host:port can go through
-// Mozilla's proxy: one of its ports, GitHub's SSH, or Google's push server
+// Guardian proxy: one of its ports, GitHub's SSH, or Google's push server
 // (throughMozilla).
 func Carried(host, port string) bool {
 	authority := net.JoinHostPort(host, port)
@@ -269,10 +274,10 @@ func Carried(host, port string) bool {
 
 // openPush connects to Google's push server directly: it keeps one long
 // connection open for the notifications of every app, which then neither
-// waits for nor breaks with the connection to Mozilla. When it cannot be
+// waits for nor breaks with the connection to Guardian. When it cannot be
 // reached directly within pushDirectTimeout, it and the next ones go
-// through Mozilla on port 443 for pushThroughMozillaFor. ok is false when
-// the connection is to go through Mozilla.
+// through Guardian on port 443 for pushThroughMozillaFor. ok is false when
+// the connection is to go through Guardian.
 func (o *RoutedOpener) openPush(authority, clientKey string) (conn net.Conn, ok bool) {
 	if time.Now().UnixNano() < o.pushViaMozillaUntil.Load() {
 		return nil, false
@@ -292,7 +297,7 @@ func (o *RoutedOpener) openPush(authority, clientKey string) (conn net.Conn, ok 
 		if pushViaMozillaLogged.CompareAndSwap(false, true) {
 			logPush = logx.Info
 		}
-		logPush("Google's push server could not be reached directly; notifications go through Mozilla for %s at a time target=%s err=%s", pushThroughMozillaFor, logx.Target(authority), logx.Err(err))
+		logPush("Google's push server could not be reached directly; notifications go through Guardian for %s at a time target=%s err=%s", pushThroughMozillaFor, logx.Target(authority), logx.Err(err))
 		return nil, false
 	}
 	o.direct.Add(1)
@@ -302,6 +307,9 @@ func (o *RoutedOpener) openPush(authority, clientKey string) (conn net.Conn, ok 
 
 // OpenTunnelForClient keeps the client affinity of the upstream pool.
 func (o *RoutedOpener) OpenTunnelForClient(authority, clientKey string) (net.Conn, error) {
+	if _, port, err := net.SplitHostPort(authority); err == nil && port == SystemDNSPort {
+		return o.openSystemDNS(authority, clientKey)
+	}
 	// A rule of the Proxy list keeps a connection on Mozilla: Google's
 	// push server too, which otherwise goes directly first.
 	pinned := false
@@ -334,7 +342,7 @@ func (o *RoutedOpener) OpenTunnelForClient(authority, clientKey string) (net.Con
 			return nil, ErrBlockedByRule
 		case routing.Warp:
 			// Through WARP alone while it carries the connections;
-			// through Mozilla otherwise, as if no rule had matched.
+			// through Guardian otherwise, as if no rule had matched.
 			if dial := warpDial.Load(); dial != nil {
 				ctx, cancel := context.WithTimeout(context.Background(), directDialTimeout)
 				defer cancel()
@@ -343,7 +351,7 @@ func (o *RoutedOpener) OpenTunnelForClient(authority, clientKey string) (net.Con
 					logx.Debug("route WARP target=%s", logx.Target(authority))
 					return countRouted(conn, &o.meter.up, &o.meter.down, RouteWarp), nil
 				}
-				logx.Debug("route WARP failed; through Mozilla target=%s err=%s", logx.Target(authority), logx.Err(err))
+				logx.Debug("route WARP failed; through Guardian target=%s err=%s", logx.Target(authority), logx.Err(err))
 			}
 		}
 	}
@@ -358,7 +366,7 @@ func (o *RoutedOpener) OpenTunnelForClient(authority, clientKey string) (net.Con
 	o.proxied.Add(1)
 	if _, port, err := net.SplitHostPort(authority); err == nil && port == DNSPort && o.exchange != nil {
 		if o.dnsNoted.CompareAndSwap(false, true) {
-			logx.Info("DNS a client sends through the proxy (port 53, which Mozilla does not connect to) is answered here, with DNS over HTTPS through Mozilla")
+			logx.Info("DNS a client sends through the proxy (port 53, which Guardian does not connect to) is answered here, with DNS over HTTPS through Guardian")
 		}
 		logx.Debug("DNS through the proxy answered here target=%s", logx.Target(authority))
 		client, server := net.Pipe()
@@ -379,16 +387,36 @@ func (o *RoutedOpener) OpenTunnelForClient(authority, clientKey string) (net.Con
 	return countRouted(conn, &o.meter.up, &o.meter.down, RouteVPN), nil
 }
 
+// openSystemDNS connects DNS over TLS directly, as the upstream proxy
+// does not carry its port.
+func (o *RoutedOpener) openSystemDNS(authority, clientKey string) (net.Conn, error) {
+	o.direct.Add(1)
+	ctx, cancel := context.WithTimeout(context.Background(), directDialTimeout)
+	defer cancel()
+	dial := o.dial
+	if remoteClient(clientKey) && o.dialRemote != nil {
+		dial = o.dialRemote
+	}
+	conn, err := dial(ctx, "tcp", authority)
+	if err != nil {
+		o.direct.Add(-1)
+		logx.Debug("route direct: system DNS failed target=%s err=%s", logx.Target(authority), logx.Err(err))
+		return nil, err
+	}
+	logx.Debug("route direct: system DNS target=%s", logx.Target(authority))
+	return countRouted(conn, &o.meter.directUp, &o.meter.directDown, RouteDirect), nil
+}
+
 // WarpCarriesOtherPorts reports whether the connections to the ports
-// Mozilla does not connect to go through WARP now (openOtherPort).
+// Guardian does not connect to go through WARP now (openOtherPort).
 func WarpCarriesOtherPorts() bool {
 	return warpDial.Load() != nil && !warpOtherPortsOff.Load()
 }
 
-// openOtherPort sends a connection to a port Mozilla does not connect to
+// openOtherPort sends a connection to a port Guardian does not connect to
 // through WARP while it carries the connections (SetWarpOtherPorts): DNS
 // to port 53 is answered here, and GitHub's SSH and Google's push server
-// have their way through Mozilla (Carried). ok is false when the
+// have their way through Guardian (Carried). ok is false when the
 // connection is to go the usual way.
 func (o *RoutedOpener) openOtherPort(authority string) (conn net.Conn, ok bool, err error) {
 	host, port, err := net.SplitHostPort(authority)
@@ -403,10 +431,10 @@ func (o *RoutedOpener) openOtherPort(authority string) (conn net.Conn, ok bool, 
 	defer cancel()
 	conn, err = (*dial)(ctx, "tcp", authority)
 	if err != nil {
-		logx.Debug("route WARP failed: a port Mozilla does not connect to target=%s err=%s", logx.Target(authority), logx.Err(err))
+		logx.Debug("route WARP failed: a port Guardian does not connect to target=%s err=%s", logx.Target(authority), logx.Err(err))
 		return nil, true, &WarpError{err}
 	}
-	logx.Debug("route WARP: a port Mozilla does not connect to target=%s", logx.Target(authority))
+	logx.Debug("route WARP: a port Guardian does not connect to target=%s", logx.Target(authority))
 	return countRouted(conn, &o.meter.up, &o.meter.down, RouteWarp), true, nil
 }
 
