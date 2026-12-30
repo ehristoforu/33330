@@ -39,6 +39,7 @@ fi
 
 cd "$BRIDGE_DIR"
 go mod download
+go mod tidy
 env GOOS=android GOARCH="$GOARCH" CGO_ENABLED=1 CC="$CC" CXX="$CXX" \
   go build -trimpath -buildmode=pie -tags="$TAGS" -ldflags="$LDFLAGS" \
     -o "$OUT_DIR/liblantern.so" ./cmd/lanternsidecar
