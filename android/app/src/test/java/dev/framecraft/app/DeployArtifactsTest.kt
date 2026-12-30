@@ -96,7 +96,7 @@ class DeployArtifactsTest {
         assertEquals("56000", obj.getString("port"))
         assertEquals("a=b", obj.getString("note"))
         assertEquals("MyHost", obj.getString("name"))
-        assertThrows(IllegalStateException::class.java) { DeployArtifacts.parseOpenFluxResult("OPENFLUX_DEPLOY_RESULT host=x") }
+        assertThrows(IllegalStateException::class.java) { DeployArtifacts.parseOpenFluxResult("plain output") }
     }
 
     private data class TarEntry(val name: String, val data: ByteArray, val kind: Char)

@@ -53,7 +53,7 @@ class DeployProtocolTest {
         assertTrue(DeployProtocol.qwdttFailure(5, "WDTT_BACKUP_FAILED=1").contains("сохранить"))
         assertTrue(DeployProtocol.qwdttFailure(5, "WDTT_RESTORED=1").contains("восстановлен"))
         assertTrue(DeployProtocol.qwdttFailure(5, "WDTT_RESTORED=0").contains("не запустился"))
-        assertTrue(DeployProtocol.qwdttFailure(5, "plain").contains("код 5"))
+        assertTrue(DeployProtocol.qwdttFailure(5, "plain").contains("кодом 5"))
 
         assertTrue(DeployProtocol.csqttFailure(31, "").contains("откат не удался"))
         assertTrue(DeployProtocol.csqttFailure(0, "CSQTT_DEPLOY_ROLLBACK_FAILED").contains("откат не удался"))
@@ -61,7 +61,7 @@ class DeployProtocolTest {
         assertTrue(DeployProtocol.csqttFailure(0, "CSQTT_DEPLOY_ROLLED_BACK").contains("прежняя установка восстановлена"))
         assertTrue(DeployProtocol.csqttFailure(20, "").contains("предзапусковую"))
         assertTrue(DeployProtocol.csqttFailure(2, "").contains("отклонил параметры"))
-        assertTrue(DeployProtocol.csqttFailure(7, "").contains("код 7"))
+        assertTrue(DeployProtocol.csqttFailure(7, "").contains("кодом 7"))
         val withDetail = DeployProtocol.csqttFailure(7, "line\nCSQTT_DEPLOY_ERROR|step|Причина")
         assertTrue(withDetail.endsWith(": Причина"))
 
