@@ -26,7 +26,7 @@ data class RayRefreshOutcome(
 object XrayScheduler {
     const val FROZEN = false
     private const val JOB_ID = 7311
-    private const val PERIOD_MS = 6L * 3_600_000L
+    private const val PERIOD_MS = 30L * 60_000L
 
     private val runLock = Any()
     private val _state = MutableStateFlow(XrayRefreshState())
