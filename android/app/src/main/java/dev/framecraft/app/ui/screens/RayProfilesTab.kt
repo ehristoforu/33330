@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +32,9 @@ import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.theme.AppShapes
+import androidx.compose.ui.platform.LocalContext
 import dev.framecraft.app.xray.RayConfig
+import dev.framecraft.app.xray.RayDelayTest
 import dev.framecraft.app.xray.RayPing
 import dev.framecraft.app.xray.RayPingResult
 import dev.framecraft.app.xray.RaySubscription
@@ -41,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val MAX_VISIBLE_NODES = 80
+private const val MAX_REAL_TEST_NODES = 12
 
 @Composable
 fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
@@ -50,18 +54,52 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
     val refresh by vm.xrayRefresh.collectAsStateWithLifecycle()
     val settings = cfg.settings
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var showSub by remember { mutableStateOf(false) }
     var showKey by remember { mutableStateOf(false) }
-    var pinging by remember { mutableStateOf(false) }
+    var testMode by remember { mutableStateOf("") }
     var pings by remember { mutableStateOf<Map<String, RayPingResult>>(emptyMap()) }
+    var editSub by remember { mutableStateOf<RaySubscription?>(null) }
+    var query by remember { mutableStateOf("") }
     val manualBalancer = RayConfig.normalizeBalancer(settings.rayBalancer) == RayConfig.BALANCER_MANUAL
 
     LaunchedEffect(Unit) { vm.reloadRayLibrary() }
     LaunchedEffect(settings.rayUserMode, settings.xrayMode) { vm.reloadRayLibrary() }
 
-    val displayed = remember(nodes, pings) {
-        if (pings.isEmpty()) nodes.take(MAX_VISIBLE_NODES)
-        else nodes.sortedBy { pings[it.fingerprint]?.latencyMs ?: Int.MAX_VALUE }.take(MAX_VISIBLE_NODES)
+    val filtered = remember(nodes, query) {
+        val q = query.trim()
+        if (q.isEmpty()) nodes
+        else nodes.filter { node ->
+            RayPing.nodeName(node).contains(q, ignoreCase = true) ||
+                node.protocol.contains(q, ignoreCase = true) ||
+                RayConfig.engineLabel(node.engine).contains(q, ignoreCase = true) ||
+                (RayPing.endpoint(node)?.first?.contains(q, ignoreCase = true) == true)
+        }
+    }
+    val displayed = remember(filtered, pings) {
+        if (pings.isEmpty()) filtered.take(MAX_VISIBLE_NODES)
+        else filtered.sortedBy { pings[it.fingerprint]?.latencyMs ?: Int.MAX_VALUE }.take(MAX_VISIBLE_NODES)
+    }
+
+    fun runTest(mode: String) {
+        if (testMode.isNotEmpty()) return
+        val limit = if (mode == "real") MAX_REAL_TEST_NODES else MAX_VISIBLE_NODES
+        val targets = filtered.take(limit)
+        if (targets.isEmpty()) return
+        testMode = mode
+        scope.launch {
+            val results = withContext(Dispatchers.IO) {
+                if (mode == "real") {
+                    RayDelayTest.testAll(context.applicationContext, targets).map {
+                        RayPingResult(it.fingerprint, latencyMs = it.latencyMs, error = it.error)
+                    }
+                } else {
+                    RayPing.pingAll(targets)
+                }
+            }
+            pings = results.associateBy { it.fingerprint }
+            testMode = ""
+        }
     }
 
     Column(
@@ -109,6 +147,7 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
                     busy = refresh.busy,
                     onEnabled = { vm.setRaySubscriptionEnabled(sub.id, it) },
                     onRefresh = { vm.refreshRaySubscription(sub.id) },
+                    onEdit = { editSub = sub },
                     onRemove = { vm.removeRaySubscription(sub.id) },
                 )
             }
@@ -157,34 +196,39 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
-                AppSecondaryButton(
-                    text = if (pinging) "Пинг…" else "Пинг",
-                    onClick = {
-                        if (!pinging) {
-                            val targets = nodes.take(MAX_VISIBLE_NODES)
-                            pinging = true
-                            scope.launch {
-                                val results = withContext(Dispatchers.IO) { RayPing.pingAll(targets) }
-                                pings = results.associateBy { it.fingerprint }
-                                pinging = false
-                            }
-                        }
-                    },
-                    enabled = nodes.isNotEmpty() && !pinging,
-                    height = 36.dp,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppSecondaryButton(
+                        text = if (testMode == "tcp") "TCP…" else "TCP",
+                        onClick = { runTest("tcp") },
+                        enabled = filtered.isNotEmpty() && testMode.isEmpty(),
+                        height = 36.dp,
+                    )
+                    AppSecondaryButton(
+                        text = if (testMode == "real") "Тест…" else "Тест",
+                        onClick = { runTest("real") },
+                        enabled = filtered.isNotEmpty() && testMode.isEmpty(),
+                        height = 36.dp,
+                    )
+                }
             }
             Text(
                 when {
-                    manualBalancer -> "Выберите узел для ручного балансировщика."
-                    else -> "Активные узлы текущего режима. Пинг — TCP-проверка доступности."
+                    manualBalancer -> "Выберите узел для ручного балансировщика. Тест — реальный запрос через узел (до $MAX_REAL_TEST_NODES за раз)."
+                    else -> "Активные узлы текущего режима. TCP — доступность сервера, Тест — реальный запрос через узел (до $MAX_REAL_TEST_NODES за раз)."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Поиск по имени, протоколу, адресу") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             if (displayed.isEmpty()) {
                 Text(
-                    "Узлов пока нет: обновите подписки.",
+                    if (query.isBlank()) "Узлов пока нет: обновите подписки." else "Ничего не найдено.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -193,7 +237,7 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
                 RayNodeRow(
                     node = node,
                     ping = pings[node.fingerprint],
-                    pinging = pinging,
+                    pinging = testMode.isNotEmpty() && pings[node.fingerprint] == null,
                     selected = manualBalancer && rayNodeSelected(node, settings.raySelectedNode),
                     selectable = manualBalancer,
                     onClick = { vm.setRaySelectedNode(node.fingerprint) },
@@ -219,6 +263,13 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
         RayKeyDialog(
             onDismiss = { showKey = false },
             onAdd = { raw -> vm.addRayKeys(raw, "") },
+        )
+    }
+    editSub?.let { sub ->
+        RaySubscriptionEditDialog(
+            sub = sub,
+            onDismiss = { editSub = null },
+            onSave = { name, group, interval -> vm.updateRaySubscription(sub.id, name, group, interval) },
         )
     }
 }

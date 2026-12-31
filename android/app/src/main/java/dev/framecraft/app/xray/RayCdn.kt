@@ -47,6 +47,9 @@ object RayCdn {
         return ranges.any { value in it }
     }
 
+    fun parseEdges(raw: String): List<String> =
+        RayConfig.cdnEdges(raw).filter { isCloudflareIpv4(it) }.distinct().take(MAX_EDGES)
+
     private fun isIpv4(host: String): Boolean = ipv4ToLong(host) != null
 
     internal data class CdnInfo(val host: String, val port: Int, val serverField: String)

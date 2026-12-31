@@ -26,6 +26,7 @@ import dev.framecraft.app.xray.RayKey
 import dev.framecraft.app.xray.RayLibrary
 import dev.framecraft.app.xray.RayLibrarySync
 import dev.framecraft.app.xray.RayNodePool
+import dev.framecraft.app.xray.RaySubMeta
 import dev.framecraft.app.xray.RaySubscription
 import dev.framecraft.app.xray.XrayCatalog
 import dev.framecraft.app.xray.XrayLinks
@@ -214,7 +215,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addFromLink(raw: String, passphrase: String = ""): Boolean {
-        if (isRayMode()) return addRayKeys(raw, "")
+        if (isRayMode()) {
+            val subscription = RayConfig.normalizeFullUrl(raw)
+            if (subscription.isNotEmpty()) {
+                addRaySubscription(subscription, "", RayConfig.GROUP_AUTO)
+                return true
+            }
+            return addRayKeys(raw, "")
+        }
         return runCatching {
             val list = LinkParser.parseMany(raw, passphrase)
             val app = getApplication<Application>()
@@ -758,7 +766,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             prev.rayWarpTransport != next.rayWarpTransport ||
             prev.rayBalancer != next.rayBalancer ||
             prev.raySelectedNode != next.raySelectedNode ||
-            prev.rayCdnRotate != next.rayCdnRotate
+            prev.rayCdnRotate != next.rayCdnRotate ||
+            prev.rayTlsFragment != next.rayTlsFragment ||
+            prev.rayBlockQuic != next.rayBlockQuic ||
+            prev.rayCdnEdges != next.rayCdnEdges ||
+            prev.rayAutoExpected != next.rayAutoExpected ||
+            prev.rayAutoTolerance != next.rayAutoTolerance ||
+            prev.rayAutoIntervalSec != next.rayAutoIntervalSec ||
+            prev.rayUserAgent != next.rayUserAgent ||
+            prev.rayHwid != next.rayHwid ||
+            prev.rayHwidId != next.rayHwidId
         if (!modeSwitch && !runtimeChange) return
         val managed = setOf("base", "tor", "dns", "ray")
         if (modeSwitch && (prev.netMode !in managed || next.netMode !in managed)) return
@@ -902,8 +919,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         group: String = RayConfig.GROUP_AUTO,
         onDone: (Boolean) -> Unit = {},
     ) {
-        val trimmed = url.trim()
-        if (!RaySubscription.validUrl(trimmed)) {
+        val trimmed = RayConfig.normalizeFullUrl(url)
+        if (trimmed.isEmpty() || !RaySubscription.validUrl(trimmed)) {
             _message.value = "Некорректная ссылка на подписку"
             onDone(false)
             return
@@ -916,6 +933,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             name = name.trim().ifBlank { host.ifBlank { "Подписка" } }.take(80),
             url = trimmed,
             group = RayConfig.normalizeSubscriptionGroup(group),
+            autoName = name.trim().isEmpty(),
         )
         val library = store.loadLibrary().upsertSubscription(sub)
         persistRayLibrary(library)
@@ -936,6 +954,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val store = XrayStore(getApplication())
         val library = store.loadLibrary()
         val updated = library.copy(subscriptions = library.subscriptions.map { if (it.id == id) it.copy(enabled = enabled) else it })
+        persistRayLibrary(updated)
+    }
+
+    fun updateRaySubscription(id: String, name: String, group: String, intervalHours: Int) {
+        val store = XrayStore(getApplication())
+        val library = store.loadLibrary()
+        val cleanName = name.trim().take(80)
+        val interval = intervalHours.coerceIn(1, 168)
+        val updated = library.copy(subscriptions = library.subscriptions.map { sub ->
+            if (sub.id != id) sub
+            else sub.copy(
+                name = cleanName.ifBlank { sub.name },
+                group = RayConfig.normalizeSubscriptionGroup(group),
+                intervalHours = interval,
+                customInterval = sub.customInterval || sub.intervalHours != interval,
+                autoName = cleanName.isBlank(),
+            )
+        })
         persistRayLibrary(updated)
     }
 
@@ -990,6 +1026,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setRayBalancer(balancer: String) = updateSettings { it.copy(rayBalancer = RayConfig.normalizeBalancer(balancer)) }
     fun setRaySelectedNode(fingerprint: String) = updateSettings { it.copy(raySelectedNode = fingerprint.trim()) }
     fun setRayCdnRotate(enabled: Boolean) = updateSettings { it.copy(rayCdnRotate = enabled) }
+    fun setRayTlsFragment(enabled: Boolean) = updateSettings { it.copy(rayTlsFragment = enabled) }
+    fun setRayBlockQuic(enabled: Boolean) = updateSettings { it.copy(rayBlockQuic = enabled) }
+    fun setRayCdnEdges(raw: String) = updateSettings { it.copy(rayCdnEdges = raw.trim().take(1024)) }
+    fun setRayAutoExpected(value: Int) = updateSettings { it.copy(rayAutoExpected = RayConfig.normalizeAutoExpected(value)) }
+    fun setRayAutoTolerance(value: Int) = updateSettings { it.copy(rayAutoTolerance = RayConfig.normalizeAutoTolerance(value)) }
+    fun setRayAutoInterval(value: Int) = updateSettings { it.copy(rayAutoIntervalSec = RayConfig.normalizeAutoInterval(value)) }
+    fun setRayUserAgent(raw: String) = updateSettings { it.copy(rayUserAgent = raw.trim().take(256)) }
+    fun setRayHwid(enabled: Boolean) {
+        val current = _cfg.value.settings
+        val id = if (current.rayHwidId.isBlank()) RaySubMeta.randomHwid() else current.rayHwidId
+        updateSettings { it.copy(rayHwid = enabled, rayHwidId = id) }
+    }
+    fun setRayHwidId(raw: String) = updateSettings { it.copy(rayHwidId = raw.trim().take(256)) }
+    fun regenerateRayHwid() = updateSettings { it.copy(rayHwidId = RaySubMeta.randomHwid()) }
 
     fun setTorTransport(v: String) = updateSettings { it.copy(torTransport = v) }
     fun setTorBridges(v: String) = updateSettings { it.copy(torBridges = v) }

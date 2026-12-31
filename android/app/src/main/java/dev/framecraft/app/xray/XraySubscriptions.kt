@@ -1,49 +1,10 @@
 package dev.framecraft.app.xray
 
-import android.content.Context
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
-import kotlin.math.ceil
-
-interface XrayFetcher {
-    fun fetch(url: String): XrayFetchResult?
-}
-
-object HttpXrayFetcher : XrayFetcher {
-    private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .writeTimeout(8, TimeUnit.SECONDS)
-            .callTimeout(10, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(false)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
-    }
-
-    override fun fetch(url: String): XrayFetchResult? = runCatching {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "FrameCraft/Ray")
-            .header("Accept", "*/*")
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@use null
-            val body = response.body?.string().orEmpty()
-            if (body.isBlank()) return@use null
-            val days = (response.header("profile-update-interval") ?: response.header("x-profile-update-interval"))
-                ?.trim()?.toDoubleOrNull() ?: 0.0
-            val hours = if (days > 0) maxOf(6, ceil(days * 24.0).toInt()).coerceAtMost(168) else 6
-            XrayFetchResult(body, hours)
-        }
-    }.getOrNull()
-}
 
 object XraySubscriptions {
     internal const val MAX_PARALLEL_TASKS = 6

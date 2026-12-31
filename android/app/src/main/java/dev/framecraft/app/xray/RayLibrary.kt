@@ -66,6 +66,17 @@ object RayConfig {
         else -> "Балансер"
     }
 
+    fun normalizeAutoExpected(raw: Int): Int = raw.coerceIn(1, 10)
+
+    fun normalizeAutoTolerance(raw: Int): Int = raw.coerceIn(50, 2_000)
+
+    fun normalizeAutoInterval(raw: Int): Int = raw.coerceIn(10, 600)
+
+    fun normalizeFullUrl(raw: String): String = RaySubMeta.unwrapUrl(raw)
+
+    fun cdnEdges(raw: String): List<String> =
+        raw.split(',', ' ', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
     fun normalizeSubscriptionGroup(raw: String): String = when (raw.trim().lowercase()) {
         GROUP_WIFI -> GROUP_WIFI
         GROUP_LTE -> GROUP_LTE
@@ -91,6 +102,11 @@ data class RayBuildOptions(
     val balancer: String = RayConfig.BALANCER_AUTO,
     val selectedFingerprint: String = "",
     val chainPort: Int = 0,
+    val tlsFragment: Boolean = false,
+    val blockQuic: Boolean = false,
+    val autoExpected: Int = 3,
+    val autoToleranceMs: Int = 300,
+    val autoIntervalSec: Int = 60,
 )
 
 data class RaySubscription(
@@ -104,6 +120,17 @@ data class RaySubscription(
     val lastOkMs: Long = 0L,
     val nodeCount: Int = 0,
     val error: String = "",
+    val customInterval: Boolean = false,
+    val etag: String = "",
+    val lastModified: String = "",
+    val uploadBytes: Long = 0L,
+    val downloadBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val expireAtMs: Long = 0L,
+    val supportUrl: String = "",
+    val webPageUrl: String = "",
+    val serverFragment: String = "",
+    val autoName: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -116,11 +143,22 @@ data class RaySubscription(
         .put("lastOkMs", lastOkMs)
         .put("nodeCount", nodeCount)
         .put("error", error)
+        .put("customInterval", customInterval)
+        .put("etag", etag)
+        .put("lastModified", lastModified)
+        .put("uploadBytes", uploadBytes)
+        .put("downloadBytes", downloadBytes)
+        .put("totalBytes", totalBytes)
+        .put("expireAtMs", expireAtMs)
+        .put("supportUrl", supportUrl)
+        .put("webPageUrl", webPageUrl)
+        .put("serverFragment", serverFragment)
+        .put("autoName", autoName)
 
     companion object {
         fun fromJson(o: JSONObject): RaySubscription? {
-            val url = o.optString("url").trim()
-            if (!validUrl(url)) return null
+            val url = RayConfig.normalizeFullUrl(o.optString("url"))
+            if (url.isEmpty()) return null
             val id = o.optString("id").trim().ifEmpty { UUID.randomUUID().toString() }
             val host = RayConfig.hostOf(url)
             val name = o.optString("name").trim().ifEmpty { host.ifBlank { "Подписка" } }.take(80)
@@ -135,11 +173,22 @@ data class RaySubscription(
                 lastOkMs = o.optLong("lastOkMs", 0L).coerceAtLeast(0L),
                 nodeCount = o.optInt("nodeCount", 0).coerceAtLeast(0),
                 error = o.optString("error").trim().take(120),
+                customInterval = o.optBoolean("customInterval", false),
+                etag = o.optString("etag").trim().take(200),
+                lastModified = o.optString("lastModified").trim().take(120),
+                uploadBytes = o.optLong("uploadBytes", 0L).coerceAtLeast(0L),
+                downloadBytes = o.optLong("downloadBytes", 0L).coerceAtLeast(0L),
+                totalBytes = o.optLong("totalBytes", 0L).coerceAtLeast(0L),
+                expireAtMs = o.optLong("expireAtMs", 0L).coerceAtLeast(0L),
+                supportUrl = o.optString("supportUrl").trim().take(512),
+                webPageUrl = o.optString("webPageUrl").trim().take(512),
+                serverFragment = o.optString("serverFragment").trim().take(120),
+                autoName = o.optBoolean("autoName", true),
             )
         }
 
         fun validUrl(raw: String): Boolean {
-            val trimmed = raw.trim()
+            val trimmed = RayConfig.normalizeFullUrl(raw)
             if (trimmed.isEmpty() || trimmed.length > 2048 || trimmed.any { it.isWhitespace() }) return false
             val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
             val scheme = uri.scheme?.lowercase().orEmpty()

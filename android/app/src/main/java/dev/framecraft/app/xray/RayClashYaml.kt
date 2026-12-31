@@ -10,6 +10,26 @@ object RayClashYaml {
         return trimmed.contains("type:") && trimmed.contains("server:")
     }
 
+    fun providerUrls(body: String): List<String> {
+        if (!body.contains("proxy-providers")) return emptyList()
+        val lines = body.lines().map { it.replace("\t", "  ").trimEnd() }
+        val start = lines.indexOfFirst { it.trim().startsWith("proxy-providers:") }
+        if (start < 0) return emptyList()
+        val urls = ArrayList<String>()
+        for (i in (start + 1) until lines.size) {
+            val line = lines[i]
+            if (line.isBlank() || line.trimStart().startsWith("#")) continue
+            val indent = line.length - line.trimStart().length
+            val content = line.trimStart()
+            if (indent == 0 && !content.startsWith("-")) break
+            if (!content.startsWith("url:")) continue
+            val raw = unquote(content.substringAfter("url:").trim())
+            if (raw.startsWith("http://") || raw.startsWith("https://")) urls += raw
+            if (urls.size >= 6) break
+        }
+        return urls.distinct()
+    }
+
     fun parse(body: String): List<XrayParsedNode> {
         val items = proxyBlocks(body)
         val out = ArrayList<XrayParsedNode>()

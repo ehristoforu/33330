@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.ui.components.ProtocolChip
 import dev.framecraft.app.xray.RayConfig
+import dev.framecraft.app.xray.RaySubscription
 
 @Composable
 internal fun RaySubscriptionDialog(
@@ -113,6 +114,71 @@ internal fun RayKeyDialog(
                     onDismiss()
                 },
             ) { Text("Добавить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
+internal fun RaySubscriptionEditDialog(
+    sub: RaySubscription,
+    onDismiss: () -> Unit,
+    onSave: (name: String, group: String, intervalHours: Int) -> Unit,
+) {
+    var name by remember(sub.id) { mutableStateOf(sub.name) }
+    var group by remember(sub.id) { mutableStateOf(RayConfig.normalizeSubscriptionGroup(sub.group)) }
+    var interval by remember(sub.id) { mutableStateOf(sub.intervalHours.toString()) }
+    val groups = listOf(
+        RayConfig.GROUP_AUTO to "Авто",
+        RayConfig.GROUP_WIFI to "Wi-Fi",
+        RayConfig.GROUP_LTE to "LTE",
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Настройки подписки", fontWeight = FontWeight.Medium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = interval,
+                    onValueChange = { interval = it.filter { ch -> ch.isDigit() }.take(3) },
+                    label = { Text("Интервал обновления, ч (1–168)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Группа", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    groups.forEach { (key, title) ->
+                        ProtocolChip(
+                            label = title,
+                            selected = group == key,
+                            modifier = Modifier.weight(1f),
+                            onClick = { group = key },
+                        )
+                    }
+                }
+                Text(
+                    "URL: ${sub.url}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val hours = interval.toIntOrNull()?.coerceIn(1, 168) ?: sub.intervalHours
+                    onSave(name, group, hours)
+                    onDismiss()
+                },
+            ) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )

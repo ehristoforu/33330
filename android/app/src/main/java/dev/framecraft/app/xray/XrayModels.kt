@@ -154,6 +154,18 @@ data class XrayParsedNode(
 data class XrayFetchResult(
     val body: String,
     val intervalHours: Int = 6,
+    val title: String = "",
+    val supportUrl: String = "",
+    val webPageUrl: String = "",
+    val uploadBytes: Long = 0L,
+    val downloadBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val expireAtMs: Long = 0L,
+    val etag: String = "",
+    val lastModified: String = "",
+    val notModified: Boolean = false,
+    val fragment: String = "",
+    val intervalExplicit: Boolean = false,
 )
 
 data class XrayRefreshResult(

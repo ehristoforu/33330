@@ -142,6 +142,23 @@ fun RayTab(
             onCdnRotate = { enabledCdn -> haptics.tick(); vm.setRayCdnRotate(enabledCdn) },
         )
 
+        RayAdvancedCard(
+            settings = s,
+            enabled = !running,
+            onTlsFragment = { haptics.tick(); vm.setRayTlsFragment(it) },
+            onBlockQuic = { haptics.tick(); vm.setRayBlockQuic(it) },
+            onCdnEdges = { haptics.tick(); vm.setRayCdnEdges(it) },
+            onAutoExpected = { haptics.tick(); vm.setRayAutoExpected(it) },
+            onAutoTolerance = { haptics.tick(); vm.setRayAutoTolerance(it) },
+            onAutoInterval = { haptics.tick(); vm.setRayAutoInterval(it) },
+            onUserAgent = { haptics.tick(); vm.setRayUserAgent(it) },
+            onHwid = { haptics.tick(); vm.setRayHwid(it) },
+            onHwidId = { haptics.tick(); vm.setRayHwidId(it) },
+            onNewHwid = { haptics.tick(); vm.regenerateRayHwid() },
+        )
+
+        if (running) RayBalancerMembersCard(balancer)
+
         if (!manual) {
             RayAutoCard(
                 settings = s,

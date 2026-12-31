@@ -101,6 +101,11 @@ object XrayRuntime {
                 settings.raySelectedNode.trim()
             } else "",
             chainPort = chainPort,
+            tlsFragment = settings.rayTlsFragment,
+            blockQuic = settings.rayBlockQuic,
+            autoExpected = RayConfig.normalizeAutoExpected(settings.rayAutoExpected),
+            autoToleranceMs = RayConfig.normalizeAutoTolerance(settings.rayAutoTolerance),
+            autoIntervalSec = RayConfig.normalizeAutoInterval(settings.rayAutoIntervalSec),
         )
         return options
     }
@@ -108,7 +113,8 @@ object XrayRuntime {
     private fun protectNodes(nodes: List<XrayNode>, settings: AppSettings, onLog: (String) -> Unit): List<XrayNode> {
         if (RayConfig.normalizeProtection(settings.rayProtection) != RayConfig.PROTECT_CDN) return nodes
         if (!settings.rayCdnRotate) return nodes
-        val expanded = RayCdn.expand(nodes)
+        val customEdges = RayCdn.parseEdges(settings.rayCdnEdges)
+        val expanded = if (customEdges.isNotEmpty()) RayCdn.expand(nodes, edges = customEdges) else RayCdn.expand(nodes)
         if (expanded.size != nodes.size) onLog("CDN CF: узлов ${nodes.size} → ${expanded.size}")
         return expanded
     }
@@ -180,7 +186,7 @@ object XrayRuntime {
         current.copy(launch = launch, probeIndex = probeIndex)
     }
 
-    private fun systemDnsServers(context: Context): List<String> {
+    internal fun systemDnsServers(context: Context): List<String> {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         if (cm != null) {
             val candidates = ArrayList<android.net.Network>()

@@ -308,6 +308,15 @@ data class AppSettings(
     val rayBalancer: String = RayConfig.BALANCER_AUTO,
     val raySelectedNode: String = "",
     val rayCdnRotate: Boolean = true,
+    val rayTlsFragment: Boolean = false,
+    val rayBlockQuic: Boolean = true,
+    val rayCdnEdges: String = "",
+    val rayAutoExpected: Int = 3,
+    val rayAutoTolerance: Int = 300,
+    val rayAutoIntervalSec: Int = 60,
+    val rayUserAgent: String = "",
+    val rayHwid: Boolean = false,
+    val rayHwidId: String = "",
     val torTransport: String = "",
     val torBridges: String = "",
     val torAutoRepos: List<String> = emptyList(),
@@ -583,6 +592,15 @@ data class AppConfig(
             put("rayBalancer", settings.rayBalancer)
             put("raySelectedNode", settings.raySelectedNode)
             put("rayCdnRotate", settings.rayCdnRotate)
+            put("rayTlsFragment", settings.rayTlsFragment)
+            put("rayBlockQuic", settings.rayBlockQuic)
+            put("rayCdnEdges", settings.rayCdnEdges)
+            put("rayAutoExpected", settings.rayAutoExpected)
+            put("rayAutoTolerance", settings.rayAutoTolerance)
+            put("rayAutoIntervalSec", settings.rayAutoIntervalSec)
+            put("rayUserAgent", settings.rayUserAgent)
+            put("rayHwid", settings.rayHwid)
+            put("rayHwidId", settings.rayHwidId)
             put("torTransport", settings.torTransport)
             put("torBridges", settings.torBridges)
             put("torAutoRepos", JSONArray(settings.torAutoRepos))
@@ -851,6 +869,15 @@ data class AppConfig(
                     rayBalancer = RayConfig.normalizeBalancer(s.optString("rayBalancer", RayConfig.BALANCER_AUTO)),
                     raySelectedNode = s.optString("raySelectedNode", "").trim(),
                     rayCdnRotate = s.optBoolean("rayCdnRotate", true),
+                    rayTlsFragment = s.optBoolean("rayTlsFragment", false),
+                    rayBlockQuic = s.optBoolean("rayBlockQuic", true),
+                    rayCdnEdges = s.optString("rayCdnEdges", "").trim().take(1024),
+                    rayAutoExpected = RayConfig.normalizeAutoExpected(s.optInt("rayAutoExpected", 3)),
+                    rayAutoTolerance = RayConfig.normalizeAutoTolerance(s.optInt("rayAutoTolerance", 300)),
+                    rayAutoIntervalSec = RayConfig.normalizeAutoInterval(s.optInt("rayAutoIntervalSec", 60)),
+                    rayUserAgent = s.optString("rayUserAgent", "").trim().take(256),
+                    rayHwid = s.optBoolean("rayHwid", false),
+                    rayHwidId = s.optString("rayHwidId", "").trim().take(256),
                     torTransport = s.optString("torTransport"),
                     torBridges = legacyBridges,
                     torAutoRepos = s.optJSONArray("torAutoRepos")?.let { a ->

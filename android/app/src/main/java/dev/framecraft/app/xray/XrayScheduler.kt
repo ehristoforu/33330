@@ -100,7 +100,7 @@ object XrayScheduler {
                 val sub = library.subscriptions.firstOrNull { it.id == onlySubscriptionId }
                 val next = RayLibrarySync.refreshSubscriptions(
                     cache, library, HttpXrayFetcher, started, setOf(onlySubscriptionId),
-                )
+                ) { sub -> rayFetchRequest(sub, settings) }
                 cache = next.first
                 library = next.second
                 val refreshed = library.subscriptions.firstOrNull { it.id == onlySubscriptionId }
@@ -147,7 +147,7 @@ object XrayScheduler {
                 val before = library.subscriptions.associate { it.id to it.error }
                 val next = RayLibrarySync.refreshSubscriptions(
                     cache, library, HttpXrayFetcher, started, if (force) null else dueIds,
-                )
+                ) { sub -> rayFetchRequest(sub, settings) }
                 cache = next.first
                 library = next.second
                 library.subscriptions.filter { it.id in dueIds }.forEach { sub ->

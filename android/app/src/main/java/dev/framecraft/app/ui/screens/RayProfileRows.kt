@@ -20,6 +20,7 @@ import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.xray.RayConfig
 import dev.framecraft.app.xray.RayPing
 import dev.framecraft.app.xray.RayPingResult
+import dev.framecraft.app.xray.RaySubMeta
 import dev.framecraft.app.xray.RaySubscription
 import dev.framecraft.app.xray.XrayNode
 
@@ -35,6 +36,7 @@ internal fun RaySubscriptionRow(
     busy: Boolean,
     onEnabled: (Boolean) -> Unit,
     onRefresh: () -> Unit,
+    onEdit: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val status = when {
@@ -42,6 +44,10 @@ internal fun RaySubscriptionRow(
         sub.lastOkMs > 0L -> "обновлено"
         else -> "ожидает обновления"
     }
+    val quota = RaySubMeta.quotaText(sub.uploadBytes, sub.downloadBytes, sub.totalBytes)
+    val expire = if (sub.expireAtMs > 0L) {
+        java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date(sub.expireAtMs))
+    } else ""
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SwitchRow(
             title = sub.name,
@@ -54,11 +60,24 @@ internal fun RaySubscriptionRow(
             style = MaterialTheme.typography.labelSmall,
             color = if (sub.error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        if (quota.isNotBlank() || expire.isNotBlank()) {
+            Text(
+                listOfNotNull(quota.takeIf { it.isNotBlank() }, expire.takeIf { it.isNotBlank() }?.let { "до $it" }).joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             AppSecondaryButton(
                 text = "Обновить",
                 onClick = onRefresh,
                 enabled = sub.enabled && !busy,
+                height = 36.dp,
+                modifier = Modifier.weight(1f),
+            )
+            AppSecondaryButton(
+                text = "Изменить",
+                onClick = onEdit,
                 height = 36.dp,
                 modifier = Modifier.weight(1f),
             )
