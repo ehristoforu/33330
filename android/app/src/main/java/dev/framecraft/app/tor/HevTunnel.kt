@@ -64,6 +64,8 @@ object HevTunnel {
         username: String = "",
         password: String = "",
         mozilla: Boolean = false,
+        pipeline: Boolean = mozilla,
+        udpOverTcp: Boolean = false,
     ): String = buildString {
         appendLine("misc:")
         appendLine("  log-level: warn")
@@ -81,8 +83,8 @@ object HevTunnel {
         appendLine("socks5:")
         appendLine("  address: 127.0.0.1")
         appendLine("  port: $socksPort")
-        appendLine("  udp: 'udp'")
-        if (mozilla) appendLine("  pipeline: true")
+        appendLine("  udp: ${if (udpOverTcp) "tcp" else "'udp'"}")
+        if (pipeline) appendLine("  pipeline: true")
         if (username.isNotEmpty() && password.isNotEmpty()) {
             appendLine("  username: '${username.replace("'", "''")}'")
             appendLine("  password: '${password.replace("'", "''")}'")

@@ -866,7 +866,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun establishMozillaTun(
         cfg: AppConfig,
         sessionName: String,
-        extraDns: List<String> = emptyList(),
     ): Result<ParcelFileDescriptor> = synchronized(nativeLock) {
         if (tun != null || stopping) {
             return@synchronized Result.failure(
@@ -879,7 +878,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .setSession(sessionName)
             .setMtu(mtu)
             .addAddress("172.19.0.1", 30)
-        addTunDnsServers(builder, listOf("172.19.0.2") + extraDns)
+        addTunDnsServers(builder, listOf("172.19.0.2"))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
@@ -931,7 +930,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         dev.framecraft.app.tor.HevTunnel.ensure(this)
         val rc = runCatching {
             dev.framecraft.app.tor.HevTunnel.nativeStart(
-                dev.framecraft.app.tor.HevTunnel.config(socksPort, mtu, mozilla = true),
+                dev.framecraft.app.tor.HevTunnel.config(socksPort, mtu, mozilla = true, pipeline = tag != "psiphon", udpOverTcp = tag == "psiphon"),
                 fd.fd,
             )
         }.getOrElse { e ->
@@ -994,7 +993,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (baseStale(session)) return@thread
                 val s = FrameCraftStore(this).load().settings
                 CoreController.updatePipeline(provider = PipelineStepState.OK)
-                val established = establishMozillaTun(cfg, "FrameCraft Psiphon", listOf("1.1.1.1", "8.8.8.8"))
+                val established = establishMozillaTun(cfg, "FrameCraft Psiphon")
                 val fd = established.getOrElse {
                     error("Psiphon: ${it.message ?: "TUN не поднялся"}")
                 }
