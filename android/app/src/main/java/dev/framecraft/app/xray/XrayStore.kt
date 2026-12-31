@@ -8,6 +8,7 @@ class XrayStore(context: Context) {
     private val appContext = context.applicationContext ?: context
     private val dir = File(appContext.filesDir, "xray")
     private val file = File(dir, "xray_subscriptions.json")
+    private val libraryFile = File(dir, "ray_library.json")
     private val prefs = appContext.getSharedPreferences("framecraft_xray_prefs", Context.MODE_PRIVATE)
 
     fun load(): XrayCache {
@@ -30,6 +31,33 @@ class XrayStore(context: Context) {
             }
             if (!temp.renameTo(file)) {
                 file.writeText(cache.toJson().toString(), Charsets.UTF_8)
+                temp.delete()
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    fun loadLibrary(): RayLibrary {
+        if (!libraryFile.exists()) return RayLibrary()
+        return runCatching { RayLibrary.fromJson(JSONObject(libraryFile.readText(Charsets.UTF_8))) }
+            .getOrElse { RayLibrary() }
+    }
+
+    @Synchronized
+    fun saveLibrary(library: RayLibrary): Boolean {
+        return runCatching {
+            if (!dir.exists()) dir.mkdirs()
+            val json = library.toJson().toString()
+            val temp = File(dir, "ray_library.json.tmp")
+            temp.writeText(json, Charsets.UTF_8)
+            runCatching {
+                temp.setReadable(false, false)
+                temp.setWritable(false, false)
+                temp.setReadable(true, true)
+                temp.setWritable(true, true)
+            }
+            if (!temp.renameTo(libraryFile)) {
+                libraryFile.writeText(json, Charsets.UTF_8)
                 temp.delete()
             }
             true

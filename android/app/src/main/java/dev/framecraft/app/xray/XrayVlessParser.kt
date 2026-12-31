@@ -206,6 +206,6 @@ object XrayVlessParser {
         outbound.put("protocol", "vless")
         outbound.put("settings", settings)
         outbound.put("streamSettings", stream)
-        XrayParsedNode("vless", XrayCatalog.ENGINE_XRAY, outbound.toString())
+        XrayParsedNode("vless", XrayCatalog.ENGINE_XRAY, outbound.toString(), parts.fragment.trim())
     }.getOrNull()
 }

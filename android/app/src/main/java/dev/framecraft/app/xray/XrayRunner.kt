@@ -50,6 +50,7 @@ object XrayRunner {
     fun stop() {
         active?.close()
         active = null
+        RayMonitor.reset()
     }
 
     fun start(
@@ -131,7 +132,28 @@ object XrayRunner {
         if (trimmed.startsWith("XRAY_BALANCER|")) {
             val alive = Regex("""alive=(\d+)""").find(trimmed)?.groupValues?.get(1)?.toIntOrNull() ?: 0
             val total = Regex("""total=(\d+)""").find(trimmed)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            RayMonitor.onBalancer(alive, total)
             onBalancer(alive, total)
+            return
+        }
+        if (trimmed.startsWith("XRAY_MEMBER|")) {
+            val fields = trimmed.removePrefix("XRAY_MEMBER|").split('|').mapNotNull { part ->
+                val i = part.indexOf('=')
+                if (i <= 0) null else part.substring(0, i) to part.substring(i + 1)
+            }.toMap()
+            val tag = fields["tag"].orEmpty()
+            if (tag.isNotBlank()) {
+                RayMonitor.onMember(
+                    RayMemberState(
+                        tag = tag,
+                        state = fields["state"].orEmpty(),
+                        averageMs = fields["avg"]?.toIntOrNull() ?: 0,
+                        selected = fields["sel"] == "1",
+                        samples = fields["samples"]?.toIntOrNull() ?: 0,
+                        error = fields["error"].orEmpty(),
+                    ),
+                )
+            }
             return
         }
         if (trimmed.startsWith("XRAY_CORE|")) {

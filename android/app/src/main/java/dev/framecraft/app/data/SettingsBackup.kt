@@ -55,8 +55,7 @@ object SettingsBackup {
             ?: current.activeId.takeIf { id -> profiles.any { it.id == id } }
             ?: profiles.firstOrNull()?.id.orEmpty()
         val settings = incoming.settings.copy(
-            netMode = if (incoming.settings.netMode == "xray") "base" else incoming.settings.netMode,
-            xrayAutoUpdate = false,
+            netMode = if (incoming.settings.netMode == "xray") "ray" else incoming.settings.netMode,
         )
         val merged = current.copy(
             activeId = activeId,

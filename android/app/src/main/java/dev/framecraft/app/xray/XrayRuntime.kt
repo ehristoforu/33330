@@ -3,8 +3,9 @@ package dev.framecraft.app.xray
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import dev.framecraft.app.base.BaseSmartPicker
+import com.mirrly.tgproxy.service.masque.MasqueServiceCallback
 import dev.framecraft.app.carrier.SocksProbe
+import dev.framecraft.app.connect.RayWarpBridge
 import dev.framecraft.app.data.AppSettings
 import java.net.ServerSocket
 import java.util.UUID
@@ -14,6 +15,8 @@ data class XraySession(
     val group: String,
     val probeIndex: Int,
     val label: String,
+    val nodes: List<XrayNode> = emptyList(),
+    val options: RayBuildOptions = RayBuildOptions(),
 )
 
 object XrayRuntime {
@@ -23,41 +26,131 @@ object XrayRuntime {
         UUID.randomUUID().toString() to UUID.randomUUID().toString()
 
     fun currentGroup(settings: AppSettings, wifiNetwork: Boolean): String =
-        XrayCatalog.groupForMode(settings.xrayMode, wifiNetwork)
+        if (RayConfig.normalizeUserMode(settings.rayUserMode) == RayConfig.USER_MANUAL) {
+            XrayCatalog.GROUP_CUSTOM
+        } else {
+            XrayCatalog.groupForMode(settings.xrayMode, wifiNetwork)
+        }
+
+    private fun syncedCache(context: Context): Pair<XrayCache, RayLibrary> {
+        val store = XrayStore(context)
+        var cache = store.load()
+        var library = store.loadLibrary()
+        val synced = RayLibrarySync.syncLibrary(cache, library)
+        if (synced.nodes != cache.nodes) {
+            store.save(synced)
+            cache = synced
+        }
+        val keyCounts = synced.nodes.filter { it.group == XrayCatalog.GROUP_CUSTOM && it.source.startsWith("key:") }
+            .groupingBy { it.source }.eachCount()
+        val updatedLib = library.copy(keys = library.keys.map { it.copy(nodeCount = keyCounts[RayNodePool.keySource(it.id)] ?: 0) })
+        if (updatedLib != library) {
+            store.saveLibrary(updatedLib)
+            library = updatedLib
+        }
+        return cache to library
+    }
+
+    private fun prepareNodes(context: Context, settings: AppSettings, wifiNetwork: Boolean, forceRefresh: Boolean, onLog: (String) -> Unit): Pair<List<XrayNode>, String> {
+        var (cache, library) = syncedCache(context)
+        val now = System.currentTimeMillis()
+        if (forceRefresh || RayNodePool.needsRefresh(cache, library, settings, wifiNetwork, now)) {
+            onLog("обновление списков")
+            val outcome = XrayScheduler.refreshRayBlocking(context, settings, wifiNetwork, force = forceRefresh)
+            cache = outcome.result.cache
+            library = outcome.library
+        }
+        var nodes = RayNodePool.available(cache, library, settings, wifiNetwork)
+        if (nodes.isEmpty() && !forceRefresh) {
+            val outcome = XrayScheduler.refreshRayBlocking(context, settings, wifiNetwork, force = true)
+            cache = outcome.result.cache
+            library = outcome.library
+            nodes = RayNodePool.available(cache, library, settings, wifiNetwork)
+        }
+        require(nodes.isNotEmpty()) {
+            if (RayConfig.normalizeUserMode(settings.rayUserMode) == RayConfig.USER_MANUAL) {
+                "нет доступных ключей: добавьте подписку или ключ"
+            } else {
+                "нет подходящих ключей"
+            }
+        }
+        val group = currentGroup(settings, wifiNetwork)
+        return nodes to group
+    }
+
+    private fun buildOptions(
+        context: Context,
+        settings: AppSettings,
+        masqueCallback: MasqueServiceCallback?,
+        onLog: (String) -> Unit,
+    ): RayBuildOptions {
+        var chainPort = 0
+        when (RayConfig.normalizeProtection(settings.rayProtection)) {
+            RayConfig.PROTECT_WARP -> {
+                val port = RayWarpBridge.start(context, settings, masqueCallback).getOrThrow()
+                chainPort = port
+                onLog("защита WARP ${RayConfig.warpTransportLabel(settings.rayWarpTransport)} · 127.0.0.1:$port")
+            }
+            RayConfig.PROTECT_CDN -> onLog("защита CDN CF")
+            else -> Unit
+        }
+        val options = RayBuildOptions(
+            engine = RayConfig.normalizeEngine(settings.rayEngine),
+            balancer = RayConfig.normalizeBalancer(settings.rayBalancer),
+            selectedFingerprint = if (RayConfig.normalizeBalancer(settings.rayBalancer) == RayConfig.BALANCER_MANUAL) {
+                settings.raySelectedNode.trim()
+            } else "",
+            chainPort = chainPort,
+        )
+        return options
+    }
+
+    private fun protectNodes(nodes: List<XrayNode>, settings: AppSettings, onLog: (String) -> Unit): List<XrayNode> {
+        if (RayConfig.normalizeProtection(settings.rayProtection) != RayConfig.PROTECT_CDN) return nodes
+        if (!settings.rayCdnRotate) return nodes
+        val expanded = RayCdn.expand(nodes)
+        if (expanded.size != nodes.size) onLog("CDN CF: узлов ${nodes.size} → ${expanded.size}")
+        return expanded
+    }
 
     fun start(
         context: Context,
         settings: AppSettings,
         wifiNetwork: Boolean,
         forceRefresh: Boolean = false,
+        masqueCallback: MasqueServiceCallback? = null,
         onLog: (String) -> Unit = {},
         onBalancer: (Int, Int) -> Unit = { _, _ -> },
     ): Result<XraySession> = runCatching {
-        val group = currentGroup(settings, wifiNetwork)
-        val store = XrayStore(context)
-        var cache = store.load()
-        var nodes = cache.nodesFor(group)
-        if (nodes.isEmpty() || forceRefresh || cache.stale(group, System.currentTimeMillis())) {
-            val result = XrayScheduler.refreshBlocking(context, setOf(group), settings.xrayYandexProxy)
-            cache = result.cache
-            nodes = cache.nodesFor(group)
-        }
-        require(nodes.isNotEmpty()) { "нет подходящих ключей" }
+        val (nodes, group) = prepareNodes(context, settings, wifiNetwork, forceRefresh, onLog)
+        val options = buildOptions(context, settings, masqueCallback, onLog)
+        val protectedNodes = protectNodes(nodes, settings, onLog)
         val socksPort = allocatePort()
         val (username, password) = freshCredentials()
-        val probeIndex = store.loadProbeIndex()
+        val probeIndex = XrayStore(context).loadProbeIndex()
         val probeUrl = XrayProbeSelector.urlAt(probeIndex)
-        val generated = XrayConfigBuilder.build(nodes, probeUrl, socksPort, username, password).getOrThrow()
+        val generated = XrayConfigBuilder.build(
+            protectedNodes, probeUrl, socksPort, username, password, null, options,
+        ).getOrThrow()
         val dnsServers = systemDnsServers(context)
-        val launch = XrayRunner.start(context, generated, dnsServers, onLog, onBalancer).getOrThrow()
+        val launchResult = XrayRunner.start(context, generated, dnsServers, onLog, onBalancer)
+        val launch = launchResult.getOrElse { failure ->
+            RayWarpBridge.stop()
+            error(failure.message ?: "ядро не запустилось")
+        }
         val ready = SocksProbe.waitReady(socksPort, username, password, READY_TIMEOUT_MS) { launch.isAlive() }
         if (!ready) {
             val reason = launch.lastError.ifBlank { "ядро не запустилось" }
             runCatching { launch.close() }
+            RayWarpBridge.stop()
             error(reason)
         }
-        XraySession(launch, group, probeIndex, XrayCatalog.groupLabel(group))
-    }
+        val label = when {
+            RayConfig.normalizeUserMode(settings.rayUserMode) == RayConfig.USER_MANUAL -> "Вручную"
+            else -> XrayCatalog.groupLabel(group)
+        }
+        XraySession(launch, group, probeIndex, label, protectedNodes, options)
+    }.onFailure { RayWarpBridge.stop() }
 
     fun switchProbe(
         context: Context,
@@ -66,15 +159,15 @@ object XrayRuntime {
         onLog: (String) -> Unit = {},
         onBalancer: (Int, Int) -> Unit = { _, _ -> },
     ): Result<XraySession> = runCatching {
-        val group = current.group
-        val cache = XrayStore(context).load()
-        val nodes = cache.nodesFor(group)
+        val nodes = current.nodes.filter { it.engine == XrayCatalog.ENGINE_XRAY || it.engine == XrayCatalog.ENGINE_SINGBOX }
         require(nodes.isNotEmpty()) { "нет подходящих ключей" }
         val port = current.launch.socksPort
         val username = current.launch.username
         val password = current.launch.password
         val probeUrl = XrayProbeSelector.urlAt(probeIndex)
-        val generated = XrayConfigBuilder.build(nodes, probeUrl, port, username, password).getOrThrow()
+        val generated = XrayConfigBuilder.build(
+            nodes, probeUrl, port, username, password, null, current.options,
+        ).getOrThrow()
         current.launch.close()
         val dnsServers = systemDnsServers(context)
         val launch = XrayRunner.start(context, generated, dnsServers, onLog, onBalancer).getOrThrow()
@@ -84,7 +177,7 @@ object XrayRuntime {
             runCatching { launch.close() }
             error(reason)
         }
-        XraySession(launch, group, probeIndex, XrayCatalog.groupLabel(group))
+        current.copy(launch = launch, probeIndex = probeIndex)
     }
 
     private fun systemDnsServers(context: Context): List<String> {
@@ -111,6 +204,7 @@ object XrayRuntime {
     }
 
     fun stop() {
+        RayWarpBridge.stop()
         XrayRunner.stop()
     }
 

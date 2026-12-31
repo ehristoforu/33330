@@ -202,7 +202,7 @@ class QuickTileService : TileService() {
         if (settings == null) return getString(R.string.app_name)
         return when (settings.netMode) {
             "base" -> BaseModeCatalog.label(settings.baseMode)
-            "xray" -> "Ray · " + dev.framecraft.app.xray.XrayCatalog.label(settings.xrayMode)
+            "ray", "xray" -> "Ray · " + dev.framecraft.app.xray.XrayCatalog.label(settings.xrayMode)
             "tor" -> "Tor"
             "dns" -> "DNS"
             else -> "Turn"

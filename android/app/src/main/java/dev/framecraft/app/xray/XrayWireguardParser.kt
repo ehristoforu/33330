@@ -41,6 +41,6 @@ object XrayWireguardParser {
         val reserved = q["reserved"].orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 0..255 }
         if (reserved.size == 3) settings.put("reserved", JSONArray(reserved))
         val outbound = JSONObject().put("protocol", "wireguard").put("settings", settings)
-        XrayParsedNode("wireguard", XrayCatalog.ENGINE_XRAY, outbound.toString())
+        XrayParsedNode("wireguard", XrayCatalog.ENGINE_XRAY, outbound.toString(), parts.fragment.trim())
     }.getOrNull()
 }

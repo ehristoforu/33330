@@ -11,6 +11,8 @@ data class XrayNode(
     val protocol: String,
     val engine: String,
     val configJson: String,
+    val name: String = "",
+    val originFingerprint: String = "",
 )
 
 data class XraySourceState(
@@ -35,6 +37,7 @@ data class XrayCache(
         sources.filter { it.group == group }.maxOfOrNull { it.lastOkMs } ?: 0L
 
     fun stale(group: String, nowMs: Long): Boolean {
+        if (group == XrayCatalog.GROUP_CUSTOM) return nodesFor(group).isEmpty()
         val groupSources = sources.filter { it.group == group }
         val urls = XrayCatalog.urlsForGroup(group)
         if (nodesFor(group).isEmpty()) return true
@@ -69,6 +72,8 @@ data class XrayCache(
                     put("protocol", node.protocol)
                     put("engine", node.engine)
                     put("config", node.configJson)
+                    put("name", node.name)
+                    put("originFingerprint", node.originFingerprint)
                 })
             }
         })
@@ -108,14 +113,28 @@ data class XrayCache(
                     val fingerprint = o.optString("fingerprint")
                     if (source.isEmpty() || config.isEmpty() || protocol.isEmpty()) continue
                     if (engine != XrayCatalog.ENGINE_SINGBOX && engine != XrayCatalog.ENGINE_XRAY) continue
-                    nodes += XrayNode(source, group, fingerprint.ifEmpty { fingerprint(engine, config) }, protocol, engine, config)
+                    val name = o.optString("name").trim()
+                    val origin = o.optString("originFingerprint").trim()
+                    nodes += XrayNode(
+                        source,
+                        group,
+                        fingerprint.ifEmpty { fingerprint(engine, config) },
+                        protocol,
+                        engine,
+                        config,
+                        name,
+                        origin,
+                    )
                 }
             }
             return XrayCache(1, sources, nodes)
         }
 
-        private fun normalizeGroup(group: String): String =
-            if (group == XrayCatalog.GROUP_WIFI) XrayCatalog.GROUP_WIFI else XrayCatalog.GROUP_LTE
+        private fun normalizeGroup(group: String): String = when (group) {
+            XrayCatalog.GROUP_WIFI -> XrayCatalog.GROUP_WIFI
+            XrayCatalog.GROUP_CUSTOM -> XrayCatalog.GROUP_CUSTOM
+            else -> XrayCatalog.GROUP_LTE
+        }
 
         fun fingerprint(engine: String, configJson: String): String {
             val digest = MessageDigest.getInstance("SHA-256")
@@ -129,6 +148,7 @@ data class XrayParsedNode(
     val protocol: String,
     val engine: String,
     val configJson: String,
+    val name: String = "",
 )
 
 data class XrayFetchResult(

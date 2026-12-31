@@ -159,6 +159,17 @@ object XrayLinks {
                 }
             }
         }
+        val linkTexts = ArrayList<String>()
+        fun collectLinks(value: Any?) {
+            when (value) {
+                is String -> if (value.contains("://") && !value.contains('\n')) linkTexts += value.trim()
+                is JSONArray -> for (i in 0 until value.length()) collectLinks(value.opt(i))
+                is JSONObject -> {
+                    val array = value.optJSONArray("links") ?: value.optJSONArray("profiles") ?: value.optJSONArray("urls")
+                    if (array != null) collectLinks(array)
+                }
+            }
+        }
         if (root is JSONObject) {
             val outbounds = root.optJSONArray("outbounds")
             if (outbounds != null) {
@@ -166,8 +177,10 @@ object XrayLinks {
             } else {
                 collectFrom(root)
             }
+            collectLinks(root)
         } else if (root is JSONArray) {
             for (i in 0 until root.length()) collectFrom(root.opt(i))
+            collectLinks(root)
         }
         val result = ArrayList<XrayParsedNode>()
         val seen = HashSet<String>()
@@ -178,23 +191,49 @@ object XrayLinks {
                 if (protocol !in xrayProtocols || protocol == "freedom" || protocol == "blackhole" || protocol == "dns") continue
                 if (!obj.has("settings")) continue
                 val copy = JSONObject(obj.toString())
+                val label = obj.optString("tag").trim()
                 copy.remove("tag")
                 copy.remove("proxySettings")
-                val node = XrayParsedNode(protocol, XrayCatalog.ENGINE_XRAY, copy.toString())
+                val node = XrayParsedNode(protocol, XrayCatalog.ENGINE_XRAY, copy.toString(), label)
                 addNode(result, seen, node)
             } else if (type in singBoxTypes && obj.has("server")) {
                 val copy = JSONObject(obj.toString())
+                val label = obj.optString("tag").trim()
                 copy.remove("tag")
-                val node = XrayParsedNode(type, XrayCatalog.ENGINE_SINGBOX, copy.toString())
+                val node = XrayParsedNode(type, XrayCatalog.ENGINE_SINGBOX, copy.toString(), label)
                 addNode(result, seen, node)
             }
         }
+        for (text in linkTexts) {
+            addNode(result, seen, parseLink(text))
+        }
         return result
+    }
+
+    private fun parseLink(text: String): XrayParsedNode? {
+        val scheme = text.substringBefore("://").lowercase()
+        return when (scheme) {
+            "vless" -> XrayVlessParser.parse(text)
+            "vmess" -> XrayStandardParsers.parseVmess(text)
+            "trojan" -> XrayStandardParsers.parseTrojan(text)
+            "ss" -> XrayStandardParsers.parseShadowsocks(text)
+            "socks", "socks5", "socks4", "socks4a" -> XrayStandardParsers.parseSocks(text)
+            "hysteria", "hysteria2", "hy2" -> XrayStandardParsers.parseHysteria(text)
+            "tuic" -> XrayStandardParsers.parseTuic(text)
+            "anytls" -> XrayStandardParsers.parseAnytls(text)
+            "shadowtls" -> XrayStandardParsers.parseShadowTls(text)
+            "wireguard", "wg" -> XrayWireguardParser.parse(text)
+            else -> null
+        }
     }
 
     fun parseSubscription(body: String): List<XrayParsedNode> {
         val trimmed = body.trim().removePrefix("\uFEFF")
         if (trimmed.isEmpty()) return emptyList()
+        if (RayClashYaml.looksLike(trimmed)) {
+            val clash = runCatching { RayClashYaml.parse(trimmed) }.getOrNull().orEmpty()
+            if (clash.isNotEmpty()) return clash
+        }
         val json = parseJsonDocument(trimmed)
         if (json.isNotEmpty()) return json
         val result = ArrayList<XrayParsedNode>()
@@ -208,21 +247,7 @@ object XrayLinks {
                     if (depth < 2 && looksLikeBase64(text)) decodeBase64(text)?.let { consume(it, depth + 1) }
                     continue
                 }
-                val scheme = text.substringBefore("://").lowercase()
-                val node = when (scheme) {
-                    "vless" -> XrayVlessParser.parse(text)
-                    "vmess" -> XrayStandardParsers.parseVmess(text)
-                    "trojan" -> XrayStandardParsers.parseTrojan(text)
-                    "ss" -> XrayStandardParsers.parseShadowsocks(text)
-                    "socks", "socks5", "socks4", "socks4a" -> XrayStandardParsers.parseSocks(text)
-                    "hysteria", "hysteria2", "hy2" -> XrayStandardParsers.parseHysteria(text)
-                    "tuic" -> XrayStandardParsers.parseTuic(text)
-                    "anytls" -> XrayStandardParsers.parseAnytls(text)
-                    "shadowtls" -> XrayStandardParsers.parseShadowTls(text)
-                    "wireguard", "wg" -> XrayWireguardParser.parse(text)
-                    else -> null
-                }
-                addNode(result, seen, node)
+                addNode(result, seen, parseLink(text))
             }
         }
 

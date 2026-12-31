@@ -1,6 +1,7 @@
 package dev.framecraft.app.data
 
 import dev.framecraft.app.connect.DnsCatalog
+import dev.framecraft.app.xray.RayConfig
 import dev.framecraft.app.xray.XrayCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -300,6 +301,13 @@ data class AppSettings(
     val xrayMode: String = "auto",
     val xrayYandexProxy: Boolean = true,
     val xrayAutoUpdate: Boolean = true,
+    val rayUserMode: String = RayConfig.USER_AUTO,
+    val rayEngine: String = RayConfig.ENGINE_AUTO,
+    val rayProtection: String = RayConfig.PROTECT_NONE,
+    val rayWarpTransport: String = RayConfig.WARP_MASQUE,
+    val rayBalancer: String = RayConfig.BALANCER_AUTO,
+    val raySelectedNode: String = "",
+    val rayCdnRotate: Boolean = true,
     val torTransport: String = "",
     val torBridges: String = "",
     val torAutoRepos: List<String> = emptyList(),
@@ -568,6 +576,13 @@ data class AppConfig(
             put("xrayMode", settings.xrayMode)
             put("xrayYandexProxy", settings.xrayYandexProxy)
             put("xrayAutoUpdate", settings.xrayAutoUpdate)
+            put("rayUserMode", settings.rayUserMode)
+            put("rayEngine", settings.rayEngine)
+            put("rayProtection", settings.rayProtection)
+            put("rayWarpTransport", settings.rayWarpTransport)
+            put("rayBalancer", settings.rayBalancer)
+            put("raySelectedNode", settings.raySelectedNode)
+            put("rayCdnRotate", settings.rayCdnRotate)
             put("torTransport", settings.torTransport)
             put("torBridges", settings.torBridges)
             put("torAutoRepos", JSONArray(settings.torAutoRepos))
@@ -825,10 +840,17 @@ data class AppConfig(
                     keepAliveSeconds = s.optInt("keepAliveSeconds", 10),
                     vkAccountToken = s.optString("vkAccountToken"),
                     maxAccountToken = s.optString("maxAccountToken"),
-                    netMode = s.optString("netMode", "tunnel").let { if (it == "xray") "base" else it },
+                    netMode = s.optString("netMode", "tunnel").let { if (it == "xray") "ray" else it },
                     xrayMode = XrayCatalog.normalizeMode(s.optString("xrayMode", "auto")),
                     xrayYandexProxy = s.optBoolean("xrayYandexProxy", true),
-                    xrayAutoUpdate = false,
+                    xrayAutoUpdate = s.optBoolean("xrayAutoUpdate", true),
+                    rayUserMode = RayConfig.normalizeUserMode(s.optString("rayUserMode", RayConfig.USER_AUTO)),
+                    rayEngine = RayConfig.normalizeEngine(s.optString("rayEngine", RayConfig.ENGINE_AUTO)),
+                    rayProtection = RayConfig.normalizeProtection(s.optString("rayProtection", RayConfig.PROTECT_NONE)),
+                    rayWarpTransport = RayConfig.normalizeWarpTransport(s.optString("rayWarpTransport", RayConfig.WARP_MASQUE)),
+                    rayBalancer = RayConfig.normalizeBalancer(s.optString("rayBalancer", RayConfig.BALANCER_AUTO)),
+                    raySelectedNode = s.optString("raySelectedNode", "").trim(),
+                    rayCdnRotate = s.optBoolean("rayCdnRotate", true),
                     torTransport = s.optString("torTransport"),
                     torBridges = legacyBridges,
                     torAutoRepos = s.optJSONArray("torAutoRepos")?.let { a ->

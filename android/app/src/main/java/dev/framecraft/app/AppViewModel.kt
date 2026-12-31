@@ -21,7 +21,15 @@ import dev.framecraft.app.carrier.NativeSchema
 import dev.framecraft.app.data.LinkEncoder
 import dev.framecraft.app.data.LinkParser
 import dev.framecraft.app.base.BaseSmartPicker
+import dev.framecraft.app.xray.RayConfig
+import dev.framecraft.app.xray.RayKey
+import dev.framecraft.app.xray.RayLibrary
+import dev.framecraft.app.xray.RayLibrarySync
+import dev.framecraft.app.xray.RayNodePool
+import dev.framecraft.app.xray.RaySubscription
 import dev.framecraft.app.xray.XrayCatalog
+import dev.framecraft.app.xray.XrayLinks
+import dev.framecraft.app.xray.XrayStore
 import dev.framecraft.app.xray.XrayRefreshState
 import dev.framecraft.app.xray.XrayScheduler
 import dev.framecraft.app.data.ManagedHost
@@ -93,7 +101,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 autoRefreshTgRemote(getApplication())
             }
         }
-        XrayScheduler.applyAutoUpdate(app, false)
+        XrayScheduler.applyAutoUpdate(app, _cfg.value.settings.xrayAutoUpdate && _cfg.value.settings.netMode == "ray")
     }
 
     val core: StateFlow<CoreState> = CoreController.state
@@ -111,6 +119,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val pipeline: StateFlow<PipelineStatus> = CoreController.pipeline
     val diag: StateFlow<DiagResult> = CoreController.diag
     val xrayRefresh: StateFlow<XrayRefreshState> = XrayScheduler.state
+    private val _rayLibrary = MutableStateFlow(XrayStore(app).loadLibrary())
+    val rayLibrary: StateFlow<RayLibrary> = _rayLibrary
+    private val _rayNodes = MutableStateFlow<List<dev.framecraft.app.xray.XrayNode>>(emptyList())
+    val rayNodes: StateFlow<List<dev.framecraft.app.xray.XrayNode>> = _rayNodes
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
@@ -189,18 +201,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun active(mode: String = _cfg.value.settings.netMode): Profile? {
         val c = _cfg.value
-        if (mode == "base" || mode == "xray") return null
+        if (mode == "base" || mode == "xray" || mode == "ray") return null
         val compatible = c.profiles.filter { it.compatibleWithMode(mode) }
         return compatible.firstOrNull { it.id == c.activeId } ?: compatible.firstOrNull()
     }
 
     fun effectiveProfile(p: Profile): Profile = store.effectiveProfile(p, _cfg.value)
 
+    private fun isRayMode(): Boolean {
+        val mode = _cfg.value.settings.netMode
+        return mode == "ray" || mode == "xray"
+    }
+
     fun addFromLink(raw: String, passphrase: String = ""): Boolean {
-        if (_cfg.value.settings.netMode == "xray") {
-            _message.value = "В режиме Ray используются встроенные подписки"
-            return false
-        }
+        if (isRayMode()) return addRayKeys(raw, "")
         return runCatching {
             val list = LinkParser.parseMany(raw, passphrase)
             val app = getApplication<Application>()
@@ -237,9 +251,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun importSubscriptionUrl(url: String, passphrase: String = "", allowHttp: Boolean = false, onDone: (Boolean) -> Unit = {}) {
-        if (_cfg.value.settings.netMode == "xray") {
-            _message.value = "В режиме Ray используются встроенные подписки"
-            onDone(false)
+        if (isRayMode()) {
+            addRaySubscription(url, "", RayConfig.GROUP_AUTO, onDone)
             return
         }
         if (_cfg.value.settings.netMode == "dns") {
@@ -437,7 +450,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             dev.framecraft.app.tunnel.ProbeRunner.runDirect()
             return
         }
-        if (c.settings.netMode == "xray") {
+        if (c.settings.netMode == "ray" || c.settings.netMode == "xray") {
             val port = dev.framecraft.app.xray.XrayRunner.activePort()
             val creds = dev.framecraft.app.xray.XrayRunner.activeCredentials()
             if (port > 0) {
@@ -736,9 +749,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             prev.psiphonDeviceRegion != next.psiphonDeviceRegion ||
             prev.psiphonViaWarp != next.psiphonViaWarp ||
             prev.lanternPool != next.lanternPool ||
-            prev.lanternDnsRegion != next.lanternDnsRegion
+            prev.lanternDnsRegion != next.lanternDnsRegion ||
+            prev.xrayMode != next.xrayMode ||
+            prev.xrayYandexProxy != next.xrayYandexProxy ||
+            prev.rayUserMode != next.rayUserMode ||
+            prev.rayEngine != next.rayEngine ||
+            prev.rayProtection != next.rayProtection ||
+            prev.rayWarpTransport != next.rayWarpTransport ||
+            prev.rayBalancer != next.rayBalancer ||
+            prev.raySelectedNode != next.raySelectedNode ||
+            prev.rayCdnRotate != next.rayCdnRotate
         if (!modeSwitch && !runtimeChange) return
-        val managed = setOf("base", "tor", "dns")
+        val managed = setOf("base", "tor", "dns", "ray")
         if (modeSwitch && (prev.netMode !in managed || next.netMode !in managed)) return
         val app = getApplication<Application>()
         runCatching {
@@ -798,9 +820,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelTgRemote() = TgProxyRemote.cancel()
 
     fun setNetMode(mode: String) {
-        val target = if (mode == "xray") "base" else mode
+        val target = if (mode == "xray") "ray" else mode
         val prev = _cfg.value.settings
         val updated = store.updateSettings { it.copy(netMode = target) }
+        if (target == "ray") XrayScheduler.applyAutoUpdate(getApplication(), updated.settings.xrayAutoUpdate)
         val compatible = updated.profiles.filter { it.compatibleWithMode(target) }
         _cfg.value = if (target != "base" && compatible.isNotEmpty() &&
             compatible.none { it.id == updated.activeId }
@@ -823,24 +846,150 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun ensureXrayFresh(force: Boolean = false, blocking: Boolean = false, onDone: ((Boolean) -> Unit)? = null) {
         val settings = _cfg.value.settings
+        val wifi = BaseSmartPicker.isWifi(getApplication())
         val groups = xrayRefreshGroups(settings, activeOnly = blocking)
         XrayScheduler.ensureFresh(getApplication(), groups, settings.xrayYandexProxy, force, blocking, onDone)
     }
 
-    fun refreshXray(force: Boolean = true, onDone: (Boolean) -> Unit = {}) {
+    fun refreshXray(force: Boolean = true, onDone: (Boolean) -> Unit = {}) = refreshRay(force, onDone)
+
+    fun refreshRay(force: Boolean = true, onDone: (Boolean) -> Unit = {}) {
+        val app = getApplication<Application>()
         val settings = _cfg.value.settings
-        val groups = xrayRefreshGroups(settings, activeOnly = false)
-        XrayScheduler.refreshAsync(getApplication(), groups, settings.xrayYandexProxy) { result ->
-            onDone(result.updatedSources > 0)
+        val wifi = BaseSmartPicker.isWifi(app)
+        XrayScheduler.refreshRayAsync(app, settings, wifi, force = force) { outcome ->
+            applyRayState(outcome.result.cache, outcome.library)
+            onDone(outcome.result.updatedSources > 0)
         }
+    }
+
+    private fun applyRayState(cache: dev.framecraft.app.xray.XrayCache, library: RayLibrary) {
+        val app = getApplication<Application>()
+        _rayLibrary.value = library
+        _rayNodes.value = RayNodePool.available(cache, library, _cfg.value.settings, BaseSmartPicker.isWifi(app))
+    }
+
+    fun refreshRaySubscription(id: String, onDone: (Boolean) -> Unit = {}) {
+        val app = getApplication<Application>()
+        val settings = _cfg.value.settings
+        val wifi = BaseSmartPicker.isWifi(app)
+        XrayScheduler.refreshRayAsync(app, settings, wifi, force = false, onlySubscriptionId = id) { outcome ->
+            applyRayState(outcome.result.cache, outcome.library)
+            onDone(outcome.result.updatedSources > 0)
+        }
+    }
+
+    fun reloadRayLibrary() {
+        val app = getApplication<Application>()
+        val store = XrayStore(app)
+        val library = store.loadLibrary()
+        _rayLibrary.value = library
+        _rayNodes.value = RayNodePool.available(store.load(), library, _cfg.value.settings, BaseSmartPicker.isWifi(app))
+    }
+
+    private fun persistRayLibrary(library: RayLibrary) {
+        val app = getApplication<Application>()
+        val store = XrayStore(app)
+        store.saveLibrary(library)
+        val cache = RayLibrarySync.syncLibrary(store.load(), library)
+        store.save(cache)
+        applyRayState(cache, library)
+    }
+
+    fun addRaySubscription(
+        url: String,
+        name: String = "",
+        group: String = RayConfig.GROUP_AUTO,
+        onDone: (Boolean) -> Unit = {},
+    ) {
+        val trimmed = url.trim()
+        if (!RaySubscription.validUrl(trimmed)) {
+            _message.value = "Некорректная ссылка на подписку"
+            onDone(false)
+            return
+        }
+        val app = getApplication<Application>()
+        val store = XrayStore(app)
+        val host = RayConfig.hostOf(trimmed)
+        val sub = RaySubscription(
+            id = java.util.UUID.randomUUID().toString(),
+            name = name.trim().ifBlank { host.ifBlank { "Подписка" } }.take(80),
+            url = trimmed,
+            group = RayConfig.normalizeSubscriptionGroup(group),
+        )
+        val library = store.loadLibrary().upsertSubscription(sub)
+        persistRayLibrary(library)
+        _message.value = "Подписка добавлена"
+        refreshRaySubscription(sub.id) { ok ->
+            reloadRayLibrary()
+            _message.value = if (ok) "Подписка обновлена" else "Источник не отвечает"
+            onDone(ok)
+        }
+    }
+
+    fun removeRaySubscription(id: String) {
+        val library = XrayStore(getApplication()).loadLibrary().removeSubscription(id)
+        persistRayLibrary(library)
+    }
+
+    fun setRaySubscriptionEnabled(id: String, enabled: Boolean) {
+        val store = XrayStore(getApplication())
+        val library = store.loadLibrary()
+        val updated = library.copy(subscriptions = library.subscriptions.map { if (it.id == id) it.copy(enabled = enabled) else it })
+        persistRayLibrary(updated)
+    }
+
+    fun addRayKeys(raw: String, name: String = ""): Boolean {
+        val text = raw.trim()
+        if (text.isEmpty()) {
+            _message.value = "Пустой ключ"
+            return false
+        }
+        val parsed = runCatching { XrayLinks.parseSubscription(text) }.getOrNull().orEmpty()
+        if (parsed.isEmpty()) {
+            _message.value = "Ключ не распознан"
+            return false
+        }
+        val library = XrayStore(getApplication()).loadLibrary()
+        val existing = library.keys.size + 1
+        val key = RayKey(
+            id = java.util.UUID.randomUUID().toString(),
+            name = name.trim().ifBlank { parsed.first().name.ifBlank { "Ключ $existing" } }.take(80),
+            raw = text,
+            nodeCount = parsed.size,
+            addedAtMs = System.currentTimeMillis(),
+        )
+        persistRayLibrary(library.upsertKey(key))
+        _message.value = if (parsed.size == 1) "Ключ добавлен" else "Добавлено узлов: ${parsed.size}"
+        return true
+    }
+
+    fun removeRayKey(id: String) {
+        val library = XrayStore(getApplication()).loadLibrary().removeKey(id)
+        persistRayLibrary(library)
+    }
+
+    fun setRayKeyEnabled(id: String, enabled: Boolean) {
+        val library = XrayStore(getApplication()).loadLibrary()
+        val updated = library.copy(keys = library.keys.map { if (it.id == id) it.copy(enabled = enabled) else it })
+        persistRayLibrary(updated)
     }
 
     fun setXrayMode(mode: String) = updateSettings { it.copy(xrayMode = XrayCatalog.normalizeMode(mode)) }
     fun setXrayYandexProxy(enabled: Boolean) = updateSettings { it.copy(xrayYandexProxy = enabled) }
     fun setXrayAutoUpdate(enabled: Boolean) {
-        updateSettings { it.copy(xrayAutoUpdate = false) }
-        XrayScheduler.applyAutoUpdate(getApplication(), false)
+        updateSettings { it.copy(xrayAutoUpdate = enabled) }
+        val settings = _cfg.value.settings
+        val active = settings.xrayAutoUpdate && (settings.netMode == "ray" || settings.netMode == "xray")
+        XrayScheduler.applyAutoUpdate(getApplication(), active)
     }
+    fun setRayUserMode(mode: String) = updateSettings { it.copy(rayUserMode = RayConfig.normalizeUserMode(mode)) }
+    fun setRayEngine(engine: String) = updateSettings { it.copy(rayEngine = RayConfig.normalizeEngine(engine)) }
+    fun setRayProtection(protection: String) = updateSettings { it.copy(rayProtection = RayConfig.normalizeProtection(protection)) }
+    fun setRayWarpTransport(transport: String) = updateSettings { it.copy(rayWarpTransport = RayConfig.normalizeWarpTransport(transport)) }
+    fun setRayBalancer(balancer: String) = updateSettings { it.copy(rayBalancer = RayConfig.normalizeBalancer(balancer)) }
+    fun setRaySelectedNode(fingerprint: String) = updateSettings { it.copy(raySelectedNode = fingerprint.trim()) }
+    fun setRayCdnRotate(enabled: Boolean) = updateSettings { it.copy(rayCdnRotate = enabled) }
 
     fun setTorTransport(v: String) = updateSettings { it.copy(torTransport = v) }
     fun setTorBridges(v: String) = updateSettings { it.copy(torBridges = v) }

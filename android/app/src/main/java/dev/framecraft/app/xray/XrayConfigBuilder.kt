@@ -16,6 +16,8 @@ data class XrayGeneratedConfig(
 
 object XrayConfigBuilder {
     private const val PROXY_TAG = "proxy"
+    private const val CHAIN_TAG = "ray-chain"
+    private const val WARP_TAG = "ray-warp"
     private const val SELECTOR_INTERVAL_SEC = 60
     private const val EXPECTED = 3
     private const val ACTIVE_MARGIN = 5
@@ -65,6 +67,61 @@ object XrayConfigBuilder {
         return ServerSocket(0).use { it.localPort }
     }
 
+    private fun applyXrayChain(config: JSONObject) {
+        val stream = config.optJSONObject("streamSettings") ?: JSONObject().also { config.put("streamSettings", it) }
+        val sockopt = stream.optJSONObject("sockopt") ?: JSONObject().also { stream.put("sockopt", it) }
+        sockopt.put("dialerProxy", WARP_TAG)
+    }
+
+    private fun buildSelector(
+        memberTags: JSONArray,
+        probeUrl: String,
+        balancer: String,
+        chosenTag: String,
+    ): JSONObject {
+        return when (RayConfig.normalizeBalancer(balancer)) {
+            RayConfig.BALANCER_URLTEST -> JSONObject()
+                .put("type", "urltest")
+                .put("tag", PROXY_TAG)
+                .put("outbounds", memberTags)
+                .put("url", probeUrl)
+                .put("interval", "${SELECTOR_INTERVAL_SEC}s")
+                .put("tolerance", 50)
+            RayConfig.BALANCER_MANUAL -> {
+                val ordered = JSONArray()
+                ordered.put(chosenTag)
+                for (i in 0 until memberTags.length()) {
+                    val tag = memberTags.optString(i)
+                    if (tag.isNotEmpty() && tag != chosenTag) ordered.put(tag)
+                }
+                JSONObject()
+                    .put("type", "selector")
+                    .put("tag", PROXY_TAG)
+                    .put("outbounds", ordered)
+                    .put("default", chosenTag)
+            }
+            else -> {
+                val expected = minOf(EXPECTED, memberTags.length())
+                JSONObject()
+                    .put("type", "auto-selector")
+                    .put("tag", PROXY_TAG)
+                    .put("outbounds", memberTags)
+                    .put("url", probeUrl)
+                    .put("interval", "${SELECTOR_INTERVAL_SEC}s")
+                    .put("bench_interval", "${maxOf(SELECTOR_INTERVAL_SEC, (2 * memberTags.length()).coerceIn(600, 1800))}s")
+                    .put("watch_interval", "${minOf(15, SELECTOR_INTERVAL_SEC)}s")
+                    .put("active_size", expected + ACTIVE_MARGIN)
+                    .put("sampling", 10)
+                    .put("tolerance", 300)
+                    .put("expected", expected)
+                    .put("dial_retries", 2)
+                    .put("interrupt_exist_connections", true)
+                    .put("strategy", "latency")
+                    .put("passive", JSONObject().put("enabled", true).put("site_memory", "60m"))
+            }
+        }
+    }
+
     fun build(
         nodes: List<XrayNode>,
         probeUrl: String,
@@ -72,24 +129,36 @@ object XrayConfigBuilder {
         username: String,
         password: String,
         allocatePort: ((MutableSet<Int>, Int) -> Int)? = null,
+        options: RayBuildOptions = RayBuildOptions(),
     ): Result<XrayGeneratedConfig> = runCatching {
         require(nodes.isNotEmpty()) { "нет подходящих ключей" }
         require(socksPort in 1..65535) { "некорректный порт" }
+        val preferred = RayConfig.normalizeEngine(options.engine)
+        val converted = nodes.mapNotNull { node ->
+            if (preferred == RayConfig.ENGINE_AUTO) node else RayEngineConverter.convert(node, preferred)
+        }
+        require(converted.isNotEmpty()) { "нет ключей для выбранного движка" }
         val usedPorts = HashSet<Int>()
         val allocator = allocatePort ?: ::allocateBridgePort
         val singOutbounds = JSONArray()
         val memberTags = JSONArray()
+        val memberMeta = ArrayList<Triple<String, String, String>>()
         val xrayInbounds = JSONArray()
         val xrayOutbounds = JSONArray()
         val xrayRules = JSONArray()
         var xrayMembers = 0
-        selectNodes(nodes).forEachIndexed { index, node ->
+        var xrayChained = false
+        selectNodes(converted).forEachIndexed { index, node ->
             val config = runCatching { JSONObject(node.configJson) }.getOrNull() ?: return@forEachIndexed
             val tag = "node-$index"
             if (node.engine == XrayCatalog.ENGINE_XRAY) {
                 val bridgePort = allocator(usedPorts, socksPort)
                 val inboundTag = "xray-in-$index"
                 val outboundTag = "xray-out-$index"
+                if (options.chainPort > 0) {
+                    applyXrayChain(config)
+                    xrayChained = true
+                }
                 config.put("tag", outboundTag)
                 xrayOutbounds.put(config)
                 xrayInbounds.put(
@@ -117,33 +186,38 @@ object XrayConfigBuilder {
                 xrayMembers++
             } else {
                 sanitizeSingBoxOutbound(config)
+                if (options.chainPort > 0) config.put("detour", CHAIN_TAG)
                 config.put("tag", tag)
                 singOutbounds.put(config)
             }
             memberTags.put(tag)
+            memberMeta += Triple(node.fingerprint, node.originFingerprint, tag)
         }
         require(memberTags.length() > 0) { "нет корректных ключей" }
-        val expected = minOf(EXPECTED, memberTags.length())
-        val selector = JSONObject()
-            .put("type", "auto-selector")
-            .put("tag", PROXY_TAG)
-            .put("outbounds", memberTags)
-            .put("url", probeUrl)
-            .put("interval", "${SELECTOR_INTERVAL_SEC}s")
-            .put("bench_interval", "${maxOf(SELECTOR_INTERVAL_SEC, (2 * memberTags.length()).coerceIn(600, 1800))}s")
-            .put("watch_interval", "${minOf(15, SELECTOR_INTERVAL_SEC)}s")
-            .put("active_size", expected + ACTIVE_MARGIN)
-            .put("sampling", 10)
-            .put("tolerance", 300)
-            .put("expected", expected)
-            .put("dial_retries", 2)
-            .put("interrupt_exist_connections", true)
-            .put("strategy", "latency")
-            .put("passive", JSONObject().put("enabled", true).put("site_memory", "60m"))
+        val selectedTag = when (RayConfig.normalizeBalancer(options.balancer)) {
+            RayConfig.BALANCER_MANUAL -> {
+                val wanted = options.selectedFingerprint.trim()
+                memberMeta.firstOrNull { wanted.isNotEmpty() && it.first == wanted }?.third
+                    ?: memberMeta.firstOrNull { wanted.isNotEmpty() && it.second == wanted }?.third
+                    ?: memberTags.optString(0)
+            }
+            else -> memberTags.optString(0)
+        }
+        val selector = buildSelector(memberTags, probeUrl, options.balancer, selectedTag)
         val outbounds = JSONArray()
             .put(selector)
             .put(JSONObject().put("type", "direct").put("tag", "direct"))
         for (i in 0 until singOutbounds.length()) outbounds.put(singOutbounds.get(i))
+        if (options.chainPort > 0) {
+            outbounds.put(
+                JSONObject()
+                    .put("type", "socks")
+                    .put("tag", CHAIN_TAG)
+                    .put("server", "127.0.0.1")
+                    .put("server_port", options.chainPort)
+                    .put("version", "5"),
+            )
+        }
         val inbound = JSONObject()
             .put("type", "socks")
             .put("tag", "proxy-in")
@@ -181,6 +255,25 @@ object XrayConfigBuilder {
             .put("outbounds", outbounds)
             .put("dns", dns)
             .put("route", route)
+        if (xrayChained) {
+            xrayOutbounds.put(
+                JSONObject()
+                    .put("tag", WARP_TAG)
+                    .put("protocol", "socks")
+                    .put(
+                        "settings",
+                        JSONObject().put(
+                            "servers",
+                            JSONArray().put(
+                                JSONObject()
+                                    .put("address", "127.0.0.1")
+                                    .put("port", options.chainPort)
+                                    .put("users", JSONArray().put(JSONObject().put("user", "").put("pass", ""))),
+                            ),
+                        ),
+                    ),
+            )
+        }
         val xrayJson = if (xrayOutbounds.length() > 0) {
             JSONObject()
                 .put("log", JSONObject().put("loglevel", "warning").put("access", "none"))

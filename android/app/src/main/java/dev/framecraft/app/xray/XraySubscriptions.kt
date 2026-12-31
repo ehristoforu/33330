@@ -30,7 +30,7 @@ object HttpXrayFetcher : XrayFetcher {
     override fun fetch(url: String): XrayFetchResult? = runCatching {
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "FrameCraft/Xray")
+            .header("User-Agent", "FrameCraft/Ray")
             .header("Accept", "*/*")
             .build()
         client.newCall(request).execute().use { response ->
@@ -165,7 +165,7 @@ object XraySubscriptions {
                 mergedNodes.removeAll { it.source == attempt.sourceUrl && it.group == attempt.group }
                 for (node in attempt.nodes) {
                     val fp = XrayCache.fingerprint(node.engine, node.configJson)
-                    mergedNodes += XrayNode(attempt.sourceUrl, attempt.group, fp, node.protocol, node.engine, node.configJson)
+                    mergedNodes += XrayNode(attempt.sourceUrl, attempt.group, fp, node.protocol, node.engine, node.configJson, node.name)
                 }
                 states[key] = XraySourceState(
                     url = attempt.sourceUrl,

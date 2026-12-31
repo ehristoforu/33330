@@ -70,6 +70,23 @@ func printBalancer(instance *mobile.Instance) {
 		}
 		total += status.MembersTotal
 		alive += status.MembersAlive
+		members := status.Members()
+		if members == nil {
+			continue
+		}
+		for members.HasNext() {
+			member := members.Next()
+			if member == nil || member.Tag == "" {
+				continue
+			}
+			sel := 0
+			if member.Selected {
+				sel = 1
+			}
+			fmt.Printf("XRAY_MEMBER|tag=%s|state=%s|avg=%d|min=%d|max=%d|samples=%d|sel=%d|error=%s\n",
+				member.Tag, member.State, member.AverageMs, member.MinMs, member.MaxMs, member.Samples, sel,
+				strings.ReplaceAll(strings.ReplaceAll(member.LastError, "|", " "), "\n", " "))
+		}
 	}
 	fmt.Printf("XRAY_BALANCER|alive=%d|total=%d\n", alive, total)
 }

@@ -218,6 +218,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         appSettings = cfg.settings
         acquireLocks(cfg.settings)
         if (cfg.settings.tgProxySyncVpn) syncTgProxyOnVpnStart()
+        if (cfg.settings.netMode == "ray" || cfg.settings.netMode == "xray") {
+            startXray(cfg)
+            return
+        }
         if (cfg.settings.netMode == "tor") {
             val tp = torProfileFor(cfg)
             if (tp == null) {
@@ -2404,6 +2408,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 settings = cfg.settings,
                 wifiNetwork = BaseSmartPicker.isWifi(this),
                 forceRefresh = force,
+                masqueCallback = this,
                 onLog = { line -> CoreController.log("[ray] $line") },
                 onBalancer = { alive, total -> onXrayBalancer(alive, total) },
             ).getOrElse { error ->
@@ -2778,6 +2783,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             hevOn = false
             PsiphonSocksFront.stop()
             stopPsiphonWarp()
+            runCatching { dev.framecraft.app.connect.RayWarpBridge.stop() }
             stopDnsHttpProxy()
             runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             if (fd != null) {
@@ -3111,6 +3117,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun handleNetworkSettle(reason: String) {
         val s = currentSettings()
         if (!s.keepConnected) return
+        val rayMode = s.netMode == "ray" || s.netMode == "xray"
         val torMode = s.netMode == "tor" || torProfile?.carrier == "tor"
         if (torMode) {
             if (hevOn) {
@@ -3120,7 +3127,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             }
             return
         }
-        if (s.netMode == "xray") {
+        if (rayMode) {
             if (hevOn || xraySession != null) {
                 scheduleReconnect("сеть: $reason", fast = true)
             } else if (!reconnecting && reconnectThread?.isAlive != true) {

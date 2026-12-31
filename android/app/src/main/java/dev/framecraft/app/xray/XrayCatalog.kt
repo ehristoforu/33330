@@ -8,6 +8,7 @@ object XrayCatalog {
     const val MODE_LTE = "lte"
     const val GROUP_WIFI = "wifi"
     const val GROUP_LTE = "lte"
+    const val GROUP_CUSTOM = "custom"
     const val ENGINE_SINGBOX = "singbox"
     const val ENGINE_XRAY = "xray"
     const val YANDEX_PROXY_PREFIX = "https://translated.turbopages.org/proxy_u/en-ru.ru/"
@@ -50,7 +51,11 @@ object XrayCatalog {
         else -> if (wifiNetwork) GROUP_WIFI else GROUP_LTE
     }
 
-    fun groupLabel(group: String): String = if (group == GROUP_WIFI) "Wi-Fi" else "LTE"
+    fun groupLabel(group: String): String = when (group) {
+        GROUP_WIFI -> "Wi-Fi"
+        GROUP_CUSTOM -> "Свои"
+        else -> "LTE"
+    }
 
     fun urlsForGroup(group: String): List<String> = if (group == GROUP_WIFI) wifiUrls else lteUrls
 

@@ -74,7 +74,7 @@ object XrayStandardParsers {
             out.put("alter_id", obj.opt("aid")?.toString()?.toIntOrNull() ?: 0)
             if (tls != null) out.put("tls", tls)
             if (transport != null) out.put("transport", transport)
-            XrayParsedNode("vmess", XrayCatalog.ENGINE_SINGBOX, out.toString())
+            XrayParsedNode("vmess", XrayCatalog.ENGINE_SINGBOX, out.toString(), obj.optString("ps").trim())
         } else {
             val parts = XrayLinks.parse(link) ?: return null
             val port = if (parts.port > 0) parts.port else 443
@@ -89,7 +89,7 @@ object XrayStandardParsers {
             out.put("alter_id", parts.q("alterId").toIntOrNull() ?: 0)
             if (tls != null) out.put("tls", tls)
             if (tr != null) out.put("transport", tr)
-            XrayParsedNode("vmess", XrayCatalog.ENGINE_SINGBOX, out.toString())
+            XrayParsedNode("vmess", XrayCatalog.ENGINE_SINGBOX, out.toString(), parts.fragment.trim())
         }
     }
 
@@ -107,7 +107,7 @@ object XrayStandardParsers {
         out.put("password", password)
         out.put("tls", tls)
         if (tr != null) out.put("transport", tr)
-        XrayParsedNode("trojan", XrayCatalog.ENGINE_SINGBOX, out.toString())
+        XrayParsedNode("trojan", XrayCatalog.ENGINE_SINGBOX, out.toString(), parts.fragment.trim())
     }.getOrNull()
 
     fun parseShadowsocks(link: String): XrayParsedNode? = runCatching {
@@ -156,7 +156,7 @@ object XrayStandardParsers {
             out.put("plugin", pluginName)
             if (opts.isNotEmpty()) out.put("plugin_opts", opts)
         }
-        XrayParsedNode("shadowsocks", XrayCatalog.ENGINE_SINGBOX, out.toString())
+        XrayParsedNode("shadowsocks", XrayCatalog.ENGINE_SINGBOX, out.toString(), parts.fragment.trim())
     }.getOrNull()
 
     fun parseSocks(link: String): XrayParsedNode? = runCatching {
@@ -181,7 +181,7 @@ object XrayStandardParsers {
         out.put("version", "5")
         if (user.isNotEmpty()) out.put("username", user)
         if (pass.isNotEmpty()) out.put("password", pass)
-        XrayParsedNode("socks", XrayCatalog.ENGINE_SINGBOX, out.toString())
+        XrayParsedNode("socks", XrayCatalog.ENGINE_SINGBOX, out.toString(), parts.fragment.trim())
     }.getOrNull()
 
     fun parseHysteria(link: String): XrayParsedNode? = runCatching {
@@ -202,7 +202,7 @@ object XrayStandardParsers {
                 out.put("obfs", obfs)
             }
             out.put("tls", baseTls(parts))
-            XrayParsedNode("hysteria", XrayCatalog.ENGINE_SINGBOX, out.toString())
+            XrayParsedNode("hysteria", XrayCatalog.ENGINE_SINGBOX, out.toString(), parts.fragment.trim())
         } else {
             val password = parts.userInfo
             val out = outbound("hysteria2", parts.host, port)
@@ -225,7 +225,7 @@ object XrayStandardParsers {
             val hop = safeDuration(parts.q("hop_interval"))
             if (hop.isNotEmpty()) out.put("hop_interval", hop)
             out.put("tls", baseTls(parts))
-            XrayParsedNode("hysteria2", XrayCatalog.ENGINE_SINGBOX, out.toString())
+            XrayParsedNode("hysteria2", XrayCatalog.ENGINE_SINGBOX, out.toString(), parts.fragment.trim())
         }
     }.getOrNull()
 
@@ -244,7 +244,7 @@ object XrayStandardParsers {
         val relay = parts.q("udp_relay_mode").trim().lowercase()
         if (relay in tuicRelayModes) out.put("udp_relay_mode", relay)
         out.put("tls", baseTls(parts))
-        XrayParsedNode("tuic", XrayCatalog.ENGINE_SINGBOX, out.toString())
+        XrayParsedNode("tuic", XrayCatalog.ENGINE_SINGBOX, out.toString(), parts.fragment.trim())
     }.getOrNull()
 
     fun parseAnytls(link: String): XrayParsedNode? = runCatching {
@@ -255,7 +255,7 @@ object XrayStandardParsers {
         val out = outbound("anytls", parts.host, port)
         out.put("password", password)
         out.put("tls", baseTls(parts))
-        XrayParsedNode("anytls", XrayCatalog.ENGINE_SINGBOX, out.toString())
+        XrayParsedNode("anytls", XrayCatalog.ENGINE_SINGBOX, out.toString(), parts.fragment.trim())
     }.getOrNull()
 
     fun parseShadowTls(link: String): XrayParsedNode? = runCatching {
@@ -267,6 +267,6 @@ object XrayStandardParsers {
         out.put("version", (parts.q("version").toIntOrNull() ?: 3).coerceIn(1, 3))
         out.put("password", password)
         out.put("tls", baseTls(parts))
-        XrayParsedNode("shadowtls", XrayCatalog.ENGINE_SINGBOX, out.toString())
+        XrayParsedNode("shadowtls", XrayCatalog.ENGINE_SINGBOX, out.toString(), parts.fragment.trim())
     }.getOrNull()
 }
