@@ -15,6 +15,13 @@
 Закреплённые ревизии нативных модулей и их зависимости указаны в
 `native-carriers.lock.json`, `native/*.properties` и `native/scripts/`.
 
+Режим Ray использует собранное из qThrone (GPL-3.0) и Xray-core (MPL-2.0)
+ядро `libframecraft_xray.so` (исходники и патчи — `native/xray-core`,
+закреплённая ревизия — `native/nb4a.properties`) и outbound-формат sing-box
+(GPL-3.0). Разбор подписок и Clash YAML, конвертация между движками, пинг,
+балансировщики, защита WARP MASQUE/AWG и CDN-ротация реализованы в
+`android/app/src/main/java/dev/framecraft/app/xray` и `connect/RayWarpBridge.kt`.
+
 Режимы Psiphon и Lantern в Base используют:
 - `android/app/libs/psiphon.aar`, собранный из форка
   `shirokhorshid/psiphon-tunnel-core` (GPL-3.0; текст лицензии —
