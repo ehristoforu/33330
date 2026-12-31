@@ -111,6 +111,7 @@ object XrayStandardParsers {
     }.getOrNull()
 
     fun parseShadowsocks(link: String): XrayParsedNode? = runCatching {
+        val fragment = link.trim().substringAfter('#', "")
         var raw = link.trim().removePrefix("ss://").substringBefore('#')
         var query = ""
         val queryIdx = raw.indexOf('?')
@@ -156,7 +157,7 @@ object XrayStandardParsers {
             out.put("plugin", pluginName)
             if (opts.isNotEmpty()) out.put("plugin_opts", opts)
         }
-        XrayParsedNode("shadowsocks", XrayCatalog.ENGINE_SINGBOX, out.toString(), parts.fragment.trim())
+        XrayParsedNode("shadowsocks", XrayCatalog.ENGINE_SINGBOX, out.toString(), fragment.trim())
     }.getOrNull()
 
     fun parseSocks(link: String): XrayParsedNode? = runCatching {

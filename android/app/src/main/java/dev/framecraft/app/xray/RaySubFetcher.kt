@@ -141,7 +141,7 @@ object HttpXrayFetcher : XrayFetcher {
                 val keepBody = ""
                 return XrayFetchResult(
                     body = keepBody,
-                    intervalHours = XraySubMeta.parseIntervalHours(header(response, "profile-update-interval", "x-profile-update-interval")).takeIf { it > 0 } ?: 6,
+                    intervalHours = RaySubMeta.parseIntervalHours(header(response, "profile-update-interval", "x-profile-update-interval")).takeIf { it > 0 } ?: 6,
                     etag = header(response, "etag").ifBlank { request.etag },
                     lastModified = header(response, "last-modified").ifBlank { request.lastModified },
                     notModified = true,
@@ -164,7 +164,7 @@ object HttpXrayFetcher : XrayFetcher {
         val title = titleHeader.ifBlank { disposition }.ifBlank { headlines.title }.take(80)
         val userInfo = RaySubMeta.parseUserInfo(header(response, "subscription-userinfo")) ?: headlines.userInfo
         val intervalRaw = header(response, "profile-update-interval", "x-profile-update-interval")
-        val headerInterval = XraySubMeta.parseIntervalHours(intervalRaw)
+        val headerInterval = RaySubMeta.parseIntervalHours(intervalRaw)
         val interval = headerInterval.takeIf { it > 0 } ?: headlines.intervalHours
         val fragment = header(response, "fragment").ifBlank { headlines.fragment }
         val resultInterval = if (interval > 0) interval else 6

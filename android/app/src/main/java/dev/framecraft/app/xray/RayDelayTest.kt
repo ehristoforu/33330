@@ -174,7 +174,7 @@ object RayDelayTest {
         timeoutMs: Int = DEFAULT_TIMEOUT_MS,
     ): RayDelayResult {
         cleanupStale(context)
-        val started = runCatching { startCore(context, node, probeUrl, timeoutMs) }
+        val started = startCore(context, node, probeUrl, timeoutMs)
         val value = started.getOrNull()
         if (value != null) {
             val (launch, result) = value

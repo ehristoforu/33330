@@ -12,10 +12,10 @@ data class RayPingResult(
     val error: String = "",
 )
 
-object RayPing {
-    typealias Connector = (String, Int, Int) -> Int?
+typealias RayPingConnector = (String, Int, Int) -> Int?
 
-    private val defaultConnector: Connector = { host, port, timeoutMs ->
+object RayPing {
+    private val defaultConnector: RayPingConnector = { host, port, timeoutMs ->
         val started = System.nanoTime()
         runCatching {
             Socket().use { socket ->
@@ -28,7 +28,7 @@ object RayPing {
 
     fun endpoint(node: XrayNode): Pair<String, Int>? = RayCdn.serverAndPort(node)
 
-    fun ping(node: XrayNode, timeoutMs: Int = 4_000, connector: Connector = defaultConnector): RayPingResult {
+    fun ping(node: XrayNode, timeoutMs: Int = 4_000, connector: RayPingConnector = defaultConnector): RayPingResult {
         val target = endpoint(node)
             ?: return RayPingResult(node.fingerprint, error = "нет адреса")
         val ms = connector(target.first, target.second, timeoutMs.coerceAtLeast(200))
@@ -43,7 +43,7 @@ object RayPing {
         nodes: List<XrayNode>,
         timeoutMs: Int = 4_000,
         concurrency: Int = 8,
-        connector: Connector = defaultConnector,
+        connector: RayPingConnector = defaultConnector,
     ): List<RayPingResult> {
         if (nodes.isEmpty()) return emptyList()
         val pool = Executors.newFixedThreadPool(concurrency.coerceIn(1, 16)) { runnable ->
