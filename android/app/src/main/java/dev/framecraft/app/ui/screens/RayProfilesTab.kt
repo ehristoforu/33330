@@ -33,8 +33,10 @@ import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.theme.AppShapes
 import androidx.compose.ui.platform.LocalContext
+import dev.framecraft.app.xray.RayBatchTest
 import dev.framecraft.app.xray.RayConfig
-import dev.framecraft.app.xray.RayDelayTest
+import dev.framecraft.app.xray.RayNodeCheck
+import dev.framecraft.app.xray.RayNodeCheckResult
 import dev.framecraft.app.xray.RayPing
 import dev.framecraft.app.xray.RayPingResult
 import dev.framecraft.app.xray.RaySubscription
@@ -44,7 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val MAX_VISIBLE_NODES = 80
-private const val MAX_REAL_TEST_NODES = 12
+private const val MAX_REAL_TEST_NODES = 15
 
 @Composable
 fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
@@ -61,6 +63,9 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
     var pings by remember { mutableStateOf<Map<String, RayPingResult>>(emptyMap()) }
     var editSub by remember { mutableStateOf<RaySubscription?>(null) }
     var query by remember { mutableStateOf("") }
+    var infoBusy by remember { mutableStateOf(false) }
+    var infoNode by remember { mutableStateOf("") }
+    var infoResult by remember { mutableStateOf<RayNodeCheckResult?>(null) }
     val manualBalancer = RayConfig.normalizeBalancer(settings.rayBalancer) == RayConfig.BALANCER_MANUAL
 
     LaunchedEffect(Unit) { vm.reloadRayLibrary() }
@@ -81,6 +86,19 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
         else filtered.sortedBy { pings[it.fingerprint]?.latencyMs ?: Int.MAX_VALUE }.take(MAX_VISIBLE_NODES)
     }
 
+    fun runInfo(node: XrayNode) {
+        if (infoBusy) return
+        infoBusy = true
+        infoNode = RayPing.nodeName(node)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                RayNodeCheck.check(context.applicationContext, node)
+            }
+            infoBusy = false
+            infoResult = result
+        }
+    }
+
     fun runTest(mode: String) {
         if (testMode.isNotEmpty()) return
         val limit = if (mode == "real") MAX_REAL_TEST_NODES else MAX_VISIBLE_NODES
@@ -90,7 +108,7 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
         scope.launch {
             val results = withContext(Dispatchers.IO) {
                 if (mode == "real") {
-                    RayDelayTest.testAll(context.applicationContext, targets).map {
+                    RayBatchTest.testBatch(context.applicationContext, targets).map {
                         RayPingResult(it.fingerprint, latencyMs = it.latencyMs, error = it.error)
                     }
                 } else {
@@ -131,6 +149,7 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
         }
+        RayLibraryActions(vm = vm)
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Подписки", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
@@ -213,6 +232,7 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
             }
             Text(
                 when {
+                    infoBusy -> "Проверка $infoNode: задержка, выход, скорость…"
                     manualBalancer -> "Выберите узел для ручного балансировщика. Тест — реальный запрос через узел (до $MAX_REAL_TEST_NODES за раз)."
                     else -> "Активные узлы текущего режима. TCP — доступность сервера, Тест — реальный запрос через узел (до $MAX_REAL_TEST_NODES за раз)."
                 },
@@ -241,6 +261,7 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
                     selected = manualBalancer && rayNodeSelected(node, settings.raySelectedNode),
                     selectable = manualBalancer,
                     onClick = { vm.setRaySelectedNode(node.fingerprint) },
+                    onInfo = { runInfo(node) },
                 )
             }
             if (nodes.size > displayed.size) {
@@ -264,6 +285,9 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
             onDismiss = { showKey = false },
             onAdd = { raw -> vm.addRayKeys(raw, "") },
         )
+    }
+    infoResult?.let { result ->
+        RayNodeInfoDialog(infoNode, result) { infoResult = null }
     }
     editSub?.let { sub ->
         RaySubscriptionEditDialog(

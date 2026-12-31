@@ -170,16 +170,16 @@ object XrayConfigBuilder {
                 "users",
                 JSONArray().put(JSONObject().put("username", username).put("password", password)),
             )
+        val remoteDns = RayRouteRules.parseDns(options.remoteDns, "dns-proxy", PROXY_TAG)
+            ?: JSONObject()
+                .put("type", "https")
+                .put("tag", "dns-proxy")
+                .put("server", "1.1.1.1")
+                .put("detour", PROXY_TAG)
         val dns = JSONObject()
             .put("servers", JSONArray()
                 .put(JSONObject().put("type", "local").put("tag", "dns-direct"))
-                .put(
-                    JSONObject()
-                        .put("type", "https")
-                        .put("tag", "dns-proxy")
-                        .put("server", "1.1.1.1")
-                        .put("detour", PROXY_TAG),
-                ),
+                .put(remoteDns),
             )
             .put("final", "dns-proxy")
             .put("independent_cache", true)
@@ -187,6 +187,7 @@ object XrayConfigBuilder {
             .put(JSONObject().put("port", 53).put("action", "hijack-dns"))
             .put(JSONObject().put("protocol", "dns").put("action", "hijack-dns"))
             .put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
+        RayRouteRules.ruleObjects(options.routeRules).forEach { rules.put(it) }
         if (options.blockQuic) {
             rules.put(JSONObject().put("port", 443).put("network", "udp").put("action", "reject"))
         }

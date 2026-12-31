@@ -36,10 +36,19 @@ object RayWarpBridge {
     ): Result<Int> = runCatching {
         stop()
         val transport = RayConfig.normalizeWarpTransport(settings.rayWarpTransport)
-        if (transport == RayConfig.WARP_AWG) {
-            startAwg(context, settings)
-        } else {
-            startMasque(context, settings, masqueCallback)
+        when (transport) {
+            RayConfig.WARP_AWG -> startAwg(context, settings)
+            RayConfig.WARP_AUTO -> {
+                val masque = runCatching { startMasque(context, settings, masqueCallback) }
+                if (masque.isSuccess) {
+                    masque.getOrThrow()
+                } else {
+                    stop()
+                    CoreController.log("[ray-warp] MASQUE недоступен, переключение на AWG")
+                    startAwg(context, settings)
+                }
+            }
+            else -> startMasque(context, settings, masqueCallback)
         }
     }.onFailure { stop() }
 

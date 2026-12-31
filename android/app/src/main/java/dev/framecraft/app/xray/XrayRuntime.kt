@@ -106,6 +106,8 @@ object XrayRuntime {
             autoExpected = RayConfig.normalizeAutoExpected(settings.rayAutoExpected),
             autoToleranceMs = RayConfig.normalizeAutoTolerance(settings.rayAutoTolerance),
             autoIntervalSec = RayConfig.normalizeAutoInterval(settings.rayAutoIntervalSec),
+            remoteDns = settings.rayRemoteDns,
+            routeRules = settings.rayRouteRules,
         )
         return options
     }

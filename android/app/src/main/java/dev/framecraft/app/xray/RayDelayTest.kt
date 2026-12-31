@@ -59,7 +59,7 @@ object RayDelayTest {
 
     private fun nextPort(): Int = ServerSocket(0).use { it.localPort }
 
-    private fun cleanupStale(context: Context) {
+    internal fun cleanupStale(context: Context) {
         val parent = File(context.noBackupFilesDir, "xray")
         val cutoff = System.currentTimeMillis() - 10 * 60_000L
         parent.listFiles()?.forEach { dir ->

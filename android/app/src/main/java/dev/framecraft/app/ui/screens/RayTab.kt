@@ -157,6 +157,17 @@ fun RayTab(
             onNewHwid = { haptics.tick(); vm.regenerateRayHwid() },
         )
 
+        RayNetworkCard(
+            settings = s,
+            enabled = !running,
+            onInclude = { haptics.tick(); vm.setRayFilterInclude(it) },
+            onExclude = { haptics.tick(); vm.setRayFilterExclude(it) },
+            onProtocols = { haptics.tick(); vm.setRayFilterProtocols(it) },
+            onDropInsecure = { haptics.tick(); vm.setRayDropInsecure(it) },
+            onRemoteDns = { haptics.tick(); vm.setRayRemoteDns(it) },
+            onRouteRules = { haptics.tick(); vm.setRayRouteRules(it) },
+        )
+
         if (running) RayBalancerMembersCard(balancer)
 
         if (!manual) {

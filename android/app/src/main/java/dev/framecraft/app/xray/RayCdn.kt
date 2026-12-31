@@ -52,6 +52,9 @@ object RayCdn {
 
     private fun isIpv4(host: String): Boolean = ipv4ToLong(host) != null
 
+    private fun isDomainHost(host: String): Boolean =
+        host.isNotBlank() && host.contains('.') && host.any { it.isLetter() } && !host.any { it.isWhitespace() }
+
     internal data class CdnInfo(val host: String, val port: Int, val serverField: String)
 
     internal fun info(node: XrayNode): CdnInfo? {
@@ -60,7 +63,7 @@ object RayCdn {
             val type = obj.optString("type").lowercase()
             val server = obj.optString("server").trim()
             val port = obj.optInt("server_port", 0)
-            if (type.isBlank() || !isIpv4(server) || port !in cdnPorts) return null
+            if (type.isBlank() || (!isIpv4(server) && !isDomainHost(server)) || port !in cdnPorts) return null
             val host = singBoxHost(obj) ?: return null
             if (host.isBlank()) return null
             return CdnInfo(host, port, server)
@@ -72,7 +75,7 @@ object RayCdn {
         val host = xrayHost(stream, network) ?: return null
         if (host.isBlank()) return null
         val (server, port) = xrayServer(obj) ?: return null
-        if (!isIpv4(server) || port !in cdnPorts) return null
+        if ((!isIpv4(server) && !isDomainHost(server)) || port !in cdnPorts) return null
         return CdnInfo(host, port, server)
     }
 

@@ -216,6 +216,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addFromLink(raw: String, passphrase: String = ""): Boolean {
         if (isRayMode()) {
+            val trimmed = raw.trim()
+            if (trimmed.startsWith("{") && (trimmed.contains("\"subscriptions\"") || trimmed.contains("\"keys\""))) {
+                return importRayLibrary(trimmed)
+            }
             val subscription = RayConfig.normalizeFullUrl(raw)
             if (subscription.isNotEmpty()) {
                 addRaySubscription(subscription, "", RayConfig.GROUP_AUTO)
@@ -775,7 +779,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             prev.rayAutoIntervalSec != next.rayAutoIntervalSec ||
             prev.rayUserAgent != next.rayUserAgent ||
             prev.rayHwid != next.rayHwid ||
-            prev.rayHwidId != next.rayHwidId
+            prev.rayHwidId != next.rayHwidId ||
+            prev.rayFilterInclude != next.rayFilterInclude ||
+            prev.rayFilterExclude != next.rayFilterExclude ||
+            prev.rayFilterProtocols != next.rayFilterProtocols ||
+            prev.rayDropInsecure != next.rayDropInsecure ||
+            prev.rayRemoteDns != next.rayRemoteDns ||
+            prev.rayRouteRules != next.rayRouteRules
         if (!modeSwitch && !runtimeChange) return
         val managed = setOf("base", "tor", "dns", "ray")
         if (modeSwitch && (prev.netMode !in managed || next.netMode !in managed)) return
@@ -902,6 +912,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val library = store.loadLibrary()
         _rayLibrary.value = library
         _rayNodes.value = RayNodePool.available(store.load(), library, _cfg.value.settings, BaseSmartPicker.isWifi(app))
+    }
+
+    fun exportRayLibrary(): String =
+        runCatching { XrayStore(getApplication()).loadLibrary().toJson().toString(2) }.getOrDefault("{}")
+
+    fun importRayLibrary(raw: String): Boolean {
+        val obj = runCatching { org.json.JSONObject(raw.trim()) }.getOrNull()
+        if (obj == null || (!obj.has("subscriptions") && !obj.has("keys"))) {
+            _message.value = "Некорректный JSON библиотеки Ray"
+            return false
+        }
+        val incoming = RayLibrary.fromJson(obj)
+        if (incoming.subscriptions.isEmpty() && incoming.keys.isEmpty()) {
+            _message.value = "В библиотеке нет подписок или ключей"
+            return false
+        }
+        val store = XrayStore(getApplication())
+        val current = store.loadLibrary()
+        val subUrls = incoming.subscriptions.map { it.url }.toSet()
+        val subs = current.subscriptions.filterNot { it.url in subUrls || incoming.subscriptions.any { inc -> inc.id == it.id } } + incoming.subscriptions
+        val keys = current.keys.filterNot { k -> incoming.keys.any { it.id == k.id } } + incoming.keys
+        persistRayLibrary(current.copy(subscriptions = subs, keys = keys))
+        _message.value = "Импортировано: подписок ${incoming.subscriptions.size}, ключей ${incoming.keys.size}"
+        return true
     }
 
     private fun persistRayLibrary(library: RayLibrary) {
@@ -1040,6 +1074,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun setRayHwidId(raw: String) = updateSettings { it.copy(rayHwidId = raw.trim().take(256)) }
     fun regenerateRayHwid() = updateSettings { it.copy(rayHwidId = RaySubMeta.randomHwid()) }
+    fun setRayFilterInclude(raw: String) = updateSettings { it.copy(rayFilterInclude = raw.trim().take(2048)) }
+    fun setRayFilterExclude(raw: String) = updateSettings { it.copy(rayFilterExclude = raw.trim().take(2048)) }
+    fun setRayFilterProtocols(raw: String) = updateSettings { it.copy(rayFilterProtocols = raw.trim().take(512)) }
+    fun setRayDropInsecure(enabled: Boolean) = updateSettings { it.copy(rayDropInsecure = enabled) }
+    fun setRayRemoteDns(raw: String) = updateSettings { it.copy(rayRemoteDns = raw.trim().take(256)) }
+    fun setRayRouteRules(raw: String) = updateSettings { it.copy(rayRouteRules = raw.trim().take(8192)) }
 
     fun setTorTransport(v: String) = updateSettings { it.copy(torTransport = v) }
     fun setTorBridges(v: String) = updateSettings { it.copy(torBridges = v) }

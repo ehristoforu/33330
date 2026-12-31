@@ -317,6 +317,12 @@ data class AppSettings(
     val rayUserAgent: String = "",
     val rayHwid: Boolean = false,
     val rayHwidId: String = "",
+    val rayFilterInclude: String = "",
+    val rayFilterExclude: String = "",
+    val rayFilterProtocols: String = "",
+    val rayDropInsecure: Boolean = false,
+    val rayRemoteDns: String = "https://1.1.1.1/dns-query",
+    val rayRouteRules: String = "",
     val torTransport: String = "",
     val torBridges: String = "",
     val torAutoRepos: List<String> = emptyList(),
@@ -601,6 +607,12 @@ data class AppConfig(
             put("rayUserAgent", settings.rayUserAgent)
             put("rayHwid", settings.rayHwid)
             put("rayHwidId", settings.rayHwidId)
+            put("rayFilterInclude", settings.rayFilterInclude)
+            put("rayFilterExclude", settings.rayFilterExclude)
+            put("rayFilterProtocols", settings.rayFilterProtocols)
+            put("rayDropInsecure", settings.rayDropInsecure)
+            put("rayRemoteDns", settings.rayRemoteDns)
+            put("rayRouteRules", settings.rayRouteRules)
             put("torTransport", settings.torTransport)
             put("torBridges", settings.torBridges)
             put("torAutoRepos", JSONArray(settings.torAutoRepos))
@@ -878,6 +890,12 @@ data class AppConfig(
                     rayUserAgent = s.optString("rayUserAgent", "").trim().take(256),
                     rayHwid = s.optBoolean("rayHwid", false),
                     rayHwidId = s.optString("rayHwidId", "").trim().take(256),
+                    rayFilterInclude = s.optString("rayFilterInclude", "").trim().take(2048),
+                    rayFilterExclude = s.optString("rayFilterExclude", "").trim().take(2048),
+                    rayFilterProtocols = s.optString("rayFilterProtocols", "").trim().take(512),
+                    rayDropInsecure = s.optBoolean("rayDropInsecure", false),
+                    rayRemoteDns = s.optString("rayRemoteDns", "https://1.1.1.1/dns-query").trim().take(256),
+                    rayRouteRules = s.optString("rayRouteRules", "").trim().take(8192),
                     torTransport = s.optString("torTransport"),
                     torBridges = legacyBridges,
                     torAutoRepos = s.optJSONArray("torAutoRepos")?.let { a ->

@@ -67,7 +67,7 @@ object HttpXrayFetcher : XrayFetcher {
             val outcome = runCatching { execute(prepared, request) }
             if (outcome.isSuccess) {
                 val result = outcome.getOrNull()
-                if (result != null) return result
+                if (result != null) return improveWithFallbackUa(prepared, request, result)
             } else if (outcome.exceptionOrNull() is FatalFetch) {
                 return null
             }
@@ -76,6 +76,21 @@ object HttpXrayFetcher : XrayFetcher {
     }
 
     private class FatalFetch : RuntimeException()
+
+    private val fallbackUas = listOf("Happ/3.6.0", "mihomo/1.19.12", "v2rayNG/1.10.16")
+
+    private fun parsedCount(result: XrayFetchResult): Int =
+        runCatching { XrayLinks.parseSubscription(result.body).size }.getOrDefault(0)
+
+    private fun improveWithFallbackUa(prepared: PreparedUrl, request: XrayFetchRequest, first: XrayFetchResult): XrayFetchResult {
+        if (first.notModified || request.userAgent.isNotBlank() || parsedCount(first) > 0) return first
+        for (ua in fallbackUas) {
+            val outcome = runCatching { execute(prepared, request.copy(userAgent = ua)) }
+            val result = outcome.getOrNull() ?: continue
+            if (parsedCount(result) > 0) return result
+        }
+        return first
+    }
 
     private data class PreparedUrl(val url: String, val authorization: String?)
 

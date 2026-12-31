@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +21,7 @@ import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.xray.RayConfig
 import dev.framecraft.app.xray.RayPing
+import dev.framecraft.app.xray.RayNodeCheckResult
 import dev.framecraft.app.xray.RayPingResult
 import dev.framecraft.app.xray.RaySubMeta
 import dev.framecraft.app.xray.RaySubscription
@@ -100,6 +103,7 @@ internal fun RayNodeRow(
     selected: Boolean,
     selectable: Boolean,
     onClick: () -> Unit,
+    onInfo: (() -> Unit)? = null,
 ) {
     val endpoint = RayPing.endpoint(node)
     val pingText = when {
@@ -157,6 +161,39 @@ internal fun RayNodeRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (onInfo != null) {
+                TextButton(onClick = onInfo) {
+                    Text("Инфо", style = MaterialTheme.typography.labelSmall)
+                }
+            }
         }
     }
+}
+
+@Composable
+internal fun RayNodeInfoDialog(nodeName: String, result: RayNodeCheckResult, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Проверка узла") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(nodeName, style = MaterialTheme.typography.bodySmall)
+                if (result.error.isNotBlank()) {
+                    Text(result.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                } else {
+                    if (result.latencyMs != null) Text("Задержка: ${result.latencyMs} мс", style = MaterialTheme.typography.bodySmall)
+                    if (result.exitIp.isNotBlank()) {
+                        val loc = if (result.country.isNotBlank()) " (${result.country})" else ""
+                        Text("Выход: ${result.exitIp}$loc", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (result.downloadMbps > 0.0) {
+                        Text("Загрузка: ${"%.1f".format(result.downloadMbps)} Мбит/с", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Закрыть") }
+        },
+    )
 }

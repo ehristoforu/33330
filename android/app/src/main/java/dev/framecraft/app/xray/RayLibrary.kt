@@ -12,6 +12,7 @@ object RayConfig {
     const val PROTECT_NONE = "none"
     const val PROTECT_WARP = "warp"
     const val PROTECT_CDN = "cdn"
+    const val WARP_AUTO = "auto"
     const val WARP_MASQUE = "masque"
     const val WARP_AWG = "awg"
     const val BALANCER_AUTO = "auto"
@@ -49,10 +50,17 @@ object RayConfig {
         else -> "Без защиты"
     }
 
-    fun normalizeWarpTransport(raw: String): String =
-        if (raw.trim().lowercase() == WARP_AWG) WARP_AWG else WARP_MASQUE
+    fun normalizeWarpTransport(raw: String): String = when (raw.trim().lowercase()) {
+        WARP_AUTO -> WARP_AUTO
+        WARP_AWG, "amneziawg" -> WARP_AWG
+        else -> WARP_MASQUE
+    }
 
-    fun warpTransportLabel(raw: String): String = if (normalizeWarpTransport(raw) == WARP_AWG) "AWG" else "MASQUE"
+    fun warpTransportLabel(raw: String): String = when (normalizeWarpTransport(raw)) {
+        WARP_AUTO -> "Авто"
+        WARP_AWG -> "AWG"
+        else -> "MASQUE"
+    }
 
     fun normalizeBalancer(raw: String): String = when (raw.trim().lowercase()) {
         BALANCER_URLTEST, "fastest" -> BALANCER_URLTEST
@@ -107,6 +115,8 @@ data class RayBuildOptions(
     val autoExpected: Int = 3,
     val autoToleranceMs: Int = 300,
     val autoIntervalSec: Int = 60,
+    val remoteDns: String = "https://1.1.1.1/dns-query",
+    val routeRules: String = "",
 )
 
 data class RaySubscription(

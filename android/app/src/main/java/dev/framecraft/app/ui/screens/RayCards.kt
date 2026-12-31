@@ -112,6 +112,7 @@ internal fun RayControlCard(
         if (protection == RayConfig.PROTECT_WARP) {
             ChipRow(
                 options = listOf(
+                    RayConfig.WARP_AUTO to "Авто",
                     RayConfig.WARP_MASQUE to "MASQUE",
                     RayConfig.WARP_AWG to "AWG",
                 ),

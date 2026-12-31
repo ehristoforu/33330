@@ -32,12 +32,13 @@ object RayNodePool {
         val manual = RayConfig.normalizeUserMode(settings.rayUserMode) == RayConfig.USER_MANUAL
         if (manual) {
             val allowed = customAllowedSources(library, includeKeys = true, activeGroup = XrayCatalog.GROUP_CUSTOM)
-            return cache.nodesFor(XrayCatalog.GROUP_CUSTOM).filter { it.source in allowed }.distinctBy { it.fingerprint }
+            val manualNodes = cache.nodesFor(XrayCatalog.GROUP_CUSTOM).filter { it.source in allowed }.distinctBy { it.fingerprint }
+            return RayNodeFilter.apply(manualNodes, settings)
         }
         val builtin = cache.nodesFor(activeBuiltinGroup(settings, wifiNetwork))
         val allowed = customAllowedSources(library, includeKeys = false, activeGroup = activeBuiltinGroup(settings, wifiNetwork))
         val custom = cache.nodesFor(XrayCatalog.GROUP_CUSTOM).filter { it.source in allowed }
-        return (builtin + custom).distinctBy { it.fingerprint }
+        return RayNodeFilter.apply((builtin + custom).distinctBy { it.fingerprint }, settings)
     }
 
     fun dueSubscriptionIds(library: RayLibrary, nowMs: Long): Set<String> =

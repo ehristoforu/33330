@@ -39,8 +39,17 @@ class XrayStore(context: Context) {
 
     fun loadLibrary(): RayLibrary {
         if (!libraryFile.exists()) return RayLibrary()
-        return runCatching { RayLibrary.fromJson(JSONObject(libraryFile.readText(Charsets.UTF_8))) }
-            .getOrElse { RayLibrary() }
+        return runCatching {
+            val raw = libraryFile.readText(Charsets.UTF_8)
+            val obj = JSONObject(raw)
+            val source = if (obj.has("enc")) {
+                val plain = RayVault.decrypt(raw) ?: return RayLibrary()
+                JSONObject(plain)
+            } else {
+                obj
+            }
+            RayLibrary.fromJson(source)
+        }.getOrElse { RayLibrary() }
     }
 
     @Synchronized
@@ -48,8 +57,9 @@ class XrayStore(context: Context) {
         return runCatching {
             if (!dir.exists()) dir.mkdirs()
             val json = library.toJson().toString()
+            val payload = RayVault.encrypt(json) ?: json
             val temp = File(dir, "ray_library.json.tmp")
-            temp.writeText(json, Charsets.UTF_8)
+            temp.writeText(payload, Charsets.UTF_8)
             runCatching {
                 temp.setReadable(false, false)
                 temp.setWritable(false, false)
@@ -57,7 +67,7 @@ class XrayStore(context: Context) {
                 temp.setWritable(true, true)
             }
             if (!temp.renameTo(libraryFile)) {
-                libraryFile.writeText(json, Charsets.UTF_8)
+                libraryFile.writeText(payload, Charsets.UTF_8)
                 temp.delete()
             }
             true
