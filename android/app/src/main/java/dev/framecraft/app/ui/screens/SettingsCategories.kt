@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -258,6 +262,7 @@ private fun AccountRow(label: String, connected: Boolean, onLogin: () -> Unit, o
 internal fun InfoSettingsCategory() {
     val ctx = LocalContext.current
     val repoUrl = "https://github.com/${BuildConfig.REPO}"
+    var showLicenses by remember { mutableStateOf(false) }
     SettingsCard("О приложении") {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -284,4 +289,12 @@ internal fun InfoSettingsCategory() {
             modifier = Modifier.fillMaxWidth().height(44.dp),
         )
     }
+    SettingsCard("Документы") {
+        AppSecondaryButton(
+            text = "Лицензии открытого ПО",
+            onClick = { showLicenses = true },
+            modifier = Modifier.fillMaxWidth().height(44.dp),
+        )
+    }
+    if (showLicenses) LicensesDialog(onDismiss = { showLicenses = false })
 }
