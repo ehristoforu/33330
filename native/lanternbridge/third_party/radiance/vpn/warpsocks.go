@@ -40,8 +40,7 @@ func warpSocksEnabled() bool {
 }
 
 func cloneDialerOptions(options any) (any, O.DialerOptionsWrapper, bool) {
-	wrapper, ok := options.(O.DialerOptionsWrapper)
-	if !ok {
+	if _, ok := options.(O.DialerOptionsWrapper); !ok {
 		return options, nil, false
 	}
 	value := reflect.ValueOf(options)
