@@ -103,30 +103,33 @@ fun BaseModeCard(
             val rows = listOf(
                 listOf(BaseModeCatalog.BASE, BaseModeCatalog.AUTO, BaseModeCatalog.HYBRID),
                 listOf(BaseModeCatalog.AUTOWARP, BaseModeCatalog.MASQUE, BaseModeCatalog.AETHER),
-                listOf(BaseModeCatalog.PROTON, BaseModeCatalog.MOZILLA, BaseModeCatalog.PSIPHON),
-                listOf(BaseModeCatalog.LANTERN),
             )
             rows.forEach { row ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { key ->
-                        val selected = mode == key
-                        val label = BaseModeCatalog.label(key)
-                        if (row.size == 1) {
-                            ProtocolChip(
-                                label = label,
-                                selected = selected,
-                                enabled = !running,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { select(key) }
-                        } else {
-                            ProtocolChip(
-                                label = label,
-                                selected = selected,
-                                enabled = !running,
-                                modifier = Modifier.weight(1f),
-                            ) { select(key) }
-                        }
+                        ProtocolChip(
+                            label = BaseModeCatalog.label(key),
+                            selected = mode == key,
+                            enabled = !running,
+                            modifier = Modifier.weight(1f),
+                        ) { select(key) }
                     }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(
+                    BaseModeCatalog.PROTON,
+                    BaseModeCatalog.MOZILLA,
+                    BaseModeCatalog.PSIPHON,
+                    BaseModeCatalog.LANTERN,
+                ).forEach { key ->
+                    ProtocolChip(
+                        label = BaseModeCatalog.label(key),
+                        selected = mode == key,
+                        enabled = !running,
+                        dense = true,
+                        modifier = Modifier.weight(1f),
+                    ) { select(key) }
                 }
             }
         }

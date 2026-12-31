@@ -53,12 +53,6 @@ internal fun PsiphonAdvancedSection(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        SwitchRow(
-            title = "Через WARP (MASQUE)",
-            checked = settings.psiphonViaWarp,
-            enabled = enabled,
-            onChange = { value -> onSave { it.copy(psiphonViaWarp = value) } },
-        )
         OutlinedTextField(
             value = settings.psiphonUpstreamProxy,
             onValueChange = { value -> onSave { it.copy(psiphonUpstreamProxy = value.trim().take(253)) } },
@@ -69,7 +63,7 @@ internal fun PsiphonAdvancedSection(
         )
         Text(
             if (settings.psiphonViaWarp) {
-                "Psiphon подключается поверх WARP через MASQUE (HTTP/3, при недоступности HTTP/2). Трафик идёт по TCP, ручной SOCKS5-прокси не используется."
+                "При работе через WARP ручной SOCKS5-прокси не используется."
             } else {
                 "Свой SOCKS5-прокси ограничивает Psiphon TCP-протоколами. Для России по умолчанию используются российские DNS и DeviceRegion RU."
             },

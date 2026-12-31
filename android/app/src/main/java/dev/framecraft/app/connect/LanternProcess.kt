@@ -30,6 +30,7 @@ internal object LanternProcess {
         token: String,
         pool: String,
         locale: String,
+        warpSocksPort: Int = 0,
         onPort: (Int) -> Unit,
         onLine: (String, String) -> Unit,
     ): Process {
@@ -48,6 +49,17 @@ internal object LanternProcess {
         builder.environment()["LD_LIBRARY_PATH"] = context.applicationInfo.nativeLibraryDir
         builder.environment()["RADIANCE_POOL"] = pool
         builder.environment()["RADIANCE_LOG_LEVEL"] = "warn"
+        if (warpSocksPort > 0) {
+            val socks = "127.0.0.1:$warpSocksPort"
+            builder.environment()["FRAMECRAFT_WARP_SOCKS"] = socks
+            val proxy = "socks5://$socks"
+            builder.environment()["HTTP_PROXY"] = proxy
+            builder.environment()["HTTPS_PROXY"] = proxy
+            builder.environment()["ALL_PROXY"] = proxy
+            builder.environment()["http_proxy"] = proxy
+            builder.environment()["https_proxy"] = proxy
+            builder.environment()["all_proxy"] = proxy
+        }
         val started = builder.start()
         synchronized(processLock) {
             process = started

@@ -66,7 +66,6 @@ internal fun LanternModeSection(
             selectedServer != null -> selectedServer.let { LanternCatalog.serverLabel(it) }
             else -> "Сервер: $selectedTag"
         }
-        val poolLabel = LanternCatalog.pools.firstOrNull { it.key == LanternCatalog.normalizePool(settings.lanternPool) }?.label ?: "Мир"
         val dnsLabel = LanternCatalog.dnsRegions.firstOrNull { it.key == LanternCatalog.normalizeDnsRegion(settings.lanternDnsRegion) }?.label ?: "Россия"
         Text(
             serverText,
@@ -75,7 +74,8 @@ internal fun LanternModeSection(
             maxLines = 2,
         )
         Text(
-            "Пул: $poolLabel · DNS: $dnsLabel" + (if (snapshot != null) " · серверов ${snapshot.servers.size}" else ""),
+            (if (settings.lanternViaWarp) "WARP MASQUE · " else "") +
+                "DNS: $dnsLabel" + (if (snapshot != null) " · серверов ${snapshot.servers.size}" else ""),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
@@ -153,23 +153,20 @@ internal fun LanternModeSettings(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ModeSectionLabel("Пул серверов")
-        ChipRowPresets(
-            options = LanternCatalog.pools,
-            selected = LanternCatalog.normalizePool(settings.lanternPool),
+        SwitchRow(
+            title = "Через WARP (MASQUE)",
+            checked = settings.lanternViaWarp,
             enabled = enabled,
-        ) { key ->
-            vm.updateSettings { it.copy(lanternPool = key) }
-            scope.launch {
-                withContext(Dispatchers.IO) { LanternService.applyPool(ctx, key) }
-            }
-        }
-        Text(
-            "Пул применяется к движку при следующем подключении; переключение на лету очищает список серверов.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 3,
+            onChange = { value -> vm.updateSettings { it.copy(lanternViaWarp = value) } },
         )
+        if (settings.lanternViaWarp) {
+            Text(
+                "Lantern подключается через WARP MASQUE.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+            )
+        }
         ModeSectionLabel("DNS движка")
         ChipRowPresets(
             options = LanternCatalog.dnsRegions,
@@ -187,7 +184,7 @@ internal fun LanternModeSettings(
             )
         }
         Text(
-            "Россия → Yandex DNS, Международный → Quad9, Иран → AliDNS. Авто определяет регион по SIM и часовому поясу.",
+            "Россия → Yandex DNS, Международный → Quad9. Авто определяет регион по SIM и часовому поясу.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3,

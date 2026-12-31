@@ -87,6 +87,20 @@ internal fun PsiphonModeSettings(
             codes.map { code -> PresetOption(code, PsiphonRegions.label(code)) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SwitchRow(
+            title = "Через WARP (MASQUE)",
+            checked = settings.psiphonViaWarp,
+            enabled = enabled,
+            onChange = { value -> save { it.copy(psiphonViaWarp = value) } },
+        )
+        if (settings.psiphonViaWarp) {
+            Text(
+                "Psiphon подключается поверх WARP через MASQUE (HTTP/3, при недоступности HTTP/2).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+            )
+        }
         ModeSectionLabel("Режим подключения")
         ChipRowPresets(
             options = PsiphonCatalog.modes,

@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -513,6 +515,7 @@ func buildOptions(bOptions BoxOptions) (O.Options, string, error) {
 	// ga-ir entry kept dialing direct and timing out every 10s (field log
 	// 3.4.9: the errors ran the whole session).
 	detourRuleSetsThroughTunnel(opts.Route.RuleSet)
+	applyWarpSocks(&opts)
 
 	slog.Debug("Finished building options", "env", common.Env())
 
@@ -522,6 +525,56 @@ func buildOptions(bOptions BoxOptions) (O.Options, string, error) {
 	}
 
 	return opts, mode, nil
+}
+
+const warpSocksTag = "framecraft-warp"
+
+func applyWarpSocks(opts *O.Options) {
+	endpoint := strings.TrimSpace(os.Getenv("FRAMECRAFT_WARP_SOCKS"))
+	if endpoint == "" {
+		return
+	}
+	host, portText, err := net.SplitHostPort(endpoint)
+	if err != nil {
+		slog.Warn("invalid WARP SOCKS endpoint", "error", err)
+		return
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port <= 0 || port > 65535 {
+		slog.Warn("invalid WARP SOCKS port", "endpoint", endpoint)
+		return
+	}
+	for i := range opts.Outbounds {
+		tag := opts.Outbounds[i].Tag
+		if tag == "direct" || tag == "block" || tag == warpSocksTag {
+			continue
+		}
+		wrapper, ok := opts.Outbounds[i].Options.(O.DialerOptionsWrapper)
+		if !ok {
+			continue
+		}
+		dialer := wrapper.TakeDialerOptions()
+		dialer.Detour = warpSocksTag
+		wrapper.ReplaceDialerOptions(dialer)
+	}
+	for i := range opts.Endpoints {
+		wrapper, ok := opts.Endpoints[i].Options.(O.DialerOptionsWrapper)
+		if !ok {
+			continue
+		}
+		dialer := wrapper.TakeDialerOptions()
+		dialer.Detour = warpSocksTag
+		wrapper.ReplaceDialerOptions(dialer)
+	}
+	opts.Outbounds = append(opts.Outbounds, O.Outbound{
+		Type: C.TypeSOCKS,
+		Tag:  warpSocksTag,
+		Options: &O.SOCKSOutboundOptions{
+			ServerOptions: O.ServerOptions{Server: host, ServerPort: uint16(port)},
+			Version:       "5",
+		},
+	})
+	slog.Info("Routing Lantern outbounds through WARP SOCKS", "endpoint", endpoint)
 }
 
 // jsonRoundTrip marshals and unmarshals the options to let sing-box set defaults and validate it.

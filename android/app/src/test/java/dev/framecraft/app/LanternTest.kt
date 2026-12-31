@@ -17,14 +17,15 @@ class LanternTest {
     fun catalogNormalizesPoolDnsAndLocale() {
         assertEquals(BaseModeCatalog.LANTERN, BaseModeCatalog.normalize("radiance"))
         assertEquals("Lantern", BaseModeCatalog.label("lantern_vpn"))
-        assertEquals(LanternCatalog.POOL_IRAN, LanternCatalog.normalizePool(" IR "))
+        assertEquals(LanternCatalog.POOL_GLOBAL, LanternCatalog.normalizePool(" IR "))
         assertEquals(LanternCatalog.POOL_GLOBAL, LanternCatalog.normalizePool("other"))
         assertEquals(LanternCatalog.DNS_RUSSIA, LanternCatalog.normalizeDnsRegion("unknown"))
-        assertEquals("iran", LanternCatalog.normalizePoolTag("iran"))
+        assertEquals(LanternCatalog.DNS_RUSSIA, LanternCatalog.normalizeDnsRegion("iran"))
+        assertEquals("global", LanternCatalog.normalizePoolTag("iran"))
         assertEquals("global", LanternCatalog.normalizePoolTag("global"))
         assertEquals("ru-RU", LanternCatalog.localeFor("russia", "", "en-US", "US", "UTC"))
         assertEquals("en-US", LanternCatalog.localeFor("international", "", "ru-RU", "RU", "Europe/Moscow"))
-        assertEquals("fa-IR", LanternCatalog.localeFor("iran", "", "en-US", "US", "UTC"))
+        assertEquals("ru-RU", LanternCatalog.localeFor("iran", "", "en-US", "US", "UTC"))
         assertEquals("de-DE", LanternCatalog.localeFor("custom", "de-DE", "en-US", "US", "UTC"))
         assertEquals("ru-RU", LanternCatalog.localeFor("custom", "bad value", "en-US", "US", "UTC"))
         assertEquals("fa-IR", LanternCatalog.localeFor("auto", "", "en-US", "IR", "UTC"))
@@ -103,14 +104,16 @@ class LanternTest {
                 lanternDnsRegion = "custom",
                 lanternLocale = "fa-IR",
                 lanternServerTag = "tag-1",
+                lanternViaWarp = true,
             ),
         )
         val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString())).settings
         assertEquals("lantern", back.baseMode)
-        assertEquals("iran", back.lanternPool)
+        assertEquals(LanternCatalog.POOL_GLOBAL, back.lanternPool)
         assertEquals("custom", back.lanternDnsRegion)
         assertEquals("fa-IR", back.lanternLocale)
         assertEquals("tag-1", back.lanternServerTag)
+        assertTrue(back.lanternViaWarp)
         val cleaned = AppConfig.fromJson(
             JSONObject().put(
                 "settings",
@@ -119,8 +122,9 @@ class LanternTest {
             ),
         ).settings
         assertEquals("lantern", cleaned.baseMode)
-        assertEquals("iran", cleaned.lanternPool)
+        assertEquals(LanternCatalog.POOL_GLOBAL, cleaned.lanternPool)
         assertEquals("russia", cleaned.lanternDnsRegion)
+        assertFalse(cleaned.lanternViaWarp)
         assertEquals("", cleaned.lanternLocale)
     }
 }

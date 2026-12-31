@@ -376,6 +376,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun masqueActive(): Boolean = modeOn && (masqueSession || psiphonWarp)
 
     private fun stopPsiphonWarp() {
+        LanternEngine.warpSocksPort = 0
         if (!psiphonWarp) return
         psiphonWarp = false
         runCatching { PsiphonWarpBridge.stop() }
@@ -1121,6 +1122,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         lanternVerified = false
         thread(name = "framecraft-lantern", isDaemon = true) {
             val attempt = LanternEngine.armForStart()
+            var active = false
             try {
                 CoreController.markConnecting("Lantern", BaseModeCatalog.LANTERN, "lantern")
                 CoreController.beginPipeline(
@@ -1134,6 +1136,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (!LanternEngine.available(this)) error("Lantern: модуль не установлен")
                 val s = FrameCraftStore(this).load().settings
                 CoreController.updatePipeline(provider = PipelineStepState.OK)
+                if (s.lanternViaWarp) {
+                    val warpPort = PsiphonWarpBridge.start(this, s, this).getOrElse {
+                        error("Lantern WARP: ${it.message?.takeIf { m -> m.isNotBlank() } ?: "канал не поднялся"}")
+                    }
+                    psiphonWarp = true
+                    LanternEngine.warpSocksPort = warpPort
+                    CoreController.log("[lantern] канал WARP: MASQUE → SOCKS 127.0.0.1:$warpPort")
+                } else {
+                    LanternEngine.warpSocksPort = 0
+                }
                 CoreController.log("[lantern] запуск движка")
                 if (!LanternEngine.ensureSidecarForConnect(this, attempt)) {
                     if (!LanternEngine.isCurrent(attempt)) return@thread
@@ -1180,6 +1192,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 if (!LanternEngine.isCurrent(attempt) || baseStale(session)) return@thread
                 lanternDeaths = 0
+                active = true
                 modeOn = true
                 updateNotification("Lantern подключён")
                 CoreController.log("[mode] Lantern подключён · TUN движка")
@@ -1200,11 +1213,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     }
                     runCatching { LanternEngine.shutdown() }
                 }
+                stopPsiphonWarp()
                 if (!baseStale(session) && !stopping && !userStopped) {
                     fatal(if (message.startsWith("Lantern")) message else "Lantern: $message")
                 }
             } finally {
                 LanternEngine.attemptFinished(attempt)
+                if (!active) {
+                    stopPsiphonWarp()
+                    LanternEngine.warpSocksPort = 0
+                }
             }
         }
     }
@@ -1312,6 +1330,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             while (!stopping && modeOn && !baseStale(session)) {
                 if (!sleepQuietly(30_000L)) break
                 if (stopping || !modeOn || baseStale(session)) break
+                if (psiphonWarp) {
+                    val status = runCatching { org.json.JSONObject(WarpEngine.masqueStatusJson()) }.getOrNull()
+                    val phase = status?.optString("phase").orEmpty()
+                    val errCode = status?.optString("errorCode").orEmpty().let { if (it == "null") "" else it }
+                    if (!PsiphonWarpBridge.isRunning() || status == null || phase == "error" || errCode.isNotBlank()) {
+                        if (!stopping && !userStopped) fatal("Lantern: WARP-канал остановился")
+                        break
+                    }
+                }
                 if (!screenInteractive()) {
                     if (!LanternEngine.isSessionActive() && !LanternEngine.isRunning) {
                         if (!stopping && !userStopped) fatal("Lantern: туннель остановился")

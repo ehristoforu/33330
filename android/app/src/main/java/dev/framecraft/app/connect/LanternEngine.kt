@@ -24,6 +24,7 @@ object LanternEngine {
     @Volatile private var lastError = ""
     @Volatile private var tunnelAttemptActive = false
     @Volatile private var startedConfigKey = ""
+    @Volatile var warpSocksPort: Int = 0
     @Volatile var onHealthVerdict: ((String) -> Unit)? = null
 
     init {
@@ -122,7 +123,7 @@ object LanternEngine {
         val settings = LanternDefaults.settings(context)
         val pool = LanternCatalog.normalizePoolTag(settings.lanternPool)
         val locale = LanternDefaults.resolveLocale(context, settings)
-        return "$pool|$locale"
+        return "$pool|$locale|$warpSocksPort"
     }
 
     fun resetIdleSidecar() {
@@ -228,6 +229,7 @@ object LanternEngine {
                 token = token,
                 pool = pool,
                 locale = locale,
+                warpSocksPort = warpSocksPort,
                 onPort = { port -> LanternControl.socketPath = "127.0.0.1:$port" },
                 onLine = { line, lower -> handleLogLine(line, lower) },
             )
@@ -241,7 +243,7 @@ object LanternEngine {
             runCatching { if (!started.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) started.destroyForcibly() }
             return@synchronized false
         }
-        startedConfigKey = "$pool|$locale"
+        startedConfigKey = "$pool|$locale|$warpSocksPort"
         running.set(false)
         LanternIdleReaper.touch()
         CoreController.log("[$TAG] sidecar started · pool=$pool · DNS $locale")
@@ -312,6 +314,7 @@ object LanternEngine {
         LanternProcess.stop()
         LanternHealth.reset()
         onHealthVerdict = null
+        warpSocksPort = 0
     }
 
     fun stopTunnelKeepProcess() {

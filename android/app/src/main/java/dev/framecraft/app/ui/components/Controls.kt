@@ -131,6 +131,7 @@ fun ProtocolChip(
     isError: Boolean = false,
     dotColor: Color? = null,
     modifier: Modifier = Modifier,
+    dense: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -173,15 +174,20 @@ fun ProtocolChip(
             ),
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = if (dense) 4.dp else 10.dp, vertical = 9.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = if (dense) 12.sp else 13.sp,
+                    lineHeight = if (dense) 16.sp else 18.sp,
+                    letterSpacing = 0.sp,
+                ),
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (enabled) fg else fg.copy(alpha = 0.45f),
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
             if (dotColor != null) {

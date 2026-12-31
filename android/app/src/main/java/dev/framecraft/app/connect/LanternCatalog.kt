@@ -59,33 +59,22 @@ data class LanternSnapshot(
 
 object LanternCatalog {
     const val POOL_GLOBAL = "global"
-    const val POOL_IRAN = "iran"
 
     const val DNS_RUSSIA = "russia"
     const val DNS_INTERNATIONAL = "international"
-    const val DNS_IRAN = "iran"
     const val DNS_AUTO = "auto"
     const val DNS_CUSTOM = "custom"
 
     const val PROXY_PORT = 14986
 
-    val pools = listOf(
-        PresetOption(POOL_GLOBAL, "Мир"),
-        PresetOption(POOL_IRAN, "Иран"),
-    )
-
     val dnsRegions = listOf(
         PresetOption(DNS_RUSSIA, "Россия"),
         PresetOption(DNS_INTERNATIONAL, "Международный"),
-        PresetOption(DNS_IRAN, "Иран"),
         PresetOption(DNS_AUTO, "Авто"),
         PresetOption(DNS_CUSTOM, "Свой"),
     )
 
-    fun normalizePool(key: String): String {
-        val clean = key.trim().lowercase(Locale.ROOT)
-        return if (clean == POOL_IRAN || clean == "ir") POOL_IRAN else POOL_GLOBAL
-    }
+    fun normalizePool(key: String): String = POOL_GLOBAL
 
     fun normalizeDnsRegion(key: String): String {
         val clean = key.trim().lowercase(Locale.ROOT)
@@ -96,7 +85,6 @@ object LanternCatalog {
         when (normalizeDnsRegion(region)) {
             DNS_RUSSIA -> "ru-RU"
             DNS_INTERNATIONAL -> "en-US"
-            DNS_IRAN -> "fa-IR"
             DNS_CUSTOM -> custom.trim().takeIf { it.matches(Regex("[A-Za-z]{2,8}(-[A-Za-z0-9]{2,8})*")) } ?: "ru-RU"
             else -> {
                 val sim = simCountry.trim().uppercase(Locale.ROOT)
@@ -110,7 +98,7 @@ object LanternCatalog {
             }
         }
 
-    fun normalizePoolTag(pool: String): String = if (normalizePool(pool) == POOL_IRAN) "iran" else "global"
+    fun normalizePoolTag(pool: String): String = POOL_GLOBAL
 
     fun serverLabel(server: LanternServer): String {
         val place = listOf(server.country, server.city).filter { it.isNotBlank() }.joinToString(" · ")
