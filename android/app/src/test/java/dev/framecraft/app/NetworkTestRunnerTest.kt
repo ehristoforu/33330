@@ -22,8 +22,8 @@ class NetworkTestRunnerTest {
         assertEquals(BaseModeCatalog.BASE, NetworkTestRunner.recommendMode(true, false, false, false).first)
         assertEquals(BaseModeCatalog.AUTOWARP, NetworkTestRunner.recommendMode(false, true, false, false).first)
         assertEquals(BaseModeCatalog.MASQUE, NetworkTestRunner.recommendMode(false, false, true, false).first)
-        assertEquals(BaseModeCatalog.HYBRID, NetworkTestRunner.recommendMode(false, false, false, true).first)
-        assertEquals(BaseModeCatalog.AUTO, NetworkTestRunner.recommendMode(false, false, false, false).first)
+        assertEquals(BaseModeCatalog.PSIPHON, NetworkTestRunner.recommendMode(false, false, false, true).first)
+        assertEquals(BaseModeCatalog.PSIPHON, NetworkTestRunner.recommendMode(false, false, false, false).first)
         assertTrue(NetworkTestRunner.recommendMode(false, true, false, false).second.isNotBlank())
     }
 
