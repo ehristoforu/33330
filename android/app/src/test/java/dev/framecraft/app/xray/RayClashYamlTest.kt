@@ -105,4 +105,26 @@ proxies:
         assertEquals(5, nodes.size)
         assertTrue(nodes.all { it.protocol.isNotBlank() && it.configJson.isNotBlank() })
     }
+
+    @Test
+    fun extractsClashProxyProviderUrls() {
+        val body = """
+proxy-providers:
+  main:
+    type: http
+    url: "https://panel.example/sub"
+    path: ./main.yaml
+  second:
+    type: http
+    url: https://panel2.example/sub
+proxy-groups:
+  - name: g
+    type: select
+    proxies: []
+""".trimIndent()
+        assertEquals(
+            listOf("https://panel.example/sub", "https://panel2.example/sub"),
+            RayClashYaml.providerUrls(body),
+        )
+    }
 }

@@ -116,4 +116,61 @@ class RayConfigOptionsTest {
         )
         assertTrue(result.isFailure)
     }
+
+    @Test
+    fun blockQuicAndTlsFragmentOptions() {
+        val tlsNode = """{"type":"trojan","server":"a.example.com","server_port":443,"password":"pw","tls":{"enabled":true,"server_name":"a.example.com"}}"""
+        val result = XrayConfigBuilder.build(
+            listOf(node(tlsNode)),
+            "https://probe",
+            1080,
+            "u",
+            "p",
+            options = RayBuildOptions(tlsFragment = true, blockQuic = true),
+        ).getOrThrow()
+        val sing = JSONObject(result.singBoxJson)
+        val member = sing.getJSONArray("outbounds").getJSONObject(2)
+        assertEquals("record", member.getJSONObject("tls").getString("fragment"))
+        val rules = sing.getJSONObject("route").getJSONArray("rules")
+        val last = rules.getJSONObject(rules.length() - 1)
+        assertEquals("reject", last.getString("action"))
+        assertEquals(443, last.getInt("port"))
+        assertEquals("udp", last.getString("network"))
+    }
+
+    @Test
+    fun autoSelectorUsesConfiguredParameters() {
+        val nodes = listOf(node(singA), node(singB), node(singA.replace("a.example", "c.example")))
+        val result = XrayConfigBuilder.build(
+            nodes,
+            "https://probe",
+            1080,
+            "u",
+            "p",
+            options = RayBuildOptions(
+                balancer = RayConfig.BALANCER_AUTO,
+                autoExpected = 2,
+                autoToleranceMs = 700,
+                autoIntervalSec = 120,
+            ),
+        ).getOrThrow()
+        val selector = JSONObject(result.singBoxJson).getJSONArray("outbounds").getJSONObject(0)
+        assertEquals("auto-selector", selector.getString("type"))
+        assertEquals(2, selector.getInt("expected"))
+        assertEquals(700, selector.getInt("tolerance"))
+        assertEquals("120s", selector.getString("interval"))
+        assertEquals("15s", selector.getString("watch_interval"))
+    }
+
+    @Test
+    fun defaultsKeepBlockQuicOffAndOldSelectorValues() {
+        val result = XrayConfigBuilder.build(listOf(node(singA)), "https://probe", 1080, "u", "p").getOrThrow()
+        val sing = JSONObject(result.singBoxJson)
+        val rules = sing.getJSONObject("route").getJSONArray("rules")
+        assertEquals(3, rules.length())
+        val selector = sing.getJSONArray("outbounds").getJSONObject(0)
+        assertEquals(3, selector.getInt("expected"))
+        assertEquals(300, selector.getInt("tolerance"))
+        assertEquals("60s", selector.getString("interval"))
+    }
 }
