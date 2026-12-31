@@ -97,8 +97,8 @@ func (r *resolver) parseReply(data []byte, id uint16) ([]netip.Addr, uint32, boo
 	if header.ID != id {
 		return nil, 0, false, errors.New("DNS: несовпадение идентификатора")
 	}
-	if header.Rcode != dnsmessage.RCodeSuccess {
-		return nil, 0, false, fmt.Errorf("DNS: код ответа %s", header.Rcode)
+	if header.RCode != dnsmessage.RCodeSuccess {
+		return nil, 0, false, fmt.Errorf("DNS: код ответа %s", header.RCode)
 	}
 	if err := p.SkipAllQuestions(); err != nil {
 		return nil, 0, false, fmt.Errorf("DNS: вопросы: %w", err)
