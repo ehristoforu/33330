@@ -120,6 +120,12 @@ jobs:
         if: steps.lantern-sidecar-cache.outputs.cache-hit != 'true'
         run: ./scripts/build-lantern-android.sh
 
+      - name: Test Lantern WARP routing
+        working-directory: native/lanternbridge
+        run: |
+          go mod download
+          go test -tags=with_gvisor,with_quic,with_wireguard,with_utls,with_grpc ./third_party/radiance/vpn -run 'TestApplyWarpSocks|TestBuildOptionsWarpSocks' -count=1
+
       - name: Build native carriers from pinned sources
         id: native-carriers
         if: steps.native-carriers-cache.outputs.cache-hit != 'true'

@@ -58,3 +58,42 @@ func TestApplyWarpSocksNoEnvIsNoop(t *testing.T) {
 		t.Fatalf("unexpected mutation: %#v", opts.Outbounds)
 	}
 }
+
+func TestBuildOptionsWarpSocksSurvivesRoundTrip(t *testing.T) {
+	t.Setenv("FRAMECRAFT_WARP_SOCKS", "127.0.0.1:1080")
+	cfg := testConfig(t)
+	opts, _, err := buildOptions(BoxOptions{BasePath: t.TempDir(), Options: cfg.Options})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warp *O.Outbound
+	for i := range opts.Outbounds {
+		if opts.Outbounds[i].Tag == warpSocksTag {
+			warp = &opts.Outbounds[i]
+			break
+		}
+	}
+	if warp == nil {
+		tags := make([]string, 0, len(opts.Outbounds))
+		for _, o := range opts.Outbounds {
+			tags = append(tags, o.Tag)
+		}
+		t.Fatalf("warp outbound missing after buildOptions; tags=%v", tags)
+	}
+	socks, ok := warp.Options.(*O.SOCKSOutboundOptions)
+	if !ok || socks.Server != "127.0.0.1" || socks.ServerPort != 1080 {
+		t.Fatalf("unexpected warp options: %#v", warp.Options)
+	}
+	for _, o := range opts.Outbounds {
+		if o.Tag == "direct" || o.Tag == "block" || o.Tag == warpSocksTag {
+			continue
+		}
+		wrapper, ok := o.Options.(O.DialerOptionsWrapper)
+		if !ok {
+			continue
+		}
+		if detour := wrapper.TakeDialerOptions().Detour; detour != warpSocksTag {
+			t.Fatalf("outbound %q detour = %q, want %q", o.Tag, detour, warpSocksTag)
+		}
+	}
+}
