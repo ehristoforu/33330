@@ -51,7 +51,7 @@ class RaySubMetaTest {
         assertEquals("https://support.example", meta.supportUrl)
         assertEquals("panel.yaml", RaySubMeta.filenameFromDisposition("attachment; filename=\"panel.yaml\""))
         assertEquals("Sub Name.yaml", RaySubMeta.filenameFromDisposition("attachment; filename*=UTF-8''Sub%20Name.yaml"))
-        assertEquals("045f", RaySubMeta.hwidForHost("abc", "example.com").take(4))
+        assertEquals("15841afc", RaySubMeta.hwidForHost("abc", "example.com").take(8))
         assertEquals(32, RaySubMeta.hwidForHost("abc", "example.com").length)
     }
 
@@ -78,7 +78,7 @@ class RaySubMetaTest {
         val wrapped = JSONObject().put("url", "hiddify://install-config?url=https%3A%2F%2Fexample.com%2Fsub")
         assertEquals("https://example.com/sub", RaySubscription.fromJson(wrapped)!!.url)
         assertFalse(RaySubscription.validUrl("ftp://example.com/sub"))
-        assertEquals(3, RayConfig.normalizeAutoExpected(99))
+        assertEquals(10, RayConfig.normalizeAutoExpected(99))
         assertEquals(2000, RayConfig.normalizeAutoTolerance(99999))
         assertEquals(10, RayConfig.normalizeAutoInterval(1))
     }

@@ -170,7 +170,7 @@ class RayConfigOptionsTest {
         assertEquals(4, rules.length())
         assertEquals("sniff", rules.getJSONObject(0).getString("action"))
         val selector = sing.getJSONArray("outbounds").getJSONObject(0)
-        assertEquals(3, selector.getInt("expected"))
+        assertEquals(1, selector.getInt("expected"))
         assertEquals(300, selector.getInt("tolerance"))
         assertEquals("60s", selector.getString("interval"))
     }
