@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
+import dev.framecraft.app.data.DomainRuleError
+import dev.framecraft.app.data.DomainRuleOutcome
 import dev.framecraft.app.data.RoutingPreset
 import dev.framecraft.app.data.RoutingPresets
 import dev.framecraft.app.data.SplitTunnel
@@ -198,11 +200,12 @@ fun ExceptionsTab(vm: AppViewModel) {
                     onValue = { newDomain = it },
                     placeholder = "example.ru или .ru",
                     onAdd = {
-                        val clean = RoutingPresets.normalizeDomain(newDomain)
-                        if (clean == null) {
-                            vm.notify("Некорректный домен")
-                        } else if (clean !in domains) {
-                            persist(routing.copy(domains = domains + clean))
+                        val outcome = RoutingPresets.addDomain(domains, newDomain)
+                        val added = outcome.domain
+                        if (added != null) {
+                            persist(routing.copy(domains = domains + added))
+                        } else {
+                            vm.notify(domainRuleMessage(outcome))
                         }
                         newDomain = ""
                     },
@@ -237,4 +240,12 @@ fun ExceptionsTab(vm: AppViewModel) {
             }
         }
     }
+}
+
+private fun domainRuleMessage(outcome: DomainRuleOutcome): String = when (outcome.error) {
+    DomainRuleError.INVALID -> "Некорректный домен"
+    DomainRuleError.DUPLICATE -> "Домен уже добавлен"
+    DomainRuleError.CONFLICT -> "Домен уже охвачен правилом: ${outcome.existing.orEmpty()}"
+    DomainRuleError.LIMIT -> "Лимит доменов: ${RoutingPresets.MAX_DOMAIN_RULES}"
+    null -> "Домен не добавлен"
 }

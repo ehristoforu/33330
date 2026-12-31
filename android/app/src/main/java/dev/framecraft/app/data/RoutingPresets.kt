@@ -11,7 +11,17 @@ data class RoutingPreset(
     val cidrs: List<String> = emptyList(),
 )
 
+enum class DomainRuleError { INVALID, DUPLICATE, CONFLICT, LIMIT }
+
+data class DomainRuleOutcome(
+    val domain: String? = null,
+    val error: DomainRuleError? = null,
+    val existing: String? = null,
+)
+
 object RoutingPresets {
+    const val MAX_DOMAIN_RULES = 256
+
     private val ruTlds = setOf(".ru", ".su", ".xn--p1ai")
 
     val bankPackages = RoutingPresetPackages.items
@@ -88,12 +98,56 @@ object RoutingPresets {
     fun byId(id: String): RoutingPreset? = presets.firstOrNull { it.id == id }
 
     fun normalizeDomain(raw: String): String? {
-        val trimmed = raw.trim().lowercase().removePrefix("*.").trimEnd('.')
+        var value = raw.trim().lowercase()
+        value = when {
+            value.startsWith("https://") -> value.removePrefix("https://")
+            value.startsWith("http://") -> value.removePrefix("http://")
+            else -> value
+        }
+        val pathAt = value.indexOfAny(charArrayOf('/', '?', '#'))
+        if (pathAt >= 0) value = value.substring(0, pathAt)
+        var trimmed = value.removePrefix("*.").trimEnd('.')
         val suffix = trimmed.startsWith(".")
-        val s = trimmed.removePrefix(".")
+        var s = trimmed.removePrefix(".")
+        val colonAt = s.indexOf(':')
+        if (colonAt >= 0) {
+            val port = s.substring(colonAt + 1).toIntOrNull()
+            if (port == null || port !in 1..65535) return null
+            s = s.substring(0, colonAt)
+        }
         if (s.isEmpty() || s.contains(' ') || s.contains('/') || s.contains(':')) return null
         if (!s.contains('.') && s != "рф" && s != "xn--p1ai" && !suffix) return null
         return if (suffix) ".$s" else s
+    }
+
+    fun addDomain(existing: List<String>, raw: String): DomainRuleOutcome {
+        val clean = normalizeDomain(raw) ?: return DomainRuleOutcome(error = DomainRuleError.INVALID)
+        val canonical = asciiDomain(clean) ?: return DomainRuleOutcome(error = DomainRuleError.INVALID)
+        if (existing.any { asciiDomain(normalizeDomain(it) ?: return@any false) == canonical }) {
+            return DomainRuleOutcome(error = DomainRuleError.DUPLICATE)
+        }
+        var overlap: String? = null
+        for (rule in existing) {
+            val other = asciiDomain(normalizeDomain(rule) ?: continue) ?: continue
+            if (overlapsDomain(canonical, other)) {
+                overlap = rule
+                break
+            }
+        }
+        if (overlap != null) {
+            return DomainRuleOutcome(error = DomainRuleError.CONFLICT, existing = overlap)
+        }
+        if (existing.size >= MAX_DOMAIN_RULES) {
+            return DomainRuleOutcome(error = DomainRuleError.LIMIT)
+        }
+        return DomainRuleOutcome(domain = clean)
+    }
+
+    private fun overlapsDomain(first: String, second: String): Boolean {
+        val a = first.removePrefix(".").lowercase()
+        val b = second.removePrefix(".").lowercase()
+        if (a.isEmpty() || b.isEmpty()) return false
+        return a == b || a.endsWith(".$b") || b.endsWith(".$a")
     }
 
     fun asciiDomain(raw: String): String? {
