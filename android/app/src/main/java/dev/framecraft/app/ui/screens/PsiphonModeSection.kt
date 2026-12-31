@@ -45,6 +45,7 @@ internal fun PsiphonModeSection(
         )
         val status = when {
             ui.connected -> "Подключён" +
+                (if (settings.psiphonViaWarp) " · WARP" else "") +
                 (if (ui.exitRegion.isNotBlank()) " · выход ${PsiphonRegions.label(ui.exitRegion)}" else "") +
                 (if (ui.protocol.isNotBlank()) " · ${ui.protocol}" else "")
             ui.starting -> "Подключение…"

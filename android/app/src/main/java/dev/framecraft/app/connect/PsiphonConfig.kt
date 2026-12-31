@@ -33,7 +33,7 @@ object PsiphonConfig {
         val mode = PsiphonCatalog.normalizeMode(settings.psiphonMode)
         val pool = settings.psiphonWorkerPool.coerceIn(4, 32)
         val tacticsOff = settings.psiphonDisableTactics
-        val chain = settings.psiphonUpstreamProxy.trim().isNotEmpty()
+        val chain = chainEnabled(settings)
         return when (mode) {
             PsiphonCatalog.CDN -> listOf(
                 PsiphonRung(
@@ -105,6 +105,7 @@ object PsiphonConfig {
             config.remove("InitialLimitTunnelProtocols")
             config.remove("InitialLimitTunnelProtocolsCandidateCount")
             config.remove("LimitTunnelProtocols")
+            if (chainEnabled(settings)) config.put("LimitTunnelProtocols", JSONArray(PsiphonCatalog.chainableProtocols))
         } else {
             val region = PsiphonCatalog.normalizeRegion(settings.psiphonRegion)
             config.put("EgressRegion", if (region == PsiphonCatalog.REGION_AUTO) "" else region)
@@ -148,8 +149,11 @@ object PsiphonConfig {
         return config
     }
 
+    private fun chainEnabled(settings: AppSettings): Boolean =
+        settings.psiphonViaWarp || settings.psiphonUpstreamProxy.trim().isNotEmpty()
+
     private fun applyRung(config: JSONObject, settings: AppSettings, rung: PsiphonRung) {
-        val chain = settings.psiphonUpstreamProxy.trim().isNotEmpty()
+        val chain = chainEnabled(settings)
         config.put("ConnectionWorkerPoolSize", rung.workerPool.coerceIn(4, 32))
         if (rung.preferredProtocols.isNotEmpty()) {
             val preferred = if (chain) rung.preferredProtocols.filter { it in PsiphonCatalog.chainableProtocols } else rung.preferredProtocols

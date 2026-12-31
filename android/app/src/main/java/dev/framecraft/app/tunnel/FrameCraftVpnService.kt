@@ -52,6 +52,7 @@ import dev.framecraft.app.connect.ProtonServer
 import dev.framecraft.app.connect.ProtonService
 import dev.framecraft.app.connect.PsiphonService
 import dev.framecraft.app.connect.PsiphonSocksFront
+import dev.framecraft.app.connect.PsiphonWarpBridge
 import dev.framecraft.app.connect.LanternApi
 import dev.framecraft.app.connect.LanternEngine
 import dev.framecraft.app.connect.LanternTunHandoff
@@ -94,6 +95,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     @Volatile private var baseOn = false
     @Volatile private var modeOn = false
     @Volatile private var masqueSession = false
+    @Volatile private var psiphonWarp = false
     @Volatile private var stopping = false
     @Volatile private var networkDown = false
     @Volatile private var reconnecting = false
@@ -366,6 +368,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
 
     private fun activeMode(s: AppSettings): String =
         activeModeKey.ifBlank { BaseModeCatalog.normalize(s.baseMode) }
+
+    private fun masqueActive(): Boolean = modeOn && (masqueSession || psiphonWarp)
+
+    private fun stopPsiphonWarp() {
+        if (!psiphonWarp) return
+        psiphonWarp = false
+        runCatching { PsiphonWarpBridge.stop() }
+    }
 
     private fun hybridFallback(reason: String): Boolean {
         val s = currentSettings()
@@ -1003,7 +1013,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (baseStale(session)) return@thread
                 val s = FrameCraftStore(this).load().settings
                 CoreController.updatePipeline(provider = PipelineStepState.OK)
-                val established = establishMozillaTun(cfg, "FrameCraft Psiphon", listOf("1.1.1.1", "8.8.8.8"))
+                val chainWarp = s.psiphonViaWarp
+                val established = establishMozillaTun(
+                    cfg,
+                    "FrameCraft Psiphon",
+                    if (chainWarp) emptyList() else listOf("1.1.1.1", "8.8.8.8"),
+                )
                 val fd = established.getOrElse {
                     error("Psiphon: ${it.message ?: "TUN не поднялся"}")
                 }
@@ -1012,8 +1027,17 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     PsiphonService.stop()
                     return@thread
                 }
+                var psiphonSettings = s
+                if (chainWarp) {
+                    val warpPort = PsiphonWarpBridge.start(this, s, this).getOrElse {
+                        error("Psiphon WARP: ${it.message?.takeIf { m -> m.isNotBlank() } ?: "канал не поднялся"}")
+                    }
+                    psiphonWarp = true
+                    psiphonSettings = s.copy(psiphonUpstreamProxy = "127.0.0.1:$warpPort")
+                    CoreController.log("[psiphon] канал WARP: MASQUE → SOCKS 127.0.0.1:$warpPort")
+                }
                 CoreController.log("[psiphon] запуск туннеля")
-                PsiphonService.connect(this, s) {}.getOrElse {
+                PsiphonService.connect(this, psiphonSettings) {}.getOrElse {
                     error(it.message?.takeIf { m -> m.isNotBlank() } ?: "Psiphon: подключение не удалось")
                 }
                 if (baseStale(session) || stopping || userStopped) {
@@ -1039,12 +1063,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 PsiphonSocksFront.stop()
                 PsiphonService.stop()
+                stopPsiphonWarp()
                 if (!baseStale(session) && !stopping && !userStopped) {
                     fatal(if (message.startsWith("Psiphon")) message else "Psiphon: $message")
                 }
             } finally {
                 if (!active) {
                     PsiphonSocksFront.stop()
+                    stopPsiphonWarp()
                     tunFd?.let { cleanupNativeTun(it) }
                 }
             }
@@ -1064,6 +1090,18 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (!hevAlive) {
                     if (!stopping && !userStopped) fatal("Psiphon: туннель остановился")
                     break
+                }
+                if (psiphonWarp) {
+                    val status = runCatching { org.json.JSONObject(WarpEngine.masqueStatusJson()) }.getOrNull()
+                    val phase = status?.optString("phase").orEmpty()
+                    val errCode = status?.optString("errorCode").orEmpty().let { if (it == "null") "" else it }
+                    val errText = status?.optString("errorMessage").orEmpty().let { if (it == "null") "" else it }
+                    if (!PsiphonWarpBridge.isRunning() || status == null || phase == "error" || errCode.isNotBlank()) {
+                        val why = listOf(errCode, errText, "WARP-канал остановился")
+                            .filter { it.isNotBlank() && it != "null" }.joinToString(" · ")
+                        if (!stopping && !userStopped) fatal("Psiphon: $why")
+                        break
+                    }
                 }
             }
         }
@@ -2739,6 +2777,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         synchronized(nativeLock) {
             hevOn = false
             PsiphonSocksFront.stop()
+            stopPsiphonWarp()
             stopDnsHttpProxy()
             runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             if (fd != null) {
@@ -2755,6 +2794,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         synchronized(nativeLock) {
             hevOn = false
             PsiphonSocksFront.stop()
+            stopPsiphonWarp()
             stopDnsHttpProxy()
             runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             runCatching { CarrierManager.stop() }
@@ -3001,7 +3041,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 defaultNetwork = null
                 lastNetKey = ""
                 underlyingGen += 1
-                if (modeOn && masqueSession) {
+                if (masqueActive()) {
                     runCatching { MasqueNativeEngine.nativeNotifyNetworkChanged(underlyingGen) }
                 }
                 if (!systemUnderlying()) runCatching { setUnderlyingNetworks(null) }
@@ -3039,7 +3079,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             else -> "сеть изменилась"
         }
         underlyingGen += 1
-        if (modeOn && masqueSession) {
+        if (masqueActive()) {
             runCatching { MasqueNativeEngine.nativeNotifyNetworkChanged(underlyingGen) }
         }
         CoreController.log("[net] $reason")
@@ -3342,6 +3382,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             if (hadHev) runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             runCatching { BaseEngine.stop() }
             runCatching { WarpEngine.stop() }
+            stopPsiphonWarp()
             runCatching { WarpEngine.stopMasque() }
             runCatching { AetherEngine.stop(aetherLaunch) }
             aetherLaunch = null
@@ -3751,7 +3792,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     CoreController.log("[lifecycle] изменилось время: обновление сети")
                     runCatching { refreshNetwork() }
                     if (activeModeKey == BaseModeCatalog.MOZILLA && modeOn) notifyMozillaNetwork(true)
-                    if (modeOn && masqueSession) runCatching { MasqueNativeEngine.nativeRequestRecovery() }
+                    if (masqueActive()) runCatching { MasqueNativeEngine.nativeRequestRecovery() }
                     if (CoreController.isRunning()) runCatching { CoreController.feedLine("PROBE") }
                     return
                 }

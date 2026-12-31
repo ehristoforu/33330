@@ -394,6 +394,7 @@ data class AppSettings(
     val psiphonDisableTactics: Boolean = true,
     val psiphonInproxy: Boolean = true,
     val psiphonUpstreamProxy: String = "",
+    val psiphonViaWarp: Boolean = false,
     val lanternPool: String = "global",
     val lanternDnsRegion: String = "russia",
     val lanternLocale: String = "",
@@ -657,6 +658,7 @@ data class AppConfig(
             put("psiphonDisableTactics", settings.psiphonDisableTactics)
             put("psiphonInproxy", settings.psiphonInproxy)
             put("psiphonUpstreamProxy", settings.psiphonUpstreamProxy)
+            put("psiphonViaWarp", settings.psiphonViaWarp)
             put("lanternPool", settings.lanternPool)
             put("lanternDnsRegion", settings.lanternDnsRegion)
             put("lanternLocale", settings.lanternLocale)
@@ -981,6 +983,7 @@ data class AppConfig(
                     psiphonDisableTactics = s.optBoolean("psiphonDisableTactics", true),
                     psiphonInproxy = s.optBoolean("psiphonInproxy", true),
                     psiphonUpstreamProxy = s.optString("psiphonUpstreamProxy", "").trim().take(253),
+                    psiphonViaWarp = s.optBoolean("psiphonViaWarp", false),
                     lanternPool = dev.framecraft.app.connect.LanternCatalog.normalizePool(
                         s.optString("lanternPool", "global"),
                     ),

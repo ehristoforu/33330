@@ -43,6 +43,8 @@ class PsiphonTest {
         assertEquals(listOf("CDN"), PsiphonConfig.rungs(AppSettings(psiphonMode = "cdn")).map { it.name })
         assertEquals(listOf("D"), PsiphonConfig.rungs(AppSettings(psiphonMode = "direct")).map { it.name })
         assertEquals(listOf("C"), PsiphonConfig.rungs(AppSettings(psiphonMode = "inproxy")).map { it.name })
+        assertEquals(listOf("A", "D"), PsiphonConfig.rungs(AppSettings(psiphonViaWarp = true)).map { it.name })
+        assertTrue(PsiphonConfig.rungs(AppSettings(psiphonViaWarp = true, psiphonMode = "inproxy")).isEmpty())
         assertFalse(auto.first().cdn)
         assertTrue(auto[0].disableTactics)
         assertTrue(auto[2].inproxy)
@@ -77,6 +79,28 @@ class PsiphonTest {
         assertEquals(PsiphonConfig.REGION_PHASE_TIMEOUT_SECONDS, pinned.getInt("EstablishTunnelTimeoutSeconds"))
         assertFalse(pinned.has("InitialLimitTunnelProtocols"))
         assertFalse(pinned.has("LimitTunnelProtocols"))
+
+        val chainSettings = AppSettings(psiphonViaWarp = true, psiphonUpstreamProxy = "127.0.0.1:1830")
+        val chainRung = PsiphonConfig.rungs(chainSettings).first()
+        val chained = PsiphonConfig.build(chainSettings, 1083, "/data/psiphon", chainRung)
+        assertEquals("socks5://127.0.0.1:1830", chained.getString("UpstreamProxyURL"))
+        assertEquals(
+            listOf("FRONTED-MEEK-OSSH", "FRONTED-MEEK-HTTP-OSSH"),
+            chained.getJSONArray("LimitTunnelProtocols").let { a -> List(a.length()) { i -> a.getString(i) } },
+        )
+        val chainedPinned = PsiphonConfig.build(chainSettings, 1084, "/data/psiphon", chainRung, "DE")
+        assertEquals("DE", chainedPinned.getString("EgressRegion"))
+        assertFalse(chainedPinned.has("InitialLimitTunnelProtocols"))
+        assertEquals(
+            PsiphonCatalog.chainableProtocols,
+            chainedPinned.getJSONArray("LimitTunnelProtocols").let { a -> List(a.length()) { i -> a.getString(i) } },
+        )
+        val directChain = AppSettings(psiphonViaWarp = true, psiphonMode = "direct", psiphonUpstreamProxy = "127.0.0.1:1831")
+        val directCfg = PsiphonConfig.build(directChain, 1085, "/data/psiphon", PsiphonConfig.rungs(directChain).single())
+        assertEquals(
+            PsiphonCatalog.chainableProtocols,
+            directCfg.getJSONArray("LimitTunnelProtocols").let { a -> List(a.length()) { i -> a.getString(i) } },
+        )
     }
 
     @Test
@@ -133,6 +157,7 @@ class PsiphonTest {
                 psiphonDisableTactics = false,
                 psiphonInproxy = false,
                 psiphonUpstreamProxy = "127.0.0.1:1080",
+                psiphonViaWarp = true,
             ),
         )
         val back = AppConfig.fromJson(JSONObject(cfg.toJson().toString())).settings
@@ -148,6 +173,7 @@ class PsiphonTest {
         assertFalse(back.psiphonDisableTactics)
         assertFalse(back.psiphonInproxy)
         assertEquals("127.0.0.1:1080", back.psiphonUpstreamProxy)
+        assertTrue(back.psiphonViaWarp)
         val clamped = AppConfig.fromJson(JSONObject().put("settings", JSONObject().put("psiphonWorkerPool", 99).put("baseMode", "psiphon_vpn"))).settings
         assertEquals(32, clamped.psiphonWorkerPool)
         assertEquals("psiphon", clamped.baseMode)

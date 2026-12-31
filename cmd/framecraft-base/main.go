@@ -10,9 +10,13 @@ import (
 
 	"github.com/framecraft/framecraft/internal/baseengine"
 	"github.com/framecraft/framecraft/internal/dnsfix"
+	"github.com/framecraft/framecraft/internal/l3socks"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "l3-socks" {
+		os.Exit(l3socks.Main(os.Args[2:]))
+	}
 	cfg, err := baseengine.ParseConfig(os.Args[1:])
 	if err != nil {
 		fmt.Printf("[base] ошибка аргументов: %v\n", err)

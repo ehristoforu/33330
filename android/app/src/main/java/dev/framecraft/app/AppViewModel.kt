@@ -734,6 +734,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             prev.psiphonRegion != next.psiphonRegion ||
             prev.psiphonDnsPreset != next.psiphonDnsPreset ||
             prev.psiphonDeviceRegion != next.psiphonDeviceRegion ||
+            prev.psiphonViaWarp != next.psiphonViaWarp ||
             prev.lanternPool != next.lanternPool ||
             prev.lanternDnsRegion != next.lanternDnsRegion
         if (!modeSwitch && !runtimeChange) return

@@ -65,7 +65,7 @@ object PsiphonService {
         val ladder = orderedLadder(app, PsiphonConfig.rungs(settings))
         activeLadder = ladder
         if (ladder.isEmpty()) {
-            val message = "Psiphon: выбранный режим недоступен через SOCKS5-прокси"
+            val message = "Psiphon: выбранный режим недоступен через SOCKS5-прокси или WARP"
             update { it.copy(starting = false, connected = false, error = message) }
             return Result.failure(IllegalStateException(message))
         }
