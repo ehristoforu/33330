@@ -136,10 +136,11 @@ object LanternEngine {
     }
 
     private fun waitExistingSidecar(): Boolean {
+        if (!LanternProcess.isAlive()) return false
         val deadline = System.currentTimeMillis() + 15_000L
         while (System.currentTimeMillis() < deadline) {
             if (LanternControl.alive(1500)) return true
-            if (!tunnelAttemptActive && !LanternProcess.isAlive()) return false
+            if (!LanternProcess.isAlive()) return false
             Thread.sleep(200L)
         }
         return LanternControl.alive(1500)
