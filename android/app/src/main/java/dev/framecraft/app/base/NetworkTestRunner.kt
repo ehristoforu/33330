@@ -60,8 +60,8 @@ object NetworkTestRunner {
         baseOk -> BaseModeCatalog.BASE to "Базовый канал работает"
         awgOk -> BaseModeCatalog.AUTOWARP to "WARP работает, базовый режим не сработал"
         masqueOk -> BaseModeCatalog.MASQUE to "MASQUE работает, остальные каналы не отвечают"
-        controlOk -> BaseModeCatalog.HYBRID to "Прямые ресурсы работают, нужен резервный туннель"
-        else -> BaseModeCatalog.AUTO to "Нет рабочих каналов"
+        controlOk -> BaseModeCatalog.PSIPHON to "Прямые ресурсы доступны, нужен туннель"
+        else -> BaseModeCatalog.PSIPHON to "Прямые каналы недоступны, выбран Psiphon"
     }
 
     fun isValidDnsReply(reply: ByteArray, length: Int): Boolean {

@@ -2,6 +2,8 @@ package dev.framecraft.app
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.framecraft.app.data.AppConfig
@@ -44,6 +46,7 @@ import dev.framecraft.app.deploy.DeployState
 import dev.framecraft.app.deploy.ManagedClient
 import dev.framecraft.app.network.FrameCraftNetworkHelper
 import dev.framecraft.app.tunnel.CoreController
+import dev.framecraft.app.tunnel.FrameCraftVpnService
 import dev.framecraft.app.tunnel.CoreState
 import dev.framecraft.app.tunnel.DiagResult
 import dev.framecraft.app.tunnel.LogEntry
@@ -717,7 +720,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
-        _cfg.value = store.updateSettings(transform)
+        val prev = _cfg.value.settings
+        val updated = store.updateSettings(transform)
+        _cfg.value = updated
+        restartIfActive(prev, updated.settings)
+    }
+
+    private fun restartIfActive(prev: AppSettings, next: AppSettings) {
+        if (!FrameCraftVpnService.serviceRunning) return
+        val modeSwitch = prev.netMode != next.netMode
+        val runtimeChange = prev.baseMode != next.baseMode ||
+            prev.psiphonMode != next.psiphonMode ||
+            prev.psiphonRegion != next.psiphonRegion ||
+            prev.psiphonDnsPreset != next.psiphonDnsPreset ||
+            prev.psiphonDeviceRegion != next.psiphonDeviceRegion ||
+            prev.lanternPool != next.lanternPool ||
+            prev.lanternDnsRegion != next.lanternDnsRegion
+        if (!modeSwitch && !runtimeChange) return
+        val managed = setOf("base", "tor", "dns")
+        if (modeSwitch && (prev.netMode !in managed || next.netMode !in managed)) return
+        val app = getApplication<Application>()
+        runCatching {
+            ContextCompat.startForegroundService(
+                app,
+                Intent(app, FrameCraftVpnService::class.java).setAction(FrameCraftVpnService.ACTION_START),
+            )
+        }.onFailure { _message.value = "Перезапуск: ${it.message ?: it.javaClass.simpleName}" }
     }
 
     fun exportSettingsBackup(): String =
@@ -770,6 +798,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setNetMode(mode: String) {
         val target = if (mode == "xray") "base" else mode
+        val prev = _cfg.value.settings
         val updated = store.updateSettings { it.copy(netMode = target) }
         val compatible = updated.profiles.filter { it.compatibleWithMode(target) }
         _cfg.value = if (target != "base" && compatible.isNotEmpty() &&
@@ -779,6 +808,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             updated
         }
+        restartIfActive(prev, _cfg.value.settings)
     }
     private fun xrayRefreshGroups(settings: AppSettings, activeOnly: Boolean): Set<String> {
         val wifi = BaseSmartPicker.isWifi(getApplication())

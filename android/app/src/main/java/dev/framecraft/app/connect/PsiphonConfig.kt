@@ -26,6 +26,8 @@ object PsiphonConfig {
             "Jfzq/xvL9SBH5rIFnk0RXYEYavax3WS6HOD35eTAqn8AniOwiH+DOkvgSKF2caqk/y1dfq47Pdymtwzp9ikpB1C5OfAysXzBiwVJlCdajBKvBZDerV1cMvRzCKvKwRmvDmHgphQQ7WfXIGbRbmmk6opMBh3roE42KcotLFtqp0RRwLtcBRNtCdsrVsjiI1Lqz/lH+T61sGjSjQ3CHMuZYSQJZo/KrvzgQXpkaCTdbObxHqb6/+i1qaVOfEsvjoiyzTxJADvSytVtcTjijhPEV6XskJVHE1Zgl+7rATr/pDQkw6DPCNBS1+Y6fy7GstZALQXwEDN/qhQI9kWkHijT8ns+i1vGg00Mk/6J75arLhqcodWsdeG/M/moWgqQAnlZAGVtJI1OgeF5fsPpXu4kctOfuZlGjVZXQNW34aOzm8r8S0eVZitPlbhcPiR4gT/aSMz/wd8lZlzZYsje/Jr8u/YtlwjjreZrGRmG8KMOzukV3lLmMppXFMvl4bxv6YFEmIuTsOhbLTwFgh7KYNjodLj/LsqRVfwz31PgWQFTEPICV7GCvgVlPRxnofqKSjgTWI4mxDhBpVcATvaoBl1L/6WLbFvBsoAUBItWwctO2xalKxF5szhGm8lccoc5MZr8kfE0uxMgsxz4er68iCID+rsCAQM="
     private const val SERVER_ENTRY_KEY = "sHuUVTWaRyh5pZwy4UguSgkwmBe0EHtJJkoF5WrxmvA="
     private const val EXCHANGE_KEY = "DpXzloJk1Hw6aSzmKKky0xcahsEHubch81Mi6K0XMlU="
+    private const val REMOTE_SERVER_LIST_URL =
+        "https://s3.amazonaws.com//psiphon/web/mjr4-p23r-puwl/server_list_compressed"
 
     fun rungs(settings: AppSettings): List<PsiphonRung> {
         val mode = PsiphonCatalog.normalizeMode(settings.psiphonMode)
@@ -122,7 +124,8 @@ object PsiphonConfig {
             put("DataDirectory", dataDir)
             put("ClientVersion", "1")
             put("TunnelProtocol", "")
-            put("RemoteServerListURL", "")
+            put("RemoteServerListURL", REMOTE_SERVER_LIST_URL)
+            put("RemoteServerListDownloadFilename", "$dataDir/psiphon_remote_server_list")
             put("LocalSocksProxyPort", socksPort)
             put("RemoteServerListSignaturePublicKey", REMOTE_LIST_KEY)
             put("ServerEntrySignaturePublicKey", SERVER_ENTRY_KEY)

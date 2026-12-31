@@ -69,8 +69,9 @@ object HevTunnel {
     ): String = buildString {
         appendLine("misc:")
         appendLine("  log-level: warn")
-        appendLine("  task-stack-size: 86016")
+        appendLine("  task-stack-size: ${if (mozilla) 262144 else 86016}")
         if (mozilla) {
+            appendLine("  tcp-buffer-size: 262144")
             appendLine("  connect-timeout: 15000")
             appendLine("  tcp-read-write-timeout: 120000")
             appendLine("  udp-read-write-timeout: 120000")
@@ -94,6 +95,6 @@ object HevTunnel {
         appendLine("  port: 53")
         appendLine("  network: ${if (mozilla) "198.18.0.0" else "240.0.0.0"}")
         appendLine("  netmask: ${if (mozilla) "255.254.0.0" else "240.0.0.0"}")
-        appendLine("  cache-size: 10000")
+        appendLine("  cache-size: ${if (mozilla) 32000 else 10000}")
     }
 }

@@ -309,7 +309,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val s = cfg.settings
                 var mode = BaseModeCatalog.normalize(s.baseMode)
                 if (mode == BaseModeCatalog.AUTO) {
-                    val known = setOf(BaseModeCatalog.BASE, BaseModeCatalog.AUTOWARP, BaseModeCatalog.MASQUE, BaseModeCatalog.HYBRID)
+                    val known = setOf(
+                        BaseModeCatalog.BASE,
+                        BaseModeCatalog.AUTOWARP,
+                        BaseModeCatalog.MASQUE,
+                        BaseModeCatalog.HYBRID,
+                        BaseModeCatalog.PSIPHON,
+                        BaseModeCatalog.LANTERN,
+                    )
                     val cached = s.modeAutoResult.takeIf { it in known }
                     if (cached != null) {
                         CoreController.log("[mode] авто: прошлый выбор ${BaseModeCatalog.label(cached)}")
@@ -328,7 +335,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         }.getOrNull()
                         val picked = report?.modeRecommendation
                             ?.takeIf { it.isNotBlank() && it != BaseModeCatalog.AUTO }
-                            ?: BaseModeCatalog.BASE
+                            ?: BaseModeCatalog.PSIPHON
                         val reason = report?.modeReason?.takeIf { it.isNotBlank() } ?: "базовый режим по умолчанию"
                         FrameCraftStore(this).updateSettings { it.copy(modeAutoResult = picked, modeAutoReason = reason) }
                         report?.channels?.forEach { ch ->
@@ -3502,6 +3509,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         CoreController.log("FATAL: $msg")
         updateNotification("Ошибка: $msg")
         val s = currentSettings()
+        if (BaseModeCatalog.normalize(s.baseMode) == BaseModeCatalog.AUTO) {
+            FrameCraftStore(this).updateSettings { it.copy(modeAutoResult = "", modeAutoReason = "") }
+        }
         if (userStopped || !s.keepConnected) {
             setDesiredRunning(this, false)
             stopTunnel(preserveError = true)
