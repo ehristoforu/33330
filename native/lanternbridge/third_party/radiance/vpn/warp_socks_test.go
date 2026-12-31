@@ -5,9 +5,11 @@ import (
 
 	C "github.com/sagernet/sing-box/constant"
 	O "github.com/sagernet/sing-box/option"
+
+	"github.com/getlantern/radiance/servers"
 )
 
-func TestApplyWarpSocksRoutesServerOutboundsAndEndpoints(t *testing.T) {
+func TestApplyWarpSocksRoutesServerOutboundsAndEndpointsWithoutMutatingInput(t *testing.T) {
 	t.Setenv("FRAMECRAFT_WARP_SOCKS", "127.0.0.1:1080")
 	node := &O.SOCKSOutboundOptions{
 		ServerOptions: O.ServerOptions{Server: "203.0.113.10", ServerPort: 443},
@@ -23,11 +25,19 @@ func TestApplyWarpSocksRoutesServerOutboundsAndEndpoints(t *testing.T) {
 		},
 	}
 	applyWarpSocks(opts)
-	if node.Detour != warpSocksTag {
-		t.Fatalf("node detour = %q, want %q", node.Detour, warpSocksTag)
+	if node.Detour != "" {
+		t.Fatalf("input outbound options mutated: detour=%q", node.Detour)
 	}
-	if endpoint.Detour != warpSocksTag {
-		t.Fatalf("endpoint detour = %q, want %q", endpoint.Detour, warpSocksTag)
+	if endpoint.Detour != "" {
+		t.Fatalf("input endpoint options mutated: detour=%q", endpoint.Detour)
+	}
+	routedNode, ok := opts.Outbounds[1].Options.(*O.SOCKSOutboundOptions)
+	if !ok || routedNode.Detour != warpSocksTag {
+		t.Fatalf("node detour = %#v, want %q", opts.Outbounds[1].Options, warpSocksTag)
+	}
+	routedEndpoint, ok := opts.Endpoints[0].Options.(*O.WireGuardEndpointOptions)
+	if !ok || routedEndpoint.Detour != warpSocksTag {
+		t.Fatalf("endpoint detour = %#v, want %q", opts.Endpoints[0].Options, warpSocksTag)
 	}
 	direct, ok := opts.Outbounds[0].Options.(*O.DirectOutboundOptions)
 	if !ok || direct.Detour != "" {
@@ -45,46 +55,42 @@ func TestApplyWarpSocksRoutesServerOutboundsAndEndpoints(t *testing.T) {
 	}
 }
 
-func TestApplyWarpSocksNoEnvIsNoop(t *testing.T) {
+func TestApplyWarpSocksNoEnvClearsStaleDetour(t *testing.T) {
 	t.Setenv("FRAMECRAFT_WARP_SOCKS", "")
+	stale := &O.SOCKSOutboundOptions{
+		DialerOptions: O.DialerOptions{Detour: warpSocksTag},
+	}
 	opts := &O.Options{
 		Outbounds: []O.Outbound{
-			{Type: C.TypeSOCKS, Tag: "node", Options: &O.SOCKSOutboundOptions{}},
+			{Type: C.TypeSOCKS, Tag: "node", Options: stale},
+			{Type: C.TypeSOCKS, Tag: warpSocksTag, Options: &O.SOCKSOutboundOptions{}},
 		},
 	}
 	applyWarpSocks(opts)
-	node := opts.Outbounds[0].Options.(*O.SOCKSOutboundOptions)
-	if node.Detour != "" || len(opts.Outbounds) != 1 {
-		t.Fatalf("unexpected mutation: %#v", opts.Outbounds)
+	if len(opts.Outbounds) != 1 || opts.Outbounds[0].Tag != "node" {
+		t.Fatalf("unexpected outbounds: %#v", opts.Outbounds)
+	}
+	node, ok := opts.Outbounds[0].Options.(*O.SOCKSOutboundOptions)
+	if !ok || node.Detour != "" {
+		t.Fatalf("stale detour not cleared: %#v", opts.Outbounds[0].Options)
+	}
+	if stale.Detour != warpSocksTag {
+		t.Fatalf("input outbound options mutated: detour=%q", stale.Detour)
 	}
 }
 
-func TestBuildOptionsWarpSocksSurvivesRoundTrip(t *testing.T) {
+func TestBuildOptionsWarpSocksSurvivesRoundTripAndDoesNotLeak(t *testing.T) {
 	t.Setenv("FRAMECRAFT_WARP_SOCKS", "127.0.0.1:1080")
 	cfg := testConfig(t)
 	opts, _, err := buildOptions(BoxOptions{BasePath: t.TempDir(), Options: cfg.Options})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var warp *O.Outbound
-	for i := range opts.Outbounds {
-		if opts.Outbounds[i].Tag == warpSocksTag {
-			warp = &opts.Outbounds[i]
-			break
-		}
-	}
-	if warp == nil {
-		tags := make([]string, 0, len(opts.Outbounds))
-		for _, o := range opts.Outbounds {
-			tags = append(tags, o.Tag)
-		}
-		t.Fatalf("warp outbound missing after buildOptions; tags=%v", tags)
-	}
-	socks, ok := warp.Options.(*O.SOCKSOutboundOptions)
-	if !ok || socks.Server != "127.0.0.1" || socks.ServerPort != 1080 {
-		t.Fatalf("unexpected warp options: %#v", warp.Options)
-	}
+	hasWarp := false
 	for _, o := range opts.Outbounds {
+		if o.Tag == warpSocksTag {
+			hasWarp = true
+		}
 		if o.Tag == "direct" || o.Tag == "block" || o.Tag == warpSocksTag {
 			continue
 		}
@@ -95,5 +101,75 @@ func TestBuildOptionsWarpSocksSurvivesRoundTrip(t *testing.T) {
 		if detour := wrapper.TakeDialerOptions().Detour; detour != warpSocksTag {
 			t.Fatalf("outbound %q detour = %q, want %q", o.Tag, detour, warpSocksTag)
 		}
+	}
+	if !hasWarp {
+		t.Fatal("warp outbound missing after buildOptions")
+	}
+	for _, o := range cfg.Options.Outbounds {
+		wrapper, ok := o.Options.(O.DialerOptionsWrapper)
+		if !ok {
+			continue
+		}
+		if detour := wrapper.TakeDialerOptions().Detour; detour == warpSocksTag {
+			t.Fatalf("buildOptions leaked warp detour into input outbound %q", o.Tag)
+		}
+	}
+	t.Setenv("FRAMECRAFT_WARP_SOCKS", "")
+	opts, _, err = buildOptions(BoxOptions{BasePath: t.TempDir(), Options: cfg.Options})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range opts.Outbounds {
+		if o.Tag == warpSocksTag {
+			t.Fatal("warp outbound present with WARP disabled")
+		}
+		wrapper, ok := o.Options.(O.DialerOptionsWrapper)
+		if !ok {
+			continue
+		}
+		if detour := wrapper.TakeDialerOptions().Detour; detour == warpSocksTag {
+			t.Fatalf("stale warp detour on outbound %q with WARP disabled", o.Tag)
+		}
+	}
+}
+
+func TestAllowedServersAppliesAndClearsWarpDetourWithoutLeaking(t *testing.T) {
+	t.Setenv("FRAMECRAFT_WARP_SOCKS", "127.0.0.1:1080")
+	shared := &O.HTTPOutboundOptions{}
+	list := servers.ServerList{Servers: []*servers.Server{{
+		Tag:  "node",
+		Type: C.TypeHTTP,
+		Options: O.Outbound{
+			Type:    C.TypeHTTP,
+			Tag:     "node",
+			Options: shared,
+		},
+	}}}
+	routed := allowedServers(list)
+	got, ok := routed.Outbounds()[0].Options.(*O.HTTPOutboundOptions)
+	if !ok || got.Detour != warpSocksTag {
+		t.Fatalf("server detour = %#v, want %q", routed.Outbounds()[0].Options, warpSocksTag)
+	}
+	if shared.Detour != "" {
+		t.Fatalf("allowedServers leaked warp detour into stored server options: %q", shared.Detour)
+	}
+	t.Setenv("FRAMECRAFT_WARP_SOCKS", "")
+	stale := &O.HTTPOutboundOptions{DialerOptions: O.DialerOptions{Detour: warpSocksTag}}
+	staleList := servers.ServerList{Servers: []*servers.Server{{
+		Tag:  "node",
+		Type: C.TypeHTTP,
+		Options: O.Outbound{
+			Type:    C.TypeHTTP,
+			Tag:     "node",
+			Options: stale,
+		},
+	}}}
+	cleaned := allowedServers(staleList)
+	got, ok = cleaned.Outbounds()[0].Options.(*O.HTTPOutboundOptions)
+	if !ok || got.Detour != "" {
+		t.Fatalf("stale server detour not cleared: %#v", cleaned.Outbounds()[0].Options)
+	}
+	if stale.Detour != warpSocksTag {
+		t.Fatalf("allowedServers mutated stored server options: %q", stale.Detour)
 	}
 }

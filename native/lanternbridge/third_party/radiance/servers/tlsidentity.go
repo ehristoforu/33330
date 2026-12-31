@@ -96,11 +96,34 @@ func (s *Server) WithTLSVerification() *Server {
 	cp := s.Clone()
 	switch opts := cp.Options.(type) {
 	case option.Outbound:
-		opts.Options = tlsidentity.Options(opts.Options)
+		opts.Options = stripStaleWarpDetour(tlsidentity.Options(opts.Options))
 		cp.Options = opts
 	case option.Endpoint:
-		opts.Options = tlsidentity.Options(opts.Options)
+		opts.Options = stripStaleWarpDetour(tlsidentity.Options(opts.Options))
 		cp.Options = opts
 	}
 	return cp
+}
+
+const staleWarpSocksTag = "framecraft-warp"
+
+func stripStaleWarpDetour(options any) any {
+	wrapper, ok := options.(option.DialerOptionsWrapper)
+	if !ok || wrapper.TakeDialerOptions().Detour != staleWarpSocksTag {
+		return options
+	}
+	value := reflect.ValueOf(options)
+	if value.Kind() != reflect.Pointer || value.IsNil() {
+		return options
+	}
+	copy := reflect.New(value.Elem().Type())
+	copy.Elem().Set(value.Elem())
+	cloned, ok := copy.Interface().(option.DialerOptionsWrapper)
+	if !ok {
+		return options
+	}
+	dialer := cloned.TakeDialerOptions()
+	dialer.Detour = ""
+	cloned.ReplaceDialerOptions(dialer)
+	return copy.Interface()
 }

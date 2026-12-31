@@ -114,7 +114,7 @@ func allowedServers(list servers.ServerList) servers.ServerList {
 		return dropDenied("server", s.Tag, s.CheckHostAccess())
 	})
 	for i, srv := range list.Servers {
-		list.Servers[i] = srv.WithTLSVerification()
+		list.Servers[i] = applyWarpToServer(srv.WithTLSVerification())
 	}
 	return list
 }
