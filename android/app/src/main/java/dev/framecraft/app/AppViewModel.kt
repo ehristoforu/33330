@@ -904,9 +904,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun applyRayState(cache: dev.framecraft.app.xray.XrayCache, library: RayLibrary) {
-        val app = getApplication<Application>()
         _rayLibrary.value = library
-        _rayNodes.value = RayNodePool.available(cache, library, _cfg.value.settings, BaseSmartPicker.isWifi(app))
+        _rayNodes.value = RayNodePool.userNodes(cache, library, _cfg.value.settings)
     }
 
     fun refreshRaySubscription(id: String, onDone: (Boolean) -> Unit = {}) {
@@ -923,8 +922,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val store = XrayStore(app)
         val library = store.loadLibrary()
+        val cache = RayLibrarySync.syncLibrary(store.load(), library)
         _rayLibrary.value = library
-        _rayNodes.value = RayNodePool.available(store.load(), library, _cfg.value.settings, BaseSmartPicker.isWifi(app))
+        _rayNodes.value = RayNodePool.userNodes(cache, library, _cfg.value.settings)
     }
 
     fun exportRayLibrary(): String =

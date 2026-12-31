@@ -14,11 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.AppSecondaryButton
-import dev.framecraft.app.ui.components.AppSectionCard
 
 @Composable
 internal fun SaveField(
@@ -63,8 +61,8 @@ internal fun RayNetworkCard(
     onRouteRules: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Фильтры узлов", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Фильтры узлов", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         SaveField(
             label = "Оставить (имена, протоколы, адреса через запятую)",
             value = settings.rayFilterInclude,
@@ -92,13 +90,7 @@ internal fun RayNetworkCard(
             enabled = enabled,
             onChange = onDropInsecure,
         )
-        Text(
-            "Фильтры применяются к пулу активного режима и подписок.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
-
-        Text("DNS и маршрутизация", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+        Text("DNS и маршрутизация", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         SaveField(
             label = "Удалённый DNS (udp://, tcp://, tls://, https://, local)",
             value = settings.rayRemoteDns,
@@ -114,12 +106,10 @@ internal fun RayNetworkCard(
             multiline = true,
             onSave = onRouteRules,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                "domain/ip/geosite/geoip/ruleset идут напрямую, block отклоняется, остальное — через прокси. Списки rule-set загружаются через прокси.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
-        }
+        Text(
+            "domain/ip/geosite/geoip/ruleset — напрямую, block — отклонить, остальное — через прокси.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
     }
 }

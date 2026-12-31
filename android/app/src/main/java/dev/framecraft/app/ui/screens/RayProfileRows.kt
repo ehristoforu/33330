@@ -12,12 +12,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.framecraft.app.ui.components.AppSecondaryButton
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.ui.theme.AppShapes
 import dev.framecraft.app.xray.RayConfig
 import dev.framecraft.app.xray.RayPing
@@ -42,6 +46,7 @@ internal fun RaySubscriptionRow(
     onEdit: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    var showActions by remember { mutableStateOf(false) }
     val status = when {
         sub.error.isNotBlank() -> sub.error
         sub.lastOkMs > 0L -> "обновлено"
@@ -51,47 +56,54 @@ internal fun RaySubscriptionRow(
     val expire = if (sub.expireAtMs > 0L) {
         java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date(sub.expireAtMs))
     } else ""
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SwitchRow(
-            title = sub.name,
-            checked = sub.enabled,
-            enabled = true,
-            onChange = onEnabled,
-        )
-        Text(
-            "${RayConfig.subscriptionGroupLabel(sub.group)} · узлов ${sub.nodeCount} · $status",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (sub.error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (quota.isNotBlank() || expire.isNotBlank()) {
+    val meta = listOfNotNull(
+        RayConfig.subscriptionGroupLabel(sub.group),
+        "узлов ${sub.nodeCount}",
+        status,
+        quota.takeIf { it.isNotBlank() },
+        expire.takeIf { it.isNotBlank() }?.let { "до $it" },
+    ).joinToString(" · ")
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                listOfNotNull(quota.takeIf { it.isNotBlank() }, expire.takeIf { it.isNotBlank() }?.let { "до $it" }).joinToString(" · "),
+                sub.name,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            AppSwitch(checked = sub.enabled, enabled = true, onCheckedChange = onEnabled)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                meta,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (sub.error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
+            TextButton(onClick = { showActions = true }) { Text("…") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            AppSecondaryButton(
-                text = "Обновить",
-                onClick = onRefresh,
-                enabled = sub.enabled && !busy,
-                height = 36.dp,
-                modifier = Modifier.weight(1f),
-            )
-            AppSecondaryButton(
-                text = "Изменить",
-                onClick = onEdit,
-                height = 36.dp,
-                modifier = Modifier.weight(1f),
-            )
-            AppSecondaryButton(
-                text = "Удалить",
-                onClick = onRemove,
-                height = 36.dp,
-                toneError = true,
-                modifier = Modifier.weight(1f),
-            )
-        }
+    }
+    if (showActions) {
+        AlertDialog(
+            onDismissRequest = { showActions = false },
+            title = { Text(sub.name, style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        enabled = sub.enabled && !busy,
+                        onClick = { showActions = false; onRefresh() },
+                    ) { Text("Обновить") }
+                    TextButton(onClick = { showActions = false; onEdit() }) { Text("Изменить") }
+                    TextButton(onClick = { showActions = false; onRemove() }) { Text("Удалить") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showActions = false }) { Text("Закрыть") }
+            },
+        )
     }
 }
 
@@ -110,7 +122,7 @@ internal fun RayNodeRow(
     val pingText = when {
         pinging && ping == null -> "…"
         ping?.latencyMs != null -> "${ping.latencyMs} мс"
-        ping?.error != null -> "нет"
+        ping?.error?.isNotBlank() == true -> ping?.error.orEmpty().take(16)
         else -> "—"
     }
     Surface(

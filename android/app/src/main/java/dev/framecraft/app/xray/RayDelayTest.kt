@@ -87,7 +87,7 @@ object RayDelayTest {
             username = user,
             password = pass,
             allocatePort = { _, _ -> nextPort() },
-            options = RayBuildOptions(engine = RayConfig.ENGINE_AUTO, balancer = RayConfig.BALANCER_AUTO),
+            options = RayBuildOptions(engine = RayConfig.ENGINE_AUTO, balancer = RayConfig.BALANCER_MANUAL),
         ).getOrThrow()
         val dir = File(context.noBackupFilesDir, "xray/test-${System.nanoTime()}")
         require(dir.mkdirs() || dir.isDirectory) { "нет каталога теста" }

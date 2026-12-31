@@ -8,29 +8,29 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.ui.components.AppPrimaryButton
 import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.AppSecondaryButton
-import dev.framecraft.app.ui.components.AppSectionCard
-import dev.framecraft.app.ui.theme.AppShapes
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.xray.RayConfig
+import dev.framecraft.app.xray.RayKey
 import dev.framecraft.app.xray.RaySubscription
-import kotlinx.coroutines.launch
 
 @Composable
 fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
@@ -70,19 +70,20 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
                 onClick = { showKey = true },
                 modifier = Modifier.weight(1f),
             )
-            AppSecondaryButton(
-                text = "Импорт",
-                onClick = onAddImport,
+            RayMoreButton(
+                vm = vm,
+                onImportFile = onAddImport,
                 modifier = Modifier.weight(1f),
             )
         }
-        RayLibraryActions(vm = vm)
 
-        AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Подписки", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        RayAccordionCard(
+            title = "Подписки",
+            summary = if (library.subscriptions.isEmpty()) "Нет подписок" else "${library.subscriptions.size} шт.",
+        ) {
             if (library.subscriptions.isEmpty()) {
                 Text(
-                    "Добавьте свою подписку или вставьте ключ. В авторежиме используются встроенные списки и ваши подписки.",
+                    "Подписок пока нет",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -99,38 +100,23 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
             }
         }
 
-        AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Ключи", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        RayAccordionCard(
+            title = "Ключи",
+            summary = if (library.keys.isEmpty()) "Нет ключей" else "${library.keys.size} шт.",
+        ) {
             if (library.keys.isEmpty()) {
                 Text(
-                    "Ключи работают в ручном режиме: vless, vmess, trojan, shadowsocks, hysteria2, tuic, anytls, shadowtls, wireguard.",
+                    "Ключей пока нет",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             library.keys.forEach { key ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SwitchRow(
-                        title = key.name,
-                        checked = key.enabled,
-                        enabled = true,
-                        onChange = { vm.setRayKeyEnabled(key.id, it) },
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "Узлов: ${key.nodeCount}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        AppSecondaryButton(
-                            text = "Удалить",
-                            onClick = { vm.removeRayKey(key.id) },
-                            height = 36.dp,
-                            toneError = true,
-                        )
-                    }
-                }
+                RayKeyRow(
+                    key = key,
+                    onEnabled = { vm.setRayKeyEnabled(key.id, it) },
+                    onRemove = { vm.removeRayKey(key.id) },
+                )
             }
         }
 
@@ -160,6 +146,45 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
             sub = sub,
             onDismiss = { editSub = null },
             onSave = { name, group, interval -> vm.updateRaySubscription(sub.id, name, group, interval) },
+        )
+    }
+}
+
+@Composable
+private fun RayKeyRow(
+    key: RayKey,
+    onEnabled: (Boolean) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var confirmRemove by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                key.name,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "Узлов: ${key.nodeCount}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AppSwitch(checked = key.enabled, enabled = true, onCheckedChange = onEnabled)
+        TextButton(onClick = { confirmRemove = true }) { Text("…") }
+    }
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("Удалить ключ?") },
+            text = { Text(key.name, style = MaterialTheme.typography.bodySmall) },
+            confirmButton = {
+                TextButton(onClick = { confirmRemove = false; onRemove() }) { Text("Удалить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemove = false }) { Text("Отмена") }
+            },
         )
     }
 }

@@ -30,6 +30,7 @@ import dev.framecraft.app.ui.components.rememberConnectCooldown
 import dev.framecraft.app.ui.rememberHaptics
 import dev.framecraft.app.xray.RayConfig
 import dev.framecraft.app.xray.RayMonitor
+import dev.framecraft.app.xray.RayTuning
 import dev.framecraft.app.xray.XrayCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,13 +59,10 @@ fun RayTab(
     val cooldown = rememberConnectCooldown()
     val userMode = RayConfig.normalizeUserMode(s.rayUserMode)
     val manual = userMode == RayConfig.USER_MANUAL
+    val balancerMode = RayConfig.normalizeBalancer(s.rayBalancer)
+    val protection = RayConfig.normalizeProtection(s.rayProtection)
     val modeLabel = if (manual) "Вручную" else XrayCatalog.label(s.xrayMode)
-    val protectionText = when (RayConfig.normalizeProtection(s.rayProtection)) {
-        RayConfig.PROTECT_WARP -> "WARP ${RayConfig.warpTransportLabel(s.rayWarpTransport)}"
-        RayConfig.PROTECT_CDN -> "CDN CF"
-        else -> "Без защиты"
-    }
-    val summary = "$modeLabel · $protectionText"
+    val summary = "$modeLabel · ${RayConfig.protectionLabel(protection)}"
 
     LaunchedEffect(Unit) { vm.reloadRayLibrary() }
     LaunchedEffect(s.rayUserMode, s.xrayMode, s.rayBalancer, s.rayProtection, s.rayEngine) {
@@ -88,6 +86,16 @@ fun RayTab(
         else -> summary
     }
     val errorLine = core.error.isNotBlank() && !running && status.isBlank()
+    val autoSummary = "Стратегия: ${RayTuning.autoStrategyLabel(s.rayAutoStrategy)} · держать ${RayConfig.normalizeAutoExpected(s.rayAutoExpected)}"
+    val engineSummary = "${RayConfig.engineLabel(s.rayEngine)} · mux ${RayTuning.muxLabel(s.rayMux)}"
+    val filterCount = listOf(
+        s.rayFilterInclude,
+        s.rayFilterExclude,
+        s.rayFilterProtocols,
+        s.rayRouteRules,
+    ).sumOf { value -> value.lines().count { it.isNotBlank() } }
+    val filterSummary = if (filterCount == 0) "По умолчанию" else "Правил и фильтров: $filterCount"
+    val subSummary = "HWID ${if (s.rayHwid) "вкл" else "выкл"} · свой UA ${if (s.rayUserAgent.isNotBlank()) "да" else "нет"}"
 
     Column(
         modifier = Modifier
@@ -124,7 +132,7 @@ fun RayTab(
         ) {
             if (errorLine) {
                 Text(
-                    "Не удалось подключиться · проверьте сеть и повторите",
+                    core.error.take(120),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.error,
                 )
@@ -135,65 +143,11 @@ fun RayTab(
             settings = s,
             enabled = !running,
             onUserMode = { mode -> haptics.tick(); status = ""; vm.setRayUserMode(mode) },
-            onEngine = { engine -> haptics.tick(); status = ""; vm.setRayEngine(engine) },
-            onProtection = { protection -> haptics.tick(); status = ""; vm.setRayProtection(protection) },
+            onProtection = { value -> haptics.tick(); status = ""; vm.setRayProtection(value) },
             onWarpTransport = { transport -> haptics.tick(); status = ""; vm.setRayWarpTransport(transport) },
-            onBalancer = { balancer -> haptics.tick(); status = ""; vm.setRayBalancer(balancer) },
+            onBalancer = { value -> haptics.tick(); status = ""; vm.setRayBalancer(value) },
             onCdnRotate = { enabledCdn -> haptics.tick(); vm.setRayCdnRotate(enabledCdn) },
         )
-
-        RayAdvancedCard(
-            settings = s,
-            enabled = !running,
-            onTlsFragment = { haptics.tick(); vm.setRayTlsFragment(it) },
-            onBlockQuic = { haptics.tick(); vm.setRayBlockQuic(it) },
-            onCdnEdges = { haptics.tick(); vm.setRayCdnEdges(it) },
-            onAutoExpected = { haptics.tick(); vm.setRayAutoExpected(it) },
-            onAutoTolerance = { haptics.tick(); vm.setRayAutoTolerance(it) },
-            onAutoInterval = { haptics.tick(); vm.setRayAutoInterval(it) },
-            onUserAgent = { haptics.tick(); vm.setRayUserAgent(it) },
-            onHwid = { haptics.tick(); vm.setRayHwid(it) },
-            onHwidId = { haptics.tick(); vm.setRayHwidId(it) },
-            onNewHwid = { haptics.tick(); vm.regenerateRayHwid() },
-        )
-
-        RayNetworkCard(
-            settings = s,
-            enabled = !running,
-            onInclude = { haptics.tick(); vm.setRayFilterInclude(it) },
-            onExclude = { haptics.tick(); vm.setRayFilterExclude(it) },
-            onProtocols = { haptics.tick(); vm.setRayFilterProtocols(it) },
-            onDropInsecure = { haptics.tick(); vm.setRayDropInsecure(it) },
-            onRemoteDns = { haptics.tick(); vm.setRayRemoteDns(it) },
-            onRouteRules = { haptics.tick(); vm.setRayRouteRules(it) },
-        )
-
-        RayEngineCard(
-            settings = s,
-            enabled = !running,
-            onSniff = { haptics.tick(); vm.setRaySniff(it) },
-            onFakeDns = { haptics.tick(); vm.setRayFakeDns(it) },
-            onMux = { haptics.tick(); vm.setRayMux(it) },
-            onMuxCount = { haptics.tick(); vm.setRayMuxCount(it) },
-            onAutoStrategy = { haptics.tick(); vm.setRayAutoStrategy(it) },
-            onAutoTiers = { haptics.tick(); vm.setRayAutoTiers(it) },
-            onAutoBalance = { haptics.tick(); vm.setRayAutoBalance(it) },
-            onAutoBalanceMode = { haptics.tick(); vm.setRayAutoBalanceMode(it) },
-            onAutoMaxRtt = { haptics.tick(); vm.setRayAutoMaxRttMs(it) },
-            onConnectivityUrl = { haptics.tick(); vm.setRayAutoConnectivityUrl(it) },
-            onStallCheck = { haptics.tick(); vm.setRayAutoStallCheck(it) },
-            onKillSwitch = { haptics.tick(); vm.updateSettings { cur -> cur.copy(killSwitch = it) } },
-        )
-
-        if (RayConfig.normalizeProtection(s.rayProtection) == RayConfig.PROTECT_WARP) {
-            RayWarpCard(
-                settings = s,
-                enabled = !running,
-                onBackgroundScan = { haptics.tick(); vm.updateSettings { cur -> cur.copy(warpBackgroundScan = it) } },
-            )
-        }
-
-        if (running) RayBalancerMembersCard(balancer)
 
         if (!manual) {
             RayAutoCard(
@@ -201,31 +155,99 @@ fun RayTab(
                 enabled = !running,
                 refresh = refresh,
                 status = status,
-                onMode = { mode ->
-                    haptics.tick()
-                    status = ""
-                    vm.setXrayMode(mode)
-                },
-                onYandexProxy = { enabledProxy ->
-                    haptics.tick()
-                    vm.setXrayYandexProxy(enabledProxy)
-                },
-                onAutoUpdate = { enabledAuto ->
-                    haptics.tick()
-                    vm.setXrayAutoUpdate(enabledAuto)
-                },
-                onRefresh = { refreshLists() },
+                onMode = { mode -> haptics.tick(); status = ""; vm.setXrayMode(mode) },
+                onAutoUpdate = { enabledAuto -> haptics.tick(); vm.setXrayAutoUpdate(enabledAuto) },
             )
         }
 
-        RayProfilesSummaryCard(
+        RayLinksCard(
             subscriptions = library.subscriptions.size,
             keys = library.keys.size,
             nodes = nodes.size,
-            onOpen = onOpenProfiles,
+            onOpenProfiles = onOpenProfiles,
+            onOpenRouting = onOpenRouting,
         )
 
-        RayRoutingCard(onOpenRouting = onOpenRouting)
+        if (running) {
+            RayAccordionCard(
+                title = "Балансер",
+                summary = RayBalancerSummary(balancer),
+                initiallyExpanded = true,
+            ) {
+                RayBalancerMembers(balancer)
+            }
+        }
+
+        if (!manual && balancerMode == RayConfig.BALANCER_AUTO) {
+            RayAccordionCard(title = "Автовыбор", summary = autoSummary) {
+                RayAutoTuningOptions(
+                    settings = s,
+                    enabled = !running,
+                    onAutoStrategy = { haptics.tick(); vm.setRayAutoStrategy(it) },
+                    onAutoTiers = { haptics.tick(); vm.setRayAutoTiers(it) },
+                    onAutoBalance = { haptics.tick(); vm.setRayAutoBalance(it) },
+                    onAutoBalanceMode = { haptics.tick(); vm.setRayAutoBalanceMode(it) },
+                    onAutoMaxRtt = { haptics.tick(); vm.setRayAutoMaxRttMs(it) },
+                    onConnectivityUrl = { haptics.tick(); vm.setRayAutoConnectivityUrl(it) },
+                    onStallCheck = { haptics.tick(); vm.setRayAutoStallCheck(it) },
+                    onAutoExpected = { haptics.tick(); vm.setRayAutoExpected(it) },
+                    onAutoTolerance = { haptics.tick(); vm.setRayAutoTolerance(it) },
+                    onAutoInterval = { haptics.tick(); vm.setRayAutoInterval(it) },
+                )
+            }
+        }
+
+        RayAccordionCard(title = "Движок и транспорт", summary = engineSummary) {
+            RayEngineOptions(
+                settings = s,
+                enabled = !running,
+                onEngine = { engine -> haptics.tick(); vm.setRayEngine(engine) },
+                onSniff = { haptics.tick(); vm.setRaySniff(it) },
+                onFakeDns = { haptics.tick(); vm.setRayFakeDns(it) },
+                onMux = { haptics.tick(); vm.setRayMux(it) },
+                onMuxCount = { haptics.tick(); vm.setRayMuxCount(it) },
+                onKillSwitch = { haptics.tick(); vm.updateSettings { cur -> cur.copy(killSwitch = it) } },
+            )
+            RayTransportOptions(
+                settings = s,
+                enabled = !running,
+                onTlsFragment = { haptics.tick(); vm.setRayTlsFragment(it) },
+                onBlockQuic = { haptics.tick(); vm.setRayBlockQuic(it) },
+            )
+            if (protection == RayConfig.PROTECT_WARP) {
+                RayWarpOptions(
+                    settings = s,
+                    enabled = !running,
+                    onBackgroundScan = { haptics.tick(); vm.updateSettings { cur -> cur.copy(warpBackgroundScan = it) } },
+                )
+            }
+        }
+
+        RayAccordionCard(title = "Фильтры и DNS", summary = filterSummary) {
+            RayNetworkCard(
+                settings = s,
+                enabled = !running,
+                onInclude = { haptics.tick(); vm.setRayFilterInclude(it) },
+                onExclude = { haptics.tick(); vm.setRayFilterExclude(it) },
+                onProtocols = { haptics.tick(); vm.setRayFilterProtocols(it) },
+                onDropInsecure = { haptics.tick(); vm.setRayDropInsecure(it) },
+                onRemoteDns = { haptics.tick(); vm.setRayRemoteDns(it) },
+                onRouteRules = { haptics.tick(); vm.setRayRouteRules(it) },
+            )
+        }
+
+        RayAccordionCard(title = "Подписки и HWID", summary = subSummary) {
+            RaySubscriptionOptions(
+                settings = s,
+                enabled = !running,
+                showCdnEdges = protection == RayConfig.PROTECT_CDN,
+                onCdnEdges = { haptics.tick(); vm.setRayCdnEdges(it) },
+                onUserAgent = { haptics.tick(); vm.setRayUserAgent(it) },
+                onHwid = { haptics.tick(); vm.setRayHwid(it) },
+                onHwidId = { haptics.tick(); vm.setRayHwidId(it) },
+                onNewHwid = { haptics.tick(); vm.regenerateRayHwid() },
+            )
+        }
 
         ProbeCard(vm = vm)
     }

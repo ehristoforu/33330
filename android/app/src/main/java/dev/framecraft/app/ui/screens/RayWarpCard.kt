@@ -1,6 +1,7 @@
 package dev.framecraft.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -12,7 +13,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.connect.ModeSecrets
 import dev.framecraft.app.connect.WarpBackgroundScan
@@ -22,13 +22,12 @@ import dev.framecraft.app.connect.WarpScanResult
 import dev.framecraft.app.connect.WarpScanner
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.AppSecondaryButton
-import dev.framecraft.app.ui.components.AppSectionCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun RayWarpCard(
+internal fun RayWarpOptions(
     settings: AppSettings,
     enabled: Boolean,
     onBackgroundScan: (Boolean) -> Unit,
@@ -65,8 +64,8 @@ internal fun RayWarpCard(
         }
     }
 
-    AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Точки WARP", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Точки WARP", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         SwitchRow(
             title = "Фоновый подбор точек",
             checked = settings.warpBackgroundScan,

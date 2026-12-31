@@ -28,6 +28,10 @@ import dev.framecraft.app.ui.theme.FrameCraftTheme
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
+    companion object {
+        private val PROFILE_FREE_MODES = setOf("tor", "base", "ray", "xray")
+    }
+
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val wait = ConnectionCooldown.remainingSeconds()
@@ -107,7 +111,7 @@ class MainActivity : ComponentActivity() {
     private fun startSession() {
         val c = vm.cfg.value
         val compatibleCount = c.profiles.count { it.compatibleWithMode(c.settings.netMode) }
-        if (c.settings.autoPickBestProfile && c.settings.netMode !in setOf("tor", "base", "dns") && compatibleCount > 1) {
+        if (c.settings.autoPickBestProfile && c.settings.netMode !in PROFILE_FREE_MODES && c.settings.netMode != "dns" && compatibleCount > 1) {
             vm.autoPickBestThenStart { startSessionNow() }
             return
         }
@@ -122,7 +126,7 @@ class MainActivity : ComponentActivity() {
         }
         val mode = vm.cfg.value.settings.netMode
         val autoDns = mode == "dns" && vm.cfg.value.settings.dnsAuto
-        if (mode == "tor" || mode == "base" || autoDns) {
+        if (mode in PROFILE_FREE_MODES || autoDns) {
             val prep = VpnService.prepare(this)
             if (prep != null) {
                 permissionLauncher.launch(prep)

@@ -41,6 +41,15 @@ object RayNodePool {
         return RayNodeFilter.apply((builtin + custom).distinctBy { it.fingerprint }, settings)
     }
 
+    fun userNodes(cache: XrayCache, library: RayLibrary, settings: AppSettings): List<XrayNode> {
+        val subSources = library.subscriptions.filter { it.enabled }.map { it.url }.toSet()
+        val keySources = library.keys.filter { it.enabled }.map { keySource(it.id) }.toSet()
+        val nodes = cache.nodes.filter { node ->
+            node.group == XrayCatalog.GROUP_CUSTOM && (node.source in subSources || node.source in keySources)
+        }.distinctBy { it.fingerprint }
+        return RayNodeFilter.apply(nodes, settings)
+    }
+
     fun dueSubscriptionIds(library: RayLibrary, nowMs: Long): Set<String> =
         library.subscriptions.filter { it.enabled && isDue(it, nowMs) }.map { it.id }.toSet()
 

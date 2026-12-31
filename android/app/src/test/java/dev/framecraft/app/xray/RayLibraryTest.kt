@@ -120,6 +120,12 @@ class RayLibraryTest {
 
         val manual = RayNodePool.available(cache, library, AppSettings(rayUserMode = RayConfig.USER_MANUAL), wifiNetwork = false)
         assertEquals(setOf("subw.example.com", "suba.example.com", "key.example.com"), manual.map { JSONObject(it.configJson).getString("server") }.toSet())
+
+        val shown = RayNodePool.userNodes(cache, library, AppSettings(rayUserMode = RayConfig.USER_AUTO))
+        assertEquals(setOf("subw.example.com", "suba.example.com", "key.example.com"), shown.map { JSONObject(it.configJson).getString("server") }.toSet())
+        val disabledLibrary = library.copy(keys = library.keys.map { it.copy(enabled = false) })
+        val shownDisabled = RayNodePool.userNodes(cache, disabledLibrary, AppSettings(rayUserMode = RayConfig.USER_AUTO))
+        assertEquals(setOf("subw.example.com", "suba.example.com"), shownDisabled.map { JSONObject(it.configJson).getString("server") }.toSet())
     }
 
     @Test

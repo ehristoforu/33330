@@ -1,5 +1,7 @@
 package dev.framecraft.app.ui.screens
 
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -16,13 +18,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.AppSecondaryButton
-import dev.framecraft.app.ui.components.AppSectionCard
 import dev.framecraft.app.ui.components.QrCodeDialog
-import dev.framecraft.app.xray.RayBatchTest
+import dev.framecraft.app.xray.RayDelayTest
 import dev.framecraft.app.xray.RayNodeCheck
 import dev.framecraft.app.xray.RayNodeCheckResult
 import dev.framecraft.app.xray.RayPing
@@ -79,17 +79,26 @@ internal fun RayNodesCard(
         val targets = filtered.take(limit)
         if (targets.isEmpty()) return
         testMode = mode
+        val main = Handler(Looper.getMainLooper())
         scope.launch {
             val results = withContext(Dispatchers.IO) {
                 if (mode == "real") {
-                    RayBatchTest.testBatch(context.applicationContext, targets).map {
+                    RayDelayTest.testAll(
+                        context.applicationContext,
+                        targets,
+                        concurrency = 4,
+                        onResult = { result ->
+                            val mapped = RayPingResult(result.fingerprint, latencyMs = result.latencyMs, error = result.error)
+                            main.post { pings = pings + (mapped.fingerprint to mapped) }
+                        },
+                    ).map {
                         RayPingResult(it.fingerprint, latencyMs = it.latencyMs, error = it.error)
                     }
                 } else {
-                    RayPing.pingAll(targets)
+                    RayPing.pingAll(targets, timeoutMs = 3_000, concurrency = 12)
                 }
             }
-            pings = results.associateBy { it.fingerprint }
+            pings = pings + results.associateBy { it.fingerprint }
             testMode = ""
         }
     }
@@ -117,38 +126,42 @@ internal fun RayNodesCard(
         qrPayload = link
     }
 
-    AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    RayAccordionCard(
+        title = "Узлы",
+        summary = if (nodes.isEmpty()) "Нет узлов" else "${nodes.size} шт.",
+        initiallyExpanded = true,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Text(
-                "Узлы",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
+                when {
+                    infoBusy -> "Проверка $infoNode…"
+                    testMode == "tcp" -> "TCP-проверка…"
+                    testMode == "real" -> "Тест через узел…"
+                    manualBalancer -> "Выберите узел"
+                    else -> "Проверка узлов"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
+                maxLines = 2,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AppSecondaryButton(
-                    text = if (testMode == "tcp") "TCP…" else "TCP",
-                    onClick = { runTest("tcp") },
-                    enabled = filtered.isNotEmpty() && testMode.isEmpty(),
-                    height = 36.dp,
-                )
-                AppSecondaryButton(
-                    text = if (testMode == "real") "Тест…" else "Тест",
-                    onClick = { runTest("real") },
-                    enabled = filtered.isNotEmpty() && testMode.isEmpty(),
-                    height = 36.dp,
-                )
-            }
+            AppSecondaryButton(
+                text = if (testMode == "tcp") "TCP…" else "TCP",
+                onClick = { runTest("tcp") },
+                enabled = filtered.isNotEmpty() && testMode.isEmpty() && !infoBusy,
+                height = 36.dp,
+            )
+            AppSecondaryButton(
+                text = if (testMode == "real") "Тест…" else "Тест",
+                onClick = { runTest("real") },
+                enabled = filtered.isNotEmpty() && testMode.isEmpty() && !infoBusy,
+                height = 36.dp,
+            )
         }
-        Text(
-            when {
-                infoBusy -> "Проверка $infoNode: задержка, выход, скорость…"
-                manualBalancer -> "Выберите узел для ручного балансировщика. Тест — реальный запрос через узел (до $MAX_REAL_TEST_NODES за раз)."
-                else -> "Активные узлы текущего режима. TCP — доступность сервера, Тест — реальный запрос через узел (до $MAX_REAL_TEST_NODES за раз)."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },

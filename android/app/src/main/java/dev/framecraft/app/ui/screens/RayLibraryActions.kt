@@ -5,8 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -29,29 +28,45 @@ import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.ui.components.AppSecondaryButton
 
 @Composable
-internal fun RayLibraryActions(vm: AppViewModel) {
+internal fun RayMoreButton(
+    vm: AppViewModel,
+    onImportFile: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
+    var showMenu by remember { mutableStateOf(false) }
     var exportText by remember { mutableStateOf<String?>(null) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        AppSecondaryButton(
-            text = "Экспорт",
-            onClick = { exportText = vm.exportRayLibrary() },
-            height = 36.dp,
-            modifier = Modifier.weight(1f),
-        )
-        AppSecondaryButton(
-            text = "Импорт из буфера",
-            onClick = {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                val text = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                if (text.isBlank()) {
-                    Toast.makeText(context, "Буфер пуст", Toast.LENGTH_SHORT).show()
-                } else {
-                    vm.importRayLibrary(text)
+
+    fun importBuffer() {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val text = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+        if (text.isBlank()) {
+            Toast.makeText(context, "Буфер пуст", Toast.LENGTH_SHORT).show()
+        } else {
+            vm.importRayLibrary(text)
+        }
+    }
+
+    AppSecondaryButton(
+        text = "Ещё",
+        onClick = { showMenu = true },
+        height = 44.dp,
+        modifier = modifier,
+    )
+    if (showMenu) {
+        AlertDialog(
+            onDismissRequest = { showMenu = false },
+            title = { Text("Библиотека Ray", fontWeight = FontWeight.Medium) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { showMenu = false; onImportFile() }) { Text("Импорт из файла") }
+                    TextButton(onClick = { showMenu = false; importBuffer() }) { Text("Импорт из буфера") }
+                    TextButton(onClick = { showMenu = false; exportText = vm.exportRayLibrary() }) { Text("Экспорт") }
                 }
             },
-            height = 36.dp,
-            modifier = Modifier.weight(1f),
+            confirmButton = {
+                TextButton(onClick = { showMenu = false }) { Text("Закрыть") }
+            },
         )
     }
     exportText?.let { payload ->
