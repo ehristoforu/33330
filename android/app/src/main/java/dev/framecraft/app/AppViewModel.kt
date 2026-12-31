@@ -103,7 +103,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 autoRefreshTgRemote(getApplication())
             }
         }
-        XrayScheduler.applyAutoUpdate(app, _cfg.value.settings.xrayAutoUpdate && _cfg.value.settings.netMode == "ray")
+        XrayScheduler.applyAutoUpdate(app, false)
     }
 
     val core: StateFlow<CoreState> = CoreController.state
@@ -860,10 +860,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelTgRemote() = TgProxyRemote.cancel()
 
     fun setNetMode(mode: String) {
-        val target = if (mode == "xray") "ray" else mode
+        val target = if (mode == "xray" || mode == "ray") "base" else mode
         val prev = _cfg.value.settings
         val updated = store.updateSettings { it.copy(netMode = target) }
-        if (target == "ray") XrayScheduler.applyAutoUpdate(getApplication(), updated.settings.xrayAutoUpdate)
         val compatible = updated.profiles.filter { it.compatibleWithMode(target) }
         _cfg.value = if (target != "base" && compatible.isNotEmpty() &&
             compatible.none { it.id == updated.activeId }
@@ -1061,7 +1060,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setXrayMode(mode: String) = updateSettings { it.copy(xrayMode = XrayCatalog.normalizeMode(mode)) }
     fun setXrayYandexProxy(enabled: Boolean) = updateSettings { it.copy(xrayYandexProxy = enabled) }
     fun setXrayAutoUpdate(enabled: Boolean) {
-        updateSettings { it.copy(xrayAutoUpdate = enabled) }
+        val allowed = enabled && !XrayScheduler.FROZEN
+        updateSettings { it.copy(xrayAutoUpdate = allowed) }
         val settings = _cfg.value.settings
         val active = settings.xrayAutoUpdate && (settings.netMode == "ray" || settings.netMode == "xray")
         XrayScheduler.applyAutoUpdate(getApplication(), active)

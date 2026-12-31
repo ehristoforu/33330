@@ -895,7 +895,7 @@ data class AppConfig(
                     keepAliveSeconds = s.optInt("keepAliveSeconds", 10),
                     vkAccountToken = s.optString("vkAccountToken"),
                     maxAccountToken = s.optString("maxAccountToken"),
-                    netMode = s.optString("netMode", "tunnel").let { if (it == "xray") "ray" else it },
+                    netMode = s.optString("netMode", "tunnel").let { if (it == "ray" || it == "xray") "base" else it },
                     xrayMode = XrayCatalog.normalizeMode(s.optString("xrayMode", "auto")),
                     xrayYandexProxy = s.optBoolean("xrayYandexProxy", true),
                     xrayAutoUpdate = s.optBoolean("xrayAutoUpdate", true),

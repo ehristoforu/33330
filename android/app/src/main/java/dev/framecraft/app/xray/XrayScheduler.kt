@@ -24,7 +24,7 @@ data class RayRefreshOutcome(
 )
 
 object XrayScheduler {
-    const val FROZEN = false
+    const val FROZEN = true
     private const val JOB_ID = 7311
     private const val PERIOD_MS = 30L * 60_000L
 
@@ -50,6 +50,7 @@ object XrayScheduler {
         yandexProxy: Boolean,
     ): XrayRefreshResult = synchronized(runLock) {
         val appContext = context.applicationContext ?: context
+        if (FROZEN) return@synchronized XrayRefreshResult(XrayStore(appContext).load(), 0, 0, 0, false)
         val started = System.currentTimeMillis()
         _state.value = _state.value.copy(busy = true, lastAttemptMs = started, error = "")
         busy = true
@@ -87,6 +88,12 @@ object XrayScheduler {
     ): RayRefreshOutcome = synchronized(runLock) {
         val appContext = context.applicationContext ?: context
         val store = XrayStore(appContext)
+        if (FROZEN) {
+            return@synchronized RayRefreshOutcome(
+                XrayRefreshResult(store.load(), 0, 0, 0, false),
+                store.loadLibrary(),
+            )
+        }
         val started = System.currentTimeMillis()
         _state.value = _state.value.copy(busy = true, lastAttemptMs = started, error = "")
         busy = true
@@ -210,7 +217,7 @@ object XrayScheduler {
         onlySubscriptionId: String? = null,
         onDone: ((RayRefreshOutcome) -> Unit)? = null,
     ) {
-        if (busy) {
+        if (FROZEN || busy) {
             val store = XrayStore(context)
             onDone?.invoke(RayRefreshOutcome(XrayRefreshResult(store.load(), 0, 0, 0, false), store.loadLibrary()))
             return

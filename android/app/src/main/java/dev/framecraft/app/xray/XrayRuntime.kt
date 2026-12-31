@@ -142,6 +142,7 @@ object XrayRuntime {
         onLog: (String) -> Unit = {},
         onBalancer: (Int, Int) -> Unit = { _, _ -> },
     ): Result<XraySession> = runCatching {
+        require(!XrayScheduler.FROZEN) { "режим Ray заморожен" }
         val (nodes, group) = prepareNodes(context, settings, wifiNetwork, forceRefresh, onLog)
         val options = buildOptions(context, settings, masqueCallback, onLog)
         val protectedNodes = protectNodes(nodes, settings, onLog)

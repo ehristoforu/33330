@@ -57,8 +57,6 @@ import dev.framecraft.app.ui.screens.ExportProfileDialog
 import dev.framecraft.app.ui.screens.LogsTab
 import dev.framecraft.app.ui.screens.ProfileEditorDialog
 import dev.framecraft.app.ui.screens.ProfilesTab
-import dev.framecraft.app.ui.screens.RayProfilesTab
-import dev.framecraft.app.ui.screens.RayTab
 import dev.framecraft.app.ui.screens.SettingsDialog
 import dev.framecraft.app.ui.screens.TgProxyTab
 import dev.framecraft.app.ui.screens.TorTab
@@ -96,7 +94,6 @@ fun FrameCraftApp(
     val isBase = cfg.settings.netMode == "base"
     val isDns = cfg.settings.netMode == "dns"
     val netMode = cfg.settings.netMode
-    val isRay = netMode == "ray" || netMode == "xray"
     val activeNavItems = remember(netMode) {
         allNavItems.filter { netMode != "base" || it.id != 2 }
     }
@@ -263,14 +260,6 @@ fun FrameCraftApp(
                                 onOpenProfiles = { profilesSection = "keys"; selectedTab = 2 },
                                 onOpenResolvers = { profilesSection = "resolvers"; selectedTab = 2 },
                             )
-                        } else if (isRay) {
-                            RayTab(
-                                vm = vm,
-                                onConnect = ::handleConnect,
-                                onDisconnect = onDisconnect,
-                                onOpenRouting = { selectedTab = 3 },
-                                onOpenProfiles = { profilesSection = "keys"; selectedTab = 2 },
-                            )
                         } else if (cfg.settings.netMode == "tor") {
                             TorTab(
                                 vm = vm,
@@ -290,20 +279,16 @@ fun FrameCraftApp(
                                 onMaxLogin = onMaxLogin,
                             )
                         }
-                        2 -> if (isRay) {
-                            RayProfilesTab(vm = vm, onAddImport = { showImport = true })
-                        } else {
-                            ProfilesTab(
-                                vm = vm,
-                                onAddLink = { showImport = true },
-                                onCreateNew = { editProfile = Profile(name = "Новый профиль", protocol = "") },
-                                onEdit = { editProfile = it },
-                                onExport = { exportProfile = it },
-                                onApplied = { selectedTab = 0 },
-                                section = profilesSection,
-                                onSectionChange = { profilesSection = it },
-                            )
-                        }
+                        2 -> ProfilesTab(
+                            vm = vm,
+                            onAddLink = { showImport = true },
+                            onCreateNew = { editProfile = Profile(name = "Новый профиль", protocol = "") },
+                            onEdit = { editProfile = it },
+                            onExport = { exportProfile = it },
+                            onApplied = { selectedTab = 0 },
+                            section = profilesSection,
+                            onSectionChange = { profilesSection = it },
+                        )
                         3 -> ExceptionsTab(vm = vm)
                         else -> LogsTab(vm = vm, onOpenDiagnostics = { showDiagnostics = true })
                     }
