@@ -51,6 +51,7 @@ import dev.framecraft.app.connect.ProtonProtocol
 import dev.framecraft.app.connect.ProtonServer
 import dev.framecraft.app.connect.ProtonService
 import dev.framecraft.app.connect.PsiphonService
+import dev.framecraft.app.connect.PsiphonSocksFront
 import dev.framecraft.app.connect.LanternApi
 import dev.framecraft.app.connect.LanternEngine
 import dev.framecraft.app.connect.LanternTunHandoff
@@ -1013,7 +1014,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val socksPort = PsiphonService.socksPort()
                 if (socksPort <= 0) error("Psiphon: SOCKS-порт не получен")
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
-                val started = startMozillaEngine(fd, socksPort, "psiphon", BASE_MTU, startStats = false)
+                val frontPort = PsiphonSocksFront.start(socksPort)
+                val enginePort = if (frontPort > 0) frontPort else socksPort
+                val started = startMozillaEngine(fd, enginePort, "psiphon", BASE_MTU, startStats = false)
                 if (started.isFailure) {
                     error("Psiphon: ${started.exceptionOrNull()?.message ?: "TUN не поднялся"}")
                 }
@@ -1025,12 +1028,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 startPsiphonWatchdog(session)
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                PsiphonSocksFront.stop()
                 PsiphonService.stop()
                 if (!baseStale(session) && !stopping && !userStopped) {
                     fatal(if (message.startsWith("Psiphon")) message else "Psiphon: $message")
                 }
             } finally {
-                if (!active) tunFd?.let { cleanupNativeTun(it) }
+                if (!active) {
+                    PsiphonSocksFront.stop()
+                    tunFd?.let { cleanupNativeTun(it) }
+                }
             }
         }
     }
@@ -2714,6 +2721,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun cleanupNativeTun(fd: ParcelFileDescriptor? = null) {
         synchronized(nativeLock) {
             hevOn = false
+            PsiphonSocksFront.stop()
             stopDnsHttpProxy()
             runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             if (fd != null) {
@@ -2729,6 +2737,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun stopNativeSession() {
         synchronized(nativeLock) {
             hevOn = false
+            PsiphonSocksFront.stop()
             stopDnsHttpProxy()
             runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             runCatching { CarrierManager.stop() }
@@ -3309,6 +3318,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             val hadHev = hevOn
             hevOn = false
             baseOn = false
+            PsiphonSocksFront.stop()
             stopDnsHttpProxy()
             if (hadHev) runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
             runCatching { BaseEngine.stop() }

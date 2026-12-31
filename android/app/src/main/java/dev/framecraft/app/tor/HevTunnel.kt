@@ -71,8 +71,8 @@ object HevTunnel {
         appendLine("  log-level: warn")
         appendLine("  task-stack-size: 86016")
         if (mozilla) {
-            appendLine("  connect-timeout: 30000")
-            appendLine("  tcp-read-write-timeout: 86400000")
+            appendLine("  connect-timeout: 15000")
+            appendLine("  tcp-read-write-timeout: 120000")
             appendLine("  udp-read-write-timeout: 120000")
             appendLine("  max-session-count: 3000")
         }
