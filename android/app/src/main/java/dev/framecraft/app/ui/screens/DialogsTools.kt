@@ -167,7 +167,7 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                         Text(
                             if (netMode == "dns") "DNS-ключ (dnst://, masterdns://, soar:// и др.) или JSON"
                             else if (netMode == "tor") "Ссылка профиля, конфигурация или JSON"
-                            else if (netMode == "xray") "В режиме Ray используются встроенные подписки"
+                            else if (netMode == "ray" || netMode == "xray") "Ссылка на подписку Ray или ключ (vless://, vmess://, trojan://, ss://, hy2:// …)"
                             else "qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, dnst://, tots://, jorey:// или JSON"
                         )
                     },

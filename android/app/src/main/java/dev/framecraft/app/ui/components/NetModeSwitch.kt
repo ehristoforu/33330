@@ -44,9 +44,10 @@ import dev.framecraft.app.ui.theme.AppSurfaces
 import dev.framecraft.app.ui.theme.FrameCraftColors
 
 private const val MODE_BASE = 0
-private const val MODE_TOR = 1
-private const val MODE_DNS = 2
-private const val MODE_TURN = 3
+private const val MODE_RAY = 1
+private const val MODE_TOR = 2
+private const val MODE_DNS = 3
+private const val MODE_TURN = 4
 
 @Composable
 fun NetModeSwitch(
@@ -61,12 +62,13 @@ fun NetModeSwitch(
     val haptics = LocalHaptics.current
     val modeIndex = when (mode) {
         "base" -> MODE_BASE
+        "ray", "xray" -> MODE_RAY
         "tor" -> MODE_TOR
         "dns" -> MODE_DNS
         else -> MODE_TURN
     }
-    val options = listOf("Base", "Tor", "DNS", "Turn")
-    val buttons = listOf("base", "tor", "dns", "tunnel")
+    val options = listOf("Base", "Ray", "Tor", "DNS", "Turn")
+    val buttons = listOf("base", "ray", "tor", "dns", "tunnel")
     val tgDot = when {
         tgBusy -> if (tgOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
         tgRunning -> FrameCraftColors.connected
@@ -149,8 +151,8 @@ fun NetModeSwitch(
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 15.sp,
-                                    lineHeight = 20.sp,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
                                     letterSpacing = 0.sp,
                                 ),
                                 fontWeight = FontWeight.Medium,

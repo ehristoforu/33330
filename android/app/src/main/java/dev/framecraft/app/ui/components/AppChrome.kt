@@ -140,7 +140,7 @@ fun StatusStrip(
 ) {
     val isTor = netMode == "tor"
     val isBase = netMode == "base"
-    val isRay = netMode == "xray"
+    val isRay = netMode == "ray" || netMode == "xray"
     val isDns = netMode == "dns"
     val connected = core.connected
     val connecting = core.running && !connected

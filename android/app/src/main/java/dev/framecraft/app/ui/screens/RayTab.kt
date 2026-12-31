@@ -13,53 +13,67 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
-import dev.framecraft.app.base.BaseSmartPicker
 import dev.framecraft.app.ui.components.AppScreenHeader
 import dev.framecraft.app.ui.components.ConnectionHeroCard
 import dev.framecraft.app.ui.components.connectionStatus
 import dev.framecraft.app.ui.components.rememberConnectCooldown
 import dev.framecraft.app.ui.rememberHaptics
+import dev.framecraft.app.xray.RayConfig
+import dev.framecraft.app.xray.RayMonitor
 import dev.framecraft.app.xray.XrayCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @Composable
-fun XrayTab(
+fun RayTab(
     vm: AppViewModel,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onOpenRouting: () -> Unit,
+    onOpenProfiles: () -> Unit,
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
     val refresh by vm.xrayRefresh.collectAsStateWithLifecycle()
+    val library by vm.rayLibrary.collectAsStateWithLifecycle()
+    val nodes by vm.rayNodes.collectAsStateWithLifecycle()
+    val balancer by RayMonitor.state.collectAsStateWithLifecycle()
     val s = cfg.settings
     val haptics = rememberHaptics(s.hapticsEnabled)
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("") }
     val colors = MaterialTheme.colorScheme
     val (stateLabel, stateTone) = connectionStatus(core)
     val running = core.running || core.connected
     val cooldown = rememberConnectCooldown()
-    val group = XrayCatalog.groupForMode(s.xrayMode, BaseSmartPicker.isWifi(ctx))
-    val modeLabel = XrayCatalog.label(s.xrayMode)
-    val groupLabel = XrayCatalog.groupLabel(group)
-    val summary = "$modeLabel · $groupLabel"
+    val userMode = RayConfig.normalizeUserMode(s.rayUserMode)
+    val manual = userMode == RayConfig.USER_MANUAL
+    val modeLabel = if (manual) "Вручную" else XrayCatalog.label(s.xrayMode)
+    val protectionText = when (RayConfig.normalizeProtection(s.rayProtection)) {
+        RayConfig.PROTECT_WARP -> "WARP ${RayConfig.warpTransportLabel(s.rayWarpTransport)}"
+        RayConfig.PROTECT_CDN -> "CDN CF"
+        else -> "Без защиты"
+    }
+    val summary = "$modeLabel · $protectionText"
+
+    LaunchedEffect(Unit) { vm.reloadRayLibrary() }
+    LaunchedEffect(s.rayUserMode, s.xrayMode, s.rayBalancer, s.rayProtection, s.rayEngine) {
+        vm.reloadRayLibrary()
+    }
 
     fun refreshLists() {
         haptics.tick()
-        vm.refreshXray(force = true) { ok ->
+        vm.refreshRay(force = true) { ok ->
             scope.launch(Dispatchers.Main) {
                 status = if (ok) "Ключи обновлены" else "Источники не отвечают"
                 if (ok) haptics.confirm() else haptics.reject()
@@ -68,6 +82,7 @@ fun XrayTab(
     }
 
     val heroSubtitle = when {
+        running && balancer.total > 0 -> "$summary · узлы ${balancer.alive}/${balancer.total}"
         running -> "$summary · подбор ключей"
         refresh.busy -> "$summary · обновление"
         else -> summary
@@ -116,28 +131,48 @@ fun XrayTab(
             }
         }
 
-        XrayModeCard(
+        RayControlCard(
             settings = s,
             enabled = !running,
-            refresh = refresh,
-            status = status,
-            onMode = { mode ->
-                haptics.tick()
-                status = ""
-                vm.setXrayMode(mode)
-            },
-            onYandexProxy = { enabled ->
-                haptics.tick()
-                vm.setXrayYandexProxy(enabled)
-            },
-            onAutoUpdate = { enabled ->
-                haptics.tick()
-                vm.setXrayAutoUpdate(enabled)
-            },
-            onRefresh = { refreshLists() },
+            onUserMode = { mode -> haptics.tick(); status = ""; vm.setRayUserMode(mode) },
+            onEngine = { engine -> haptics.tick(); status = ""; vm.setRayEngine(engine) },
+            onProtection = { protection -> haptics.tick(); status = ""; vm.setRayProtection(protection) },
+            onWarpTransport = { transport -> haptics.tick(); status = ""; vm.setRayWarpTransport(transport) },
+            onBalancer = { balancer -> haptics.tick(); status = ""; vm.setRayBalancer(balancer) },
+            onCdnRotate = { enabledCdn -> haptics.tick(); vm.setRayCdnRotate(enabledCdn) },
         )
 
-        XrayRoutingCard(onOpenRouting = onOpenRouting)
+        if (!manual) {
+            RayAutoCard(
+                settings = s,
+                enabled = !running,
+                refresh = refresh,
+                status = status,
+                onMode = { mode ->
+                    haptics.tick()
+                    status = ""
+                    vm.setXrayMode(mode)
+                },
+                onYandexProxy = { enabledProxy ->
+                    haptics.tick()
+                    vm.setXrayYandexProxy(enabledProxy)
+                },
+                onAutoUpdate = { enabledAuto ->
+                    haptics.tick()
+                    vm.setXrayAutoUpdate(enabledAuto)
+                },
+                onRefresh = { refreshLists() },
+            )
+        }
+
+        RayProfilesSummaryCard(
+            subscriptions = library.subscriptions.size,
+            keys = library.keys.size,
+            nodes = nodes.size,
+            onOpen = onOpenProfiles,
+        )
+
+        RayRoutingCard(onOpenRouting = onOpenRouting)
 
         ProbeCard(vm = vm)
     }

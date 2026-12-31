@@ -78,7 +78,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
         ?: cfg.profiles.firstOrNull { it.compatibleWithMode(cfg.settings.netMode) }
     val modeLabel = when (cfg.settings.netMode) {
         "base" -> "Base"
-        "xray" -> "Ray"
+        "ray", "xray" -> "Ray"
         "tor" -> "Tor"
         "dns" -> "DNS"
         else -> "Turn"
@@ -90,7 +90,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
             BaseModeCatalog.LANTERN -> "Lantern"
             else -> if (mode == BaseModeCatalog.PROTON || mode == BaseModeCatalog.MOZILLA) BaseModeCatalog.label(mode) else "Base"
         }
-        "xray" -> "Ray · " + dev.framecraft.app.xray.XrayCatalog.label(cfg.settings.xrayMode)
+        "ray", "xray" -> "Ray · " + dev.framecraft.app.xray.XrayCatalog.label(cfg.settings.xrayMode)
         "tor" -> listOfNotNull("Tor", activeProfile?.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
         "dns" -> activeProfile?.let { "${it.protocol} · ${it.name}" } ?: core.activeCarrier.ifBlank { "DNS" }
         else -> activeProfile?.let { p ->

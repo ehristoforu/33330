@@ -1,0 +1,143 @@
+package dev.framecraft.app.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.framecraft.app.ui.components.AppSecondaryButton
+import dev.framecraft.app.ui.theme.AppShapes
+import dev.framecraft.app.xray.RayConfig
+import dev.framecraft.app.xray.RayPing
+import dev.framecraft.app.xray.RayPingResult
+import dev.framecraft.app.xray.RaySubscription
+import dev.framecraft.app.xray.XrayNode
+
+internal fun rayNodeSelected(node: XrayNode, selectedFingerprint: String): Boolean {
+    val wanted = selectedFingerprint.trim()
+    if (wanted.isEmpty()) return false
+    return node.fingerprint == wanted || node.originFingerprint == wanted
+}
+
+@Composable
+internal fun RaySubscriptionRow(
+    sub: RaySubscription,
+    busy: Boolean,
+    onEnabled: (Boolean) -> Unit,
+    onRefresh: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val status = when {
+        sub.error.isNotBlank() -> sub.error
+        sub.lastOkMs > 0L -> "обновлено"
+        else -> "ожидает обновления"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SwitchRow(
+            title = sub.name,
+            checked = sub.enabled,
+            enabled = true,
+            onChange = onEnabled,
+        )
+        Text(
+            "${RayConfig.subscriptionGroupLabel(sub.group)} · узлов ${sub.nodeCount} · $status",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (sub.error.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            AppSecondaryButton(
+                text = "Обновить",
+                onClick = onRefresh,
+                enabled = sub.enabled && !busy,
+                height = 36.dp,
+                modifier = Modifier.weight(1f),
+            )
+            AppSecondaryButton(
+                text = "Удалить",
+                onClick = onRemove,
+                height = 36.dp,
+                toneError = true,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun RayNodeRow(
+    node: XrayNode,
+    ping: RayPingResult?,
+    pinging: Boolean,
+    selected: Boolean,
+    selectable: Boolean,
+    onClick: () -> Unit,
+) {
+    val endpoint = RayPing.endpoint(node)
+    val pingText = when {
+        pinging && ping == null -> "…"
+        ping?.latencyMs != null -> "${ping.latencyMs} мс"
+        ping?.error != null -> "нет"
+        else -> "—"
+    }
+    Surface(
+        shape = AppShapes.lg,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().clickable(enabled = selectable, onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    RayPing.nodeName(node),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    buildString {
+                        append(node.protocol)
+                        append(" · ")
+                        append(RayConfig.engineLabel(node.engine))
+                        if (endpoint != null) {
+                            append(" · ")
+                            append(endpoint.first)
+                            append(':')
+                            append(endpoint.second)
+                        }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (selected) {
+                Text(
+                    "Выбран",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Text(
+                pingText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
