@@ -52,6 +52,18 @@ internal class PsiphonTunnelHost(
         PsiphonService.handleBytes(generation, sent, received)
     }
 
+    override fun onClientAddress(address: String?) {
+        PsiphonService.handleClientAddress(generation, address.orEmpty())
+    }
+
+    override fun onHomepage(homepage: String?) {
+        PsiphonService.handleHomepage(generation, homepage.orEmpty())
+    }
+
+    override fun onClientRegion(region: String?) {
+        PsiphonService.handleClientRegion(generation, region.orEmpty())
+    }
+
     override fun onDiagnosticMessage(message: String) {
         PsiphonService.handleDiagnostic(generation, message)
     }

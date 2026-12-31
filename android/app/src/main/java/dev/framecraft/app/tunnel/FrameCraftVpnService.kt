@@ -138,6 +138,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     @Volatile private var baseWatchSession = 0
     @Volatile private var lanternHealthRecovery = false
     @Volatile private var lanternVerified = false
+    @Volatile private var lanternDeaths = 0
     @Volatile private var dnsActiveId = ""
     @Volatile private var dnsSession = 0
     @Volatile private var dnsRotating = false
@@ -874,6 +875,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun establishMozillaTun(
         cfg: AppConfig,
         sessionName: String,
+        extraDns: List<String> = emptyList(),
     ): Result<ParcelFileDescriptor> = synchronized(nativeLock) {
         if (tun != null || stopping) {
             return@synchronized Result.failure(
@@ -886,7 +888,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .setSession(sessionName)
             .setMtu(mtu)
             .addAddress("172.19.0.1", 30)
-        addTunDnsServers(builder, listOf("172.19.0.2"))
+        addTunDnsServers(builder, listOf("172.19.0.2") + extraDns)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 builder.setMetered(false)
@@ -1001,7 +1003,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (baseStale(session)) return@thread
                 val s = FrameCraftStore(this).load().settings
                 CoreController.updatePipeline(provider = PipelineStepState.OK)
-                val established = establishMozillaTun(cfg, "FrameCraft Psiphon")
+                val established = establishMozillaTun(cfg, "FrameCraft Psiphon", listOf("1.1.1.1", "8.8.8.8"))
                 val fd = established.getOrElse {
                     error("Psiphon: ${it.message ?: "TUN не поднялся"}")
                 }
@@ -1102,7 +1104,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         thread(name = "framecraft-lantern-health", isDaemon = true) {
                             CoreController.log("[lantern] деградация: $reason")
                             if (!stopping && !userStopped && modeOn) {
-                                fatal("Lantern: соединение деградировало")
+                                lanternDeaths += 1
+                                if (lanternDeaths >= 3) {
+                                    CoreController.log("[lantern] деградация 3 раза подряд — автовосстановление остановлено")
+                                    lanternDeaths = 0
+                                    failPermanently("Lantern: соединение деградировало")
+                                } else {
+                                    fatal("Lantern: соединение деградировало")
+                                }
                             }
                         }
                     }
@@ -1128,6 +1137,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     }
                 }
                 if (!LanternEngine.isCurrent(attempt) || baseStale(session)) return@thread
+                lanternDeaths = 0
                 modeOn = true
                 updateNotification("Lantern подключён")
                 CoreController.log("[mode] Lantern подключён · TUN движка")
@@ -3093,6 +3103,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 notifyMozillaNetwork(true)
             } else if (activeMode(s) == BaseModeCatalog.PSIPHON && (hevOn || modeOn)) {
                 scheduleReconnect("сеть: $reason", fast = true)
+            } else if (activeMode(s) == BaseModeCatalog.LANTERN && modeOn && !LanternEngine.isRunning) {
+                scheduleReconnect("сеть: $reason", fast = true)
             }
             return
         }
@@ -3358,6 +3370,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             tun = null
             lanternHealthRecovery = false
             lanternVerified = false
+            lanternDeaths = 0
             ProbeRunner.reset()
         }
         if (wasMozilla) MozillaService.disconnectVpn()
@@ -3505,22 +3518,29 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             }
             return
         }
-        CoreController.failPipeline()
-        CoreController.log("FATAL: $msg")
-        updateNotification("Ошибка: $msg")
         val s = currentSettings()
         if (BaseModeCatalog.normalize(s.baseMode) == BaseModeCatalog.AUTO) {
             FrameCraftStore(this).updateSettings { it.copy(modeAutoResult = "", modeAutoReason = "") }
         }
         if (userStopped || !s.keepConnected) {
-            setDesiredRunning(this, false)
-            stopTunnel(preserveError = true)
-            if (s.killSwitch && startBlocker()) return
-            stopSelf()
+            failPermanently(msg)
             return
         }
+        CoreController.failPipeline()
+        CoreController.log("FATAL: $msg")
+        updateNotification("Ошибка: $msg")
         stopTunnel(preserveError = true)
         scheduleReconnect(msg)
+    }
+
+    private fun failPermanently(msg: String) {
+        CoreController.failPipeline()
+        CoreController.log("FATAL: $msg")
+        updateNotification("Ошибка: $msg")
+        setDesiredRunning(this, false)
+        stopTunnel(preserveError = true)
+        if (currentSettings().killSwitch && startBlocker()) return
+        stopSelf()
     }
 
     private fun cancelReconnect() {

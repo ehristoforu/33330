@@ -15,11 +15,13 @@ internal object LanternDefaults {
     fun resolveLocale(context: Context, settings: AppSettings): String {
         val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
         val sim = runCatching { tm?.simCountryIso.orEmpty() }.getOrDefault("")
+        val network = runCatching { tm?.networkCountryIso.orEmpty() }.getOrDefault("")
+        val country = sim.trim().ifBlank { network.trim() }
         return LanternCatalog.localeFor(
             region = settings.lanternDnsRegion,
             custom = settings.lanternLocale,
             deviceLocale = Locale.getDefault().toLanguageTag(),
-            simCountry = sim,
+            simCountry = country,
             timeZone = TimeZone.getDefault().id,
         )
     }

@@ -19,6 +19,9 @@ object PsiphonService {
     private const val PREFS = "framecraft_psiphon"
     private const val KEY_SHAPE = "ladder_shape"
     private const val KEY_RUNG = "winning_rung"
+    private const val KEY_EXIT_REGION = "last_exit_region"
+    private const val KEY_EXIT_IP = "last_ip"
+    private const val ATTRIBUTION_DELAY_MS = 2_500L
 
     private val lock = ReentrantLock()
     private val signal = lock.newCondition()
@@ -37,6 +40,11 @@ object PsiphonService {
     @Volatile private var cancelled = false
     @Volatile private var onLost: (() -> Unit)? = null
     @Volatile private var serverEntriesCache: String? = null
+    @Volatile private var appContext: Context? = null
+    @Volatile private var activeProtocol = ""
+    @Volatile private var inproxyInUse = false
+    @Volatile private var pendingAttribution: PsiphonRung? = null
+    @Volatile private var activeLadder: List<PsiphonRung> = emptyList()
     private var prefs: SharedPreferences? = null
     private var activeRung = ""
 
@@ -50,9 +58,12 @@ object PsiphonService {
         onLost: () -> Unit,
     ): Result<Unit> {
         val app = context.applicationContext ?: context
+        appContext = app
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        logServerListState(app)
         val entries = serverEntries(app)
         val ladder = orderedLadder(app, PsiphonConfig.rungs(settings))
+        activeLadder = ladder
         if (ladder.isEmpty()) {
             val message = "Psiphon: выбранный режим недоступен через SOCKS5-прокси"
             update { it.copy(starting = false, connected = false, error = message) }
@@ -103,6 +114,8 @@ object PsiphonService {
             socksPort = localPort
             connected = false
             exited = false
+            activeProtocol = ""
+            inproxyInUse = false
             activeRung = if (regionPin == null) rung.name else "REGION"
         }
         update { it.copy(rung = activeRung, socksPort = localPort) }
@@ -126,7 +139,8 @@ object PsiphonService {
                 }
             }
             if (gen == generation && connected && !exited) {
-                if (regionPin == null) rememberRung(app, rung)
+                pendingAttribution = rung
+                scheduleAttribution()
                 val port = socksPort
                 if (port <= 0) {
                     stopTunnelOnly(app)
@@ -145,6 +159,53 @@ object PsiphonService {
         } catch (t: Throwable) {
             stopTunnelOnly(app)
             Result.failure(IllegalStateException(errorDetail(t)))
+        }
+    }
+
+    private fun scheduleAttribution() {
+        val worker = Thread {
+            runCatching { Thread.sleep(ATTRIBUTION_DELAY_MS) }
+            val rung = pendingAttribution
+            if (rung != null) {
+                pendingAttribution = null
+                val app = appContext
+                if (app != null) attributeRung(app, rung)
+            }
+        }
+        worker.name = "psiphon-attribution"
+        worker.isDaemon = true
+        worker.start()
+    }
+
+    private fun attributeRung(app: Context, active: PsiphonRung) {
+        val ladder = activeLadder
+        val protocol = activeProtocol
+        val chosen = when {
+            protocol.startsWith("INPROXY") -> ladder.firstOrNull { it.name == "C" } ?: active
+            protocol.isNotBlank() -> {
+                val matches = ladder.filter { protocol in it.preferredProtocols }
+                when {
+                    matches.size == 1 -> matches[0]
+                    matches.any { it.name == active.name } -> active
+                    matches.isNotEmpty() -> matches[0]
+                    else -> active
+                }
+            }
+            inproxyInUse -> ladder.firstOrNull { it.name == "C" } ?: active
+            else -> active
+        }
+        rememberRung(app, chosen)
+        if (chosen.name != active.name) {
+            log("ступень ${active.name} → засчитана ${chosen.name} ($protocol)")
+        }
+    }
+
+    private fun logServerListState(app: Context) {
+        val file = File(psiphonDir(app), "psiphon_remote_server_list")
+        if (file.isFile && file.length() > 0L) {
+            log("список серверов: ${file.length()} байт")
+        } else {
+            log("список серверов: встроенный (внешний ещё не загружен)")
         }
     }
 
@@ -266,13 +327,32 @@ object PsiphonService {
 
     internal fun handleRegion(gen: Int, region: String) {
         if (gen != generation || region.isBlank()) return
-        CoreController.log("[psiphon] регион выхода: $region")
+        CoreController.log("[psiphon] регион выхода: $region (${PsiphonRegions.name(region)})")
+        prefs?.edit()?.putString(KEY_EXIT_REGION, region.uppercase())?.apply()
         update { it.copy(exitRegion = region) }
     }
 
     internal fun handleRegions(gen: Int, regions: List<String>) {
-        if (gen != generation) return
+        if (gen != generation || regions.isEmpty()) return
+        val context = appContext
+        if (context != null) PsiphonRegions.remember(context, regions)
         update { it.copy(availableRegions = regions.distinct().sorted()) }
+    }
+
+    internal fun handleClientAddress(gen: Int, address: String) {
+        if (gen != generation || address.isBlank()) return
+        CoreController.log("[psiphon] адрес выхода: $address")
+        prefs?.edit()?.putString(KEY_EXIT_IP, address)?.apply()
+    }
+
+    internal fun handleHomepage(gen: Int, homepage: String) {
+        if (gen != generation || homepage.isBlank()) return
+        CoreController.log("[psiphon] домашняя страница: $homepage")
+    }
+
+    internal fun handleClientRegion(gen: Int, region: String) {
+        if (gen != generation || region.isBlank()) return
+        CoreController.log("[psiphon] клиентский регион: $region")
     }
 
     internal fun handleBytes(gen: Int, sent: Long, received: Long) {
@@ -285,16 +365,22 @@ object PsiphonService {
 
     internal fun handleDiagnostic(gen: Int, message: String) {
         if (gen != generation) return
-        if (message.contains("s0 proxy accept error") && message.contains("0x03, not 0x01")) return
+        if (message.contains("s0 proxy accept error") &&
+            (message.contains("0x03, not 0x01") || message.contains("command was 0x05"))
+        ) return
         if (message.startsWith("ActiveTunnel:")) {
             val protocol = runCatching {
                 org.json.JSONObject(message.substringAfter("ActiveTunnel:").trim()).optString("protocol")
             }.getOrDefault("")
             if (protocol.isNotBlank()) {
+                activeProtocol = protocol
                 update { it.copy(protocol = protocol) }
                 CoreController.log("[psiphon] активный протокол: $protocol")
             }
             return
+        }
+        if (message.contains("inproxy: selected broker")) {
+            inproxyInUse = true
         }
         if (message.contains("error", ignoreCase = true) || message.contains("warn", ignoreCase = true)) {
             CoreController.log("[psiphon] ${message.take(300)}")

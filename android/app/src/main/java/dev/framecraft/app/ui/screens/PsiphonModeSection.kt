@@ -11,12 +11,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.connect.PresetOption
 import dev.framecraft.app.connect.PsiphonCatalog
+import dev.framecraft.app.connect.PsiphonRegions
 import dev.framecraft.app.connect.PsiphonService
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.ui.components.ProtocolChip
@@ -33,7 +36,7 @@ internal fun PsiphonModeSection(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val modeLabel = PsiphonCatalog.modes.firstOrNull { it.key == PsiphonCatalog.normalizeMode(settings.psiphonMode) }?.label ?: "Авто"
         val region = PsiphonCatalog.normalizeRegion(settings.psiphonRegion)
-        val regionText = if (region == PsiphonCatalog.REGION_AUTO) "Авто" else region
+        val regionText = if (region == PsiphonCatalog.REGION_AUTO) "Авто" else PsiphonRegions.label(region)
         Text(
             "Psiphon · $modeLabel · регион $regionText",
             style = MaterialTheme.typography.titleSmall,
@@ -42,7 +45,7 @@ internal fun PsiphonModeSection(
         )
         val status = when {
             ui.connected -> "Подключён" +
-                (if (ui.exitRegion.isNotBlank()) " · выход ${ui.exitRegion}" else "") +
+                (if (ui.exitRegion.isNotBlank()) " · выход ${PsiphonRegions.label(ui.exitRegion)}" else "") +
                 (if (ui.protocol.isNotBlank()) " · ${ui.protocol}" else "")
             ui.starting -> "Подключение…"
             ui.error.isNotBlank() -> ui.error
@@ -74,6 +77,14 @@ internal fun PsiphonModeSettings(
     enabled: Boolean,
 ) {
     val save: ((AppSettings) -> AppSettings) -> Unit = { update -> vm.updateSettings(update) }
+    val ctx = LocalContext.current
+    val regionCode = PsiphonCatalog.normalizeRegion(settings.psiphonRegion)
+    val regionOptions = remember(regionCode) {
+        val codes = PsiphonRegions.options(ctx).toMutableList()
+        if (regionCode != PsiphonCatalog.REGION_AUTO && regionCode !in codes) codes.add(0, regionCode)
+        listOf(PresetOption(PsiphonCatalog.REGION_AUTO, "Авто")) +
+            codes.map { code -> PresetOption(code, PsiphonRegions.label(code)) }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ModeSectionLabel("Режим подключения")
         ChipRowPresets(
@@ -98,10 +109,10 @@ internal fun PsiphonModeSettings(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PsiphonCatalog.regions.forEach { option ->
+            regionOptions.forEach { option ->
                 ProtocolChip(
                     option.label,
-                    settings.psiphonRegion == option.key,
+                    PsiphonCatalog.normalizeRegion(settings.psiphonRegion) == option.key,
                     enabled = enabled,
                 ) { save { it.copy(psiphonRegion = option.key) } }
             }

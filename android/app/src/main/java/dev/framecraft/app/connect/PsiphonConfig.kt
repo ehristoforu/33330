@@ -126,6 +126,7 @@ object PsiphonConfig {
             put("TunnelProtocol", "")
             put("RemoteServerListURL", REMOTE_SERVER_LIST_URL)
             put("RemoteServerListDownloadFilename", "$dataDir/psiphon_remote_server_list")
+            put("MigrateRemoteServerListDownloadFilename", "$dataDir/remote_server_list")
             put("LocalSocksProxyPort", socksPort)
             put("RemoteServerListSignaturePublicKey", REMOTE_LIST_KEY)
             put("ServerEntrySignaturePublicKey", SERVER_ENTRY_KEY)
