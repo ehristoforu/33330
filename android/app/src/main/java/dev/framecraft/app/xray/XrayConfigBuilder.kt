@@ -18,6 +18,7 @@ object XrayConfigBuilder {
     private const val PROXY_TAG = "proxy"
     private const val CHAIN_TAG = "ray-chain"
     private const val WARP_TAG = "ray-warp"
+    private const val HTTP_CLIENT_TAG = "ray-http"
     const val MAX_MEMBERS = 300
 
     internal fun selectNodes(nodes: List<XrayNode>, limit: Int = MAX_MEMBERS): List<XrayNode> {
@@ -84,6 +85,7 @@ object XrayConfigBuilder {
         val allocator = allocatePort ?: ::allocateBridgePort
         val singOutbounds = JSONArray()
         val memberTags = JSONArray()
+        val memberNames = ArrayList<String>()
         val memberMeta = ArrayList<Triple<String, String, String>>()
         val xrayInbounds = JSONArray()
         val xrayOutbounds = JSONArray()
@@ -97,10 +99,12 @@ object XrayConfigBuilder {
                 val bridgePort = allocator(usedPorts, socksPort)
                 val inboundTag = "xray-in-$index"
                 val outboundTag = "xray-out-$index"
+                if (options.tlsFragment) RayConfigParts.applyXrayFragment(config)
                 if (options.chainPort > 0) {
                     RayConfigParts.applyXrayChain(config)
                     xrayChained = true
                 }
+                RayConfigParts.applyXrayMux(config, options)
                 config.put("tag", outboundTag)
                 xrayOutbounds.put(config)
                 xrayInbounds.put(
@@ -129,11 +133,13 @@ object XrayConfigBuilder {
             } else {
                 sanitizeSingBoxOutbound(config)
                 if (options.tlsFragment) RayConfigParts.applySingFragment(config)
+                RayConfigParts.applySingMux(config, options)
                 if (options.chainPort > 0) config.put("detour", CHAIN_TAG)
                 config.put("tag", tag)
                 singOutbounds.put(config)
             }
             memberTags.put(tag)
+            memberNames += node.name
             memberMeta += Triple(node.fingerprint, node.originFingerprint, tag)
         }
         require(memberTags.length() > 0) { "нет корректных ключей" }
@@ -146,7 +152,15 @@ object XrayConfigBuilder {
             }
             else -> memberTags.optString(0)
         }
-        val selector = RayConfigParts.buildSelector(memberTags, probeUrl, options, selectedTag)
+        val selector = RayConfigParts.buildSelector(
+            memberTags,
+            memberNames,
+            memberMeta.map { it.first },
+            memberMeta.map { it.second },
+            probeUrl,
+            options,
+            selectedTag,
+        )
         val outbounds = JSONArray()
             .put(selector)
             .put(JSONObject().put("type", "direct").put("tag", "direct"))
@@ -176,17 +190,12 @@ object XrayConfigBuilder {
                 .put("tag", "dns-proxy")
                 .put("server", "1.1.1.1")
                 .put("detour", PROXY_TAG)
-        val dns = JSONObject()
-            .put("servers", JSONArray()
-                .put(JSONObject().put("type", "local").put("tag", "dns-direct"))
-                .put(remoteDns),
-            )
-            .put("final", "dns-proxy")
-            .put("independent_cache", true)
+        val dns = RayConfigParts.buildDns(remoteDns, options.fakeDns)
         val rules = JSONArray()
-            .put(JSONObject().put("port", 53).put("action", "hijack-dns"))
-            .put(JSONObject().put("protocol", "dns").put("action", "hijack-dns"))
-            .put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
+        if (options.sniff) rules.put(JSONObject().put("action", "sniff"))
+        rules.put(JSONObject().put("port", 53).put("action", "hijack-dns"))
+        rules.put(JSONObject().put("protocol", "dns").put("action", "hijack-dns"))
+        rules.put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
         RayRouteRules.ruleObjects(options.routeRules).forEach { rules.put(it) }
         if (options.blockQuic) {
             rules.put(JSONObject().put("port", 443).put("network", "udp").put("action", "reject"))
@@ -196,12 +205,31 @@ object XrayConfigBuilder {
             .put("final", PROXY_TAG)
             .put("auto_detect_interface", false)
             .put("default_domain_resolver", "dns-direct")
+        val ruleSets = RayRouteRules.ruleSets(options.routeRules)
+        if (ruleSets.isNotEmpty()) {
+            val array = JSONArray()
+            ruleSets.forEach { array.put(RayRuleSets.toJson(it)) }
+            route.put("rule_set", array)
+            route.put("default_http_client", HTTP_CLIENT_TAG)
+        }
         val singBox = JSONObject()
             .put("log", JSONObject().put("level", "warn").put("timestamp", false))
             .put("inbounds", JSONArray().put(inbound))
             .put("outbounds", outbounds)
             .put("dns", dns)
             .put("route", route)
+        if (options.fakeDns) {
+            singBox.put(
+                "experimental",
+                JSONObject().put("cache_file", JSONObject().put("enabled", true).put("store_fakeip", true)),
+            )
+        }
+        if (ruleSets.isNotEmpty()) {
+            singBox.put(
+                "http_clients",
+                JSONArray().put(JSONObject().put("tag", HTTP_CLIENT_TAG).put("detour", PROXY_TAG)),
+            )
+        }
         if (xrayChained) {
             xrayOutbounds.put(
                 JSONObject()

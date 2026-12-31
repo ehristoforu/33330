@@ -11,6 +11,8 @@ data class RayRouteSet(
     val blockSuffixes: List<String> = emptyList(),
     val blockKeywords: List<String> = emptyList(),
     val blockCidrs: List<String> = emptyList(),
+    val directRuleSets: List<RayRuleSetSpec> = emptyList(),
+    val blockRuleSets: List<RayRuleSetSpec> = emptyList(),
 )
 
 object RayRouteRules {
@@ -50,6 +52,8 @@ object RayRouteRules {
         val blockSuffixes = ArrayList<String>()
         val blockKeywords = ArrayList<String>()
         val blockCidrs = ArrayList<String>()
+        val directRuleSets = ArrayList<RayRuleSetSpec>()
+        val blockRuleSets = ArrayList<RayRuleSetSpec>()
         val items = raw.split('\n', '\r', ',', ';').map { it.trim() }.filter { it.isNotEmpty() }
         for (item in items) {
             var value = item
@@ -61,10 +65,16 @@ object RayRouteRules {
             val suffixTarget = if (block) blockSuffixes else directSuffixes
             val keywordTarget = if (block) blockKeywords else directKeywords
             val cidrTarget = if (block) blockCidrs else directCidrs
+            val ruleSetTarget = if (block) blockRuleSets else directRuleSets
             when (kind) {
                 "domain", "suffix" -> addDomain(suffixTarget, body)
                 "keyword" -> body.trim().lowercase().takeIf { keywordToken.matches(it) }?.let { if (it !in keywordTarget) keywordTarget += it }
                 "ip", "cidr" -> addCidr(cidrTarget, body)
+                "geosite", "geoip", "ruleset", "rule-set", "rule_set" -> {
+                    RayRuleSets.spec(kind, body)?.let { spec ->
+                        if (ruleSetTarget.none { it.tag == spec.tag }) ruleSetTarget += spec
+                    }
+                }
                 else -> {
                     val whole = value.trim()
                     when {
@@ -82,6 +92,8 @@ object RayRouteRules {
             blockSuffixes = blockSuffixes,
             blockKeywords = blockKeywords,
             blockCidrs = blockCidrs,
+            directRuleSets = directRuleSets,
+            blockRuleSets = blockRuleSets,
         )
     }
 
@@ -89,13 +101,15 @@ object RayRouteRules {
         suffixes: List<String>,
         keywords: List<String>,
         cidrs: List<String>,
+        ruleSets: List<RayRuleSetSpec>,
         reject: Boolean,
     ): JSONObject? {
-        if (suffixes.isEmpty() && keywords.isEmpty() && cidrs.isEmpty()) return null
+        if (suffixes.isEmpty() && keywords.isEmpty() && cidrs.isEmpty() && ruleSets.isEmpty()) return null
         val rule = JSONObject()
         if (suffixes.isNotEmpty()) rule.put("domain_suffix", JSONArray(suffixes))
         if (keywords.isNotEmpty()) rule.put("domain_keyword", JSONArray(keywords))
         if (cidrs.isNotEmpty()) rule.put("ip_cidr", JSONArray(cidrs))
+        if (ruleSets.isNotEmpty()) rule.put("rule_set", RayRuleSets.tagsJson(ruleSets))
         if (reject) rule.put("action", "reject") else rule.put("outbound", "direct")
         return rule
     }
@@ -103,9 +117,14 @@ object RayRouteRules {
     fun ruleObjects(raw: String): List<JSONObject> {
         val set = parse(raw)
         val rules = ArrayList<JSONObject>()
-        ruleJson(set.blockSuffixes, set.blockKeywords, set.blockCidrs, reject = true)?.let { rules += it }
-        ruleJson(set.directSuffixes, set.directKeywords, set.directCidrs, reject = false)?.let { rules += it }
+        ruleJson(set.blockSuffixes, set.blockKeywords, set.blockCidrs, set.blockRuleSets, reject = true)?.let { rules += it }
+        ruleJson(set.directSuffixes, set.directKeywords, set.directCidrs, set.directRuleSets, reject = false)?.let { rules += it }
         return rules
+    }
+
+    fun ruleSets(raw: String): List<RayRuleSetSpec> {
+        val set = parse(raw)
+        return (set.blockRuleSets + set.directRuleSets).distinctBy { it.tag }
     }
 
     fun parseDns(raw: String, tag: String, detour: String?): JSONObject? {

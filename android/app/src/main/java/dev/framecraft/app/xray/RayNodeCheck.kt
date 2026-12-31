@@ -18,6 +18,7 @@ data class RayNodeCheckResult(
     val exitIp: String = "",
     val country: String = "",
     val downloadMbps: Double = 0.0,
+    val directIp: String = "",
     val error: String = "",
 )
 
@@ -26,6 +27,40 @@ object RayNodeCheck {
     private const val READY_TIMEOUT_MS = 8_000L
 
     private fun nextPort(): Int = ServerSocket(0).use { it.localPort }
+
+    private fun directExitIp(): String {
+        for (url in ProbePolicy.exitInfoUrls) {
+            val body = runCatching {
+                val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout = 4_000
+                connection.readTimeout = 4_000
+                connection.instanceFollowRedirects = true
+                try {
+                    if (!ProbePolicy.isPreferred(connection.responseCode)) return@runCatching ""
+                    connection.inputStream.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(4_096)
+                        var total = 0
+                        while (total < 8_192) {
+                            val read = stream.read(buffer)
+                            if (read < 0) break
+                            val take = minOf(read, 8_192 - total)
+                            out.write(buffer, 0, take)
+                            total += take
+                        }
+                        String(out.toByteArray(), Charsets.UTF_8)
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrDefault("")
+            if (body.isNotEmpty()) {
+                val ip = ProbePolicy.parseBody(body).first
+                if (ip.isNotEmpty()) return ip
+            }
+        }
+        return ""
+    }
 
     private data class Body(val code: Int, val bytes: ByteArray, val elapsedMs: Int) {
         val text: String get() = String(bytes, Charsets.UTF_8)
@@ -153,6 +188,7 @@ object RayNodeCheck {
                     break
                 }
             }
+            val directIp = if (exitIp.isNotEmpty()) directExitIp() else ""
             val speed = request(process.socksPort, process.username, process.password, SPEED_URL, 15_000, 3_000_000)
             var mbps = 0.0
             if (speed != null && ProbePolicy.isPreferred(speed.code) && speed.elapsedMs > 0) {
@@ -165,6 +201,7 @@ object RayNodeCheck {
                 exitIp = exitIp,
                 country = country,
                 downloadMbps = mbps,
+                directIp = directIp,
             )
         } catch (t: Throwable) {
             return RayNodeCheckResult(node.fingerprint, error = t.message ?: "ошибка проверки")

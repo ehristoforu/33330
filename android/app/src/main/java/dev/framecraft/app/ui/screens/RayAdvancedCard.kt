@@ -23,7 +23,7 @@ import dev.framecraft.app.xray.RayBalancerState
 import dev.framecraft.app.xray.RayConfig
 
 @Composable
-private fun OptionChips(
+internal fun OptionChips(
     title: String,
     options: List<Pair<String, String>>,
     selected: String,
@@ -109,7 +109,7 @@ internal fun RayAdvancedCard(
         )
         if (balancer == RayConfig.BALANCER_AUTO) {
             OptionChips(
-                title = "Резервных узлов авто-балансера",
+                title = "Держать рабочих узлов (keep-top)",
                 options = listOf("1" to "1", "3" to "3", "5" to "5", "8" to "8"),
                 selected = settings.rayAutoExpected.toString(),
                 enabled = enabled,

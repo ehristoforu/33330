@@ -108,6 +108,18 @@ object XrayRuntime {
             autoIntervalSec = RayConfig.normalizeAutoInterval(settings.rayAutoIntervalSec),
             remoteDns = settings.rayRemoteDns,
             routeRules = settings.rayRouteRules,
+            mux = settings.rayMux,
+            muxCount = settings.rayMuxCount,
+            sniff = settings.raySniff,
+            fakeDns = settings.rayFakeDns,
+            autoStrategy = settings.rayAutoStrategy,
+            autoTiers = settings.rayAutoTiers,
+            autoBalance = settings.rayAutoBalance,
+            autoBalanceMode = settings.rayAutoBalanceMode,
+            autoMaxRttMs = settings.rayAutoMaxRttMs,
+            autoPinnedFingerprint = settings.rayAutoPinnedNode,
+            autoConnectivityUrl = settings.rayAutoConnectivityUrl,
+            autoStallCheck = settings.rayAutoStallCheck,
         )
         return options
     }

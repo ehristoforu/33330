@@ -27,6 +27,7 @@ import dev.framecraft.app.xray.RayLibrary
 import dev.framecraft.app.xray.RayLibrarySync
 import dev.framecraft.app.xray.RayNodePool
 import dev.framecraft.app.xray.RaySubMeta
+import dev.framecraft.app.xray.RayTuning
 import dev.framecraft.app.xray.RaySubscription
 import dev.framecraft.app.xray.XrayCatalog
 import dev.framecraft.app.xray.XrayLinks
@@ -785,7 +786,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             prev.rayFilterProtocols != next.rayFilterProtocols ||
             prev.rayDropInsecure != next.rayDropInsecure ||
             prev.rayRemoteDns != next.rayRemoteDns ||
-            prev.rayRouteRules != next.rayRouteRules
+            prev.rayRouteRules != next.rayRouteRules ||
+            prev.rayMux != next.rayMux ||
+            prev.rayMuxCount != next.rayMuxCount ||
+            prev.raySniff != next.raySniff ||
+            prev.rayFakeDns != next.rayFakeDns ||
+            prev.rayAutoStrategy != next.rayAutoStrategy ||
+            prev.rayAutoTiers != next.rayAutoTiers ||
+            prev.rayAutoBalance != next.rayAutoBalance ||
+            prev.rayAutoBalanceMode != next.rayAutoBalanceMode ||
+            prev.rayAutoMaxRttMs != next.rayAutoMaxRttMs ||
+            prev.rayAutoPinnedNode != next.rayAutoPinnedNode ||
+            prev.rayAutoConnectivityUrl != next.rayAutoConnectivityUrl ||
+            prev.rayAutoStallCheck != next.rayAutoStallCheck
         if (!modeSwitch && !runtimeChange) return
         val managed = setOf("base", "tor", "dns", "ray")
         if (modeSwitch && (prev.netMode !in managed || next.netMode !in managed)) return
@@ -1080,6 +1093,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setRayDropInsecure(enabled: Boolean) = updateSettings { it.copy(rayDropInsecure = enabled) }
     fun setRayRemoteDns(raw: String) = updateSettings { it.copy(rayRemoteDns = raw.trim().take(256)) }
     fun setRayRouteRules(raw: String) = updateSettings { it.copy(rayRouteRules = raw.trim().take(8192)) }
+    fun setRayMux(raw: String) = updateSettings { it.copy(rayMux = RayTuning.normalizeMux(raw)) }
+    fun setRayMuxCount(raw: Int) = updateSettings { it.copy(rayMuxCount = RayTuning.normalizeMuxCount(raw)) }
+    fun setRaySniff(enabled: Boolean) = updateSettings { it.copy(raySniff = enabled) }
+    fun setRayFakeDns(enabled: Boolean) = updateSettings { it.copy(rayFakeDns = enabled) }
+    fun setRayAutoStrategy(raw: String) = updateSettings { it.copy(rayAutoStrategy = RayTuning.normalizeAutoStrategy(raw)) }
+    fun setRayAutoTiers(raw: String) = updateSettings { it.copy(rayAutoTiers = RayTuning.normalizeAutoTiers(raw)) }
+    fun setRayAutoBalance(enabled: Boolean) = updateSettings { it.copy(rayAutoBalance = enabled) }
+    fun setRayAutoBalanceMode(raw: String) = updateSettings { it.copy(rayAutoBalanceMode = RayTuning.normalizeAutoBalanceMode(raw)) }
+    fun setRayAutoMaxRttMs(raw: Int) = updateSettings { it.copy(rayAutoMaxRttMs = RayTuning.normalizeAutoMaxRtt(raw)) }
+    fun setRayAutoPinnedNode(raw: String) = updateSettings { it.copy(rayAutoPinnedNode = RayTuning.normalizePin(raw)) }
+    fun setRayAutoConnectivityUrl(raw: String) = updateSettings { it.copy(rayAutoConnectivityUrl = RayTuning.normalizeConnectivityUrl(raw)) }
+    fun setRayAutoStallCheck(enabled: Boolean) = updateSettings { it.copy(rayAutoStallCheck = enabled) }
 
     fun setTorTransport(v: String) = updateSettings { it.copy(torTransport = v) }
     fun setTorBridges(v: String) = updateSettings { it.copy(torBridges = v) }

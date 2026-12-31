@@ -26,6 +26,8 @@ internal fun baseTls(parts: XrayLinkParts, serverName: String = ""): JSONObject 
     alpn(q["alpn"].orEmpty())?.let { tls.put("alpn", it) }
     val fp = XrayLinkValidation.singBoxFingerprint(q["fp"].orEmpty())
     if (fp.isNotEmpty()) tls.put("utls", JSONObject().put("enabled", true).put("fingerprint", fp))
+    val ech = XrayLinkValidation.echConfigList(q["ech"].orEmpty())
+    if (ech.isNotEmpty()) tls.put("ech", JSONObject().put("enabled", true).put("config", ech))
     return tls
 }
 

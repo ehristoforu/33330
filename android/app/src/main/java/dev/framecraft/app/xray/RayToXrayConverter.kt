@@ -73,6 +73,10 @@ internal object RayToXrayConverter {
         }
         val fp = XrayLinkValidation.tlsFingerprint(tls.optJSONObject("utls")?.optString("fingerprint").orEmpty())
         if (fp.isNotEmpty() && fp != "unsafe") t.put("fingerprint", fp)
+        val echConfig = tls.optJSONObject("ech")?.let { ech ->
+            if (ech.optBoolean("enabled", true)) XrayLinkValidation.echConfigList(ech.optString("config")) else ""
+        }.orEmpty()
+        if (echConfig.isNotEmpty()) t.put("echConfigList", echConfig)
         stream.put("tlsSettings", t)
     }
 

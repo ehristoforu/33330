@@ -2,6 +2,7 @@ package dev.framecraft.app.data
 
 import dev.framecraft.app.connect.DnsCatalog
 import dev.framecraft.app.xray.RayConfig
+import dev.framecraft.app.xray.RayTuning
 import dev.framecraft.app.xray.XrayCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -323,6 +324,18 @@ data class AppSettings(
     val rayDropInsecure: Boolean = false,
     val rayRemoteDns: String = "https://1.1.1.1/dns-query",
     val rayRouteRules: String = "",
+    val rayMux: String = RayTuning.MUX_OFF,
+    val rayMuxCount: Int = 8,
+    val raySniff: Boolean = true,
+    val rayFakeDns: Boolean = false,
+    val rayAutoStrategy: String = RayTuning.STRATEGY_LATENCY,
+    val rayAutoTiers: String = "",
+    val rayAutoBalance: Boolean = false,
+    val rayAutoBalanceMode: String = RayTuning.BALANCE_ROTATE,
+    val rayAutoMaxRttMs: Int = 0,
+    val rayAutoPinnedNode: String = "",
+    val rayAutoConnectivityUrl: String = "",
+    val rayAutoStallCheck: Boolean = false,
     val torTransport: String = "",
     val torBridges: String = "",
     val torAutoRepos: List<String> = emptyList(),
@@ -613,6 +626,18 @@ data class AppConfig(
             put("rayDropInsecure", settings.rayDropInsecure)
             put("rayRemoteDns", settings.rayRemoteDns)
             put("rayRouteRules", settings.rayRouteRules)
+            put("rayMux", settings.rayMux)
+            put("rayMuxCount", settings.rayMuxCount)
+            put("raySniff", settings.raySniff)
+            put("rayFakeDns", settings.rayFakeDns)
+            put("rayAutoStrategy", settings.rayAutoStrategy)
+            put("rayAutoTiers", settings.rayAutoTiers)
+            put("rayAutoBalance", settings.rayAutoBalance)
+            put("rayAutoBalanceMode", settings.rayAutoBalanceMode)
+            put("rayAutoMaxRttMs", settings.rayAutoMaxRttMs)
+            put("rayAutoPinnedNode", settings.rayAutoPinnedNode)
+            put("rayAutoConnectivityUrl", settings.rayAutoConnectivityUrl)
+            put("rayAutoStallCheck", settings.rayAutoStallCheck)
             put("torTransport", settings.torTransport)
             put("torBridges", settings.torBridges)
             put("torAutoRepos", JSONArray(settings.torAutoRepos))
@@ -896,6 +921,18 @@ data class AppConfig(
                     rayDropInsecure = s.optBoolean("rayDropInsecure", false),
                     rayRemoteDns = s.optString("rayRemoteDns", "https://1.1.1.1/dns-query").trim().take(256),
                     rayRouteRules = s.optString("rayRouteRules", "").trim().take(8192),
+                    rayMux = RayTuning.normalizeMux(s.optString("rayMux", RayTuning.MUX_OFF)),
+                    rayMuxCount = RayTuning.normalizeMuxCount(s.optInt("rayMuxCount", 8)),
+                    raySniff = s.optBoolean("raySniff", true),
+                    rayFakeDns = s.optBoolean("rayFakeDns", false),
+                    rayAutoStrategy = RayTuning.normalizeAutoStrategy(s.optString("rayAutoStrategy", RayTuning.STRATEGY_LATENCY)),
+                    rayAutoTiers = RayTuning.normalizeAutoTiers(s.optString("rayAutoTiers", "")),
+                    rayAutoBalance = s.optBoolean("rayAutoBalance", false),
+                    rayAutoBalanceMode = RayTuning.normalizeAutoBalanceMode(s.optString("rayAutoBalanceMode", RayTuning.BALANCE_ROTATE)),
+                    rayAutoMaxRttMs = RayTuning.normalizeAutoMaxRtt(s.optInt("rayAutoMaxRttMs", 0)),
+                    rayAutoPinnedNode = RayTuning.normalizePin(s.optString("rayAutoPinnedNode", "")),
+                    rayAutoConnectivityUrl = RayTuning.normalizeConnectivityUrl(s.optString("rayAutoConnectivityUrl", "")),
+                    rayAutoStallCheck = s.optBoolean("rayAutoStallCheck", false),
                     torTransport = s.optString("torTransport"),
                     torBridges = legacyBridges,
                     torAutoRepos = s.optJSONArray("torAutoRepos")?.let { a ->

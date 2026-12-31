@@ -95,6 +95,8 @@ object RayEngineConverter {
             val reality = JSONObject().put("enabled", true).put("public_key", r.optString("password"))
             r.optString("shortId").takeIf { it.isNotBlank() }?.let { reality.put("short_id", it) }
             tls.put("reality", reality)
+            val realityEch = XrayLinkValidation.echConfigList(r.optString("echConfigList"))
+            if (realityEch.isNotEmpty()) tls.put("ech", JSONObject().put("enabled", true).put("config", realityEch))
             return tls
         }
         val t = stream.optJSONObject("tlsSettings") ?: JSONObject()
@@ -106,6 +108,8 @@ object RayEngineConverter {
         if (alpn.isNotEmpty()) tls.put("alpn", JSONArray(alpn))
         val fp = XrayLinkValidation.singBoxFingerprint(t.optString("fingerprint"))
         if (fp.isNotEmpty()) tls.put("utls", JSONObject().put("enabled", true).put("fingerprint", fp))
+        val ech = XrayLinkValidation.echConfigList(t.optString("echConfigList"))
+        if (ech.isNotEmpty()) tls.put("ech", JSONObject().put("enabled", true).put("config", ech))
         return tls
     }
 

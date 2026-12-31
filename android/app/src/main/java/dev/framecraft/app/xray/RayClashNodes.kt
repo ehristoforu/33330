@@ -22,6 +22,12 @@ internal object RayClashNodes {
     private fun list(map: Map<String, Any?>, key: String): List<Any?> =
         map[key] as? List<Any?> ?: emptyList()
 
+    private fun applyEch(tls: JSONObject, map: Map<String, Any?>) {
+        val opts = obj(map, "ech-opts") ?: return
+        val config = XrayLinkValidation.echConfigList(str(opts, "config"))
+        if (config.isNotEmpty()) tls.put("ech", JSONObject().put("enabled", true).put("config", config))
+    }
+
     fun toNode(map: Map<String, Any?>): XrayParsedNode? {
         val kind = str(map, "type").lowercase()
         val server = str(map, "server")
@@ -131,6 +137,7 @@ internal object RayClashNodes {
                     str(reality, "short-id").takeIf { it.isNotBlank() }?.let { r.put("short_id", it) }
                     tls.put("reality", r)
                 }
+                applyEch(tls, map)
                 out.put("tls", tls)
             }
         } else if (kind == "tuic" || kind == "hysteria2" || kind == "hy2") {
@@ -139,6 +146,7 @@ internal object RayClashNodes {
             if (bool(map, "skip-cert-verify")) tls.put("insecure", true)
             val alpn = list(map, "alpn").mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
             if (alpn.isNotEmpty()) tls.put("alpn", JSONArray(alpn))
+            applyEch(tls, map)
             out.put("tls", tls)
         }
         return XrayParsedNode(str(map, "type").lowercase().let { if (it == "ss") "shadowsocks" else if (it == "hy2") "hysteria2" else it }, XrayCatalog.ENGINE_SINGBOX, out.toString(), name)

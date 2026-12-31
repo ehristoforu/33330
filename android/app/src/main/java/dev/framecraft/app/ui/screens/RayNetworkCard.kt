@@ -21,7 +21,7 @@ import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
 
 @Composable
-private fun SaveField(
+internal fun SaveField(
     label: String,
     value: String,
     enabled: Boolean,
@@ -107,16 +107,16 @@ internal fun RayNetworkCard(
             onSave = onRemoteDns,
         )
         SaveField(
-            label = "Правила: domain:, keyword:, ip:, block: (каждое с новой строки)",
+            label = "Правила: domain:, keyword:, ip:, geosite:, geoip:, ruleset:, block: (по строке)",
             value = settings.rayRouteRules,
             enabled = enabled,
-            placeholder = "domain:example.com\nip:10.0.0.0/8\nblock:ads.example.com",
+            placeholder = "domain:example.com\ngeosite:category-ads-all\nip:10.0.0.0/8\nblock:ads.example.com",
             multiline = true,
             onSave = onRouteRules,
         )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                "domain/ip идут напрямую, block отклоняется, остальное — через прокси.",
+                "domain/ip/geosite/geoip/ruleset идут напрямую, block отклоняется, остальное — через прокси. Списки rule-set загружаются через прокси.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )

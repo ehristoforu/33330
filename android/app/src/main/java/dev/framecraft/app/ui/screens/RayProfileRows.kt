@@ -103,7 +103,8 @@ internal fun RayNodeRow(
     selected: Boolean,
     selectable: Boolean,
     onClick: () -> Unit,
-    onInfo: (() -> Unit)? = null,
+    onActions: (() -> Unit)? = null,
+    pinned: Boolean = false,
 ) {
     val endpoint = RayPing.endpoint(node)
     val pingText = when {
@@ -149,9 +150,13 @@ internal fun RayNodeRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (selected) {
+            if (selected || pinned) {
                 Text(
-                    "Выбран",
+                    when {
+                        selected && pinned -> "Выбран · закреплён"
+                        selected -> "Выбран"
+                        else -> "Закреплён"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -161,9 +166,9 @@ internal fun RayNodeRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (onInfo != null) {
-                TextButton(onClick = onInfo) {
-                    Text("Инфо", style = MaterialTheme.typography.labelSmall)
+            if (onActions != null) {
+                TextButton(onClick = onActions) {
+                    Text("…", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -189,7 +194,46 @@ internal fun RayNodeInfoDialog(nodeName: String, result: RayNodeCheckResult, onD
                     if (result.downloadMbps > 0.0) {
                         Text("Загрузка: ${"%.1f".format(result.downloadMbps)} Мбит/с", style = MaterialTheme.typography.bodySmall)
                     }
+                    if (result.exitIp.isNotBlank() && result.exitIp == result.directIp) {
+                        Text(
+                            "IP не изменился — проверьте утечку или работу прокси",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Закрыть") }
+        },
+    )
+}
+
+@Composable
+internal fun RayNodeActionsDialog(
+    node: XrayNode,
+    manual: Boolean,
+    pinned: Boolean,
+    onSelect: () -> Unit,
+    onPin: () -> Unit,
+    onInfo: () -> Unit,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(RayPing.nodeName(node)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (manual) {
+                    TextButton(onClick = onSelect) { Text("Выбрать для ручного режима") }
+                }
+                TextButton(onClick = onPin) {
+                    Text(if (pinned) "Открепить в автовыборе" else "Закрепить в автовыборе")
+                }
+                TextButton(onClick = onInfo) { Text("Проверить: задержка, выход, скорость") }
+                TextButton(onClick = onShare) { Text("QR-код и ссылка узла") }
             }
         },
         confirmButton = {

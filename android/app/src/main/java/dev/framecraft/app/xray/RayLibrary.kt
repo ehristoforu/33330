@@ -105,20 +105,6 @@ object RayConfig {
     fun hostOf(url: String): String = runCatching { URI(url.trim()).host.orEmpty() }.getOrNull().orEmpty()
 }
 
-data class RayBuildOptions(
-    val engine: String = RayConfig.ENGINE_AUTO,
-    val balancer: String = RayConfig.BALANCER_AUTO,
-    val selectedFingerprint: String = "",
-    val chainPort: Int = 0,
-    val tlsFragment: Boolean = false,
-    val blockQuic: Boolean = false,
-    val autoExpected: Int = 3,
-    val autoToleranceMs: Int = 300,
-    val autoIntervalSec: Int = 60,
-    val remoteDns: String = "https://1.1.1.1/dns-query",
-    val routeRules: String = "",
-)
-
 data class RaySubscription(
     val id: String,
     val name: String,

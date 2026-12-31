@@ -168,6 +168,31 @@ fun RayTab(
             onRouteRules = { haptics.tick(); vm.setRayRouteRules(it) },
         )
 
+        RayEngineCard(
+            settings = s,
+            enabled = !running,
+            onSniff = { haptics.tick(); vm.setRaySniff(it) },
+            onFakeDns = { haptics.tick(); vm.setRayFakeDns(it) },
+            onMux = { haptics.tick(); vm.setRayMux(it) },
+            onMuxCount = { haptics.tick(); vm.setRayMuxCount(it) },
+            onAutoStrategy = { haptics.tick(); vm.setRayAutoStrategy(it) },
+            onAutoTiers = { haptics.tick(); vm.setRayAutoTiers(it) },
+            onAutoBalance = { haptics.tick(); vm.setRayAutoBalance(it) },
+            onAutoBalanceMode = { haptics.tick(); vm.setRayAutoBalanceMode(it) },
+            onAutoMaxRtt = { haptics.tick(); vm.setRayAutoMaxRttMs(it) },
+            onConnectivityUrl = { haptics.tick(); vm.setRayAutoConnectivityUrl(it) },
+            onStallCheck = { haptics.tick(); vm.setRayAutoStallCheck(it) },
+            onKillSwitch = { haptics.tick(); vm.updateSettings { cur -> cur.copy(killSwitch = it) } },
+        )
+
+        if (RayConfig.normalizeProtection(s.rayProtection) == RayConfig.PROTECT_WARP) {
+            RayWarpCard(
+                settings = s,
+                enabled = !running,
+                onBackgroundScan = { haptics.tick(); vm.updateSettings { cur -> cur.copy(warpBackgroundScan = it) } },
+            )
+        }
+
         if (running) RayBalancerMembersCard(balancer)
 
         if (!manual) {
