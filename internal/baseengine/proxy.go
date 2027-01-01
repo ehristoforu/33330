@@ -344,7 +344,7 @@ func detectLabel(detect int) string {
 	case DetectTLS:
 		return "TLS-отклонение"
 	case DetectHTTP:
-		return "HTTP-ограничение"
+		return "HTTP-запрет"
 	case DetectTO:
 		return "таймаут"
 	case DetectConn:

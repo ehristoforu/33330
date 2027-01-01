@@ -112,7 +112,7 @@ func StartDialer(parent context.Context, cfg Config, logf func(string, ...any)) 
 		return nil, fmt.Errorf("awg dialer: up: %w", err)
 	}
 	if logf != nil {
-		logf("WARP split: туннель запущен · %s", cfg.Endpoint)
+		logf("WARP split: канал запущен · %s", cfg.Endpoint)
 	}
 	done := make(chan struct{})
 	d := &WarpDialer{cfg: cfg, dev: dev, ep: ep, stack: s, tun: mt, ctx: ctx, cancel: cancel, hasV6: hasV6, logf: logf}
