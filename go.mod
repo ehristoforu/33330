@@ -12,7 +12,7 @@ require (
 	github.com/pion/transport/v5 v5.1.6
 	github.com/pion/turn/v5 v5.1.3
 	github.com/pion/webrtc/v4 v4.2.29
-	github.com/quic-go/quic-go v0.59.0
+	github.com/quic-go/quic-go v0.59.1
 	github.com/refraction-networking/utls v1.8.2
 	golang.org/x/crypto v0.53.0
 	golang.org/x/net v0.56.0
