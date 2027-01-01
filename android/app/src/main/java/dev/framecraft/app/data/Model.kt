@@ -1,4 +1,6 @@
 package dev.framecraft.app.data
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.connect.DnsCatalog
 import dev.framecraft.app.xray.RayConfig
@@ -405,6 +407,7 @@ data class AppSettings(
     val mozillaApiRelayEch: String = "on",
     val mozillaApiRelayEchConfig: String = "",
     val mozillaGuardianEndpoint: String = "https://vpn.mozilla.org",
+    val mozillaGuardianEndpointCustom: Boolean = false,
     val mozillaHelloSplit: String = "auto",
     val mozillaEdge: String = "",
     val mozillaUpstreamProxy: String = "",
@@ -708,6 +711,7 @@ data class AppConfig(
             put("mozillaApiRelayEch", settings.mozillaApiRelayEch)
             put("mozillaApiRelayEchConfig", settings.mozillaApiRelayEchConfig)
             put("mozillaGuardianEndpoint", settings.mozillaGuardianEndpoint)
+            put("mozillaGuardianEndpointCustom", settings.mozillaGuardianEndpointCustom)
             put("mozillaHelloSplit", settings.mozillaHelloSplit)
             put("mozillaEdge", settings.mozillaEdge)
             put("mozillaUpstreamProxy", settings.mozillaUpstreamProxy)
@@ -839,7 +843,7 @@ data class AppConfig(
                 if (p.torBridges.isBlank() || p.torBridgeSetId.isNotBlank()) return@map p
                 val existing = sets.firstOrNull { it.profileId == p.id && it.source == "profile" }
                 val set = existing ?: BridgeSet(
-                    name = "Мосты: " + p.name.ifBlank { p.server.host },
+                    name = UiText.get(R.string.ui_mosty) + p.name.ifBlank { p.server.host },
                     bridges = splitBridges(p.torBridges),
                     source = "profile",
                     profileId = p.id,
@@ -851,7 +855,7 @@ data class AppConfig(
             val legacyBridges = s.optString("torBridges")
             if (customSetId.isBlank() && legacyBridges.isNotBlank()) {
                 val set = sets.firstOrNull { it.source == "legacy" } ?: BridgeSet(
-                    name = "Мои мосты",
+                    name = UiText.get(R.string.ui_moi_mosty),
                     bridges = splitBridges(legacyBridges),
                     source = "legacy",
                 ).also { sets += it }
@@ -1051,6 +1055,12 @@ data class AppConfig(
                     mozillaApiRelayEchConfig = s.optString("mozillaApiRelayEchConfig", "").trim().take(1024),
                     mozillaGuardianEndpoint = s.optString("mozillaGuardianEndpoint", "https://vpn.mozilla.org").trim()
                         .ifBlank { "https://vpn.mozilla.org" }.take(253),
+                    mozillaGuardianEndpointCustom = if (s.has("mozillaGuardianEndpointCustom")) {
+                        s.optBoolean("mozillaGuardianEndpointCustom", false)
+                    } else {
+                        s.optString("mozillaGuardianEndpoint", "").trim()
+                            .let { it.isNotEmpty() && it != "https://vpn.mozilla.org" }
+                    },
                     mozillaHelloSplit = dev.framecraft.app.connect.BaseModeCatalog.normalizeMozillaHelloSplit(
                         s.optString("mozillaHelloSplit", "auto"),
                     ),
@@ -1219,7 +1229,7 @@ data class AppConfig(
             val seen = profiles.map { it.torBridgeGroup.trim() to it.torBridges.trim() }.toMutableSet()
             for (set in sets) {
                 if (set.source == "profile" || set.bridges.isEmpty()) continue
-                val group = set.name.trim().ifBlank { "Мои мосты" }
+                val group = set.name.trim().ifBlank { UiText.get(R.string.ui_moi_mosty) }
                 for (raw in set.bridges) {
                     val line = raw.trim()
                     if (line.isBlank() || !seen.add(group to line)) continue

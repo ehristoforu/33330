@@ -327,10 +327,11 @@ jobs:
           notes=$(printf '%b' "$NOTES")
           if [[ -n "$SCAN_BADGE" ]]; then
             run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-            scan_block="$(printf '[![ClamAV](%s)](%s)\n\n- %s\n- Файл: `framecraft-%s.apk`\n- SHA-256: `%s`' "$SCAN_BADGE" "$run_url" "$SCAN_RESULT" "$VERSION" "$SCAN_SHA")"
+            scan_block="$(printf '<!-- framecraft:verify:start -->\n[![ClamAV](%s)](%s)\n\n- %s\n- Файл: `framecraft-%s.apk`\n- SHA-256: `%s`' "$SCAN_BADGE" "$run_url" "$SCAN_RESULT" "$VERSION" "$SCAN_SHA")"
             if [[ -n "$SCAN_DB" ]]; then
               scan_block+=$'\n'"- ${SCAN_DB}"
             fi
+            scan_block+=$'\n<!-- framecraft:verify:end -->'
             notes+=$'\n\n'"${scan_block}"
           fi
           args=(release create "v$VERSION" --title "$VERSION" --notes "$notes")

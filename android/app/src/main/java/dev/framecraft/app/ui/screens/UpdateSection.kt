@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
@@ -81,7 +83,7 @@ internal fun UpdatesSettingsCategory() {
     val dl = if (matches) download else UpdateDownloadState()
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-        SettingsCard("Обновления") {
+        SettingsCard(UiText.get(R.string.ui_obnovleniya)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -89,7 +91,7 @@ internal fun UpdatesSettingsCategory() {
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Установлена версия",
+                        UiText.get(R.string.ui_ustanovlena_versiya),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -100,9 +102,9 @@ internal fun UpdatesSettingsCategory() {
                     )
                 }
                 when {
-                    checking && releases.isEmpty() -> Pill("Проверка", tone = colors.onSurfaceVariant)
-                    hasUpdate && target != null -> Pill("Новое ${target.version}")
-                    latest != null || releases.isNotEmpty() -> Pill("Актуально", tone = FrameCraftColors.connected)
+                    checking && releases.isEmpty() -> Pill(UiText.get(R.string.ui_proverka_25baf6), tone = colors.onSurfaceVariant)
+                    hasUpdate && target != null -> Pill(UiText.get(R.string.ui_novoe, target.version))
+                    latest != null || releases.isNotEmpty() -> Pill(UiText.get(R.string.ui_aktualno), tone = FrameCraftColors.connected)
                 }
             }
 
@@ -117,7 +119,7 @@ internal fun UpdatesSettingsCategory() {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "Есть обновление",
+                                UiText.get(R.string.ui_est_obnovlenie),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
@@ -125,14 +127,14 @@ internal fun UpdatesSettingsCategory() {
                             if (target.prerelease) Pill("pre-release")
                         }
                         Text(
-                            "Версия ${target.version}",
+                            UiText.get(R.string.ui_versiya_7fae6b, target.version),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         val date = releaseDateLabel(target.publishedAt)
                         if (date.isNotBlank()) {
                             Text(
-                                "Опубликована $date",
+                                UiText.get(R.string.ui_opublikovana, date),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                             )
@@ -141,7 +143,7 @@ internal fun UpdatesSettingsCategory() {
                 }
                 if (dl.phase == UpdatePhase.IDLE || dl.phase == UpdatePhase.FAILED) {
                     AppPrimaryButton(
-                        text = "Скачать и установить",
+                        text = UiText.get(R.string.ui_skachat_i_ustanovit),
                         onClick = {
                             actionMessage = ""
                             UpdateDownloader.start(ctx, target)
@@ -153,13 +155,13 @@ internal fun UpdatesSettingsCategory() {
             } else if (!checking && releases.isNotEmpty()) {
                 SettingDivider()
                 Text(
-                    "Установлена последняя версия",
+                    UiText.get(R.string.ui_ustanovlena_poslednyaya_versiya),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             } else if (!checking && releases.isEmpty() && error.isBlank()) {
                 SettingDivider()
                 Text(
-                    "Нажмите «Проверить», чтобы узнать о новых версиях",
+                    UiText.get(R.string.ui_nazhmite_proverit_dlya_poiska_obnovleniy),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -174,12 +176,12 @@ internal fun UpdatesSettingsCategory() {
             }
             when {
                 error.isNotBlank() -> Text(
-                    "Ошибка проверки: $error",
+                    UiText.get(R.string.ui_oshibka_proverki, error),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.error,
                 )
                 !checking && lastCheckedAt > 0L -> Text(
-                    "Проверено в ${timeFormat.format(Date(lastCheckedAt))}",
+                    UiText.get(R.string.ui_provereno_v, timeFormat.format(Date(lastCheckedAt))),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -194,7 +196,7 @@ internal fun UpdatesSettingsCategory() {
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppSecondaryButton(
-                    text = if (checking) "Проверка…" else "Проверить",
+                    text = if (checking) UiText.get(R.string.ui_proverka) else UiText.get(R.string.ui_proverit),
                     onClick = {
                         actionMessage = ""
                         UpdateCenter.refresh(ctx, current)
@@ -203,7 +205,7 @@ internal fun UpdatesSettingsCategory() {
                     modifier = Modifier.weight(1f),
                 )
                 AppSecondaryButton(
-                    text = if (releases.isEmpty()) "Версии" else "Версии (${releases.size})",
+                    text = if (releases.isEmpty()) UiText.get(R.string.ui_versii) else UiText.get(R.string.ui_versii_f13799, releases.size),
                     onClick = {
                         showVersions = true
                         if (releases.isEmpty() && !checking) UpdateCenter.refresh(ctx, current)
@@ -215,7 +217,7 @@ internal fun UpdatesSettingsCategory() {
         }
 
         if (dl.phase != UpdatePhase.IDLE) {
-            SettingsCard("Загрузка") {
+            SettingsCard(UiText.get(R.string.ui_zagruzka_2cadf4)) {
                 DownloadControls(
                     ctx = ctx,
                     state = dl,
@@ -227,7 +229,7 @@ internal fun UpdatesSettingsCategory() {
         val notesRelease = if (matches && dl.phase == UpdatePhase.READY) dl.release else target
         val notes = notesRelease?.notes?.trim().orEmpty()
         if (notes.isNotBlank() && notes != "null") {
-            SettingsCard("Что нового · ${notesRelease?.version.orEmpty()}") {
+            SettingsCard(UiText.get(R.string.ui_chto_novogo, notesRelease?.version.orEmpty())) {
                 Text(
                     formatReleaseNotes(notes),
                     style = MaterialTheme.typography.bodySmall,
@@ -276,13 +278,13 @@ private fun DownloadControls(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppPrimaryButton(
-                    text = "Пауза",
+                    text = UiText.get(R.string.ui_pauza),
                     onClick = { UpdateDownloader.pause() },
                     enabled = state.phase == UpdatePhase.RUNNING,
                     modifier = Modifier.weight(1f),
                 )
                 AppSecondaryButton(
-                    text = "Отменить",
+                    text = UiText.get(R.string.ui_otmenit),
                     onClick = { UpdateDownloader.cancel(ctx) },
                     modifier = Modifier.weight(1f),
                 )
@@ -299,9 +301,9 @@ private fun DownloadControls(
             }
             val status = state.error.ifBlank {
                 if (state.total > 0L) {
-                    "Пауза · ${state.progress}% · ${formatBytes(state.downloaded)} из ${formatBytes(state.total)}"
+                    UiText.get(R.string.ui_pauza_iz, state.progress, formatBytes(state.downloaded), formatBytes(state.total))
                 } else {
-                    "Пауза"
+                    UiText.get(R.string.ui_pauza)
                 }
             }
             Text(
@@ -311,12 +313,12 @@ private fun DownloadControls(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppPrimaryButton(
-                    text = "Продолжить",
+                    text = UiText.get(R.string.ui_prodolzhit),
                     onClick = { UpdateDownloader.resume(ctx) },
                     modifier = Modifier.weight(1f),
                 )
                 AppSecondaryButton(
-                    text = "Отменить",
+                    text = UiText.get(R.string.ui_otmenit),
                     onClick = { UpdateDownloader.cancel(ctx) },
                     modifier = Modifier.weight(1f),
                 )
@@ -324,26 +326,26 @@ private fun DownloadControls(
         }
         UpdatePhase.READY -> {
             Text(
-                "Скачано · ${state.release?.version.orEmpty()} · ${formatBytes(state.downloaded)}",
+                UiText.get(R.string.ui_skachano, state.release?.version.orEmpty(), formatBytes(state.downloaded)),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppPrimaryButton(
-                    text = "Установить",
+                    text = UiText.get(R.string.ui_ustanovit),
                     onClick = {
                         val file = File(state.filePath)
                         if (!file.isFile) {
-                            onMessage("Файл обновления не найден")
+                            onMessage(UiText.get(R.string.ui_fayl_obnovleniya_ne_nayden))
                             return@AppPrimaryButton
                         }
                         runCatching { AppUpdate.install(ctx, file) }
-                            .onFailure { onMessage("Установка: ${it.message}") }
+                            .onFailure { onMessage(UiText.get(R.string.ui_ustanovka, it.message)) }
                     },
                     modifier = Modifier.weight(1f),
                 )
                 AppSecondaryButton(
-                    text = "Удалить",
+                    text = UiText.get(R.string.ui_udalit),
                     onClick = { UpdateDownloader.cancel(ctx) },
                     modifier = Modifier.weight(1f),
                 )
@@ -351,12 +353,12 @@ private fun DownloadControls(
         }
         UpdatePhase.FAILED -> {
             Text(
-                state.error.ifBlank { "Загрузка не удалась" },
+                state.error.ifBlank { UiText.get(R.string.ui_zagruzka_ne_udalas) },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.error,
             )
             AppSecondaryButton(
-                text = "Отменить",
+                text = UiText.get(R.string.ui_otmenit),
                 onClick = { UpdateDownloader.cancel(ctx) },
                 modifier = Modifier.fillMaxWidth(),
             )

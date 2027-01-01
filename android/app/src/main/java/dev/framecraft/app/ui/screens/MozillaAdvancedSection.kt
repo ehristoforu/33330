@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,22 +32,22 @@ internal fun MozillaAdvancedSection(
     onSave: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ModeSectionLabel("Транспорт")
+        ModeSectionLabel(UiText.get(R.string.ui_transport))
         MozillaChipRow(BaseModeCatalog.mozillaTransports, settings.mozillaTransport.takeIf { it.isNotBlank() } ?: "h2", enabled) { key ->
             onSave { it.copy(mozillaTransport = key) }
         }
         Text(
-            "Подключение к серверам Guardian: HTTP/2, HTTP/3 или HTTP/1.1. При сбое транспорт меняется на запасной.",
+            UiText.get(R.string.ui_transport_guardian_http_2_http_3_ili_http_1_1_pr),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        ModeSectionLabel("Версия IP")
+        ModeSectionLabel(UiText.get(R.string.ui_versiya_ip))
         MozillaChipRow(BaseModeCatalog.mozillaIpVersions, settings.mozillaIpVersion, enabled) { key ->
             onSave { it.copy(mozillaIpVersion = key) }
         }
 
-        ModeSectionLabel("Маскировка TLS")
-        Text("Разделение ClientHello", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ModeSectionLabel(UiText.get(R.string.ui_parametry_tls))
+        Text(UiText.get(R.string.ui_razdelenie_clienthello), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         MozillaChipRow(BaseModeCatalog.mozillaHelloSplits, settings.mozillaHelloSplit, enabled) { key ->
             onSave { it.copy(mozillaHelloSplit = key) }
         }
@@ -53,14 +55,14 @@ internal fun MozillaAdvancedSection(
             value = settings.mozillaEdge,
             onValueChange = { v -> onSave { it.copy(mozillaEdge = v.trim().take(128)) } },
             enabled = enabled,
-            label = { Text("Edge-адрес серверов (IP или CIDR)") },
+            label = { Text(UiText.get(R.string.ui_edge_adres_serverov_ip_ili_cidr)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
 
-        ModeSectionLabel("API relay и ECH")
+        ModeSectionLabel(UiText.get(R.string.ui_api_relay_i_ech))
         SwitchRow(
-            title = "Свой relay для API",
+            title = UiText.get(R.string.ui_svoy_relay_dlya_api),
             checked = settings.mozillaApiRelayEnabled,
             enabled = enabled,
             onChange = { v -> onSave { it.copy(mozillaApiRelayEnabled = v) } },
@@ -73,7 +75,7 @@ internal fun MozillaAdvancedSection(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Text("ECH для relay", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(UiText.get(R.string.ui_ech_dlya_relay), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         MozillaChipRow(BaseModeCatalog.mozillaEchModes, settings.mozillaApiRelayEch, enabled) { key ->
             onSave { it.copy(mozillaApiRelayEch = key) }
         }
@@ -81,14 +83,14 @@ internal fun MozillaAdvancedSection(
             value = settings.mozillaApiRelayEchConfig,
             onValueChange = { v -> onSave { it.copy(mozillaApiRelayEchConfig = v.trim().take(1024)) } },
             enabled = enabled,
-            label = { Text("ECH: имя или ключ (необязательно)") },
+            label = { Text(UiText.get(R.string.ui_ech_imya_ili_klyuch_neobyazatelno)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
 
-        ModeSectionLabel("Upstream-прокси")
+        ModeSectionLabel(UiText.get(R.string.ui_vneshniy_server))
         SwitchRow(
-            title = "Идти через свой прокси",
+            title = UiText.get(R.string.ui_ispolzovat_svoy_server),
             checked = settings.mozillaUpstreamProxyEnabled,
             enabled = enabled,
             onChange = { v -> onSave { it.copy(mozillaUpstreamProxyEnabled = v) } },
@@ -100,7 +102,7 @@ internal fun MozillaAdvancedSection(
             value = settings.mozillaUpstreamProxy,
             onValueChange = { v -> onSave { it.copy(mozillaUpstreamProxy = v.trim().take(253)) } },
             enabled = enabled,
-            label = { Text("Адрес прокси host:port") },
+            label = { Text(UiText.get(R.string.ui_adres_servera_host_port)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -109,7 +111,7 @@ internal fun MozillaAdvancedSection(
                 value = settings.mozillaUpstreamProxyUsername,
                 onValueChange = { v -> onSave { it.copy(mozillaUpstreamProxyUsername = v.trim().take(255)) } },
                 enabled = enabled,
-                label = { Text("Логин") },
+                label = { Text(UiText.get(R.string.ui_login)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
@@ -117,7 +119,7 @@ internal fun MozillaAdvancedSection(
                 value = settings.mozillaUpstreamProxyPassword,
                 onValueChange = { v -> onSave { it.copy(mozillaUpstreamProxyPassword = v.take(255)) } },
                 enabled = enabled,
-                label = { Text("Пароль") },
+                label = { Text(UiText.get(R.string.ui_parol)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
@@ -126,46 +128,61 @@ internal fun MozillaAdvancedSection(
         ModeSectionLabel("DNS")
         MozillaDnsField(settings, enabled, onSave)
         SwitchRow(
-            title = "Системный DNS как запасной",
+            title = UiText.get(R.string.ui_sistemnyy_dns_kak_zapasnoy),
             checked = settings.mozillaDnsFallbackToSystem,
             enabled = enabled,
             onChange = { v -> onSave { it.copy(mozillaDnsFallbackToSystem = v) } },
         )
 
-        ModeSectionLabel("Балансировщик и сессии")
+        ModeSectionLabel(UiText.get(R.string.ui_balansirovschik_i_sessii))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            MozillaNumberField("Соединений", settings.mozillaUpstreamConnections, enabled, Modifier.weight(1f)) { v ->
+            MozillaNumberField(UiText.get(R.string.ui_soedineniy), settings.mozillaUpstreamConnections, enabled, Modifier.weight(1f)) { v ->
                 onSave { it.copy(mozillaUpstreamConnections = v.coerceIn(1, 16)) }
             }
-            MozillaNumberField("Лимит", settings.mozillaMaxConnections, enabled, Modifier.weight(1f)) { v ->
+            MozillaNumberField(UiText.get(R.string.ui_limit), settings.mozillaMaxConnections, enabled, Modifier.weight(1f)) { v ->
                 onSave { it.copy(mozillaMaxConnections = v.coerceIn(0, 4096)) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            MozillaNumberField("Сон, мин", settings.mozillaIdleSleepMinutes, enabled, Modifier.weight(1f)) { v ->
+            MozillaNumberField(UiText.get(R.string.ui_son_min), settings.mozillaIdleSleepMinutes, enabled, Modifier.weight(1f)) { v ->
                 onSave { it.copy(mozillaIdleSleepMinutes = v.coerceIn(0, 1440)) }
             }
-            MozillaNumberField("Порог, %", settings.mozillaSwitchThresholdPercent, enabled, Modifier.weight(1f)) { v ->
+            MozillaNumberField(UiText.get(R.string.ui_porog), settings.mozillaSwitchThresholdPercent, enabled, Modifier.weight(1f)) { v ->
                 onSave { it.copy(mozillaSwitchThresholdPercent = v.coerceIn(1, 100)) }
             }
         }
         Text(
-            "Сон 0 — не засыпать. Порог — доля квоты аккаунта, после которой подключается следующий.",
+            UiText.get(R.string.ui_son_0_ne_zasypat_porog_dolya_kvoty_dlya_perehoda),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        ModeSectionLabel("Служебное")
-        OutlinedTextField(
-            value = settings.mozillaGuardianEndpoint,
-            onValueChange = { v -> onSave { it.copy(mozillaGuardianEndpoint = v.trim().take(253)) } },
-            enabled = enabled,
-            label = { Text("Guardian endpoint") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ModeSectionLabel(UiText.get(R.string.ui_sluzhebnoe))
         SwitchRow(
-            title = "Подробный журнал",
+            title = UiText.get(R.string.ui_svoy_guardian_endpoint),
+            checked = settings.mozillaGuardianEndpointCustom,
+            enabled = enabled,
+            onChange = { v ->
+                onSave {
+                    it.copy(
+                        mozillaGuardianEndpointCustom = v,
+                        mozillaGuardianEndpoint = if (v && it.mozillaGuardianEndpoint == "https://vpn.mozilla.org") "" else it.mozillaGuardianEndpoint,
+                    )
+                }
+            },
+        )
+        if (settings.mozillaGuardianEndpointCustom) {
+            OutlinedTextField(
+                value = settings.mozillaGuardianEndpoint,
+                onValueChange = { v -> onSave { it.copy(mozillaGuardianEndpoint = v.trim().take(253)) } },
+                enabled = enabled,
+                label = { Text("Guardian endpoint") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        SwitchRow(
+            title = UiText.get(R.string.ui_podrobnyy_zhurnal),
             checked = settings.mozillaVerbose,
             enabled = enabled,
             onChange = { v -> onSave { it.copy(mozillaVerbose = v) } },
@@ -233,7 +250,7 @@ private fun MozillaDnsField(
             onSave { it.copy(mozillaDnsServers = list) }
         },
         enabled = enabled,
-        label = { Text("DNS-серверы (по одному в строке)") },
+        label = { Text(UiText.get(R.string.ui_dns_servery_po_odnomu_v_stroke)) },
         singleLine = false,
         maxLines = 5,
         modifier = Modifier.fillMaxWidth(),

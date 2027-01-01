@@ -48,7 +48,14 @@ fun mozillaPatch(settings: AppSettings, systemDns: List<String> = emptyList()): 
         .put("api_relay_enabled", settings.mozillaApiRelayEnabled)
         .put("api_relay_ech", BaseModeCatalog.normalizeMozillaEch(settings.mozillaApiRelayEch))
         .put("api_relay_ech_config", settings.mozillaApiRelayEchConfig.trim())
-        .put("guardian_endpoint", settings.mozillaGuardianEndpoint.trim().ifBlank { "https://vpn.mozilla.org" })
+        .put(
+            "guardian_endpoint",
+            if (settings.mozillaGuardianEndpointCustom) {
+                settings.mozillaGuardianEndpoint.trim().ifBlank { "https://vpn.mozilla.org" }
+            } else {
+                "https://vpn.mozilla.org"
+            },
+        )
         .put("hello_split", BaseModeCatalog.normalizeMozillaHelloSplit(settings.mozillaHelloSplit))
         .put("edge", settings.mozillaEdge.trim())
         .put("upstream_proxy", settings.mozillaUpstreamProxy.trim())

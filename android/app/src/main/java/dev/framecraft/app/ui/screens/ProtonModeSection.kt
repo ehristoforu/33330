@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -57,12 +59,12 @@ internal fun ProtonModeSection(
 
     fun refresh() {
         if (running || ui.refreshing) return
-        onStatus("Proton: обновление сервера…")
+        onStatus(UiText.get(R.string.ui_proton_obnovlenie_servera))
         scope.launch {
             val result = withContext(Dispatchers.IO) { ProtonService.refresh(ctx) }
             val message = result.fold(
-                onSuccess = { "Proton: серверов ${it.servers.size}" },
-                onFailure = { "Proton: ${it.message ?: "ошибка обновления"}" },
+                onSuccess = { UiText.get(R.string.ui_proton_serverov, it.servers.size) },
+                onFailure = { "Proton: ${it.message ?: UiText.get(R.string.ui_oshibka_obnovleniya)}" },
             )
             onStatus(message)
             vm.notify(message)
@@ -82,17 +84,17 @@ internal fun ProtonModeSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val sessionText = when {
-            cache == null || !cache.hasSession -> "Сессия не получена"
-            cache.expiresAtMs > now -> "Сессия: ${formatRemaining(cache.expiresAtMs - now)}"
-            else -> "Сессия истекла"
+            cache == null || !cache.hasSession -> UiText.get(R.string.ui_sessiya_ne_poluchena)
+            cache.expiresAtMs > now -> UiText.get(R.string.ui_sessiya, formatRemaining(cache.expiresAtMs - now))
+            else -> UiText.get(R.string.ui_sessiya_istekla)
         }
         val servers = cache?.servers.orEmpty()
         val server = cache?.let { ProtonService.selectServer(it, settings) }
         val serverText = when {
-            server != null && settings.protonServerId.isBlank() -> "Авто: ${server.displayName}"
-            server != null -> "Сервер: ${server.displayName}"
-            ui.refreshing -> "Загрузка серверов…"
-            else -> "Серверы не загружены"
+            server != null && settings.protonServerId.isBlank() -> UiText.get(R.string.ui_avto_e53e42, server.displayName)
+            server != null -> UiText.get(R.string.ui_server_6aec67, server.displayName)
+            ui.refreshing -> UiText.get(R.string.ui_zagruzka_serverov)
+            else -> UiText.get(R.string.ui_servery_ne_zagruzheny)
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -106,7 +108,7 @@ internal fun ProtonModeSection(
                     maxLines = 2,
                 )
                 Text(
-                    if (servers.isNotEmpty()) "$sessionText · серверов ${servers.size}" else sessionText,
+                    if (servers.isNotEmpty()) UiText.get(R.string.ui_serverov_f25ed8, sessionText, servers.size) else sessionText,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -118,13 +120,13 @@ internal fun ProtonModeSection(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppPrimaryButton(
-                text = if (ui.refreshing) "Обновление…" else "Обновить",
+                text = if (ui.refreshing) UiText.get(R.string.ui_obnovlenie) else UiText.get(R.string.ui_obnovit),
                 onClick = { refresh() },
                 enabled = !running && !ui.refreshing,
                 modifier = Modifier.weight(1f),
             )
             AppSecondaryButton(
-                text = "Серверы",
+                text = UiText.get(R.string.ui_servery),
                 onClick = { picker = true },
                 enabled = !running && cache != null,
                 modifier = Modifier.weight(1f),
@@ -143,12 +145,12 @@ internal fun ProtonModeSection(
             onPick = { server ->
                 vm.updateSettings { it.copy(protonServerId = server.id) }
                 picker = false
-                onStatus("Proton: сервер ${server.displayName}")
+                onStatus(UiText.get(R.string.ui_proton_server, server.displayName))
             },
             onAuto = {
                 vm.updateSettings { it.copy(protonServerId = "") }
                 picker = false
-                onStatus("Proton: авто-выбор сервера")
+                onStatus(UiText.get(R.string.ui_proton_avto_vybor_servera))
             },
         )
     }
@@ -161,7 +163,7 @@ internal fun ProtonModeSettings(
     enabled: Boolean,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ModeSectionLabel("Протокол")
+        ModeSectionLabel(UiText.get(R.string.ui_protokol))
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -173,7 +175,7 @@ internal fun ProtonModeSettings(
             }
         }
         Text(
-            "Если протокол или порт не отвечает, пробуется следующий. Сессия и ключ клиента переиспользуются.",
+            UiText.get(R.string.ui_pri_otkaze_probuetsya_sleduyuschiy_protokol_ili),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3,
@@ -205,14 +207,14 @@ private fun ProtonServerDialog(
     val servers = remember(cache.servers, country) { cache.serversFor(country) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Серверы Proton", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_servery_proton), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ProtocolChip("Все", country.isEmpty()) { onCountry("") }
+                    ProtocolChip(UiText.get(R.string.ui_vse), country.isEmpty()) { onCountry("") }
                     countries.forEach { code ->
                         ProtocolChip("${CountryLabels.label(code)} (${countryCounts[code] ?: 0})", country == code) { onCountry(code) }
                     }
@@ -223,7 +225,7 @@ private fun ProtonServerDialog(
                 ) {
                     item {
                         ProtocolChip(
-                            "Авто · лучший сервер",
+                            UiText.get(R.string.ui_avto_luchshiy_server),
                             settings.protonServerId.isBlank(),
                             modifier = Modifier.fillMaxWidth(),
                             onClick = onAuto,
@@ -240,7 +242,7 @@ private fun ProtonServerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) } },
     )
 }
 

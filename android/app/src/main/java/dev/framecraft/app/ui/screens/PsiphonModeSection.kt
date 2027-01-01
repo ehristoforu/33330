@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -34,23 +36,22 @@ internal fun PsiphonModeSection(
 ) {
     val ui by PsiphonService.state.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val modeLabel = PsiphonCatalog.modes.firstOrNull { it.key == PsiphonCatalog.normalizeMode(settings.psiphonMode) }?.label ?: "Авто"
+        val modeLabel = PsiphonCatalog.modes.firstOrNull { it.key == PsiphonCatalog.normalizeMode(settings.psiphonMode) }?.label ?: UiText.get(R.string.ui_avto)
         val region = PsiphonCatalog.normalizeRegion(settings.psiphonRegion)
-        val regionText = if (region == PsiphonCatalog.REGION_AUTO) "Авто" else PsiphonRegions.label(region)
+        val regionText = if (region == PsiphonCatalog.REGION_AUTO) UiText.get(R.string.ui_avto) else PsiphonRegions.label(region)
         Text(
-            "Psiphon · $modeLabel · регион $regionText",
+            UiText.get(R.string.ui_psiphon_region, modeLabel, regionText),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 2,
         )
         val status = when {
-            ui.connected -> "Подключён" +
-                (if (settings.psiphonViaWarp) " · WARP" else "") +
-                (if (ui.exitRegion.isNotBlank()) " · выход ${PsiphonRegions.label(ui.exitRegion)}" else "") +
+            ui.connected -> UiText.get(R.string.ui_podklyuchen) +
+                (if (ui.exitRegion.isNotBlank()) UiText.get(R.string.ui_vyhod, PsiphonRegions.label(ui.exitRegion)) else "") +
                 (if (ui.protocol.isNotBlank()) " · ${ui.protocol}" else "")
-            ui.starting -> "Подключение…"
+            ui.starting -> UiText.get(R.string.ui_podklyuchenie)
             ui.error.isNotBlank() -> ui.error
-            else -> "Готов · ступени подбираются автоматически"
+            else -> UiText.get(R.string.ui_gotov_stupeni_podbirayutsya_avtomaticheski)
         }
         Text(
             status,
@@ -63,7 +64,7 @@ internal fun PsiphonModeSection(
             maxLines = 3,
         )
         Text(
-            "Лестница: CDN-фронтинг → все протоколы → in-proxy. Регион выхода и DNS можно задать вручную.",
+            UiText.get(R.string.ui_poryadok_cdn_vse_protokoly_in_proxy_region_i_dns),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3,
@@ -83,25 +84,11 @@ internal fun PsiphonModeSettings(
     val regionOptions = remember(regionCode) {
         val codes = PsiphonRegions.options(ctx).toMutableList()
         if (regionCode != PsiphonCatalog.REGION_AUTO && regionCode !in codes) codes.add(0, regionCode)
-        listOf(PresetOption(PsiphonCatalog.REGION_AUTO, "Авто")) +
+        listOf(PresetOption(PsiphonCatalog.REGION_AUTO, UiText.get(R.string.ui_avto))) +
             codes.map { code -> PresetOption(code, PsiphonRegions.label(code)) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SwitchRow(
-            title = "Через WARP (MASQUE)",
-            checked = settings.psiphonViaWarp,
-            enabled = enabled,
-            onChange = { value -> save { it.copy(psiphonViaWarp = value) } },
-        )
-        if (settings.psiphonViaWarp) {
-            Text(
-                "Psiphon подключается поверх WARP через MASQUE (HTTP/3, при недоступности HTTP/2).",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-            )
-        }
-        ModeSectionLabel("Режим подключения")
+        ModeSectionLabel(UiText.get(R.string.ui_rezhim_podklyucheniya))
         ChipRowPresets(
             options = PsiphonCatalog.modes,
             selected = PsiphonCatalog.normalizeMode(settings.psiphonMode),
@@ -110,16 +97,16 @@ internal fun PsiphonModeSettings(
         val mode = PsiphonCatalog.normalizeMode(settings.psiphonMode)
         Text(
             when (mode) {
-                PsiphonCatalog.CDN -> "Только CDN-протоколы через рёбра Akamai/Fastly."
-                PsiphonCatalog.DIRECT -> "Прямые протоколы без фронтинга."
-                PsiphonCatalog.INPROXY -> "Последний рубеж: peer relay через другие устройства."
-                else -> "Авто: CDN-фронтинг, затем все протоколы, затем in-proxy."
+                PsiphonCatalog.CDN -> UiText.get(R.string.ui_tolko_cdn_protokoly_cherez_uzly_akamai_fastly)
+                PsiphonCatalog.DIRECT -> UiText.get(R.string.ui_pryamye_protokoly_bez_frontinga)
+                PsiphonCatalog.INPROXY -> UiText.get(R.string.ui_rezervnyy_variant_peer_relay_cherez_drugie_ustro)
+                else -> UiText.get(R.string.ui_avto_cdn_zatem_vse_protokoly_zatem_in_proxy)
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3,
         )
-        ModeSectionLabel("Регион выхода")
+        ModeSectionLabel(UiText.get(R.string.ui_region_vyhoda))
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -139,11 +126,11 @@ internal fun PsiphonModeSettings(
                 save { it.copy(psiphonRegion = clean.ifBlank { PsiphonCatalog.REGION_AUTO }) }
             },
             enabled = enabled,
-            label = { Text("Свой код страны (2 буквы)") },
+            label = { Text(UiText.get(R.string.ui_svoy_kod_strany_2_bukvy)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        ModeSectionLabel("DNS для Psiphon")
+        ModeSectionLabel(UiText.get(R.string.ui_dns_dlya_psiphon))
         ChipRowPresets(
             options = PsiphonCatalog.dnsPresets,
             selected = PsiphonCatalog.normalizeDnsPreset(settings.psiphonDnsPreset),
@@ -154,7 +141,7 @@ internal fun PsiphonModeSettings(
                 value = settings.psiphonDnsCustom,
                 onValueChange = { value -> save { it.copy(psiphonDnsCustom = value.take(512)) } },
                 enabled = enabled,
-                label = { Text("Серверы: ip:порт через запятую") },
+                label = { Text(UiText.get(R.string.ui_servery_ip_port_cherez_zapyatuyu)) },
                 singleLine = false,
                 maxLines = 2,
                 modifier = Modifier.fillMaxWidth(),

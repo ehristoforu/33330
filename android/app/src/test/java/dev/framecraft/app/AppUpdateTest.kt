@@ -1,5 +1,6 @@
 package dev.framecraft.app
 
+import dev.framecraft.app.ui.screens.formatReleaseNotes
 import dev.framecraft.app.update.AppUpdate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppUpdateTest {
+    @Test
+    fun releaseNotesHideVerificationBlock() {
+        val raw = """
+            - Обновлено ядро
+            <!-- framecraft:verify:start -->
+            [![badge](https://example.invalid/badge.svg)](https://example.invalid/run)
+            - SHA-256: `abc`
+            <!-- framecraft:verify:end -->
+        """.trimIndent()
+        assertEquals("• Обновлено ядро", formatReleaseNotes(raw))
+    }
+
     @Test
     fun versionOrder() {
         assertTrue(AppUpdate.isNewerVersion("0.2.0", "0.1.97"))

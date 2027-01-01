@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,7 +21,7 @@ internal fun PsiphonAdvancedSection(
     onSave: ((AppSettings) -> AppSettings) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ModeSectionLabel("Расширенно")
+        ModeSectionLabel(UiText.get(R.string.ui_rasshirenno))
         ChipRowPresets(
             options = PsiphonCatalog.deviceRegions,
             selected = PsiphonCatalog.normalizeDeviceRegion(settings.psiphonDeviceRegion),
@@ -29,7 +31,7 @@ internal fun PsiphonAdvancedSection(
             value = settings.psiphonCdnEdges,
             onValueChange = { value -> onSave { it.copy(psiphonCdnEdges = value.take(1024)) } },
             enabled = enabled,
-            label = { Text("CDN-адреса (IP или CIDR через запятую)") },
+            label = { Text(UiText.get(R.string.ui_cdn_adresa_ip_ili_cidr_cherez_zapyatuyu)) },
             singleLine = false,
             maxLines = 2,
             modifier = Modifier.fillMaxWidth(),
@@ -38,7 +40,7 @@ internal fun PsiphonAdvancedSection(
             value = settings.psiphonCdnSni,
             onValueChange = { value -> onSave { it.copy(psiphonCdnSni = value.take(512)) } },
             enabled = enabled,
-            label = { Text("CDN SNI (необязательно)") },
+            label = { Text(UiText.get(R.string.ui_cdn_sni_neobyazatelno)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -49,36 +51,32 @@ internal fun PsiphonAdvancedSection(
                 onSave { it.copy(psiphonWorkerPool = parsed.coerceIn(4, 32)) }
             },
             enabled = enabled,
-            label = { Text("Параллельных попыток (4–32)") },
+            label = { Text(UiText.get(R.string.ui_parallelnyh_popytok_4_32)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             value = settings.psiphonUpstreamProxy,
             onValueChange = { value -> onSave { it.copy(psiphonUpstreamProxy = value.trim().take(253)) } },
-            enabled = enabled && !settings.psiphonViaWarp,
-            label = { Text("SOCKS5-прокси: host:port (необязательно)") },
+            enabled = enabled,
+            label = { Text(UiText.get(R.string.ui_socks5_server_host_port_neobyazatelno)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            if (settings.psiphonViaWarp) {
-                "При работе через WARP ручной SOCKS5-прокси не используется."
-            } else {
-                "Свой SOCKS5-прокси ограничивает Psiphon TCP-протоколами. Для России по умолчанию используются российские DNS и DeviceRegion RU."
-            },
+            UiText.get(R.string.ui_svoy_socks5_server_perevodit_psiphon_na_tcp_prot),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 4,
         )
         SwitchRow(
-            title = "Отключить удалённые tactics",
+            title = UiText.get(R.string.ui_otklyuchit_udalennye_tactics),
             checked = settings.psiphonDisableTactics,
             enabled = enabled,
             onChange = { value -> onSave { it.copy(psiphonDisableTactics = value) } },
         )
         SwitchRow(
-            title = "In-proxy (peer relay) в авто-лестнице",
+            title = UiText.get(R.string.ui_in_proxy_peer_relay_v_avto_lestnitse),
             checked = settings.psiphonInproxy,
             enabled = enabled,
             onChange = { value -> onSave { it.copy(psiphonInproxy = value) } },

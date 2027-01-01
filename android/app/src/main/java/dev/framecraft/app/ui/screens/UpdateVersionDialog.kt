@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.ui.components.tactileClick
 
@@ -61,9 +63,9 @@ internal fun UpdateVersionDialog(
             modifier = Modifier.dialogEnter().fillMaxWidth().padding(horizontal = 16.dp),
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text("Версии", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                Text(UiText.get(R.string.ui_versii), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    "Установлена $current",
+                    UiText.get(R.string.ui_ustanovlena, current),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -74,7 +76,7 @@ internal fun UpdateVersionDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            if (checking) "Загрузка списка версий…" else if (releases.isEmpty()) "Не удалось загрузить список версий" else "Доступных версий нет",
+                            if (checking) UiText.get(R.string.ui_zagruzka_spiska_versiy) else if (releases.isEmpty()) UiText.get(R.string.ui_ne_udalos_zagruzit_spisok_versiy) else UiText.get(R.string.ui_dostupnyh_versiy_net),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
@@ -82,7 +84,7 @@ internal fun UpdateVersionDialog(
                 } else {
                     if (newerCount == 0) {
                         Text(
-                            "Новых версий нет",
+                            UiText.get(R.string.ui_novyh_versiy_net),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
@@ -106,7 +108,7 @@ internal fun UpdateVersionDialog(
                 }
                 Spacer(Modifier.height(10.dp))
                 AppSecondaryButton(
-                    text = "Закрыть",
+                    text = UiText.get(R.string.ui_zakryt),
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -154,10 +156,10 @@ private fun VersionRow(
                     if (release.prerelease) Pill("pre-release")
                 }
                 val badges = buildList {
-                    if (installed) add("установлена")
-                    if (latest) add("новейшая")
-                    if (selected) add("выбрана")
-                    if (!installable && !installed) add("старее установленной")
+                    if (installed) add(UiText.get(R.string.ui_ustanovlena_17e07b))
+                    if (latest) add(UiText.get(R.string.ui_noveyshaya))
+                    if (selected) add(UiText.get(R.string.ui_vybrana_6b8235))
+                    if (!installable && !installed) add(UiText.get(R.string.ui_staree_ustanovlennoy))
                 }
                 val date = releaseDateLabel(release.publishedAt)
                 val details = listOfNotNull(
@@ -178,7 +180,7 @@ private fun VersionRow(
                 Text("✓", color = colors.primary)
             } else if (installable) {
                 Text(
-                    "Выбрать",
+                    UiText.get(R.string.ui_vybrat),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.primary,
                     modifier = Modifier.padding(start = 8.dp),
@@ -197,16 +199,16 @@ internal fun releaseDateLabel(raw: String): String {
 }
 
 internal fun downloadStatusText(state: UpdateDownloadState): String = when (state.phase) {
-    UpdatePhase.VERIFYING -> "Проверка SHA-256…"
+    UpdatePhase.VERIFYING -> UiText.get(R.string.ui_proverka_sha_256)
     else -> buildString {
-        append("Скачивание ${state.progress}%")
+        append(UiText.get(R.string.ui_skachivanie, state.progress))
         append(" · ${formatBytes(state.downloaded)}")
-        if (state.total > 0L) append(" из ${formatBytes(state.total)}")
+        if (state.total > 0L) append(UiText.get(R.string.ui_iz_5b31dd, formatBytes(state.total)))
     }
 }
 
 internal fun formatReleaseNotes(raw: String): String =
-    raw.trim().replace("\r\n", "\n").lines().map { line ->
+    stripVerificationBlocks(raw.trim().replace("\r\n", "\n")).lines().map { line ->
         val t = line.trim()
         when {
             t.startsWith("- ") || t.startsWith("* ") -> "• " + t.drop(2).trim()
@@ -216,3 +218,17 @@ internal fun formatReleaseNotes(raw: String): String =
             else -> t
         }
     }.filter { it.isNotBlank() }.joinToString("\n")
+
+private fun stripVerificationBlocks(text: String): String {
+    val out = StringBuilder()
+    var skipping = false
+    text.lines().forEach { line ->
+        val t = line.trim()
+        when {
+            t == "<!-- framecraft:verify:start -->" -> skipping = true
+            t == "<!-- framecraft:verify:end -->" -> skipping = false
+            !skipping -> out.appendLine(line)
+        }
+    }
+    return out.toString().trim()
+}
