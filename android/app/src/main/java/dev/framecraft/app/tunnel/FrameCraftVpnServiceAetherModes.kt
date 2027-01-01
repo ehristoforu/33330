@@ -83,7 +83,7 @@ internal fun FrameCraftVpnService.openAetherTun(cfg: AppConfig, socksPort: Int):
     }
     val mtu = BASE_MTU
     val routing = cfg.settings.routing
-    val builder = VpnService.Builder()
+    val builder = Builder()
         .setSession("FrameCraft Aether")
         .setMtu(mtu)
         .addAddress("198.18.0.1", 32)

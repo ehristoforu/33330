@@ -111,7 +111,7 @@ internal fun FrameCraftVpnService.openBaseTun(
     warpArgs: List<String> = emptyList(),
 ) {
     if (tun != null || stopping) return
-    val builder = VpnService.Builder()
+    val builder = Builder()
         .setSession("FrameCraft Base")
         .setMtu(BASE_MTU)
         .addAddress("198.18.0.1", 32)

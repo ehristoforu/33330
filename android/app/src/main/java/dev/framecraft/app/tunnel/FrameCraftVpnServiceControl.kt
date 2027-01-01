@@ -19,7 +19,7 @@ import kotlin.concurrent.thread
 internal fun FrameCraftVpnService.startBlocker(): Boolean {
     if (VpnService.prepare(this) != null) return false
     closeBlocker()
-    val builder = VpnService.Builder()
+    val builder = Builder()
         .setSession("FrameCraft kill switch")
         .setMtu(1280)
         .addAddress("10.111.0.2", 32)

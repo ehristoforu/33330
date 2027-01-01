@@ -135,7 +135,7 @@ internal fun FrameCraftVpnService.startLanternMode(cfg: dev.framecraft.app.data.
 internal fun FrameCraftVpnService.establishLanternTun(request: LanternTunRequest): ParcelFileDescriptor = synchronized(nativeLock) {
     if (stopping || userStopped) error(UiText.get(R.string.ui_soedinenie_ostanavlivaetsya))
     val routing = FrameCraftStore(this).load().settings.routing
-    val builder = VpnService.Builder()
+    val builder = Builder()
         .setSession("FrameCraft Lantern")
         .setMtu(request.mtu)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

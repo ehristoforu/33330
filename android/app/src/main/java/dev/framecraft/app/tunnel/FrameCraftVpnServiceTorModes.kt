@@ -35,7 +35,7 @@ internal fun FrameCraftVpnService.startTor(p: Profile, cfg: dev.framecraft.app.d
 
 internal fun FrameCraftVpnService.openTorTun(p: Profile, cfg: dev.framecraft.app.data.AppConfig) {
     if (tun != null || stopping) return
-    val builder = VpnService.Builder()
+    val builder = Builder()
         .setSession("FrameCraft Tor")
         .setMtu(TOR_MTU)
         .addAddress("198.18.0.1", 32)
@@ -109,7 +109,7 @@ internal fun FrameCraftVpnService.startTots(p: Profile, cfg: dev.framecraft.app.
             fatal("ToTS: ${error.message ?: UiText.get(R.string.ui_nevernaya_konfiguratsiya)}")
             return@thread
         }
-        val builder = VpnService.Builder()
+        val builder = Builder()
             .setSession("FrameCraft ToTS")
             .setMtu(launch.mtu)
             .addAddress(launch.virtualIp, 32)

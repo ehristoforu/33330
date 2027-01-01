@@ -116,7 +116,7 @@ internal fun FrameCraftVpnService.disallowAllApps(builder: VpnService.Builder, a
 
 internal fun FrameCraftVpnService.openTun(split: dev.framecraft.app.data.SplitTunnel, ip: String, dns: String, mtu: Int, blockIPv6: Boolean) {
     if (tun != null || stopping) return
-    val builder = VpnService.Builder()
+    val builder = Builder()
         .setSession("FrameCraft")
         .setMtu(mtu.coerceIn(576, 1500))
         .addAddress(ip, 32)
@@ -165,7 +165,7 @@ internal fun FrameCraftVpnService.openWgTun(p: Profile, b64: String) {
         return
     }
     val blockIPv6 = FrameCraftStore(this).load().settings.blockIPv6
-    val builder = VpnService.Builder()
+    val builder = Builder()
         .setSession("FrameCraft")
         .setMtu(wg.mtu.coerceIn(576, 1500))
     var hasV6 = false

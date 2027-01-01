@@ -49,7 +49,7 @@ internal object JvmTextResources {
     private fun resourceNamesById(): Map<Int, String> {
         val holder = runCatching { Class.forName("dev.framecraft.app.R\$string") }.getOrNull() ?: return emptyMap()
         return holder.fields.mapNotNull { field ->
-            if (!field.isStatic || field.type != Int::class.javaPrimitiveType) return@mapNotNull null
+            if (!java.lang.reflect.Modifier.isStatic(field.modifiers) || field.type != Int::class.javaPrimitiveType) return@mapNotNull null
             val id = runCatching { field.getInt(null) }.getOrNull() ?: return@mapNotNull null
             id to field.name
         }.toMap()

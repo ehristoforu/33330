@@ -91,7 +91,7 @@ internal fun FrameCraftVpnService.openModeTun(
     allowSelf: Boolean = false,
     ipv6: Boolean = true,
 ): ParcelFileDescriptor? {
-    val builder = VpnService.Builder()
+    val builder = Builder()
         .setSession(sessionName)
         .setMtu(mtu)
         .addAddress(address, 32)

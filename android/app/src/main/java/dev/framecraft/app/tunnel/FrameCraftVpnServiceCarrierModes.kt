@@ -62,7 +62,7 @@ internal fun FrameCraftVpnService.openNativeTunResult(p: Profile, cfg: AppConfig
         )
     }
     val mtu = p.mtu.takeIf { it in 1281..1500 } ?: 1500
-    val builder = VpnService.Builder()
+    val builder = Builder()
         .setSession("FrameCraft ${p.protocol}")
         .setMtu(mtu)
         .addAddress("198.18.0.1", 32)

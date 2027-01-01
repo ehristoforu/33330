@@ -69,7 +69,7 @@ internal fun FrameCraftVpnService.openXrayTun(cfg: AppConfig, session: XraySessi
         )
     }
     val mtu = BASE_MTU
-    val builder = VpnService.Builder()
+    val builder = Builder()
         .setSession("FrameCraft Ray")
         .setMtu(mtu)
         .addAddress("198.18.0.1", 32)

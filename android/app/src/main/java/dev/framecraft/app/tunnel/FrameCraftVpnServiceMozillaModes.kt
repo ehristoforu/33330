@@ -89,7 +89,7 @@ internal fun FrameCraftVpnService.establishMozillaTun(
     }
     val mtu = BASE_MTU
     val routing = cfg.settings.routing
-    val builder = VpnService.Builder()
+    val builder = Builder()
         .setSession(sessionName)
         .setMtu(mtu)
         .addAddress("172.19.0.1", 30)
