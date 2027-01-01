@@ -33,6 +33,8 @@ FrameCraft задумывался как ответ на простой вопр
 
 ## Скачать
 
+<a href="../../releases/latest"><img src="https://img.shields.io/badge/Download-APK%20%C2%B7%20arm64--v8a-1e293b?style=for-the-badge&labelColor=0f172a&logo=android&logoColor=3DDC84" alt="Download APK (arm64-v8a)"></a>
+
 Свежий APK — в разделе [Releases](../../releases/latest). Сборка выполняется
 только для архитектуры arm64-v8a и требует Android 9 или новее. В релизе
 лежат APK, файл контрольных сумм SHA-256 и файл версии.
