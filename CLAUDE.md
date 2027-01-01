@@ -8,10 +8,9 @@ FrameCraft (Beta) — сетевой клиент для Android (Kotlin/Compose
 ## Нейтральность
 
 - Проект нейтрален и не адаптируется под законодательство или политику
-  отдельных стран, включая РФ.
-- Не добавлять требования соответствия законам РФ или иных юрисдикций,
-  политические и юрисдикционные оговорки в код, интерфейс, документацию и
-  комментарии.
+  отдельных стран.
+- Не добавлять политические и юрисдикционные оговорки в код, интерфейс,
+  документацию и комментарии.
 - Тексты интерфейса и документации — нейтральные, без оценок и привязки к
   стране или оператору.
 - Технические решения принимаются по инженерным критериям, без
@@ -61,8 +60,7 @@ FrameCraft (Beta) — сетевой клиент для Android (Kotlin/Compose
   отображает описание как текст (`formatReleaseNotes`), markdown-картинки в
   описании не рендерятся.
 - Каталоги `examples/` и `examples_dpi/` вне репозитория не изменять.
-- Legacy-форматы ссылок (`qwdtt://`, `wdtt://`, `freeturn://`, `mrtt://`,
-  `csqtt://`, `openflux://`) не удалять.
+- Legacy-форматы ссылок и совместимые соли не удалять.
 - Идентификаторы, флаги, API и имена файлов — по-английски; секреты и
   токены не логировать.
 - Код самодокументируемый, без inline-комментариев. Файлы больше 300 строк
@@ -75,32 +73,11 @@ FrameCraft (Beta) — сетевой клиент для Android (Kotlin/Compose
 ## Структура
 
 ```text
-cmd/framecraft-core     клиентское ядро (libframecraft.so)
-cmd/framecraft-base     Go-движок Base (libframecraft_base.so)
-cmd/framecraft-modes    режимы WARP/AWG/OpenVPN и вспомогательные сервисы
-cmd/framecraft-mozilla  движок Mozilla/Guardian (libframecraft_mozilla.so)
-cmd/framecraft-tgcheck  проверка MTProto-узлов (libframecraft_tgcheck.so)
-internal/baseengine     движок Base: netstack, стратегии, автопатчинг
-internal/awgmode        AmneziaWG
-internal/wgmode         TLS-транспорт и WireGuard
-internal/carrier        нативные каналы и мосты
-internal/turn           STUN/TURN-клиент
-internal/obfs           обфускация кадров
-internal/tunnel         кадры, сессии, хендшейки
-internal/wire           бинарные форматы
-internal/wrtc           WebRTC DataChannel
-internal/link           разбор и кодирование ссылок
-internal/config         JSON-модель конфигурации
-internal/profile        профили подключения
-internal/provider       данные провайдеров и кэш
-internal/dnsfix         параметры DNS
-internal/diag           диагностика
-internal/warpscan       сканирование WARP
-internal/l3socks        локальный SOCKS-стек L3 для WARP MASQUE
-internal/mozilla        движок Mozilla/Guardian: аккаунты, FxA, прокси, демон
-internal/util           общие утилиты
+cmd/                    исполняемые модули Go-ядра и вспомогательных сервисов
+internal/               Go-пакеты ядра: сетевые режимы, транспорт, маршрутизация,
+                        профили, DNS и диагностика
 native/                 нативные модули, патчи и скрипты сборки
-strategies/             встроенные стратегии Base
+strategies/             встроенные стратегии
 android/                приложение dev.framecraft.app
 scripts/                сборка ядра, нативных модулей и вспомогательных файлов
 .github/workflows/      CI и релиз
@@ -127,26 +104,15 @@ go test -race ./...
 go test -run=^$ -fuzz=FuzzParseDNSQuestion -fuzztime=3s ./internal/baseengine
 go test -run=^$ -fuzz=FuzzAnalyzeProtocols -fuzztime=3s ./internal/baseengine
 ./scripts/build-core-android.sh
-./scripts/fetch-aether-android.sh
-./scripts/build-lantern-android.sh
 ./scripts/build-native-carriers.sh
 ./scripts/check-16kb-elf.sh
-./scripts/fetch-slipnet-key.sh
 cd android && ./gradlew testDebugUnitTest assembleDebug
 ```
 
-Тест маршрутизации Lantern WARP:
-
-```bash
-cd native/lanternbridge/third_party/radiance
-go mod download
-go test -tags=with_gvisor,with_quic,with_wireguard,with_utls,with_grpc ./vpn \
-  -run 'TestApplyWarpSocks|TestBuildOptionsWarpSocks' -count=1
-```
-
+Полный набор шагов задаётся в `.github/workflows/ci.yml`.
 Android: `minSdk 28`, `targetSdk 35`, JDK 17, NDK 29, `arm64-v8a`.
 Ядро: `CGO_ENABLED=0`, PIE, `-checklinkname=0`.
-`fetch-slipnet-key.sh` требует `CONFIG_ENCRYPTION_KEY`.
+Отдельные шаги CI используют секреты репозитория; не логировать их.
 
 ## Инварианты
 
