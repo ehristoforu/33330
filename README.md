@@ -41,17 +41,24 @@ FrameCraft задумывался как ответ на простой вопр
 
 ## Сборка и проверка
 
-Сборка и тесты выполняются в GitHub Actions, workflow `CI`. Требования: Go 1.27.5, JDK 17, Android SDK с NDK 29, `minSdk 28`, `targetSdk 35`, `arm64-v8a`.
+Требования: Go 1.27.5, JDK 17, Android SDK с NDK 29, `minSdk 28`, `targetSdk 35`, `arm64-v8a`.
 
-Основные проверки:
+Локальная сборка выполняется теми же скриптами, что и в CI:
+
+```bash
+./scripts/build-core-android.sh
+./scripts/build-native-carriers.sh
+cd android && ./gradlew testDebugUnitTest assembleDebug
+```
+
+Ядро собирается с `CGO_ENABLED=0` в режиме PIE с `-ldflags="-s -w -checklinkname=0"`. Нативные модули закреплены в `native/*.properties` и `native-carriers.lock.json`.
+
+Полный набор проверок запускается в GitHub Actions, workflow `CI`:
 
 ```bash
 gofmt -l .
 go vet ./...
 go test -race ./...
-./scripts/build-core-android.sh
-./scripts/build-native-carriers.sh
-cd android && ./gradlew testDebugUnitTest assembleDebug
 ```
 
 Локально достаточно статических проверок:
@@ -61,8 +68,6 @@ gofmt -l .
 bash -n scripts/*.sh
 git diff --check
 ```
-
-Ядро собирается с `CGO_ENABLED=0` в режиме PIE с `-ldflags="-s -w -checklinkname=0"`. Нативные модули закреплены в `native/*.properties` и `native-carriers.lock.json`.
 
 ## Репозиторий
 
