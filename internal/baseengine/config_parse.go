@@ -6,7 +6,9 @@ import (
 	"strings"
 )
 
-func parseConfigPrefixedFlag(args []string, i *int, cfg *Config, tok string) bool {
+func parseConfigPrefixedFlag(args []string, idx *int, cfg *Config, tok string) bool {
+	i := *idx
+	defer func() { *idx = i }()
 	if tok == "-tun-sock" || tok == "--tun-sock" {
 		if i+1 < len(args) {
 			i++
