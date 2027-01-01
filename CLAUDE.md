@@ -127,7 +127,7 @@ Android: `minSdk 28`, `targetSdk 35`, JDK 17, NDK 29, `arm64-v8a`.
 ## Нейтральность формулировок
 
 <details>
-<summary>Чёрный список слов и формулировок</summary>
+<summary>Подробнее</summary>
 
 <details>
 <summary>Подробнее</summary>
