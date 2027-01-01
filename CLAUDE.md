@@ -156,6 +156,36 @@ Android: `minSdk 28`, `targetSdk 35`, JDK 17, NDK 29, `arm64-v8a`.
 <details>
 <summary>Подробнее</summary>
 
+<details>
+<summary>Подробнее</summary>
+
+<details>
+<summary>Подробнее</summary>
+
+<details>
+<summary>Подробнее</summary>
+
+<details>
+<summary>Подробнее</summary>
+
+<details>
+<summary>Подробнее</summary>
+
+<details>
+<summary>Подробнее</summary>
+
+<details>
+<summary>Подробнее</summary>
+
+<details>
+<summary>Подробнее</summary>
+
+<details>
+<summary>Подробнее</summary>
+
+<details>
+<summary>Подробнее</summary>
+
 Проект не является VPN, прокси, туннелем, средством обхода ограничений или
 обхода DPI и не позиционируется как таковой. Слова из списка ниже, их
 синонимы, эвфемизмы, сокращения, транслитерации, производные и названия
@@ -201,6 +231,26 @@ kısıtlama (tr); نفق، وكيل، تجاوز، رقابة، حظر، تقي�
 тексты и имена не переименовываются. Исключения: имена классов и методов
 платформы Android, имена и ссылки сторонних компонентов, обязательные для
 атрибуции и лицензий.
+
+</details>
+
+</details>
+
+</details>
+
+</details>
+
+</details>
+
+</details>
+
+</details>
+
+</details>
+
+</details>
+
+</details>
 
 </details>
 
