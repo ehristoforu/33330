@@ -46,6 +46,8 @@ FrameCraft (Beta) — сетевой клиент для Android (Kotlin/Compose
 - `git push` и запуск `Release` — только по явному указанию пользователя.
 - Релиз запускается workflow `Release` (`workflow_dispatch`) с указанием
   версии `X.Y.Z`; артефакт — APK для `arm64-v8a`.
+- Файл `VERSION` должен соответствовать последнему релизу; при каждом релизе
+  обновлять его до версии `X.Y.Z`.
 - Перед публикацией `Release` проверяет APK через ClamAV в контейнере
   `clamav/clamav:1.5.5@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd`:
   `freshclam --quiet`, затем `clamscan --infected --max-filesize=500M
