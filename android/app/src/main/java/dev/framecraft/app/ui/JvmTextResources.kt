@@ -16,28 +16,34 @@ internal object JvmTextResources {
     }
 
     private fun load(): Map<Int, String> {
-        val file = findStringsFile() ?: return emptyMap()
+        val files = findStringsFiles()
+        if (files.isEmpty()) return emptyMap()
         val names = resourceNamesById()
-        val rawByName = parseStrings(file)
+        val rawByName = HashMap<String, String>()
+        files.forEach { file -> rawByName.putAll(parseStrings(file)) }
         return names.mapNotNull { (id, name) -> rawByName[name]?.let { id to it } }.toMap()
     }
 
-    private fun findStringsFile(): File? {
+    private fun findStringsFiles(): List<File> {
         val candidates = listOf(
-            "src/main/res/values/strings.xml",
-            "android/app/src/main/res/values/strings.xml",
-            "app/src/main/res/values/strings.xml",
+            "src/main/res/values",
+            "android/app/src/main/res/values",
+            "app/src/main/res/values",
         )
         var dir: File? = File(System.getProperty("user.dir").orEmpty().ifBlank { "." }).absoluteFile
         repeat(8) {
-            val base = dir ?: return null
+            val base = dir ?: return emptyList()
             for (relative in candidates) {
-                val file = File(base, relative)
-                if (file.isFile) return file
+                val valuesDir = File(base, relative)
+                if (!valuesDir.isDirectory) continue
+                val files = valuesDir.listFiles { file ->
+                    file.isFile && file.name.startsWith("strings") && file.name.endsWith(".xml")
+                }?.sortedBy { it.name }.orEmpty()
+                if (files.isNotEmpty()) return files
             }
             dir = base.parentFile
         }
-        return null
+        return emptyList()
     }
 
     private fun resourceNamesById(): Map<Int, String> {

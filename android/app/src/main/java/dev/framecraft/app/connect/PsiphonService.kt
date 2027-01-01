@@ -21,33 +21,31 @@ object PsiphonService {
     private const val PREFS = "framecraft_psiphon"
     private const val KEY_SHAPE = "ladder_shape"
     private const val KEY_RUNG = "winning_rung"
-    private const val KEY_EXIT_REGION = "last_exit_region"
-    private const val KEY_EXIT_IP = "last_ip"
     private const val ATTRIBUTION_DELAY_MS = 2_500L
 
-    private val lock = ReentrantLock()
-    private val signal = lock.newCondition()
-    private val tx = AtomicLong(0L)
-    private val rx = AtomicLong(0L)
+    internal val lock = ReentrantLock()
+    internal val signal = lock.newCondition()
+    internal val tx = AtomicLong(0L)
+    internal val rx = AtomicLong(0L)
 
-    private val _state = MutableStateFlow(PsiphonUiState())
+    internal val _state = MutableStateFlow(PsiphonUiState())
     val state: StateFlow<PsiphonUiState> = _state
 
     @Volatile private var tunnel: PsiphonTunnel? = null
-    @Volatile private var generation = 0
+    @Volatile internal var generation = 0
     @Volatile private var configJson = ""
-    @Volatile private var socksPort = 0
-    @Volatile private var connected = false
-    @Volatile private var exited = false
-    @Volatile private var cancelled = false
-    @Volatile private var onLost: (() -> Unit)? = null
-    @Volatile private var serverEntriesCache: String? = null
-    @Volatile private var appContext: Context? = null
-    @Volatile private var activeProtocol = ""
-    @Volatile private var inproxyInUse = false
+    @Volatile internal var socksPort = 0
+    @Volatile internal var connected = false
+    @Volatile internal var exited = false
+    @Volatile internal var cancelled = false
+    @Volatile internal var onLost: (() -> Unit)? = null
+    @Volatile internal var serverEntriesCache: String? = null
+    @Volatile internal var appContext: Context? = null
+    @Volatile internal var activeProtocol = ""
+    @Volatile internal var inproxyInUse = false
     @Volatile private var pendingAttribution: PsiphonRung? = null
     @Volatile private var activeLadder: List<PsiphonRung> = emptyList()
-    private var prefs: SharedPreferences? = null
+    internal var prefs: SharedPreferences? = null
     private var activeRung = ""
 
     fun isConnected(): Boolean = connected && tunnel != null
@@ -62,8 +60,8 @@ object PsiphonService {
         val app = context.applicationContext ?: context
         appContext = app
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        logServerListState(app)
-        val entries = serverEntries(app)
+        psiphonLogServerListState(app)
+        val entries = psiphonServerEntries(app)
         val ladder = orderedLadder(app, PsiphonConfig.rungs(settings))
         activeLadder = ladder
         if (ladder.isEmpty()) {
@@ -94,7 +92,7 @@ object PsiphonService {
                 lastError = "Psiphon: ${result.exceptionOrNull()?.message ?: UiText.get(R.string.ui_stupen_ne_srabotala, rung.name)}"
             }
         } catch (t: Throwable) {
-            lastError = "Psiphon: ${errorDetail(t)}"
+            lastError = "Psiphon: ${psiphonErrorDetail(t)}"
         }
         update { it.copy(starting = false, connected = false, error = lastError) }
         return Result.failure(IllegalStateException(lastError))
@@ -109,7 +107,7 @@ object PsiphonService {
         entries: String,
     ): Result<Unit> {
         val gen = stopTunnelOnly(app)
-        val localPort = reservePort()
+        val localPort = psiphonReservePort()
         if (localPort <= 0) return Result.failure(IllegalStateException(UiText.get(R.string.ui_net_svobodnogo_lokalnogo_porta)))
         lock.withLock {
             configJson = PsiphonConfig.build(settings, localPort, psiphonDir(app).absolutePath, rung, regionPin).toString()
@@ -125,8 +123,8 @@ object PsiphonService {
         val created = try {
             PsiphonTunnel.newPsiphonTunnel(host).also { it.setVpnMode(false) }
         } catch (t: Throwable) {
-            CoreController.log(UiText.get(R.string.ui_psiphon_oshibka_sozdaniya, errorDetail(t)))
-            return Result.failure(IllegalStateException(errorDetail(t)))
+            CoreController.log(UiText.get(R.string.ui_psiphon_oshibka_sozdaniya, psiphonErrorDetail(t)))
+            return Result.failure(IllegalStateException(psiphonErrorDetail(t)))
         }
         lock.withLock {
             if (gen != generation) return Result.failure(IllegalStateException(UiText.get(R.string.ui_otmeneno_1df830)))
@@ -160,7 +158,7 @@ object PsiphonService {
             }
         } catch (t: Throwable) {
             stopTunnelOnly(app)
-            Result.failure(IllegalStateException(errorDetail(t)))
+            Result.failure(IllegalStateException(psiphonErrorDetail(t)))
         }
     }
 
@@ -202,31 +200,6 @@ object PsiphonService {
         }
     }
 
-    private fun logServerListState(app: Context) {
-        val file = File(psiphonDir(app), "psiphon_remote_server_list")
-        if (file.isFile && file.length() > 0L) {
-            log(UiText.get(R.string.ui_spisok_serverov_bayt, file.length()))
-        } else {
-            log(UiText.get(R.string.ui_spisok_serverov_vstroennyy_vneshniy_esche_ne_zag))
-        }
-    }
-
-    private fun errorDetail(t: Throwable): String {
-        val parts = ArrayList<String>()
-        var current: Throwable? = t
-        var depth = 0
-        while (current != null && depth < 4) {
-            val name = current.javaClass.simpleName.ifBlank { current.javaClass.name }
-            val message = current.message?.trim().orEmpty()
-            parts.add(if (message.isEmpty() || message == name) name else "$name: $message")
-            current = current.cause
-            depth++
-        }
-        return parts.joinToString(" | ").take(500)
-    }
-
-    private fun reservePort(): Int = runCatching { ServerSocket(0).use { it.localPort } }.getOrDefault(0)
-
     fun stop() {
         cancelled = true
         lock.withLock {
@@ -258,17 +231,6 @@ object PsiphonService {
         return gen
     }
 
-    private fun serverEntries(app: Context): String {
-        serverEntriesCache?.let { return it }
-        val text = runCatching {
-            app.assets.open("server_entries.txt").bufferedReader().use { it.readText().trim() }
-        }.getOrDefault("")
-        serverEntriesCache = text
-        return text
-    }
-
-    private fun psiphonDir(app: Context): File = File(app.filesDir, "psiphon").apply { mkdirs() }
-
     private fun orderedLadder(app: Context, rungs: List<PsiphonRung>): List<PsiphonRung> {
         if (rungs.size <= 1) return rungs
         val p = prefs ?: app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -288,112 +250,33 @@ object PsiphonService {
         prefs?.edit()?.putString(KEY_RUNG, rung.name)?.apply()
     }
 
-    internal fun handleSocksPort(gen: Int, port: Int) {
-        if (gen != generation) return
-        socksPort = port
-        update { it.copy(socksPort = port) }
-        CoreController.log(UiText.get(R.string.ui_psiphon_socks_server_na_portu, port))
-    }
+    internal fun handleSocksPort(gen: Int, port: Int) = psiphonHandleSocksPort(gen, port)
 
-    internal fun handleConnecting(gen: Int) {
-        if (gen != generation) return
-        CoreController.log(UiText.get(R.string.ui_psiphon_podklyuchenie))
-    }
+    internal fun handleConnecting(gen: Int) = psiphonHandleConnecting(gen)
 
-    internal fun handleConnected(gen: Int) {
-        if (gen != generation) return
-        lock.withLock {
-            connected = true
-            signal.signalAll()
-        }
-    }
+    internal fun handleConnected(gen: Int) = psiphonHandleConnected(gen)
 
-    internal fun handleExiting(gen: Int) {
-        if (gen != generation) return
-        val wasConnected: Boolean
-        lock.withLock {
-            exited = true
-            wasConnected = connected
-            connected = false
-            signal.signalAll()
-        }
-        if (wasConnected && !cancelled) {
-            CoreController.log(UiText.get(R.string.ui_psiphon_kanal_ostanovilsya))
-            update { it.copy(connected = false, error = UiText.get(R.string.ui_kanal_ostanovilsya)) }
-            val callback = onLost
-            if (callback != null) {
-                Thread({ callback() }, "framecraft-psiphon-lost").apply { isDaemon = true }.start()
-            }
-        }
-    }
+    internal fun handleExiting(gen: Int) = psiphonHandleExiting(gen)
 
-    internal fun handleRegion(gen: Int, region: String) {
-        if (gen != generation || region.isBlank()) return
-        CoreController.log(UiText.get(R.string.ui_psiphon_region_vyhoda, region, PsiphonRegions.name(region)))
-        prefs?.edit()?.putString(KEY_EXIT_REGION, region.uppercase())?.apply()
-        update { it.copy(exitRegion = region) }
-    }
+    internal fun handleRegion(gen: Int, region: String) = psiphonHandleRegion(gen, region)
 
-    internal fun handleRegions(gen: Int, regions: List<String>) {
-        if (gen != generation || regions.isEmpty()) return
-        val context = appContext
-        if (context != null) PsiphonRegions.remember(context, regions)
-        update { it.copy(availableRegions = regions.distinct().sorted()) }
-    }
+    internal fun handleRegions(gen: Int, regions: List<String>) = psiphonHandleRegions(gen, regions)
 
-    internal fun handleClientAddress(gen: Int, address: String) {
-        if (gen != generation || address.isBlank()) return
-        CoreController.log(UiText.get(R.string.ui_psiphon_adres_vyhoda, address))
-        prefs?.edit()?.putString(KEY_EXIT_IP, address)?.apply()
-    }
+    internal fun handleClientAddress(gen: Int, address: String) = psiphonHandleClientAddress(gen, address)
 
-    internal fun handleHomepage(gen: Int, homepage: String) {
-        if (gen != generation || homepage.isBlank()) return
-        CoreController.log(UiText.get(R.string.ui_psiphon_domashnyaya_stranitsa, homepage))
-    }
+    internal fun handleHomepage(gen: Int, homepage: String) = psiphonHandleHomepage(gen, homepage)
 
-    internal fun handleClientRegion(gen: Int, region: String) {
-        if (gen != generation || region.isBlank()) return
-        CoreController.log(UiText.get(R.string.ui_psiphon_klientskiy_region, region))
-    }
+    internal fun handleClientRegion(gen: Int, region: String) = psiphonHandleClientRegion(gen, region)
 
-    internal fun handleBytes(gen: Int, sent: Long, received: Long) {
-        if (gen != generation) return
-        if (sent <= 0 && received <= 0) return
-        val totalTx = tx.addAndGet(sent.coerceAtLeast(0L))
-        val totalRx = rx.addAndGet(received.coerceAtLeast(0L))
-        Telemetry.onTorBytes(totalTx, totalRx)
-    }
+    internal fun handleBytes(gen: Int, sent: Long, received: Long) = psiphonHandleBytes(gen, sent, received)
 
-    internal fun handleDiagnostic(gen: Int, message: String) {
-        if (gen != generation) return
-        if (message.contains("s0 proxy accept error") &&
-            (message.contains("0x03, not 0x01") || message.contains("command was 0x05"))
-        ) return
-        if (message.startsWith("ActiveTunnel:")) {
-            val protocol = runCatching {
-                org.json.JSONObject(message.substringAfter("ActiveTunnel:").trim()).optString("protocol")
-            }.getOrDefault("")
-            if (protocol.isNotBlank()) {
-                activeProtocol = protocol
-                update { it.copy(protocol = protocol) }
-                CoreController.log(UiText.get(R.string.ui_psiphon_aktivnyy_protokol, protocol))
-            }
-            return
-        }
-        if (message.contains("inproxy: selected broker")) {
-            inproxyInUse = true
-        }
-        if (message.contains("error", ignoreCase = true) || message.contains("warn", ignoreCase = true)) {
-            CoreController.log("[psiphon] ${message.take(300)}")
-        }
-    }
+    internal fun handleDiagnostic(gen: Int, message: String) = psiphonHandleDiagnostic(gen, message)
 
     private fun log(text: String) {
         CoreController.log("[psiphon] $text")
     }
 
-    private fun update(transform: (PsiphonUiState) -> PsiphonUiState) {
+    internal fun update(transform: (PsiphonUiState) -> PsiphonUiState) {
         lock.withLock {
             _state.value = transform(_state.value)
         }

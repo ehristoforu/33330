@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_udp_imitatsiya">"UDP-имитация"</string>
+    <string name="ui_udp_imitatsiya_4">"UDP-имитация 4"</string>
+    <string name="ui_udp_redirect_format_from_to">"--udp-redirect: формат from=to"</string>
+    <string name="ui_ukazhite_argumenty_strategii">"Укажите аргументы стратегии"</string>
+    <string name="ui_unikalnaya_disoob_ttl_1_klon">"Уникальная: DisOOB TTL 1 + клон"</string>
+    <string name="ui_unikalnaya_hrr_multirec">"Уникальная: HRR + MultiRec"</string>
+    <string name="ui_unikalnaya_youtube_recovery">"Уникальная: YouTube Recovery"</string>
+    <string name="ui_universalnyy">"Универсальный"</string>
+    <string name="ui_usilennaya">"Усиленная"</string>
+    <string name="ui_ustroystvo">"устройство: %1$s"</string>
+    <string name="ui_uzhe_est">"%1$s уже есть"</string>
+    <string name="ui_uzhe_zapuschen">"уже запущен"</string>
+    <string name="ui_uzkoe_okno_1024_2097152_i_sbros_sack_protiv_limi">"Узкое окно 1024:2097152 и сброс SACK против лимита после 16 КБ."</string>
+    <string name="ui_uzly_ne_naydeny">"узлы не найдены"</string>
+    <string name="ui_v_soobschenii_ne_naydeny_mtproto_uzly">"В сообщении не найдены MTProto-узлы"</string>
+    <string name="ui_video_ok">"видео OK"</string>
+    <string name="ui_vneshniy_blob_zamenen_sintezirovannym_tls_http_s">"%1$s: внешний blob заменён синтезированным TLS/HTTP-шаблоном"</string>
+    <string name="ui_vosstanovleno">"восстановлено"</string>
+    <string name="ui_vremya_podbora_vyshlo_provereno">"время подбора вышло · проверено %1$s/%2$s"</string>
+    <string name="ui_vyhod_iz_sna">"выход из сна"</string>
+    <string name="ui_vympelkom">"вымпелком"</string>
+    <string name="ui_warp_rabotaet_bazovyy_rezhim_ne_srabotal">"WARP работает, базовый режим не сработал"</string>
+    <string name="ui_wi_fi_chistyy_multirec">"Wi-Fi: чистый MultiRec"</string>
+    <string name="ui_yota">"йота"</string>
+    <string name="ui_youtube_dlinnyy_clienthello_i_16_kb">"YouTube: длинный ClientHello и 16 КБ"</string>
+    <string name="ui_youtube_tsepochka_multirec">"YouTube: цепочка MultiRec"</string>
+    <string name="ui_zadacha_zakryta">"задача закрыта"</string>
+    <string name="ui_zagruzhen_b96bce">"загружен"</string>
+    <string name="ui_zagruzka_24_kb_fail_b">"загрузка 24 КБ: FAIL · %1$s · %2$s Б"</string>
+    <string name="ui_zagruzka_24_kb_ok_b_http">"загрузка 24 КБ: OK · %1$s Б · HTTP %2$s"</string>
+    <string name="ui_zagruzka_istochnikov">"Загрузка источников…"</string>
+    <string name="ui_zagruzka_soobscheniya">"Загрузка сообщения…"</string>
+    <string name="ui_zapasnoy_variant_pri_zhestkih_usloviyah_multirec">"Запасной вариант при жёстких условиях: MultiRec и локальное имя."</string>
+    <string name="ui_zhestkie_usloviya_okno_16_kb_disorder_i_klon_s_s">"Жёсткие условия: окно 16 КБ, disorder и клон с сохранённым SACK."</string>
+    <string name="ui_zhestkie_usloviya_profil_youtube_okno_16_kb_diso">"Жёсткие условия: профиль YouTube, окно 16 КБ, disorder TTL 1-2, копия ClientHello и срочный байт"</string>
+    <string name="ui_zhestkiy_limit">"жёсткий лимит"</string>
+</resources>

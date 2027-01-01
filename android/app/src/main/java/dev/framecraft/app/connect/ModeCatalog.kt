@@ -269,30 +269,18 @@ object BaseModeCatalog {
         else -> AwgJunk(3, 40, 90)
     }
 
-    private const val QUIC_PAD = "43424140"
-
-    private fun compactQuic(): String =
-        "<b 0xc000000001><b 0x08><r 8><b 0x08><r 8><b 0x004046><b 0x" +
-            QUIC_PAD.repeat(17) + "4342>"
-
-    private fun dnsDecoy(): String =
-        "<b 0x5a><r 1><b 0x01000001000000000000><b 0x0a636c6f7564666c61726503636f6d00><b 0x00010001>"
-
-    private fun stunDecoy(): String =
-        "<b 0x000100082112a442><r 12><b 0x8022000446434654>"
-
     fun i1For(key: String): String = when (key) {
-        "compact" -> compactQuic()
+        "compact" -> compactQuicPayload()
         "full" -> "<b 0xc000000001><b 0x08><r 8><b 0x08><r 8><b 0x004496><r 1024><r 150>"
         "dynamic" -> "<b 0xd06b3343cf><b 0x08><r 8><b 0x08><r 8><b 0x0040ae><r 174>"
-        "dual-dns" -> dnsDecoy()
-        "dual-quic" -> stunDecoy()
+        "dual-dns" -> dnsDecoyPayload()
+        "dual-quic" -> stunDecoyPayload()
         else -> ""
     }
 
     fun i2For(key: String): String = when (key) {
-        "dual-dns" -> stunDecoy()
-        "dual-quic" -> compactQuic()
+        "dual-dns" -> stunDecoyPayload()
+        "dual-quic" -> compactQuicPayload()
         else -> ""
     }
 

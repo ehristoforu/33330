@@ -78,37 +78,17 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
 
     val activeProfile = cfg.profiles.firstOrNull { it.id == cfg.activeId && it.compatibleWithMode(cfg.settings.netMode) }
         ?: cfg.profiles.firstOrNull { it.compatibleWithMode(cfg.settings.netMode) }
-    val modeLabel = when (cfg.settings.netMode) {
-        "base" -> "Base"
-        "ray", "xray" -> "Ray"
-        "tor" -> "Tor"
-        "dns" -> "DNS"
-        else -> "Turn"
-    }
-    val protocolLabel = when (cfg.settings.netMode) {
-        "base" -> when (val mode = BaseModeCatalog.normalize(cfg.settings.baseMode)) {
-            BaseModeCatalog.AETHER -> "Aether · " + BaseModeCatalog.aetherProtocolLabel(cfg.settings.aetherProtocol)
-            BaseModeCatalog.PSIPHON -> "Psiphon"
-            BaseModeCatalog.LANTERN -> "Lantern"
-            else -> if (mode == BaseModeCatalog.PROTON || mode == BaseModeCatalog.MOZILLA) BaseModeCatalog.label(mode) else "Base"
-        }
-        "ray", "xray" -> "Ray · " + dev.framecraft.app.xray.XrayCatalog.label(cfg.settings.xrayMode)
-        "tor" -> listOfNotNull("Tor", activeProfile?.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
-        "dns" -> activeProfile?.let { "${it.protocol} · ${it.name}" } ?: core.activeCarrier.ifBlank { "DNS" }
-        else -> activeProfile?.let { p ->
-            if (NativeCarrierRegistry.isNativeProtocol(p.protocol)) {
-                nativeProtocolTitle(p.protocol) + if (p.name.isNotBlank()) " · ${p.name}" else ""
-            } else {
-                "${providerLabel(p.provider)} · ${carrierLabel(p.carrier)}"
-            }
-        } ?: core.activeCarrier.ifBlank { "Turn" }
-    }
+    val modeLabel = logsModeLabel(cfg.settings.netMode)
+    val protocolLabel = logsProtocolLabel(
+        netMode = cfg.settings.netMode,
+        baseMode = cfg.settings.baseMode,
+        aetherProtocol = cfg.settings.aetherProtocol,
+        xrayMode = cfg.settings.xrayMode,
+        activeProfile = activeProfile,
+        activeCarrier = core.activeCarrier,
+    )
 
-    val headerSubtitle = (listOf(modeLabel) + protocolLabel.split(" · "))
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .distinct()
-        .joinToString(" · ")
+    val headerSubtitle = logsHeaderSubtitle(modeLabel, protocolLabel)
 
     val filtered = remember(logs, query) {
         if (query.isBlank()) logs
@@ -125,26 +105,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
     }
 
     val fullText = remember(logs, core, telemetry, probe, headerSubtitle, context) {
-        buildString {
-            appendLine("FrameCraft logs · $headerSubtitle")
-            appendLine(dev.framecraft.app.base.DeviceDiagnostics.summary(context))
-            if (core.connected) {
-                appendLine(
-                    "[STATUS] IP=${core.ip} MTU=${core.mtu} ${core.activeCarrier}/${core.activeProvider} " +
-                        "down=${telemetry.downBps}B/s up=${telemetry.upBps}B/s ping=${probe.pingMs ?: "-"}ms",
-                )
-                appendLine(
-                    "[EXIT] ip=${probe.exitIp.ifBlank { "-" }} country=${probe.exitCountry.ifBlank { "-" }} " +
-                        "speed=${probe.downMbps?.let { "%.1f".format(it) } ?: "-"}Mbps",
-                )
-            }
-            logs.forEach { e ->
-                val suffix = if (e.count > 1) " (x${e.count})" else ""
-                val stamp = maxOf(e.lastAtMs, e.atMs)
-                val time = if (stamp > 0) timeFormat.format(Date(stamp)) else "--:--:--"
-                appendLine("$time [${e.category.name}/${e.severity}] ${e.message}$suffix")
-            }
-        }.trim()
+        buildLogsText(logs, core, telemetry, probe, headerSubtitle, timeFormat, context)
     }
 
     val errors = logs.count { it.severity == LogSeverity.ERROR }

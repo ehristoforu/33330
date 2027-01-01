@@ -31,7 +31,7 @@ object TgProxy {
 
     @Volatile internal var activeHost: String = "127.0.0.1"
     @Volatile private var activeVerbose: Boolean = false
-    @Volatile private var lastNetwork: EngineNetwork = EngineNetwork()
+    @Volatile internal var lastNetwork: EngineNetwork = EngineNetwork()
 
     private fun hostFor(s: AppSettings): String = if (s.tgProxyLan) "0.0.0.0" else "127.0.0.1"
 
@@ -267,43 +267,16 @@ object TgProxy {
         if (running) MirrlyEngine.pushPowerTelemetry(context.applicationContext ?: context)
     }
 
-    fun onNetworkHandover(context: Context, s: AppSettings, snapshot: PhysicalNetworkSnapshot) {
-        if (!running) return
-        val pm = context.getSystemService(PowerManager::class.java)
-        val doze = pm?.isDeviceIdleMode == true
-        val net = EngineNetwork(
-            isMobile = snapshot.isMobile,
-            ipv6Only = snapshot.ipv6Only,
-            screenOn = (pm?.isInteractive ?: true) && !doze,
-            powerSave = (pm?.isPowerSaveMode ?: false) || doze,
-            generation = snapshot.generation,
-        )
-        lastNetwork = net
-        MirrlyEngine.notifyLifecycle(MirrlyEngine.LIFECYCLE_NETWORK_HANDOVER, net, s)
-    }
+    fun onNetworkHandover(context: Context, s: AppSettings, snapshot: PhysicalNetworkSnapshot) =
+        tgProxyOnNetworkHandover(context, s, snapshot)
 
-    fun onNetworkOffline() {
-        if (!running) return
-        MirrlyEngine.notifyLifecycle(MirrlyEngine.LIFECYCLE_NETWORK_OFFLINE, lastNetwork, AppSettings())
-    }
+    fun onNetworkOffline() = tgProxyOnNetworkOffline()
 
-    fun onScreenState(on: Boolean, powerSave: Boolean = false, s: AppSettings = AppSettings()) {
-        if (!running) return
-        val net = lastNetwork.copy(screenOn = on, powerSave = powerSave)
-        lastNetwork = net
-        MirrlyEngine.notifyLifecycle(MirrlyEngine.LIFECYCLE_SCREEN_STATE, net, s)
-    }
+    fun onScreenState(on: Boolean, powerSave: Boolean = false, s: AppSettings = AppSettings()) =
+        tgProxyOnScreenState(on, powerSave, s)
 
-    fun onScreenWakeup(powerSave: Boolean, s: AppSettings) {
-        if (!running) return
-        val net = lastNetwork.copy(screenOn = true, powerSave = powerSave)
-        lastNetwork = net
-        MirrlyEngine.notifyLifecycle(MirrlyEngine.LIFECYCLE_SCREEN_WAKEUP, net, s)
-    }
+    fun onScreenWakeup(powerSave: Boolean, s: AppSettings) = tgProxyOnScreenWakeup(powerSave, s)
 
-    fun onNetworkChanged() {
-        if (!running) return
-        MirrlyEngine.resetNetworkSockets()
-    }
+    fun onNetworkChanged() = tgProxyOnNetworkChanged()
 
 }

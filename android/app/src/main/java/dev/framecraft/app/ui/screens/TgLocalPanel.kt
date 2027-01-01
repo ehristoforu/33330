@@ -287,18 +287,6 @@ fun TgLocalPanel(vm: AppViewModel) {
             )
         }
 
-        if (TgProxyBackground.isRestricted(ctx)) {
-            AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BackgroundAccessBanner()
-            }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                AppSecondaryButton(
-                    text = UiText.get(R.string.ui_nastroyki_fona),
-                    onClick = { TgProxyBackground.openAutostartSettings(ctx) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+        TgLocalBackgroundSection()
     }
 }

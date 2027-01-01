@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_anonymlogin_net_session_key">"anonymLogin: нет session_key"</string>
+    <string name="ui_getcalltoken_net_response">"getCallToken: нет response"</string>
+    <string name="ui_getcalltoken_net_token">"getCallToken: нет token"</string>
+    <string name="ui_join_nepolnyy_turn_server">"join: неполный turn_server"</string>
+    <string name="ui_join_net_turn_server">"join: нет turn_server"</string>
+    <string name="ui_ne_json_simv">"не JSON (%1$s симв.)"</string>
+    <string name="ui_ne_udalos_sozdat_zvonok">"Не удалось создать звонок"</string>
+    <string name="ui_net_otveta_dns">"нет ответа DNS"</string>
+    <string name="ui_net_tokena_vk">"нет токена VK"</string>
+    <string name="ui_pustoy_hesh_zvonka">"пустой хэш звонка"</string>
+    <string name="ui_rezolver_ne_otvetil">"резолвер %1$s не ответил"</string>
+    <string name="ui_rezolver_nedostupen">"резолвер недоступен"</string>
+    <string name="ui_s3_endpoint_ne_zadan">"S3 endpoint не задан"</string>
+    <string name="ui_server_ne_zadan_aa3150">"Сервер не задан"</string>
+</resources>

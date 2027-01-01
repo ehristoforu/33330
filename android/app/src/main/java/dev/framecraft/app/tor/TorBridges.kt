@@ -158,114 +158,20 @@ object TorBridges {
             .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
     }
 
-    fun fetchPage(timeoutMs: Int = 15_000): Result<List<String>> = runCatching {
-        val conn = java.net.URL(PAGE).openConnection() as java.net.HttpURLConnection
-        conn.setRequestProperty("User-Agent", UA)
-        conn.setRequestProperty("Accept-Language", "ru,en;q=0.8")
-        conn.connectTimeout = timeoutMs
-        conn.readTimeout = timeoutMs
-        val html = try {
-            if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
-            conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        } finally {
-            conn.disconnect()
-        }
-        parsePage(html).filter { kindOf(it) != null }
-    }
+    fun fetchPage(timeoutMs: Int = 15_000): Result<List<String>> = torFetchPage(timeoutMs)
 
     data class AutoFetch(val bridges: List<String>, val source: String)
 
-    private data class SourceEntry(val origin: String, val lines: List<String>)
+    fun organize(lines: Iterable<String>): List<String> = torOrganize(lines)
 
-    fun organize(lines: Iterable<String>): List<String> {
-        val grouped = LinkedHashMap<String, MutableMap<String, String>>()
-        for (raw in lines) {
-            val line = raw.trim()
-            val kind = kindOf(line) ?: continue
-            if (kind !in AUTO_KINDS) continue
-            val b = parse(line) ?: continue
-            val bucket = grouped.getOrPut(kind) { LinkedHashMap() }
-            if (bucket.size >= AUTO_PER_KIND) continue
-            val key = b.fingerprint.takeIf { it.isNotBlank() }
-                ?: listOf(b.host, b.port.toString(), b.url, b.fronts.sorted().joinToString(",")).joinToString("|")
-            bucket.putIfAbsent("$kind|$key", line)
-        }
-        return AUTO_KINDS.flatMap { kind -> grouped[kind]?.values.orEmpty() }
-    }
-
-    fun sourceLabel(source: String): String {
-        val parts = source.lowercase().split('+').map { it.trim() }.filter { it.isNotEmpty() }
-        if (parts.isEmpty()) return UiText.get(R.string.ui_avto_d3ce1b)
-        val labels = LinkedHashSet<String>()
-        for (part in parts) {
-            labels += when (part) {
-                "moat", "defaults" -> "Moat"
-                "repo", "igareck", "scriptzteam" -> UiText.get(R.string.ui_repo)
-                "custom" -> UiText.get(R.string.ui_svoi)
-                "page" -> UiText.get(R.string.ui_sayt)
-                "webview" -> UiText.get(R.string.ui_brauzer_2939d0)
-                "auto" -> UiText.get(R.string.ui_avto_d3ce1b)
-                "fallback" -> UiText.get(R.string.ui_rezerv_2215bd)
-                "builtin" -> UiText.get(R.string.ui_vstroennye)
-                else -> part
-            }
-        }
-        return labels.joinToString(" + ")
-    }
+    fun sourceLabel(source: String): String = torSourceLabel(source)
 
     fun fetchAuto(
         ctx: Context,
         allowMeek: Boolean = true,
         timeoutMs: Int = 6_000,
         customRepos: List<String> = emptyList(),
-    ): Result<AutoFetch> = runCatching {
-        val app = ctx.applicationContext
-        val tasks: List<Callable<SourceEntry>> = buildList {
-            add(Callable {
-                val groups = Moat.fetchSettings(app, allowMeek, timeoutMs).getOrNull()
-                if (groups != null) {
-                    BuiltinBridges.updateFromGroups(app, groups)
-                    SourceEntry("moat", groups.values.flatten())
-                } else {
-                    SourceEntry("moat", emptyList())
-                }
-            })
-            for (url in REPO_URLS) {
-                add(Callable {
-                    SourceEntry("repo", fetchWebtunnel(url, timeoutMs).getOrDefault(emptyList()))
-                })
-            }
-            for (url in customRepos.map { it.trim() }.filter { it.startsWith("http://") || it.startsWith("https://") }.distinct()) {
-                add(Callable {
-                    SourceEntry("custom", fetchBridgeText(url, timeoutMs).getOrDefault(emptyList()))
-                })
-            }
-            add(Callable {
-                SourceEntry("page", fetchPage(timeoutMs).getOrDefault(emptyList()))
-            })
-        }
-        val pool = Executors.newFixedThreadPool(tasks.size) { r ->
-            Thread(r, "framecraft-bridges").apply { isDaemon = true }
-        }
-        try {
-            val futures = tasks.map { pool.submit(it) }
-            val waitMs = if (allowMeek) 20_000L else 9_000L
-            val merged = mutableListOf<String>()
-            val origins = LinkedHashSet<String>()
-            for (future in futures) {
-                val entry = runCatching { future.get(waitMs, TimeUnit.MILLISECONDS) }.getOrNull() ?: continue
-                if (entry.lines.isNotEmpty()) {
-                    origins += entry.origin
-                    merged += entry.lines
-                }
-            }
-            val lines = organize(merged)
-            if (lines.isEmpty()) throw IllegalStateException(UiText.get(R.string.ui_istochniki_mostov_ne_otvetili))
-            AutoFetch(lines, origins.joinToString("+"))
-        } finally {
-            pool.shutdownNow()
-        }
-    }
+    ): Result<AutoFetch> = torFetchAuto(ctx, allowMeek, timeoutMs, customRepos)
 
     fun refreshAutoAsync(ctx: Context, cfg: AppConfig) {
         val cache = cfg.autoBridges
@@ -302,41 +208,11 @@ object TorBridges {
         }
     }
 
-    fun fetchWebtunnel(url: String, timeoutMs: Int = 15_000): Result<List<String>> = runCatching {
-        val text = fetchText(url, timeoutMs)
-        webtunnelLines(text)
-    }
+    fun fetchWebtunnel(url: String, timeoutMs: Int = 15_000): Result<List<String>> = torFetchWebtunnel(url, timeoutMs)
 
-    fun fetchBridgeText(url: String, timeoutMs: Int = 15_000): Result<List<String>> = runCatching {
-        val text = fetchText(url, timeoutMs)
-        bridgeLines(text).ifEmpty { webtunnelLines(text) }
-    }
+    fun fetchBridgeText(url: String, timeoutMs: Int = 15_000): Result<List<String>> = torFetchBridgeText(url, timeoutMs)
 
-    private fun fetchText(url: String, timeoutMs: Int): String {
-        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-        conn.setRequestProperty("User-Agent", UA)
-        conn.connectTimeout = timeoutMs
-        conn.readTimeout = timeoutMs
-        return try {
-            if (conn.responseCode !in 200..299) throw IllegalStateException("HTTP ${conn.responseCode}")
-            conn.inputStream.bufferedReader(Charsets.UTF_8).readText()
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    fun ampRebuild(line: String, index: Int): String {
-        val tokens = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-            .filterNot { it.startsWith("url=") || it.startsWith("fronts=") || it.startsWith("front=") }
-        val tail = if (tokens.firstOrNull() == "snowflake") tokens.drop(2) else tokens.drop(1)
-        return buildList {
-            add("snowflake")
-            add("192.0.2.${5 + index}:80")
-            addAll(tail)
-            add("url=$AMP_BROKER")
-            add("fronts=${AMP_FRONTS.joinToString(",")}")
-        }.joinToString(" ")
-    }
+    fun ampRebuild(line: String, index: Int): String = torAmpRebuild(line, index)
 
     private fun splitAddress(address: String): Pair<String, Int>? {
         val v6 = address.startsWith("[")

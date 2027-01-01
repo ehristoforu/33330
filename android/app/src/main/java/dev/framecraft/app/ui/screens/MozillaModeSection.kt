@@ -111,161 +111,52 @@ internal fun MozillaModeSection(
         }
     }
 
-    val accounts = state?.accounts.orEmpty()
-    val activeAccount = state?.activeAccount
-    val engine = state?.engine
-    val usage = activeAccount?.usage
-    val unlimited = engine?.quotaUnlimited == true || (engine?.quotaLimitBytes == null && usage?.unlimited == true)
-    val limitBytes = engine?.quotaLimitBytes ?: usage?.limitBytes ?: 0L
-    val remainingBytes = engine?.quotaRemainingBytes ?: usage?.remainingBytes ?: 0L
-    val usedBytes = (limitBytes - remainingBytes).coerceAtLeast(0L)
-    val percent = when {
-        unlimited -> 0f
-        limitBytes > 0L -> (usedBytes * 100.0 / limitBytes).toFloat()
-        usage != null -> usage.usedPercent.toFloat()
-        else -> 0f
-    }
-    val hasQuota = unlimited || limitBytes > 0L
-    val resetAt = engine?.quotaResetAt?.takeIf { it.isNotBlank() } ?: usage?.resetAt.orEmpty()
+    val quota = mozillaQuotaSummary(state)
+    val accounts = quota.accounts
+    val activeAccount = quota.activeAccount
+    val engine = quota.engine
+    val unlimited = quota.unlimited
+    val limitBytes = quota.limitBytes
+    val usedBytes = quota.usedBytes
+    val percent = quota.percent
+    val hasQuota = quota.hasQuota
+    val resetAt = quota.resetAt
 
-    val serverText = when {
-        settings.mozillaServer.isNotBlank() -> {
-            val match = state?.serverList?.servers?.firstOrNull { it.addr == settings.mozillaServer }
-            val country = match?.countryCode?.takeIf { it.isNotBlank() } ?: settings.mozillaCountry
-            UiText.get(R.string.ui_server_6aec67, match?.displayName ?: CountryLabels.name(country).ifBlank { UiText.get(R.string.ui_vybrannyy) })
-        }
-        settings.mozillaCountry.isNotBlank() -> {
-            val code = settings.mozillaCountry.uppercase()
-            val match = state?.serverList?.countries?.firstOrNull { it.code == code }
-            UiText.get(R.string.ui_strana, CountryLabels.name(code, match?.name.orEmpty()))
-        }
-        else -> UiText.get(R.string.ui_server_avto_rekomenduemyy)
-    }
-    val engineLine = when {
-        ui.starting -> UiText.get(R.string.ui_zapusk_dvizhka)
-        engine?.connected == true -> UiText.get(R.string.ui_podklyucheno_70db59, engine.transport.ifBlank { settings.mozillaTransport })
-        engine?.running == true -> UiText.get(R.string.ui_gotov_k_podklyucheniyu)
-        ui.ready -> UiText.get(R.string.ui_dvizhok_gotov)
-        else -> UiText.get(R.string.ui_dvizhok_ne_zapuschen)
-    }
+    val serverText = mozillaServerText(settings, state)
+    val engineLine = mozillaEngineLine(ui, engine, settings.mozillaTransport)
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                if (activeAccount != null) UiText.get(R.string.ui_akkaunt, activeAccount.displayName) else UiText.get(R.string.ui_akkaunt_ne_dobavlen),
-                style = MaterialTheme.typography.titleSmall,
-                color = if (activeAccount != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-            )
-            Text(
-                UiText.get(R.string.ui_akkauntov, engineLine, accounts.size),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-            )
-            Text(
-                serverText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-            )
-        }
-
-        if (hasQuota) {
-            val fraction = if (unlimited) 0f else (percent / 100f).coerceIn(0f, 1f)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        if (unlimited) UiText.get(R.string.ui_kvota_bez_limita) else UiText.get(R.string.ui_kvota_iz_87580e, formatGiB(usedBytes), formatGiB(limitBytes)),
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                    )
-                    if (!unlimited) {
-                        Text(
-                            String.format(Locale.ROOT, "%.0f%%", percent),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (percent >= 90f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                if (!unlimited) {
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                        color = if (percent >= 90f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                }
-                if (resetAt.isNotBlank()) {
-                    Text(
-                        UiText.get(R.string.ui_sbros_kvoty, resetAt.take(10)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        } else if (activeAccount != null) {
-            Text(
-                UiText.get(R.string.ui_kvota_net_dannyh_nazhmite_obnovit_kvotu),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        if (accounts.isEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                AppPrimaryButton(
-                    text = UiText.get(R.string.ui_po_parolyu),
-                    onClick = { passwordDialog = true },
-                    enabled = !ui.starting,
-                    modifier = Modifier.weight(1f),
-                )
-                AppSecondaryButton(
-                    text = "WebView",
-                    onClick = { browserDialog = true },
-                    enabled = !ui.starting,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            AppSecondaryButton(
-                text = UiText.get(R.string.ui_servery_guardian),
-                onClick = { serversOpen = true },
-                enabled = !running && !serversRefreshing,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                AppPrimaryButton(
-                    text = UiText.get(R.string.ui_akkaunty),
-                    onClick = { accountsOpen = true },
-                    enabled = !ui.starting,
-                    modifier = Modifier.weight(1f),
-                )
-                AppSecondaryButton(
-                    text = UiText.get(R.string.ui_servery),
-                    onClick = { serversOpen = true },
-                    enabled = !running && !serversRefreshing,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            AppSecondaryButton(
-                text = if (quotaRefreshing) UiText.get(R.string.ui_obnovlenie_kvoty) else UiText.get(R.string.ui_obnovit_kvotu),
-                onClick = { refreshQuota(activeAccount?.id.orEmpty()) },
-                enabled = activeAccount != null && !quotaRefreshing,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
+        MozillaAccountHeader(
+            activeAccount = activeAccount,
+            engineLine = engineLine,
+            accountCount = accounts.size,
+            serverText = serverText,
+        )
+        MozillaQuotaBlock(
+            hasQuota = hasQuota,
+            unlimited = unlimited,
+            percent = percent,
+            usedBytes = usedBytes,
+            limitBytes = limitBytes,
+            resetAt = resetAt,
+            hasActiveAccount = activeAccount != null,
+        )
+        MozillaActionsBlock(
+            hasAccounts = accounts.isNotEmpty(),
+            starting = ui.starting,
+            running = running,
+            serversRefreshing = serversRefreshing,
+            quotaRefreshing = quotaRefreshing,
+            hasActiveAccount = activeAccount != null,
+            onPassword = { passwordDialog = true },
+            onBrowser = { browserDialog = true },
+            onServers = { serversOpen = true },
+            onAccounts = { accountsOpen = true },
+            onRefreshQuota = { refreshQuota(activeAccount?.id.orEmpty()) },
+        )
         val problem = ui.error.takeIf { it.isNotBlank() } ?: engine?.lastError?.takeIf { it.isNotBlank() && engine?.connected == true }
         if (problem != null) {
-            Text(
-                problem,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-                maxLines = 3,
-            )
+            MozillaProblemText(problem)
         }
     }
 
@@ -371,37 +262,3 @@ internal fun MozillaModeSection(
         )
     }
 }
-
-@Composable
-internal fun MozillaModeSettings(
-    vm: AppViewModel,
-    settings: AppSettings,
-    enabled: Boolean,
-) {
-    val save = rememberMozillaSettingsSaver(vm, settings)
-    MozillaAdvancedSection(settings = settings, enabled = enabled, onSave = save)
-}
-
-@Composable
-private fun rememberMozillaSettingsSaver(
-    vm: AppViewModel,
-    settings: AppSettings,
-): ((AppSettings) -> AppSettings) -> Unit {
-    val ctx = LocalContext.current
-    var pending by remember { mutableStateOf<AppSettings?>(null) }
-    var tick by remember { mutableStateOf(0) }
-    LaunchedEffect(tick) {
-        val next = pending ?: return@LaunchedEffect
-        delay(300L)
-        withContext(Dispatchers.IO) { MozillaService.applySettings(ctx, next) }
-    }
-    return { transform ->
-        val next = transform(settings)
-        vm.updateSettings(transform)
-        pending = next
-        tick += 1
-    }
-}
-
-private fun formatGiB(bytes: Long): String =
-    String.format(Locale.ROOT, UiText.get(R.string.ui_2f_gb), bytes.coerceAtLeast(0L) / GIB)

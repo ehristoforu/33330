@@ -108,50 +108,7 @@ fun TunnelTab(
         label = "connect_btn_color",
     )
 
-    val secretsMissing = effectiveActive == null || if (nativeProtocol) {
-        val protocol = NativeSchema.protocolKey(effectiveActive)
-        val cfg = nativeCfg ?: JSONObject()
-        when {
-            protocol in setOf("openflux", "openfluxkey", "olcrtc", "s3bypass", "aivpn", "sstp") ->
-                effectiveActive.carrierConfig.isBlank()
-            NativeCarrierRegistry.isDnsProtocol(effectiveActive.protocol) ->
-                effectiveActive.carrierConfig.isBlank()
-            protocol in setOf("qwdtt", "csqtt", "wdttplus") -> {
-                val hasToken = effectiveActive.vkAccessToken.isNotBlank() || cfg.optString("vk_access_token").isNotBlank()
-                val hasHashes = NativeSchema.hashesFrom(cfg).isNotEmpty() || effectiveActive.invite.isNotBlank()
-                effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank() ||
-                    (!nativeTeams && (if (protocol == "qwdtt") !hasToken else (!hasToken && !hasHashes)))
-            }
-            protocol == "mrtt" -> effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
-            protocol == "freeturn" -> {
-                val direct = cfg.optString("provider", "vk") == "direct"
-                val hasLinks = cfg.optString("links").ifBlank { effectiveActive.invite }.isNotBlank()
-                effectiveActive.server.host.isBlank() ||
-                    (!direct && !nativeTeams && !hasLinks)
-            }
-            protocol == "tots" -> {
-                val config = cfg.optJSONObject("config")
-                config == null ||
-                    config.optString("peer").isBlank() ||
-                    config.optInt("webrtc_port", 0) !in 1..65535 ||
-                    config.optInt("turn_port", 0) !in 1..65535 ||
-                    config.optString("password").length < 8 ||
-                    runCatching { java.util.UUID.fromString(config.optString("device_id").trim()) }.isFailure ||
-                    config.optJSONObject("provider_data")?.has(config.optString("provider", "vk").trim().lowercase()) != true
-            }
-            protocol == "jorey" -> {
-                val config = cfg.optJSONObject("config")
-                config == null ||
-                    config.optString("wss").isBlank() ||
-                    config.optString("https").isBlank() ||
-                    config.optString("tlsName").isBlank() ||
-                    config.optString("seed").isBlank() ||
-                    !config.optString("caPem").contains("BEGIN CERTIFICATE") ||
-                    !config.optString("psk").trim().matches(Regex("[0-9a-fA-F]{64}"))
-            }
-            else -> effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
-        }
-    } else effectiveActive.server.host.isBlank() || effectiveActive.server.password.isBlank()
+    val secretsMissing = tunnelSecretsMissing(effectiveActive, nativeProtocol, nativeCfg, nativeTeams)
 
     val colors = MaterialTheme.colorScheme
     val (stateLabel, stateTone) = connectionStatus(core)
@@ -252,175 +209,21 @@ fun TunnelTab(
         if (active != null && active.carrier == "turn" && cfg.settings.netMode != "tor" &&
             !NativeCarrierRegistry.isNativeProtocol(active.protocol)
         ) {
-            var showProviders by remember { mutableStateOf(false) }
-            var workers by remember(active.id) { mutableStateOf(active.workers.toFloat()) }
-            AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        UiText.get(R.string.ui_parametry_turn),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box {
-                        AppSecondaryButton(
-                            text = providerLabel(active.provider),
-                            onClick = { showProviders = true },
-                            height = 44.dp,
-                            modifier = Modifier.width(136.dp),
-                        )
-                        DropdownMenu(expanded = showProviders, onDismissRequest = { showProviders = false }) {
-                            listOf("vk", "vk-teams").forEach { prov ->
-                                DropdownMenuItem(
-                                    text = { Text(providerLabel(prov)) },
-                                    onClick = {
-                                        showProviders = false
-                                        if (prov != active.provider) {
-                                            vm.saveProfile(
-                                                active.copy(provider = prov, authMode = modeForProvider(prov)),
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-                Text(UiText.get(R.string.ui_potoki_d828e6, workers.toInt()), style = MaterialTheme.typography.bodyMedium)
-                Slider(
-                    value = workers,
-                    onValueChange = { workers = it },
-                    valueRange = 1f..32f,
-                    steps = 30,
-                    onValueChangeFinished = {
-                        val n = workers.toInt().coerceIn(1, 32)
-                        if (n != active.workers) vm.saveProfile(active.copy(workers = n))
-                    },
-                )
-            }
+            TunnelProviderCard(vm = vm, active = active)
         }
 
         if (active != null && effectiveActive != null && nativeProtocol) {
-            val protocol = NativeSchema.protocolKey(effectiveActive)
-            val nativeConfig = nativeCfg ?: JSONObject()
-            val provider = if (protocol == "mrtt") {
-                nativeConfig.optString("provider", "vk").let { if (it == "max" || it == "teams") it else "vk" }
-            } else {
-                nativeConfig.optString("provider", "vk").let { if (protocol == "freeturn" && it == "direct") "direct" else "vk" }
-            }
-            fun saveNativeCfg(mutator: (JSONObject) -> Unit) {
-                val copy = JSONObject(nativeConfig.toString())
-                mutator(copy)
-                val updated = NativeSchema.syncProfile(active, copy, active.name, active.mtu)
-                vm.saveProfile(updated)
-            }
-            val workerValues = NativeSchema.workerValues(effectiveActive, nativeConfig)
-            val showTeamsChoice = (protocol in setOf("qwdtt", "csqtt", "wdttplus") || (protocol == "freeturn" && provider != "direct"))
-            AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    UiText.get(R.string.ui_parametry_c13d8e, nativeProtocolTitle(protocol)),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (showTeamsChoice || protocol == "mrtt") {
-                    if (protocol == "mrtt") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf("vk" to "VK", "max" to "MAX", "teams" to "VK Teams").forEach { (value, label) ->
-                                ProtocolChip(
-                                    label,
-                                    selected = provider == value,
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    if (provider != value) {
-                                        saveNativeCfg {
-                                            it.put("provider", value)
-                                            it.put("prefer_teams", value == "teams")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        Text(UiText.get(R.string.ui_vhod_4c3fdc), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ProtocolChip(
-                                UiText.get(R.string.ui_akkaunt_vk),
-                                selected = !nativeTeams,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                if (nativeTeams) saveNativeCfg { it.put("prefer_teams", false) }
-                            }
-                            ProtocolChip(
-                                "VK Teams",
-                                selected = nativeTeams,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                if (!nativeTeams) saveNativeCfg { it.put("prefer_teams", true) }
-                            }
-                        }
-                    }
-                }
-                if (workerValues.isNotEmpty()) {
-                    val initialIndex = NativeSchema.workerIndex(workerValues, nativeConfig.optInt("workers", active.workers))
-                    var sliderIndex by remember(active.id, active.carrierConfig, active.workers, active.preferTeams, nativeConfig.toString()) {
-                        mutableStateOf(initialIndex)
-                    }
-                    val safeIndex = sliderIndex.coerceIn(workerValues.indices)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(UiText.get(R.string.ui_potoki_d828e6, workerValues[safeIndex]), style = MaterialTheme.typography.bodyMedium)
-                        if (workerValues.size > 1) {
-                            Slider(
-                                value = safeIndex.toFloat(),
-                                onValueChange = { raw -> sliderIndex = raw.roundToInt().coerceIn(workerValues.indices) },
-                                valueRange = 0f..(workerValues.size - 1).toFloat(),
-                                steps = (workerValues.size - 2).coerceAtLeast(0),
-                                onValueChangeFinished = {
-                                    val selected = workerValues[safeIndex]
-                                    if (selected != nativeConfig.optInt("workers", active.workers)) {
-                                        saveNativeCfg { it.put("workers", selected) }
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-                if (protocol in setOf("qwdtt", "csqtt", "wdttplus", "freeturn") && provider != "direct" && !nativeTeams) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        AppSecondaryButton(
-                            text = if (vkAuthorized) UiText.get(R.string.ui_vk_obnovit) else UiText.get(R.string.ui_voyti_v_vk),
-                            onClick = onVkLogin,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (protocol != "qwdtt") {
-                            AppSecondaryButton(
-                                text = UiText.get(R.string.ui_sozdat_zvonok),
-                                onClick = { vm.createVkCallForActive { } },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                } else if (protocol == "mrtt" && provider != "teams") {
-                    AppSecondaryButton(
-                        text = when {
-                            provider == "max" -> if (maxAuthorized) UiText.get(R.string.ui_max_obnovit) else UiText.get(R.string.ui_voyti_v_max)
-                            else -> if (vkAuthorized) UiText.get(R.string.ui_vk_obnovit) else UiText.get(R.string.ui_voyti_v_vk)
-                        },
-                        onClick = if (provider == "max") onMaxLogin else onVkLogin,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
+            TunnelNativeParamsCard(
+                vm = vm,
+                active = active,
+                effectiveActive = effectiveActive,
+                nativeCfg = nativeCfg,
+                nativeTeams = nativeTeams,
+                vkAuthorized = vkAuthorized,
+                maxAuthorized = maxAuthorized,
+                onVkLogin = onVkLogin,
+                onMaxLogin = onMaxLogin,
+            )
         }
 
         if (active != null && NativeCarrierRegistry.isNativeProtocol(active.protocol)) {

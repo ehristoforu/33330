@@ -99,11 +99,7 @@ fun BaseTab(
         if (core.running) return
         haptics.tick()
         scope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                runCatching { BaseMlAnalyzer.refresh(ctx, probeReachability = false) }
-                BaseStrategies.load(ctx).distinctBy { it.id }
-            }
-            strategies = loaded
+            strategies = loadBaseStrategies(ctx)
             custom = baseCommandFor(ctx, strategies, currentId)
             lastCheck = BaseCheckCache.summary(BaseCheckCache.latest(ctx, netLabel))
             showPicker = true
@@ -132,8 +128,7 @@ fun BaseTab(
         haptics.tick()
         status = label
         scope.launch {
-            val result = runCatching { withContext(Dispatchers.IO) { block() } }
-            status = result.getOrElse { "${label.removeSuffix("…")}: ${it.message ?: UiText.get(R.string.ui_oshibka_de6012)}" }
+            status = runBaseModeAction(label, block)
             vm.notify(status)
         }
     }
@@ -142,13 +137,7 @@ fun BaseTab(
         val target = selectedStrategy ?: if (customActive) BaseStrategies.custom(custom) else null
         showMore = false
         diagReport = UiText.get(R.string.ui_proverka)
-        scope.launch {
-            diagReport = try {
-                withContext(Dispatchers.IO) { BaseDiagnostics.run(ctx, target, host, 3500) }.text()
-            } catch (t: Throwable) {
-                UiText.get(R.string.ui_oshibka_diagnostiki, t.message ?: t.javaClass.simpleName)
-            }
-        }
+        scope.launch { diagReport = runBaseDiagnostics(ctx, target, host) }
     }
     BaseTabMain(
         vm = vm,
@@ -262,13 +251,7 @@ fun BaseTab(
             showFlows = true
         },
         onPinFlow = { host, action ->
-            val rule = "$host=$action"
-            vm.updateSettings { st ->
-                val existing = st.engineDomainRules.split(',', '\n', ';').map { it.trim() }.filter { it.isNotEmpty() }
-                val kept = existing.filterNot { it.substringBeforeLast('=', "").trim().equals(host, ignoreCase = true) }
-                st.copy(engineDomainRules = (kept + rule).joinToString("\n"))
-            }
-            status = UiText.get(R.string.ui_pravilo, host, action)
+            status = pinBaseDomainRule(vm, host, action)
             vm.notify(status)
         },
         onDismissFlows = { showFlows = false },
@@ -301,8 +284,7 @@ fun BaseTab(
         onDismissCreate = { showCreate = false },
         onDismissNetTest = { showNetTest = false },
         onApplyMode = { picked ->
-            vm.updateSettings { it.copy(baseMode = picked) }
-            status = UiText.get(R.string.ui_rezhim, BaseModeCatalog.label(picked))
+            status = applyBaseMode(vm, picked)
             vm.notify(status)
         },
         onDismissDiagnostics = { diagReport = "" },

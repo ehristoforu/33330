@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_bez_zaschity">"Без защиты"</string>
+    <string name="ui_cdn_cf_uzlov">"CDN CF: узлов %1$s → %2$s"</string>
+    <string name="ui_iz_40ddd2">"%1$s из %2$s"</string>
+    <string name="ui_konfig_ne_sobran">"конфиг не собран"</string>
+    <string name="ui_luchshiy">"Лучший"</string>
+    <string name="ui_modul_ray_ne_nayden">"модуль Ray не найден"</string>
+    <string name="ui_ne_udalos_sozdat_katalog_ray">"не удалось создать каталог Ray"</string>
+    <string name="ui_nekorrektnyy_port">"некорректный порт"</string>
+    <string name="ui_net_adresa">"нет адреса"</string>
+    <string name="ui_net_dannyh_93b69b">"нет данных"</string>
+    <string name="ui_net_dostupnyh_klyuchey_dobavte_podpisku_ili_klyu">"нет доступных ключей: добавьте подписку или ключ"</string>
+    <string name="ui_net_kataloga_testa">"нет каталога теста"</string>
+    <string name="ui_net_klyuchey_dlya_vybrannogo_dvizhka">"нет ключей для выбранного движка"</string>
+    <string name="ui_net_korrektnyh_klyuchey">"нет корректных ключей"</string>
+    <string name="ui_net_rabochih_istochnikov">"Нет рабочих источников"</string>
+    <string name="ui_obnovlenie_spiskov_038d54">"обновление списков"</string>
+    <string name="ui_oshibka_obnovleniya_d6cc60">"Ошибка обновления"</string>
+    <string name="ui_oshibka_testa">"ошибка теста"</string>
+    <string name="ui_prioritet">"Приоритет"</string>
+    <string name="ui_rezhim_ray_zamorozhen">"режим Ray заморожен"</string>
+    <string name="ui_svoi_502950">"Свои"</string>
+    <string name="ui_yadro_ray_ostanovilos">"ядро Ray остановилось"</string>
+    <string name="ui_yadro_zapuscheno">"ядро запущено"</string>
+    <string name="ui_zaschita_cdn_cf">"защита CDN CF"</string>
+    <string name="ui_zaschita_warp_127_0_0_1">"защита WARP %1$s · 127.0.0.1:%2$s"</string>
+</resources>

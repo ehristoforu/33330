@@ -74,59 +74,7 @@ fun TorTab(
 
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
     var showExitPicker by remember { mutableStateOf(false) }
-    var repoInput by remember { mutableStateOf("") }
-
-    fun saveAuto(fetched: TorBridges.AutoFetch) {
-        vm.saveAutoBridges(
-            AutoBridgeCache(
-                bridges = fetched.bridges,
-                fetchedAtMs = System.currentTimeMillis(),
-                source = fetched.source,
-                lastTestedAtMs = System.currentTimeMillis(),
-                lastAliveCount = fetched.bridges.size,
-            ),
-        )
-        vm.setTorTransport("auto")
-    }
-
-    fun fetchAuto() {
-        busy = true
-        status = UiText.get(R.string.ui_ischu_mosty)
-        haptics.tick()
-        scope.launch {
-            val res = withContext(Dispatchers.IO) {
-                TorBridges.fetchAuto(ctx, customRepos = s.torAutoRepos)
-            }
-            res.onSuccess {
-                saveAuto(it)
-                status = UiText.get(R.string.ui_avto_mostov, it.bridges.size, TorBridges.sourceLabel(it.source))
-                haptics.confirm()
-            }.onFailure {
-                status = UiText.get(R.string.ui_avto_ne_vyshlo, it.message)
-                haptics.reject()
-            }
-            busy = false
-        }
-    }
-
-    val browser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val text = if (res.resultCode == Activity.RESULT_OK) {
-            res.data?.getStringExtra("bridges").orEmpty()
-        } else {
-            ""
-        }
-        val lines = TorBridges.bridgeLines(text)
-        if (lines.isEmpty()) {
-            status = UiText.get(R.string.ui_na_stranitse_ne_nashlos_izvestnyh_mostov)
-            return@rememberLauncherForActivityResult
-        }
-        saveAuto(TorBridges.AutoFetch(lines, "webview"))
-        status = UiText.get(R.string.ui_cherez_brauzer_sohraneno_mostov, lines.size)
-        haptics.confirm()
-    }
 
     fun choose(t: TorTransport) {
         haptics.tick()
@@ -134,16 +82,6 @@ fun TorTab(
     }
 
     val auto = cfg.autoBridges
-    val autoAge = if (auto.fetchedAtMs > 0) {
-        val sec = (System.currentTimeMillis() - auto.fetchedAtMs) / 1000
-        when {
-            sec < 3600 -> UiText.get(R.string.ui_min_nazad, sec / 60)
-            sec < 86_400 -> UiText.get(R.string.ui_ch_nazad, sec / 3600)
-            else -> UiText.get(R.string.ui_dn_nazad, sec / 86_400)
-        }
-    } else {
-        UiText.get(R.string.ui_esche_ne_poluchali)
-    }
     val bridgeProfiles = cfg.profiles.filter { it.compatibleWithMode("tor") && it.torBridgeGroup.isNotBlank() }
     val bridgeGroups = bridgeProfiles.groupBy { it.torBridgeGroup }.toSortedMap()
     val activeGroup = cfg.profiles.firstOrNull { it.id == cfg.activeId && it.compatibleWithMode("tor") && it.torBridgeGroup.isNotBlank() }?.torBridgeGroup.orEmpty()
@@ -227,111 +165,7 @@ fun TorTab(
         }
 
         if (transport == TorTransport.AUTO) {
-            AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        UiText.get(R.string.ui_avto_mosty),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        "$autoAge",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    if (auto.bridges.isEmpty()) {
-                        UiText.get(R.string.ui_mosty_esche_ne_polucheny_zagruzyatsya_avtomatich)
-                    } else {
-                        UiText.get(R.string.ui_mostov, auto.bridges.size, TorBridges.sourceLabel(auto.source), autoAge)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    AppPrimaryButton(
-                        text = if (auto.bridges.isEmpty()) UiText.get(R.string.ui_poluchit) else UiText.get(R.string.ui_obnovit),
-                        onClick = { fetchAuto() },
-                        enabled = !busy,
-                        icon = Icons.Filled.Refresh,
-                        modifier = Modifier.weight(1f),
-                    )
-                    AppSecondaryButton(
-                        text = UiText.get(R.string.ui_brauzer),
-                        onClick = {
-                            haptics.tick()
-                            val intent = Intent(ctx, AuthActivity::class.java).putExtra("mode", "bridges")
-                            runCatching { browser.launch(intent) }
-                        },
-                        enabled = !busy,
-                        icon = Icons.Filled.Search,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (status.isNotBlank()) {
-                    Text(status, style = MaterialTheme.typography.labelSmall, color = colors.primary)
-                }
-                Text(
-                    UiText.get(R.string.ui_svoi_repozitorii),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                s.torAutoRepos.forEach { repo ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            repo,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 2,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = {
-                            haptics.tick()
-                            vm.updateSettings { st -> st.copy(torAutoRepos = st.torAutoRepos.filterNot { it == repo }) }
-                        }) {
-                            Icon(Icons.Filled.Delete, contentDescription = UiText.get(R.string.ui_udalit_repozitoriy), tint = colors.onSurfaceVariant)
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = repoInput,
-                        onValueChange = { repoInput = it.trim() },
-                        label = { Text(UiText.get(R.string.ui_ssylka_na_repozitoriy_mostov)) },
-                        placeholder = { Text("https://…") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(
-                        onClick = {
-                            val url = repoInput.trim()
-                            if ((url.startsWith("http://") || url.startsWith("https://")) && url.length <= 512) {
-                                haptics.confirm()
-                                vm.updateSettings { st ->
-                                    st.copy(torAutoRepos = (st.torAutoRepos + url).distinct())
-                                }
-                                repoInput = ""
-                            } else {
-                                haptics.reject()
-                                status = UiText.get(R.string.ui_nuzhna_ssylka_http_ili_https)
-                            }
-                        },
-                        enabled = repoInput.isNotBlank(),
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = UiText.get(R.string.ui_dobavit_repozitoriy), tint = colors.primary)
-                    }
-                }
-            }
+            TorAutoBridgesSection(vm = vm, s = s, haptics = haptics, auto = auto)
         }
 
         if (transport == TorTransport.CUSTOM) {

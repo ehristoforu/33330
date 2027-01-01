@@ -20,8 +20,8 @@ import kotlin.concurrent.thread
 
 class TgProxyService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    @Volatile private var active = false
-    @Volatile private var manualStop = false
+    @Volatile internal var active = false
+    @Volatile internal var manualStop = false
     @Volatile private var promoteFailed = false
     private var watchdog: Thread? = null
     private var keepAlive: Thread? = null
@@ -35,7 +35,7 @@ class TgProxyService : Service() {
             onStopRequested = { requestStop() },
         )
     }
-    private val runner: TgProxyRunner by lazy {
+    internal val runner: TgProxyRunner by lazy {
         TgProxyRunner(
             context = this,
             isActive = { active && !manualStop },
@@ -168,7 +168,7 @@ class TgProxyService : Service() {
         super.onTaskRemoved(rootIntent)
     }
 
-    private fun requestStop() {
+    internal fun requestStop() {
         manualStop = true
         active = false
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -235,7 +235,7 @@ class TgProxyService : Service() {
         private const val KEEPALIVE_MOBILE_MS = 35_000L
         private const val KEEPALIVE_WIFI_MS = 60_000L
 
-        @Volatile private var instance: TgProxyService? = null
+        @Volatile internal var instance: TgProxyService? = null
 
         private const val PREF_STATE = "framecraft_tg_state"
         private const val KEY_DESIRED = "desired_running_v1"
@@ -253,98 +253,22 @@ class TgProxyService : Service() {
 
         fun isServiceActive(): Boolean = instance?.active == true
 
-        fun tryRevive(context: Context): Boolean {
-            val appCtx = context.applicationContext
-            val inst = instance
-            if (inst != null && inst.active && !inst.manualStop) {
-                inst.runner.requestEnsure(false, "keepalive")
-                return true
-            }
-            return runCatching {
-                ContextCompat.startForegroundService(
-                    appCtx,
-                    Intent(appCtx, TgProxyService::class.java).setAction(ACTION_START),
-                )
-                true
-            }.getOrDefault(false)
-        }
+        fun tryRevive(context: Context): Boolean = tgProxyServiceTryRevive(context)
 
-        fun fallbackStart(context: Context) {
-            val appCtx = context.applicationContext
-            val s = runCatching { FrameCraftStore(appCtx).load().settings }.getOrNull() ?: return
-            if (!s.tgProxyEnabled && !s.tgProxyAutoStart) return
-            if (!TgProxy.available) return
-            val secret = runCatching {
-                TgProxy.ensureSecret(s) { value ->
-                    FrameCraftStore(appCtx).updateSettings { it.copy(tgProxySecret = value) }
-                }
-            }.getOrNull() ?: return
-            val effective = s.copy(tgProxySecret = secret)
-            val network = TgProxy.currentNetwork(
-                appCtx,
-                maxOf(PhysicalNetworkTracker.currentGeneration(), MirrlyEngine.currentGeneration.coerceAtLeast(1L)),
-            )
-            val rc = runCatching { TgProxy.start(appCtx, effective, secret, network) }.getOrDefault(-1)
-            if (rc == 0) {
-                val endpoint = "${TgProxy.status.value.host}:${TgProxy.activePort}"
-                CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_servis_podnyat_v_fone, endpoint))
-                TgProxyNotify.update(appCtx, UiText.get(R.string.ui_telegram_servis_rabotaet, endpoint))
-            }
-        }
+        fun fallbackStart(context: Context) = tgProxyServiceFallbackStart(context)
 
-        private fun send(context: Context, action: String) {
-            runCatching {
-                ContextCompat.startForegroundService(context, Intent(context, TgProxyService::class.java).setAction(action))
-            }.onFailure {
-                if (action != ACTION_STOP) {
-                    val appCtx = context.applicationContext
-                    Thread({ fallbackStart(appCtx) }, "tg-proxy-fallback").start()
-                    TgProxyNotify.wake(appCtx, 5000L)
-                }
-            }
-        }
+        fun start(context: Context) = tgProxyServiceStart(context)
 
-        fun start(context: Context) = send(context, ACTION_START)
+        fun sync(context: Context) = tgProxyServiceSync(context)
 
-        fun sync(context: Context) {
-            val inst = instance
-            if (inst != null && inst.active) {
-                inst.runner.requestEnsure(false, UiText.get(R.string.ui_sinhronizatsiya))
-            } else {
-                send(context, ACTION_SYNC)
-            }
-        }
+        fun check(context: Context) = tgProxyServiceCheck(context)
 
-        fun check(context: Context) = send(context, ACTION_CHECK)
+        fun restart(context: Context) = tgProxyServiceRestart(context)
 
-        fun restart(context: Context) = send(context, ACTION_RESTART)
+        fun stop(context: Context) = tgProxyServiceStop(context)
 
-        fun stop(context: Context) {
-            setDesiredRunning(context, false)
-            KeepAliveReceiver.cancelProxyHeartbeat(context)
-            val inst = instance
-            if (inst != null) {
-                inst.requestStop()
-            } else {
-                runCatching { TgProxy.stop() }
-            }
-            runCatching { context.stopService(Intent(context, TgProxyService::class.java)) }
-        }
+        fun ensureStarted(context: Context) = tgProxyServiceEnsureStarted(context)
 
-        fun ensureStarted(context: Context) {
-            val s = runCatching { FrameCraftStore(context).load().settings }.getOrNull() ?: return
-            if (!s.tgProxyEnabled && !s.tgProxyAutoStart && !wasDesiredRunning(context)) return
-            val inst = instance
-            if (inst != null && inst.active) {
-                inst.runner.requestEnsure(false, UiText.get(R.string.ui_prilozhenie))
-            } else {
-                send(context, ACTION_START)
-            }
-        }
-
-        fun startIfAutoSettings(context: Context) {
-            val s = runCatching { FrameCraftStore(context).load().settings }.getOrNull() ?: return
-            if (s.tgProxyEnabled || s.tgProxyAutoStart || wasDesiredRunning(context)) send(context, ACTION_START)
-        }
+        fun startIfAutoSettings(context: Context) = tgProxyServiceStartIfAutoSettings(context)
     }
 }

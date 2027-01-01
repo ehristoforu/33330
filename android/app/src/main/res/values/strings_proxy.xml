@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_http_shlyuz_127_0_0_1_ne_zapuschen">"HTTP-шлюз 127.0.0.1:%1$s не запущен: %2$s"</string>
+    <string name="ui_http_shlyuz_nevernyy_port">"HTTP-шлюз: неверный порт"</string>
+</resources>

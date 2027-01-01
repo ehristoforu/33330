@@ -212,55 +212,6 @@ internal fun TgSettingsCategory() {
 }
 
 @Composable
-internal fun AccountsSettingsCategory(
-    vm: AppViewModel,
-    vkOk: Boolean,
-    maxOk: Boolean,
-    onVkLogin: () -> Unit,
-    onMaxLogin: () -> Unit,
-) {
-    SettingsCard(UiText.get(R.string.ui_akkaunty)) {
-        Text(
-            UiText.get(R.string.ui_tokeny_hranyatsya_v_android_keystore),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        AccountRow("VK", vkOk, onVkLogin) { vm.clearAuthToken("vk") }
-        SettingDivider()
-        AccountRow("MAX", maxOk, onMaxLogin) { vm.clearAuthToken("max") }
-    }
-}
-
-@Composable
-private fun AccountRow(label: String, connected: Boolean, onLogin: () -> Unit, onLogout: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(
-                if (connected) UiText.get(R.string.ui_podklyuchen) else UiText.get(R.string.ui_ne_podklyuchen),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            AppSecondaryButton(
-                text = if (connected) UiText.get(R.string.ui_obnovit) else UiText.get(R.string.ui_voyti),
-                onClick = onLogin,
-                modifier = Modifier.weight(1f),
-            )
-            if (connected) {
-                AppSecondaryButton(
-                    text = UiText.get(R.string.ui_vyyti),
-                    onClick = onLogout,
-                    toneError = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun InfoSettingsCategory() {
     val ctx = LocalContext.current
     val repoUrl = "https://github.com/${BuildConfig.REPO}"

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_apk_ne_chitaetsya">"APK не читается"</string>
+    <string name="ui_est_obnovlenie_318063">"Есть обновление %1$s"</string>
+    <string name="ui_obnovlenie_framecraft">"Обновление FrameCraft%1$s"</string>
+    <string name="ui_pauza_1f74db">"Пауза: "</string>
+    <string name="ui_podpis_apk_ne_sovpadaet_s_ustanovlennoy">"Подпись APK не совпадает с установленной"</string>
+    <string name="ui_proveryayu_obnovleniya">"Проверяю обновления…"</string>
+    <string name="ui_pustoy_otvet_12ea2d">"Пустой ответ"</string>
+    <string name="ui_relizy_s_apk_ne_naydeny">"Релизы с APK не найдены"</string>
+    <string name="ui_sha_256_ne_sovpal">"SHA-256 не совпал"</string>
+    <string name="ui_skachano_otkroyte_prilozhenie_dlya_ustanovki">"Скачано · откройте приложение для установки"</string>
+    <string name="ui_v_relizah_net_apk">"в релизах нет APK"</string>
+    <string name="ui_v_relize_net_apk">"в релизе нет APK"</string>
+    <string name="ui_zagruzka_obnovleniy_prilozheniya">"Загрузка обновлений приложения"</string>
+</resources>

@@ -2,7 +2,6 @@ package dev.framecraft.app.ui
 import dev.framecraft.app.R
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -38,30 +37,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.framecraft.app.AppViewModel
 import dev.framecraft.app.CrashGuard
-import dev.framecraft.app.base.TgProxy
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.ui.components.AppBackdrop
 import dev.framecraft.app.ui.components.AppTopBar
 import dev.framecraft.app.ui.components.NavItem
 import dev.framecraft.app.ui.components.ProxyNavigationBar
-import dev.framecraft.app.ui.components.NetModeSwitch
-import dev.framecraft.app.ui.components.StatusStrip
 import dev.framecraft.app.ui.components.TabTransition
 import dev.framecraft.app.base.TgProxyBackground
 import dev.framecraft.app.ui.screens.AddImportDialog
 import dev.framecraft.app.ui.screens.BackgroundOnboardingDialog
-import dev.framecraft.app.ui.screens.BaseTab
 import dev.framecraft.app.ui.screens.DiagnosticsDialog
-import dev.framecraft.app.ui.screens.DnsTab
-import dev.framecraft.app.ui.screens.ExceptionsTab
 import dev.framecraft.app.ui.screens.ExportProfileDialog
-import dev.framecraft.app.ui.screens.LogsTab
 import dev.framecraft.app.ui.screens.ProfileEditorDialog
-import dev.framecraft.app.ui.screens.ProfilesTab
 import dev.framecraft.app.ui.screens.SettingsDialog
-import dev.framecraft.app.ui.screens.TgProxyTab
-import dev.framecraft.app.ui.screens.TorTab
-import dev.framecraft.app.ui.screens.TunnelTab
 
 private val allNavItems = listOf(
     NavItem(0, UiText.get(R.string.ui_soedinenie), Icons.Outlined.VpnKey),
@@ -80,20 +68,12 @@ fun FrameCraftApp(
 ) {
     val cfg by vm.cfg.collectAsStateWithLifecycle()
     val core by vm.core.collectAsStateWithLifecycle()
-    val torRouter by vm.torRouter.collectAsStateWithLifecycle()
-    val torProgress by vm.torProgress.collectAsStateWithLifecycle()
-    val telemetry by vm.telemetry.collectAsStateWithLifecycle()
-    val probe by vm.probes.collectAsStateWithLifecycle()
     val unreadErrors by vm.unreadErrors.collectAsStateWithLifecycle()
-    val tgStatus by TgProxy.status.collectAsStateWithLifecycle()
-    val tgRemoteState by vm.tgRemoteState.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     val context = LocalContext.current
     val density = LocalDensity.current
 
-    val isBase = cfg.settings.netMode == "base"
-    val isDns = cfg.settings.netMode == "dns"
     val netMode = cfg.settings.netMode
     val activeNavItems = remember(netMode) {
         allNavItems.filter { netMode != "base" || it.id != 2 }
@@ -193,46 +173,18 @@ fun FrameCraftApp(
                     .consumeWindowInsets(padding),
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        NetModeSwitch(
-                            mode = netMode,
-                            enabled = !(core.running || core.connected),
-                            tgOpen = tgOpen,
-                            tgRunning = cfg.settings.tgProxyEnabled && (tgStatus.running || TgProxy.running),
-                            tgBusy = tgRemoteState.busy,
-                            onChange = { mode ->
-                                if (mode != cfg.settings.netMode) {
-                                    vm.setNetMode(mode)
-                                }
-                                if (tgOpen) {
-                                    tgOpen = false
-                                    selectedTab = 0
-                                }
-                            },
-                            onTgClick = {
-                                tgOpen = !tgOpen
-                            },
-                        )
-                        StatusStrip(
-                            core = core,
-                            netMode = netMode,
-                            baseMode = cfg.settings.baseMode,
-                            tor = torRouter,
-                            torProgress = torProgress,
-                            speedBps = telemetry.downBps.toFloat(),
-                            upSpeedBps = telemetry.upBps.toFloat(),
-                            probe = probe,
-                            onOpenLogs = {
-                                tgOpen = false
-                                selectedTab = 4
-                            },
-                        )
-                    }
+                    FrameCraftStatusHeader(
+                        vm = vm,
+                        cfg = cfg,
+                        core = core,
+                        netMode = netMode,
+                        tgOpen = tgOpen,
+                        onTgOpenChange = { tgOpen = it },
+                        onSwitchToTab = { tab ->
+                            tgOpen = false
+                            selectedTab = tab
+                        },
+                    )
                     TabTransition(
                         target = if (tgOpen) -1 else selectedTab,
                         modifier = Modifier
@@ -240,60 +192,22 @@ fun FrameCraftApp(
                             .weight(1f)
                             .padding(bottom = if (tgOpen) safeBottomInset + 24.dp else navOverlayReserve),
                     ) { tab ->
-                    androidx.compose.material3.Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = Color.Transparent,
-                        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
-                    ) {
-                    when (tab) {
-                        -1 -> TgProxyTab(vm = vm)
-                        0 -> if (isBase) {
-                            BaseTab(
-                                vm = vm,
-                                onConnect = ::handleConnect,
-                                onDisconnect = onDisconnect,
-                            )
-                        } else if (isDns) {
-                            DnsTab(
-                                vm = vm,
-                                onConnect = ::handleConnect,
-                                onDisconnect = onDisconnect,
-                                onOpenProfiles = { profilesSection = "keys"; selectedTab = 2 },
-                                onOpenResolvers = { profilesSection = "resolvers"; selectedTab = 2 },
-                            )
-                        } else if (cfg.settings.netMode == "tor") {
-                            TorTab(
-                                vm = vm,
-                                onConnect = ::handleConnect,
-                                onDisconnect = onDisconnect,
-                                onOpenGroups = { selectedTab = 2 },
-                            )
-                        } else {
-                            TunnelTab(
-                                vm = vm,
-                                onConnect = ::handleConnect,
-                                onDisconnect = onDisconnect,
-                                onAddLink = { showImport = true },
-                                onEditProfile = { editProfile = it },
-                                onOpenProfiles = { selectedTab = 2 },
-                                onVkLogin = onVkLogin,
-                                onMaxLogin = onMaxLogin,
-                            )
-                        }
-                        2 -> ProfilesTab(
+                        FrameCraftTabContent(
+                            tab = tab,
                             vm = vm,
-                            onAddLink = { showImport = true },
-                            onCreateNew = { editProfile = Profile(name = UiText.get(R.string.ui_novyy_profil), protocol = "") },
-                            onEdit = { editProfile = it },
-                            onExport = { exportProfile = it },
-                            onApplied = { selectedTab = 0 },
-                            section = profilesSection,
-                            onSectionChange = { profilesSection = it },
+                            netMode = netMode,
+                            profilesSection = profilesSection,
+                            onProfilesSectionChange = { profilesSection = it },
+                            onConnect = ::handleConnect,
+                            onDisconnect = onDisconnect,
+                            onShowImport = { showImport = true },
+                            onEditProfile = { editProfile = it },
+                            onExportProfile = { exportProfile = it },
+                            onSelectTab = { selectedTab = it },
+                            onVkLogin = onVkLogin,
+                            onMaxLogin = onMaxLogin,
+                            onShowDiagnostics = { showDiagnostics = it },
                         )
-                        3 -> ExceptionsTab(vm = vm)
-                        else -> LogsTab(vm = vm, onOpenDiagnostics = { showDiagnostics = true })
-                    }
-                    }
                     }
                 }
 
