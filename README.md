@@ -6,6 +6,15 @@
 
 **Сетевой клиент для Android с нативными модулями**
 
+<p>
+<a href="https://www.android.com"><img src="https://img.shields.io/badge/Android-9%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 9+"></a>
+<a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin"></a>
+<a href="https://go.dev"><img src="https://img.shields.io/badge/Go-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go"></a>
+<a href="https://github.com/ehristoforu/33330/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ehristoforu/33330/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI"></a>
+</p>
+
+</div>
+
 FrameCraft — сетевой клиент для Android с нативными модулями. Приложение
 предоставляет интерфейс для управления подключениями, сетевыми параметрами и
 вспомогательными функциями. Проект нейтрален и не привязан к отдельным странам,
@@ -28,7 +37,6 @@ FrameCraft — сетевой клиент для Android с нативными 
 
 ## Лицензии
 
-[LICENSE](LICENSE) — условия распространения собственного кода.<br>
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) — сведения о сторонних компонентах.
-
-</div>
+- [LICENSE](LICENSE) — условия распространения собственного кода;
+- [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) — сведения о сторонних
+  компонентах.
