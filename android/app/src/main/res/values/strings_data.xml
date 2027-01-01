@@ -2,7 +2,7 @@
 <resources>
     <string name="ui_adres_podpiski_dolzhen_nachinatsya_s_https_ili_h">"Адрес подписки должен начинаться с https:// или http://"</string>
     <string name="ui_ai_profil_7b113d">"AI-профиль %1$s"</string>
-    <string name="ui_ai_profil_importiruyte_ssylku">"AI-профиль: импортируйте ссылку"</string>
+    <string name="ui_ai_profil_importiruyte_ssylku">"AI-профиль: импортируйте ссылку aivpn://"</string>
     <string name="ui_ai_profil_nekorrektnyy_base64">"AI-профиль: некорректный base64"</string>
     <string name="ui_ai_profil_nevernyy_adres_servera">"AI-профиль: неверный адрес сервера"</string>
     <string name="ui_ai_profil_nevernyy_klyuch">"AI-профиль: неверный ключ"</string>
