@@ -7,11 +7,11 @@
 **Сетевой клиент для Android с нативными модулями**
 
 <p>
-<a href="https://www.android.com"><img src="https://img.shields.io/badge/Android-9%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 9+"></a>
-<a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin"></a>
-<a href="https://go.dev"><img src="https://img.shields.io/badge/Go-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go"></a>
-<a href="https://github.com/ehristoforu/33330/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ehristoforu/33330/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI" alt="CI"></a>
-<a href="https://github.com/ehristoforu/33330/releases/latest"><img src="https://img.shields.io/github/v/release/ehristoforu/33330?style=for-the-badge&logo=github&logoColor=white&label=Release" alt="Release"></a>
+<a href="https://www.android.com"><img src="https://img.shields.io/badge/Android-9%2B-1e293b?style=for-the-badge&labelColor=0f172a&logo=android&logoColor=3DDC84" alt="Android 9+"></a>
+<a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-Compose-1e293b?style=for-the-badge&labelColor=0f172a&logo=kotlin&logoColor=7F52FF" alt="Kotlin Compose"></a>
+<a href="https://go.dev"><img src="https://img.shields.io/badge/Go-Core-1e293b?style=for-the-badge&labelColor=0f172a&logo=go&logoColor=00ADD8" alt="Go Core"></a>
+<a href="https://github.com/ehristoforu/33330/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ehristoforu/33330/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=0f172a&color=1e293b&logo=githubactions&logoColor=2088FF" alt="CI"></a>
+<a href="https://github.com/ehristoforu/33330/releases/latest"><img src="https://img.shields.io/github/v/release/ehristoforu/33330?style=for-the-badge&label=Release&labelColor=0f172a&color=1e293b&logo=github&logoColor=white" alt="Release"></a>
 </p>
 
 </div>
