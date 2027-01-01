@@ -1,0 +1,53 @@
+name: Идея
+description: Предложить улучшение приложения, ядра, стратегий или документации
+title: "[Идея] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Опишите задачу и сценарий. Предложения не гарантируют реализацию и
+        могут быть отложены. Уязвимости обсуждаются приватно: см. SECURITY.md.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу нужно решить
+      description: Что не получается или чего не хватает
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Предлагаемое решение
+      description: Как должно работать с точки зрения пользователя
+    validations:
+      required: true
+
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Сценарий использования
+      description: Устройство, тип сети, режим работы, стратегия
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы
+      description: Другие варианты решения или текущие временные способы
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: Влияние на проект
+      description: Профили, стратегии, интерфейс, формат данных, совместимость
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Подтверждение
+      options:
+        - label: В тексте нет секретов, токенов, ключей и персональных данных
+          required: true

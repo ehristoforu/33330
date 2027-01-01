@@ -1,0 +1,95 @@
+name: Ошибка
+description: Сообщить о проблеме в приложении, ядре, стратегии или сборке
+title: "[Ошибка] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Перед созданием issue проверьте FAQ в README.md и существующие issue.
+        Не указывайте секреты, токены, ключи, персональные данные и полные
+        сетевые адреса своего устройства. Уязвимости обсуждаются приватно:
+        см. SECURITY.md.
+
+  - type: input
+    id: version
+    attributes:
+      label: Версия FrameCraft
+      description: Из VERSION или экрана «О программе»
+      placeholder: "2.4.12"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: Способ установки
+      options:
+        - APK из Releases
+        - Самостоятельная сборка
+        - Другое
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Устройство, версия Android, ABI
+      placeholder: "Например: Pixel 8, Android 15, arm64-v8a"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: network
+    attributes:
+      label: Тип сети
+      options:
+        - Wi-Fi
+        - Мобильная сеть
+        - Другая
+        - Не знаю
+    validations:
+      required: true
+
+  - type: input
+    id: mode
+    attributes:
+      label: Режим работы и стратегия
+      description: Режим приложения, выбранная стратегия или собственные args
+      placeholder: "Например: Базовый, preset-balanced"
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: "1. ...\n2. ...\n3. ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое поведение
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Фактическое поведение
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи и вложения
+      description: Текст логов, скриншоты; без секретов и персональных данных
+      render: text
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Подтверждение
+      options:
+        - label: Я проверил(а) текст и вложения на отсутствие секретов, токенов, ключей и персональных данных
+          required: true
