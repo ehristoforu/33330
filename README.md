@@ -41,8 +41,28 @@ FrameCraft задумывался как ответ на простой вопр
 
 ## Сборка и проверка
 
-Сборка и проверка выполняются в CI. Параметры окружения и зависимости задаются
-файлами проекта.
+Сборка и тесты выполняются в GitHub Actions, workflow `CI`. Требования: Go 1.27.5, JDK 17, Android SDK с NDK 29, `minSdk 28`, `targetSdk 35`, `arm64-v8a`.
+
+Основные проверки:
+
+```bash
+gofmt -l .
+go vet ./...
+go test -race ./...
+./scripts/build-core-android.sh
+./scripts/build-native-carriers.sh
+cd android && ./gradlew testDebugUnitTest assembleDebug
+```
+
+Локально достаточно статических проверок:
+
+```bash
+gofmt -l .
+bash -n scripts/*.sh
+git diff --check
+```
+
+Ядро собирается с `CGO_ENABLED=0` в режиме PIE с `-ldflags="-s -w -checklinkname=0"`. Нативные модули закреплены в `native/*.properties` и `native-carriers.lock.json`.
 
 ## Репозиторий
 
