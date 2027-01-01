@@ -2,7 +2,7 @@
 
 <img src="assets/logo.png" width="128" alt="FrameCraft">
 
-# FrameCraft
+# [FrameCraft](/)
 
 **Сетевой клиент для Android с нативными модулями**
 
