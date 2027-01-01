@@ -194,14 +194,96 @@ jobs:
           printf '%s\n' "$VERSION" > out/VERSION
           (cd out && sha256sum * > SHA256SUMS)
 
+      - name: Scan APK with ClamAV
+        id: clamav
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          image="clamav/clamav:1.5.5@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd"
+          log=clamav.log
+          clam_version="unknown"
+          scan_exit=2
+          set +e
+          pull_log="$(docker pull -q "$image" 2>&1)"
+          pull_exit=$?
+          if [[ "$pull_exit" -eq 0 ]]; then
+            clam_version="$(docker run --rm --entrypoint clamscan "$image" --version 2>/dev/null | head -n 1 | awk '{print $2}' | cut -d/ -f1)"
+            clam_version="${clam_version:-unknown}"
+            docker run --rm --entrypoint clamscan \
+              -v "$PWD/out:/scandir:ro" \
+              "$image" \
+              --infected \
+              --max-filesize=500M \
+              --max-scansize=2000M \
+              --max-recursion=20 \
+              "/scandir/framecraft-$VERSION.apk" > "$log" 2>&1
+            scan_exit=$?
+          else
+            printf '%s\n' "$pull_log" > "$log"
+          fi
+          set -e
+          cat "$log"
+          infected="$(grep -E '^Infected files:' "$log" | awk '{print $3}' | tail -n 1)"
+          scanned="$(grep -E '^Data scanned:' "$log" | sed 's/^Data scanned:[[:space:]]*//' | tail -n 1)"
+          infected="${infected:-unknown}"
+          scanned="${scanned:-unknown}"
+          if [[ "$scan_exit" -eq 0 && ( "$scanned" == "unknown" || "$scanned" =~ ^0(\.0+)?[[:space:]]*(B|KiB|MiB|MB)$ ) ]]; then
+            echo "ClamAV did not scan the APK (Data scanned: $scanned)" >&2
+            scan_exit=2
+          fi
+          case "$scan_exit" in
+            0)
+              verdict="clean"
+              badge_url="https://img.shields.io/badge/ClamAV-Clean-2ea043?style=for-the-badge&labelColor=0f172a"
+              result_text="ClamAV ${clam_version}: чисто, 0 детекций"
+              ;;
+            1)
+              verdict="detected"
+              badge_url="https://img.shields.io/badge/ClamAV-${infected}%20detected-b62324?style=for-the-badge&labelColor=0f172a"
+              result_text="ClamAV ${clam_version}: обнаружено файлов: ${infected}"
+              ;;
+            *)
+              verdict="error"
+              badge_url="https://img.shields.io/badge/ClamAV-Scan%20unavailable-d29922?style=for-the-badge&labelColor=0f172a"
+              result_text="ClamAV ${clam_version}: ошибка сканера (exit ${scan_exit})"
+              ;;
+          esac
+          sha256="$(awk -v name="framecraft-$VERSION.apk" '$2==name{print $1}' out/SHA256SUMS | tail -n 1)"
+          {
+            echo "verdict=$verdict"
+            echo "badge_url=$badge_url"
+            echo "result_text=$result_text"
+            echo "clam_version=$clam_version"
+            echo "sha256=${sha256:-unknown}"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### ClamAV APK scan"
+            echo ""
+            echo "![ClamAV](${badge_url})"
+            echo ""
+            echo "- ${result_text}"
+            echo "- Data scanned: ${scanned}"
+            echo "- SHA-256: ${sha256:-unknown}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$verdict" == "detected" ]]; then
+            exit 1
+          fi
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
           NOTES: ${{ inputs.description }}
           PRERELEASE: ${{ inputs.prerelease }}
+          SCAN_BADGE: ${{ steps.clamav.outputs.badge_url }}
+          SCAN_RESULT: ${{ steps.clamav.outputs.result_text }}
+          SCAN_SHA: ${{ steps.clamav.outputs.sha256 }}
         run: |
           notes=$(printf '%b' "$NOTES")
+          if [[ -n "$SCAN_BADGE" ]]; then
+            run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            notes+=$'\n\n'"$(printf '[![ClamAV](%s)](%s)\n\n- %s\n- Файл: `framecraft-%s.apk`\n- SHA-256: `%s`' "$SCAN_BADGE" "$run_url" "$SCAN_RESULT" "$VERSION" "$SCAN_SHA")"
+          fi
           args=(release create "v$VERSION" --title "$VERSION" --notes "$notes")
           [[ "$PRERELEASE" == "true" ]] && args+=(--prerelease)
           gh "${args[@]}" out/framecraft-$VERSION.apk out/SHA256SUMS out/VERSION
