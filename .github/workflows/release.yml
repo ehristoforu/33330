@@ -202,27 +202,35 @@ jobs:
           image="clamav/clamav:1.5.5@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd"
           log=clamav.log
           clam_version="unknown"
+          freshclam_exit=1
+          db_note=""
           scan_exit=2
           set +e
           pull_log="$(docker pull -q "$image" 2>&1)"
           pull_exit=$?
           if [[ "$pull_exit" -eq 0 ]]; then
-            clam_version="$(docker run --rm --entrypoint clamscan "$image" --version 2>/dev/null | head -n 1 | awk '{print $2}' | cut -d/ -f1)"
-            clam_version="${clam_version:-unknown}"
-            docker run --rm --entrypoint clamscan \
+            docker run --rm --entrypoint sh \
               -v "$PWD/out:/scandir:ro" \
-              "$image" \
-              --infected \
-              --max-filesize=500M \
-              --max-scansize=2000M \
-              --max-recursion=20 \
-              "/scandir/framecraft-$VERSION.apk" > "$log" 2>&1
+              -e "APK=/scandir/framecraft-$VERSION.apk" \
+              "$image" -c '
+                echo "clam_version=$(clamscan --version | head -n 1 | awk "{print \$2}" | cut -d/ -f1)"
+                freshclam --quiet
+                echo "freshclam_exit=$?"
+                clamscan --infected --max-filesize=500M --max-scansize=2000M --max-recursion=20 "$APK"
+              ' > "$log" 2>&1
             scan_exit=$?
           else
             printf '%s\n' "$pull_log" > "$log"
           fi
           set -e
           cat "$log"
+          clam_version="$(grep -m1 '^clam_version=' "$log" | cut -d= -f2-)"
+          clam_version="${clam_version:-unknown}"
+          freshclam_exit="$(grep -m1 '^freshclam_exit=' "$log" | cut -d= -f2-)"
+          freshclam_exit="${freshclam_exit:-1}"
+          if [[ "$pull_exit" -eq 0 && "$freshclam_exit" != "0" ]]; then
+            db_note="Базы ClamAV: обновление не удалось, использованы базы образа"
+          fi
           infected="$(grep -E '^Infected files:' "$log" | awk '{print $3}' | tail -n 1)"
           scanned="$(grep -E '^Data scanned:' "$log" | sed 's/^Data scanned:[[:space:]]*//' | tail -n 1)"
           infected="${infected:-unknown}"
@@ -254,6 +262,7 @@ jobs:
             echo "badge_url=$badge_url"
             echo "result_text=$result_text"
             echo "clam_version=$clam_version"
+            echo "db_note=$db_note"
             echo "sha256=${sha256:-unknown}"
           } >> "$GITHUB_OUTPUT"
           {
@@ -262,6 +271,9 @@ jobs:
             echo "![ClamAV](${badge_url})"
             echo ""
             echo "- ${result_text}"
+            if [[ -n "$db_note" ]]; then
+              echo "- ${db_note}"
+            fi
             echo "- Data scanned: ${scanned}"
             echo "- SHA-256: ${sha256:-unknown}"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -277,12 +289,17 @@ jobs:
           PRERELEASE: ${{ inputs.prerelease }}
           SCAN_BADGE: ${{ steps.clamav.outputs.badge_url }}
           SCAN_RESULT: ${{ steps.clamav.outputs.result_text }}
+          SCAN_DB: ${{ steps.clamav.outputs.db_note }}
           SCAN_SHA: ${{ steps.clamav.outputs.sha256 }}
         run: |
           notes=$(printf '%b' "$NOTES")
           if [[ -n "$SCAN_BADGE" ]]; then
             run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-            notes+=$'\n\n'"$(printf '[![ClamAV](%s)](%s)\n\n- %s\n- Файл: `framecraft-%s.apk`\n- SHA-256: `%s`' "$SCAN_BADGE" "$run_url" "$SCAN_RESULT" "$VERSION" "$SCAN_SHA")"
+            scan_block="$(printf '[![ClamAV](%s)](%s)\n\n- %s\n- Файл: `framecraft-%s.apk`\n- SHA-256: `%s`' "$SCAN_BADGE" "$run_url" "$SCAN_RESULT" "$VERSION" "$SCAN_SHA")"
+            if [[ -n "$SCAN_DB" ]]; then
+              scan_block+=$'\n'"- ${SCAN_DB}"
+            fi
+            notes+=$'\n\n'"${scan_block}"
           fi
           args=(release create "v$VERSION" --title "$VERSION" --notes "$notes")
           [[ "$PRERELEASE" == "true" ]] && args+=(--prerelease)
