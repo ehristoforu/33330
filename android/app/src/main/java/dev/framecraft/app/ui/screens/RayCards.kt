@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -60,20 +62,20 @@ internal fun RayControlCard(
     val balancer = RayConfig.normalizeBalancer(settings.rayBalancer)
 
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Режим")
+        SectionTitle(UiText.get(R.string.ui_rezhim_7bff28))
         ChipRow(
             options = listOf(
-                RayConfig.USER_AUTO to "Авто",
-                RayConfig.USER_MANUAL to "Вручную",
+                RayConfig.USER_AUTO to UiText.get(R.string.ui_avto),
+                RayConfig.USER_MANUAL to UiText.get(R.string.ui_vruchnuyu),
             ),
             selected = userMode,
             enabled = enabled,
             onSelect = onUserMode,
         )
-        SectionTitle("Защита")
+        SectionTitle(UiText.get(R.string.ui_zaschita))
         ChipRow(
             options = listOf(
-                RayConfig.PROTECT_NONE to "Без",
+                RayConfig.PROTECT_NONE to UiText.get(R.string.ui_bez),
                 RayConfig.PROTECT_WARP to "WARP",
                 RayConfig.PROTECT_CDN to "CDN CF",
             ),
@@ -84,7 +86,7 @@ internal fun RayControlCard(
         if (protection == RayConfig.PROTECT_WARP) {
             ChipRow(
                 options = listOf(
-                    RayConfig.WARP_AUTO to "Авто",
+                    RayConfig.WARP_AUTO to UiText.get(R.string.ui_avto),
                     RayConfig.WARP_MASQUE to "MASQUE",
                     RayConfig.WARP_AWG to "AWG",
                 ),
@@ -95,13 +97,13 @@ internal fun RayControlCard(
         }
         if (protection == RayConfig.PROTECT_CDN) {
             SwitchRow(
-                title = "Ротация CDN",
+                title = UiText.get(R.string.ui_rotatsiya_cdn),
                 checked = settings.rayCdnRotate,
                 enabled = enabled,
                 onChange = onCdnRotate,
             )
         }
-        SectionTitle("Балансировщик")
+        SectionTitle(UiText.get(R.string.ui_balansirovschik))
         ChipRow(
             options = listOf(
                 RayConfig.BALANCER_AUTO to RayConfig.balancerLabel(RayConfig.BALANCER_AUTO),
@@ -127,18 +129,18 @@ internal fun RayAutoCard(
     val colors = MaterialTheme.colorScheme
     val mode = XrayCatalog.normalizeMode(settings.xrayMode)
     val stateText = when {
-        refresh.busy -> "Обновление списков…"
+        refresh.busy -> UiText.get(R.string.ui_obnovlenie_spiskov)
         status.isNotBlank() -> status
         refresh.error.isNotBlank() -> refresh.error
-        refresh.lastSuccessMs > 0 -> "Списки готовы"
-        else -> "Списки не загружены"
+        refresh.lastSuccessMs > 0 -> UiText.get(R.string.ui_spiski_gotovy)
+        else -> UiText.get(R.string.ui_spiski_ne_zagruzheny)
     }
     val stateTone = if (refresh.error.isNotBlank() && status.isBlank()) colors.error else colors.onSurfaceVariant
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Встроенные списки")
+        SectionTitle(UiText.get(R.string.ui_vstroennye_spiski))
         ChipRow(
             options = listOf(
-                XrayCatalog.MODE_AUTO to "Авто",
+                XrayCatalog.MODE_AUTO to UiText.get(R.string.ui_avto),
                 XrayCatalog.MODE_WIFI to "Wi-Fi",
                 XrayCatalog.MODE_LTE to "LTE",
             ),
@@ -147,7 +149,7 @@ internal fun RayAutoCard(
             onSelect = onMode,
         )
         SwitchRow(
-            title = "Автообновление",
+            title = UiText.get(R.string.ui_avtoobnovlenie),
             checked = settings.xrayAutoUpdate,
             enabled = true,
             onChange = onAutoUpdate,
@@ -167,13 +169,13 @@ internal fun RayLinksCard(
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppSecondaryButton(
-                text = "Профили · $nodes",
+                text = UiText.get(R.string.ui_profili_c85370, nodes),
                 onClick = onOpenProfiles,
                 height = 40.dp,
                 modifier = Modifier.weight(1f),
             )
             AppSecondaryButton(
-                text = "Маршрутизация",
+                text = UiText.get(R.string.ui_marshrutizatsiya),
                 onClick = onOpenRouting,
                 icon = Icons.Filled.Tune,
                 height = 40.dp,
@@ -181,7 +183,7 @@ internal fun RayLinksCard(
             )
         }
         Text(
-            "Подписок: $subscriptions · ключей: $keys",
+            UiText.get(R.string.ui_podpisok_klyuchey, subscriptions, keys),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

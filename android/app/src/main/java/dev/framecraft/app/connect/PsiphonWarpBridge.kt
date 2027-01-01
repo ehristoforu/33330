@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
@@ -27,9 +29,9 @@ internal object PsiphonWarpBridge {
 
     fun start(context: Context, settings: AppSettings, callback: MasqueServiceCallback): Result<Int> = runCatching {
         stop()
-        if (!MasqueNativeEngine.ensureLoaded()) error("библиотека MASQUE не загружена")
+        if (!MasqueNativeEngine.ensureLoaded()) error(UiText.get(R.string.ui_biblioteka_masque_ne_zagruzhena))
         val bin = File(context.applicationInfo.nativeLibraryDir, "libframecraft_base.so")
-        if (!bin.isFile) error("модуль L3-SOCKS не установлен")
+        if (!bin.isFile) error(UiText.get(R.string.ui_modul_l3_socks_ne_ustanovlen))
         val identity = WarpEngine.startMasque(context, android.os.Build.MODEL ?: "Android").getOrThrow()
         val inspected = runCatching { MasqueNativeEngine.nativeInspectIdentity(identity) }.getOrNull().orEmpty()
         val (v4Raw, v6Raw) = WarpEngine.extractIdentityAddress(inspected.ifBlank { identity })
@@ -72,7 +74,7 @@ internal object PsiphonWarpBridge {
                     }
                 }
             } catch (t: Throwable) {
-                CoreController.log("[psiphon-warp] лог: ${t.message ?: t.javaClass.simpleName}")
+                CoreController.log(UiText.get(R.string.ui_psiphon_warp_log, t.message ?: t.javaClass.simpleName))
             } finally {
                 ready.countDown()
                 synchronized(lock) {
@@ -102,17 +104,17 @@ internal object PsiphonWarpBridge {
         } finally {
             runCatching { Os.close(bridgeFd) }
         }
-        if (!sent) error("L3-SOCKS не принял канал")
-        if (!ready.await(READY_TIMEOUT_MS, TimeUnit.MILLISECONDS)) error("L3-SOCKS не ответил")
+        if (!sent) error(UiText.get(R.string.ui_l3_socks_ne_prinyal_kanal))
+        if (!ready.await(READY_TIMEOUT_MS, TimeUnit.MILLISECONDS)) error(UiText.get(R.string.ui_l3_socks_ne_otvetil))
         val opened = port
-        if (opened <= 0) error("L3-SOCKS не открыл порт")
+        if (opened <= 0) error(UiText.get(R.string.ui_l3_socks_ne_otkryl_port))
         val enginePfd = ParcelFileDescriptor.dup(engineFd)
         val started = try {
             WarpEngine.startMasqueSession(context, enginePfd.fd, callback)
         } finally {
             runCatching { enginePfd.close() }
         }
-        if (started.isFailure) error(started.exceptionOrNull()?.message ?: "MASQUE не запустился")
+        if (started.isFailure) error(started.exceptionOrNull()?.message ?: UiText.get(R.string.ui_masque_ne_zapustilsya))
         opened
     }.onFailure { stop() }
 

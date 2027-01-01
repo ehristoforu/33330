@@ -1,4 +1,6 @@
 package dev.framecraft.app.data
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import org.json.JSONObject
 
@@ -25,12 +27,12 @@ object SettingsBackup {
         }.toString(2)
 
     fun import(current: AppConfig, raw: String): Result<Pair<AppConfig, BackupSummary>> = runCatching {
-        if (raw.isBlank()) throw IllegalArgumentException("Пустой файл резервной копии")
-        if (raw.toByteArray(Charsets.UTF_8).size > MAX_BYTES) throw IllegalArgumentException("Файл резервной копии слишком большой")
+        if (raw.isBlank()) throw IllegalArgumentException(UiText.get(R.string.ui_pustoy_fayl_rezervnoy_kopii))
+        if (raw.toByteArray(Charsets.UTF_8).size > MAX_BYTES) throw IllegalArgumentException(UiText.get(R.string.ui_fayl_rezervnoy_kopii_slishkom_bolshoy))
         val root = JSONObject(raw)
         val format = root.optString("format")
         if (format.isNotBlank() && format != FORMAT) {
-            if (LegacyBackupImport.detect(root) == null) throw IllegalArgumentException("Неизвестный формат резервной копии")
+            if (LegacyBackupImport.detect(root) == null) throw IllegalArgumentException(UiText.get(R.string.ui_neizvestnyy_format_rezervnoy_kopii))
         }
         val legacy = LegacyBackupImport.detect(root)
         if (legacy != null && format != FORMAT) {

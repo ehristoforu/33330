@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.util.Locale
 
@@ -18,7 +20,7 @@ data class StrategyOperatorProfile(
 object StrategyOperatorCatalog {
     val universal = StrategyOperatorProfile(
         key = "universal",
-        label = "Универсальный",
+        label = UiText.get(R.string.ui_universalnyy),
         aliases = emptyList(),
         mccMnc = emptySet(),
     )
@@ -26,8 +28,8 @@ object StrategyOperatorCatalog {
     val profiles = listOf(
         StrategyOperatorProfile(
             key = "mts",
-            label = "МТС",
-            aliases = listOf("mts", "мтс", "mts rus", "мтс россия"),
+            label = UiText.get(R.string.ui_mts_2b3026),
+            aliases = listOf("mts", UiText.get(R.string.ui_mts), "mts rus", UiText.get(R.string.ui_mts_rossiya)),
             mccMnc = setOf("25001"),
             recommendsMss = true,
             recommendedStrategyIds = listOf(
@@ -45,8 +47,8 @@ object StrategyOperatorCatalog {
         ),
         StrategyOperatorProfile(
             key = "megafon",
-            label = "МегаФон",
-            aliases = listOf("megafon", "мегафон", "mega fon", "mega"),
+            label = UiText.get(R.string.ui_megafon_a06290),
+            aliases = listOf("megafon", UiText.get(R.string.ui_megafon), "mega fon", "mega"),
             mccMnc = setOf("25002"),
             recommendsMss = true,
             recommendedStrategyIds = listOf(
@@ -65,7 +67,7 @@ object StrategyOperatorCatalog {
         StrategyOperatorProfile(
             key = "tele2",
             label = "Tele2 / T2 / Yota",
-            aliases = listOf("tele2", "теле2", "t2", "т2", "yota", "йота", "tinkoff", "тинькофф"),
+            aliases = listOf("tele2", UiText.get(R.string.ui_tele2), "t2", UiText.get(R.string.ui_t2), "yota", UiText.get(R.string.ui_yota), "tinkoff", UiText.get(R.string.ui_tinkoff)),
             mccMnc = setOf("25020", "25011"),
             prefersFakePrimary = true,
             recommendedStrategyIds = listOf(
@@ -83,8 +85,8 @@ object StrategyOperatorCatalog {
         ),
         StrategyOperatorProfile(
             key = "beeline",
-            label = "Билайн",
-            aliases = listOf("beeline", "билайн", "vimpelcom", "вымпелком"),
+            label = UiText.get(R.string.ui_bilayn_ff9c2e),
+            aliases = listOf("beeline", UiText.get(R.string.ui_bilayn), "vimpelcom", UiText.get(R.string.ui_vympelkom)),
             mccMnc = setOf("25099"),
             recommendedStrategyIds = listOf(
                 "real-31-operator-beeline",
@@ -100,8 +102,8 @@ object StrategyOperatorCatalog {
         ),
         StrategyOperatorProfile(
             key = "rostelecom",
-            label = "Ростелеком / Дом.ру",
-            aliases = listOf("rostelecom", "ростелеком", "дом ру", "dom ru", "domru", "rt"),
+            label = UiText.get(R.string.ui_rostelekom_dom_ru),
+            aliases = listOf("rostelecom", UiText.get(R.string.ui_rostelekom), UiText.get(R.string.ui_dom_ru), "dom ru", "domru", "rt"),
             mccMnc = setOf("25003"),
             prefersCleanSplit = true,
             avoidOobFirstGroup = true,
@@ -121,8 +123,8 @@ object StrategyOperatorCatalog {
         ),
         StrategyOperatorProfile(
             key = "motiv",
-            label = "Мотив",
-            aliases = listOf("motiv", "мотив"),
+            label = UiText.get(R.string.ui_motiv_d723c6),
+            aliases = listOf("motiv", UiText.get(R.string.ui_motiv)),
             mccMnc = setOf("25035"),
             recommendedStrategyIds = listOf(
                 "real-31-operator-beeline",

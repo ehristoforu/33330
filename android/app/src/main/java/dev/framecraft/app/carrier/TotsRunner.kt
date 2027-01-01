@@ -1,4 +1,6 @@
 package dev.framecraft.app.carrier
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.net.LocalServerSocket
@@ -69,25 +71,25 @@ object TotsRunner {
     fun launchConfig(profile: Profile, baseDir: File): TotsLaunch {
         val wrapper = NativeSchema.initialConfig(profile)
         val rawConfig = wrapper.optJSONObject("config")
-            ?: error("ToTS: импортируйте ссылку tots://")
+            ?: error(UiText.get(R.string.ui_tots_importiruyte_ssylku_tots))
         val cfg = JSONObject(rawConfig.toString())
-        require(cfg.optInt("version", 1) == 1) { "ToTS: неподдерживаемая версия конфигурации" }
+        require(cfg.optInt("version", 1) == 1) { UiText.get(R.string.ui_tots_nepodderzhivaemaya_versiya_konfiguratsii) }
         val peer = cfg.optString("peer").trim()
-        require(peer.isNotBlank()) { "ToTS: не задан сервер" }
+        require(peer.isNotBlank()) { UiText.get(R.string.ui_tots_ne_zadan_server) }
         val webrtcPort = cfg.optInt("webrtc_port", 0)
         val turnPort = cfg.optInt("turn_port", 0)
-        require(webrtcPort in 1..65535) { "ToTS: неверный порт WebRTC" }
-        require(turnPort in 1..65535) { "ToTS: неверный порт TURN" }
+        require(webrtcPort in 1..65535) { UiText.get(R.string.ui_tots_nevernyy_port_webrtc) }
+        require(turnPort in 1..65535) { UiText.get(R.string.ui_tots_nevernyy_port_turn) }
         val password = cfg.optString("password")
-        require(password.length >= 8) { "ToTS: пароль должен быть не короче 8 символов" }
+        require(password.length >= 8) { UiText.get(R.string.ui_tots_parol_dolzhen_byt_ne_koroche_8_simvolov) }
         val deviceId = cfg.optString("device_id").trim()
         val uuid = runCatching { UUID.fromString(deviceId) }.getOrNull()
-            ?: error("ToTS: неверный ID устройства")
+            ?: error(UiText.get(R.string.ui_tots_nevernyy_id_ustroystva))
         val provider = cfg.optString("provider", "vk").trim().lowercase()
-        require(provider in providers) { "ToTS: неизвестный провайдер" }
+        require(provider in providers) { UiText.get(R.string.ui_tots_neizvestnyy_provayder) }
         val providerData = cfg.optJSONObject("provider_data")
-            ?: error("ToTS: данные провайдеров должны быть JSON-объектом")
-        require(providerData.has(provider)) { "ToTS: провайдер $provider не настроен в данных провайдеров" }
+            ?: error(UiText.get(R.string.ui_tots_dannye_provayderov_dolzhny_byt_json_obektom))
+        require(providerData.has(provider)) { UiText.get(R.string.ui_tots_provayder_ne_nastroen_v_dannyh_provayderov, provider) }
         val mtu = profile.mtu.coerceIn(576, 1400)
         val canonical = JSONObject()
             .put("version", 1)
@@ -112,7 +114,7 @@ object TotsRunner {
         }
         if (weightsText.isNotEmpty()) {
             val parsed = runCatching { JSONObject(weightsText) }.getOrNull()
-            require(parsed != null && parsed.length() > 0) { "ToTS: неверный JSON процентов потоков" }
+            require(parsed != null && parsed.length() > 0) { UiText.get(R.string.ui_tots_nevernyy_json_protsentov_potokov) }
             args += listOf("--workers_percent", parsed.toString())
         }
         val egress = wrapper.optString("egress_interface").trim()
@@ -163,16 +165,16 @@ object TotsRunner {
     ): Result<TotsSession> = runCatching {
         stop()
         val binary = NativeCarrierRegistry.executable(context, CarrierKind.TOTS)
-            ?: error("ToTS: библиотека libtots.so не найдена")
+            ?: error(UiText.get(R.string.ui_tots_biblioteka_libtots_so_ne_naydena))
         val baseDir = File(context.noBackupFilesDir, "tots")
         val launch = launchConfig(profile, baseDir)
-        require(baseDir.mkdirs() || baseDir.isDirectory) { "ToTS: не удалось создать каталог" }
+        require(baseDir.mkdirs() || baseDir.isDirectory) { UiText.get(R.string.ui_tots_ne_udalos_sozdat_katalog) }
         val sessionDir = File(baseDir, "session-${System.currentTimeMillis()}")
-        require(sessionDir.mkdirs() || sessionDir.isDirectory) { "ToTS: не удалось создать сеанс" }
+        require(sessionDir.mkdirs() || sessionDir.isDirectory) { UiText.get(R.string.ui_tots_ne_udalos_sozdat_seans) }
         val socketName = "framecraft-tots-" + UUID.randomUUID().toString().replace("-", "").take(16)
         val server = runCatching { LocalServerSocket(socketName) }.getOrElse {
             sessionDir.deleteRecursively()
-            throw IllegalStateException("ToTS: не удалось открыть сокет передачи TUN: ${it.message}")
+            throw IllegalStateException(UiText.get(R.string.ui_tots_ne_udalos_otkryt_soket_peredachi_tun, it.message))
         }
         val command = listOf(binary.absolutePath) + launch.args + listOf("--tun-fd-socket", socketName)
         val builder = ProcessBuilder(command)
@@ -186,7 +188,7 @@ object TotsRunner {
         } catch (error: Throwable) {
             runCatching { server.close() }
             sessionDir.deleteRecursively()
-            throw IllegalStateException("ToTS: не удалось запустить ядро: ${error.message}")
+            throw IllegalStateException(UiText.get(R.string.ui_tots_ne_udalos_zapustit_yadro, error.message))
         }
         val lastError = AtomicReference("")
         val ready = CountDownLatch(1)
@@ -204,14 +206,14 @@ object TotsRunner {
                 server.accept().use { socket ->
                     val uid = runCatching { socket.peerCredentials.uid }.getOrNull()
                     if (uid != null && uid != android.os.Process.myUid()) {
-                        throw SecurityException("ToTS: неожиданный владелец сокета TUN")
+                        throw SecurityException(UiText.get(R.string.ui_tots_neozhidannyy_vladelets_soketa_tun))
                     }
                     socket.setFileDescriptorsForSend(arrayOf(tun.fileDescriptor))
                     socket.outputStream.write(1)
                     socket.outputStream.flush()
                 }
             } catch (error: Throwable) {
-                handoffError.set(error.message ?: "ошибка передачи TUN")
+                handoffError.set(error.message ?: UiText.get(R.string.ui_oshibka_peredachi_tun))
             } finally {
                 handoffDone.countDown()
             }
@@ -236,7 +238,7 @@ object TotsRunner {
                 runCatching { server.close() }
                 val code = runCatching { process.exitValue() }.getOrDefault(-1)
                 if (code != 0 || !ready.await(0, TimeUnit.MILLISECONDS)) {
-                    finishFailure(if (tail.isNotBlank()) tail else "ToTS завершился с кодом $code")
+                    finishFailure(if (tail.isNotBlank()) tail else UiText.get(R.string.ui_tots_zavershilsya_s_kodom, code))
                 }
                 ready.countDown()
             }
@@ -246,14 +248,14 @@ object TotsRunner {
         }
         try {
             if (!handoffDone.await(15, TimeUnit.SECONDS)) {
-                throw IllegalStateException("ToTS: ядро не запросило TUN вовремя")
+                throw IllegalStateException(UiText.get(R.string.ui_tots_yadro_ne_zaprosilo_tun_vovremya))
             }
             handoffError.get()?.let { throw IllegalStateException("ToTS: $it") }
             if (!ready.await(45, TimeUnit.SECONDS)) {
-                throw IllegalStateException("ToTS: туннель не подтвердил готовность")
+                throw IllegalStateException(UiText.get(R.string.ui_tots_kanal_ne_podtverdil_gotovnost))
             }
             failed.get()?.let { throw IllegalStateException("ToTS: $it") }
-            if (!process.isAlive) throw IllegalStateException("ToTS: процесс завершился")
+            if (!process.isAlive) throw IllegalStateException(UiText.get(R.string.ui_tots_protsess_zavershilsya))
             val session = TotsSession(process, server, sessionDir, lastError)
             active = session
             session

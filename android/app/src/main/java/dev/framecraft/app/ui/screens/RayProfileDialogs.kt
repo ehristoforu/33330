@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,30 +33,30 @@ internal fun RaySubscriptionDialog(
     var name by remember { mutableStateOf("") }
     var group by remember { mutableStateOf(RayConfig.GROUP_AUTO) }
     val groups = listOf(
-        RayConfig.GROUP_AUTO to "Авто",
+        RayConfig.GROUP_AUTO to UiText.get(R.string.ui_avto),
         RayConfig.GROUP_WIFI to "Wi-Fi",
         RayConfig.GROUP_LTE to "LTE",
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Новая подписка", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_novaya_podpiska), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("URL подписки (https://…)") },
+                    label = { Text(UiText.get(R.string.ui_url_podpiski_https)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Название (необязательно)") },
+                    label = { Text(UiText.get(R.string.ui_nazvanie_neobyazatelno)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Группа", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(UiText.get(R.string.ui_gruppa_99d990), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     groups.forEach { (key, title) ->
                         ProtocolChip(
@@ -74,9 +76,9 @@ internal fun RaySubscriptionDialog(
                     onAdd(url, name, group)
                     onDismiss()
                 },
-            ) { Text("Добавить") }
+            ) { Text(UiText.get(R.string.ui_dobavit)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }
 
@@ -88,19 +90,19 @@ internal fun RayKeyDialog(
     var raw by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Новый ключ", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_novyy_klyuch), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = raw,
                     onValueChange = { raw = it },
-                    label = { Text("vless://, vmess://, trojan://, ss://, hy2:// и др.") },
+                    label = { Text(UiText.get(R.string.ui_vless_vmess_trojan_ss_hy2_i_dr)) },
                     minLines = 4,
                     maxLines = 8,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    "Можно вставить несколько ссылок или JSON-подписку.",
+                    UiText.get(R.string.ui_mozhno_vstavit_neskolko_ssylok_ili_json_podpisku),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -113,9 +115,9 @@ internal fun RayKeyDialog(
                     onAdd(raw)
                     onDismiss()
                 },
-            ) { Text("Добавить") }
+            ) { Text(UiText.get(R.string.ui_dobavit)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }
 
@@ -129,30 +131,30 @@ internal fun RaySubscriptionEditDialog(
     var group by remember(sub.id) { mutableStateOf(RayConfig.normalizeSubscriptionGroup(sub.group)) }
     var interval by remember(sub.id) { mutableStateOf(sub.intervalHours.toString()) }
     val groups = listOf(
-        RayConfig.GROUP_AUTO to "Авто",
+        RayConfig.GROUP_AUTO to UiText.get(R.string.ui_avto),
         RayConfig.GROUP_WIFI to "Wi-Fi",
         RayConfig.GROUP_LTE to "LTE",
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Настройки подписки", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_nastroyki_podpiski), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Название") },
+                    label = { Text(UiText.get(R.string.ui_nazvanie)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = interval,
                     onValueChange = { interval = it.filter { ch -> ch.isDigit() }.take(3) },
-                    label = { Text("Интервал обновления, ч (1–168)") },
+                    label = { Text(UiText.get(R.string.ui_interval_obnovleniya_ch_1_168)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Группа", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(UiText.get(R.string.ui_gruppa_99d990), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     groups.forEach { (key, title) ->
                         ProtocolChip(
@@ -178,8 +180,8 @@ internal fun RaySubscriptionEditDialog(
                     onSave(name, group, hours)
                     onDismiss()
                 },
-            ) { Text("Сохранить") }
+            ) { Text(UiText.get(R.string.ui_sohranit)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -93,12 +95,12 @@ internal fun ServerClientsScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AppBackHeader(title = "Клиенты · ${DeployKinds.title(host.kind)}", onBack = onBack) {
+        AppBackHeader(title = UiText.get(R.string.ui_klienty, DeployKinds.title(host.kind)), onBack = onBack) {
             if (available) IconButton(onClick = { vm.refreshServerClients(host) }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Обновить")
+                Icon(Icons.Filled.Refresh, contentDescription = UiText.get(R.string.ui_obnovit))
             }
             if (canAdd) IconButton(onClick = { addOpen = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Добавить", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.Add, contentDescription = UiText.get(R.string.ui_dobavit), tint = MaterialTheme.colorScheme.primary)
             }
         }
         if (switchable.size > 1) {
@@ -125,34 +127,34 @@ internal fun ServerClientsScreen(
         if (busy) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp)) }
         if (!error.isNullOrBlank()) {
             AppSectionCard(contentPadding = PaddingValues(12.dp)) {
-                Text("Ошибка: $error", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(UiText.get(R.string.ui_oshibka_523167, error), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         }
         if (panel != null) {
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(panel.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Text(panel.url, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                if (panel.login.isNotBlank()) Text("Логин: ${panel.login}", style = MaterialTheme.typography.bodySmall)
-                if (panel.password.isNotBlank()) Text("Пароль / токен: ${panel.password.take(28)}${if (panel.password.length > 28) "…" else ""}", style = MaterialTheme.typography.bodySmall)
+                if (panel.login.isNotBlank()) Text(UiText.get(R.string.ui_login_04b3f2, panel.login), style = MaterialTheme.typography.bodySmall)
+                if (panel.password.isNotBlank()) Text(UiText.get(R.string.ui_parol_token, panel.password.take(28), if (panel.password.length > 28) "…" else ""), style = MaterialTheme.typography.bodySmall)
                 if (panel.notes.isNotBlank()) Text(panel.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    AppSecondaryButton("Копировать URL", { copyText(ctx, panel.url, "URL скопирован") }, Modifier.weight(1f))
-                    if (panel.password.isNotBlank()) AppSecondaryButton("Копировать пароль", { copyText(ctx, panel.password, "Скопировано") }, Modifier.weight(1f))
+                    AppSecondaryButton(UiText.get(R.string.ui_kopirovat_url), { copyText(ctx, panel.url, UiText.get(R.string.ui_url_skopirovan)) }, Modifier.weight(1f))
+                    if (panel.password.isNotBlank()) AppSecondaryButton(UiText.get(R.string.ui_kopirovat_parol), { copyText(ctx, panel.password, UiText.get(R.string.ui_skopirovano)) }, Modifier.weight(1f))
                 }
             }
         }
         if (host.kind == DeployKinds.CSQTT) {
             AppSectionCard {
-                Text("CSQTT управляется через веб-панель", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(UiText.get(R.string.ui_csqtt_upravlyaetsya_cherez_veb_panel), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else if (!available) {
             AppSectionCard {
-                Text("Сначала установите сервер, чтобы управлять клиентами", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(UiText.get(R.string.ui_snachala_ustanovite_server_chtoby_upravlyat_klie), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else if (clients.isEmpty() && !busy) {
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Клиентов пока нет", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                if (canAdd) AppPrimaryButton("Добавить клиента", { addOpen = true }, icon = Icons.Filled.Add, modifier = Modifier.fillMaxWidth())
+                Text(UiText.get(R.string.ui_klientov_poka_net), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                if (canAdd) AppPrimaryButton(UiText.get(R.string.ui_dobavit_klienta), { addOpen = true }, icon = Icons.Filled.Add, modifier = Modifier.fillMaxWidth())
             }
         } else if (clients.isNotEmpty()) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -168,13 +170,13 @@ internal fun ServerClientsScreen(
                                 Text(c.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (c.detail.isNotBlank()) Text(c.detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                            if (c.disabled) Text("выкл", style = MaterialTheme.typography.labelSmall, color = colors.error)
+                            if (c.disabled) Text(UiText.get(R.string.ui_vykl), style = MaterialTheme.typography.labelSmall, color = colors.error)
                         }
                         val meta = buildList {
                             if (c.expiresAt > 0) add(expiryLabel(c.expiresAt))
                             if (c.upBytes > 0 || c.downBytes > 0) add("↑${formatBytes(c.upBytes)} ↓${formatBytes(c.downBytes)}")
-                            if (c.devices > 0) add("устройств: ${c.devices}")
-                            if (c.maxDevices > 0) add("лимит: ${c.maxDevices}")
+                            if (c.devices > 0) add(UiText.get(R.string.ui_ustroystv, c.devices))
+                            if (c.maxDevices > 0) add(UiText.get(R.string.ui_limit_346946, c.maxDevices))
                         }.joinToString(" · ")
                         if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
@@ -211,38 +213,38 @@ internal fun ServerClientsScreen(
             },
             onDelete = { details = null; removing = c },
             onUnbind = { confirmUnbind = c },
-            onCopy = { text -> copyText(ctx, text, "Скопировано") },
+            onCopy = { text -> copyText(ctx, text, UiText.get(R.string.ui_skopirovano)) },
         )
     }
     removing?.let { c ->
         AlertDialog(
             onDismissRequest = { removing = null },
-            title = { Text("Удалить клиента?") },
-            text = { Text("«${c.title}» перестанет подключаться к серверу.") },
-            confirmButton = { TextButton(onClick = { removing = null; vm.deleteServerClient(host, c) }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Отмена") } },
+            title = { Text(UiText.get(R.string.ui_udalit_klienta)) },
+            text = { Text(UiText.get(R.string.ui_perestanet_podklyuchatsya_k_serveru, c.title)) },
+            confirmButton = { TextButton(onClick = { removing = null; vm.deleteServerClient(host, c) }) { Text(UiText.get(R.string.ui_udalit), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(UiText.get(R.string.ui_otmena)) } },
         )
     }
     confirmUnbind?.let { c ->
         AlertDialog(
             onDismissRequest = { confirmUnbind = null },
-            title = { Text("Отвязать устройства?") },
-            text = { Text("Устройство клиента «${c.title}» будет отвязано от сервера.") },
+            title = { Text(UiText.get(R.string.ui_otvyazat_ustroystva)) },
+            text = { Text(UiText.get(R.string.ui_ustroystvo_klienta_budet_otvyazano_ot_servera, c.title)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmUnbind = null
                     val device = c.detail.split(",").firstOrNull()?.trim().orEmpty()
                     vm.unbindServerClient(host, c, device)
-                }) { Text("Отвязать", color = MaterialTheme.colorScheme.error) }
+                }) { Text(UiText.get(R.string.ui_otvyazat), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmUnbind = null }) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = { confirmUnbind = null }) { Text(UiText.get(R.string.ui_otmena)) } },
         )
     }
     qrPayload?.let { payload ->
         QrCodeDialog(
-            title = "Ссылка клиента",
+            title = UiText.get(R.string.ui_ssylka_klienta),
             payload = payload,
-            onCopy = { copyText(ctx, payload, "Ссылка скопирована") },
+            onCopy = { copyText(ctx, payload, UiText.get(R.string.ui_ssylka_skopirovana)) },
             onDismiss = { qrPayload = null },
         )
     }
@@ -265,42 +267,42 @@ private fun ClientFormDialog(
     val isOpenFlux = kind == DeployKinds.OPENFLUX || kind == DeployKinds.OPENFLUX_KEY
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Новый клиент" else "Изменить клиента") },
+        title = { Text(if (initial == null) UiText.get(R.string.ui_novyy_klient) else UiText.get(R.string.ui_izmenit_klienta)) },
         text = {
             Column(modifier = Modifier.fillMaxWidth().heightIn(max = 470.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(label, { label = it }, label = { Text(if (kind == DeployKinds.FREETURN) "Имя клиента" else "Имя / метка") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(label, { label = it }, label = { Text(if (kind == DeployKinds.FREETURN) UiText.get(R.string.ui_imya_klienta) else UiText.get(R.string.ui_imya_metka)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (isOpenFlux) {
-                    OutlinedTextField(docUrl, { docUrl = it.trim() }, label = { Text("Ссылка на документ (doc_url)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = initial == null)
+                    OutlinedTextField(docUrl, { docUrl = it.trim() }, label = { Text(UiText.get(R.string.ui_ssylka_na_dokument_doc_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = initial == null)
                 }
                 if (kind == DeployKinds.QWDTT || kind == DeployKinds.WDTT_PLUS) {
-                    OutlinedTextField(hashes, { hashes = it }, label = { Text("VK hashes (через запятую)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(hashes, { hashes = it }, label = { Text(UiText.get(R.string.ui_vk_hashes_cherez_zapyatuyu)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 if (!isOpenFlux && kind != DeployKinds.FREETURN) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(days, { days = it.filter(Char::isDigit) }, label = { Text(if (initial == null) "Дней" else "Продлить, дней") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(days, { days = it.filter(Char::isDigit) }, label = { Text(if (initial == null) UiText.get(R.string.ui_dney) else UiText.get(R.string.ui_prodlit_dney)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                         if (kind != DeployKinds.WDTT_PLUS) {
-                            OutlinedTextField(maxDevices, { maxDevices = it.filter(Char::isDigit) }, label = { Text("Устройств") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(maxDevices, { maxDevices = it.filter(Char::isDigit) }, label = { Text(UiText.get(R.string.ui_ustroystv_b5f91d)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                         }
                     }
                 }
                 if (kind == DeployKinds.WDTT_PLUS) {
-                    OutlinedTextField(password, { password = it }, label = { Text(if (initial == null) "Пароль (необязательно)" else "Новый пароль (необязательно)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(password, { password = it }, label = { Text(if (initial == null) UiText.get(R.string.ui_parol_neobyazatelno) else UiText.get(R.string.ui_novyy_parol_neobyazatelno)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 onSubmit(
-                    label.trim().ifBlank { if (kind == DeployKinds.FREETURN) "client" else "Клиент" },
+                    label.trim().ifBlank { if (kind == DeployKinds.FREETURN) "client" else UiText.get(R.string.ui_klient) },
                     hashes.trim(),
                     days.toIntOrNull()?.coerceAtLeast(0) ?: 0,
                     maxDevices.toIntOrNull()?.coerceAtLeast(0) ?: 0,
                     password.trim(),
                     docUrl.trim(),
                 )
-            }) { Text(if (initial == null) "Создать" else "Сохранить") }
+            }) { Text(if (initial == null) UiText.get(R.string.ui_sozdat) else UiText.get(R.string.ui_sohranit)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }
 
@@ -324,7 +326,7 @@ private fun ClientDetailsDialog(
             Column(modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (client.password.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(client.password, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { onCopy(client.password) }) { Icon(Icons.Filled.ContentCopy, contentDescription = "Копировать", modifier = Modifier.size(18.dp)) }
+                    IconButton(onClick = { onCopy(client.password) }) { Icon(Icons.Filled.ContentCopy, contentDescription = UiText.get(R.string.ui_kopirovat), modifier = Modifier.size(18.dp)) }
                 }
                 if (client.hashes.isNotBlank()) {
                     Text("Hashes: ${client.hashes}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -333,21 +335,21 @@ private fun ClientDetailsDialog(
                     Text(client.detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 if (client.expiresAt > 0) Text(expiryLabel(client.expiresAt), style = MaterialTheme.typography.bodySmall)
-                Text("Трафик: ↑${formatBytes(client.upBytes)} ↓${formatBytes(client.downBytes)}", style = MaterialTheme.typography.bodySmall)
-                if (client.disabled) Text("Отключён", style = MaterialTheme.typography.bodySmall, color = colors.error)
+                Text(UiText.get(R.string.ui_trafik_ae9b56, formatBytes(client.upBytes), formatBytes(client.downBytes)), style = MaterialTheme.typography.bodySmall)
+                if (client.disabled) Text(UiText.get(R.string.ui_otklyuchen_3bf714), style = MaterialTheme.typography.bodySmall, color = colors.error)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    AppPrimaryButton("Ссылка и QR", onLink, icon = Icons.Filled.QrCode2, modifier = Modifier.weight(1f))
-                    AppSecondaryButton("Изменить", onEdit, icon = Icons.Filled.Edit, modifier = Modifier.weight(1f))
+                    AppPrimaryButton(UiText.get(R.string.ui_ssylka_i_qr), onLink, icon = Icons.Filled.QrCode2, modifier = Modifier.weight(1f))
+                    AppSecondaryButton(UiText.get(R.string.ui_izmenit), onEdit, icon = Icons.Filled.Edit, modifier = Modifier.weight(1f))
                 }
                 if (host.kind in setOf(DeployKinds.QWDTT, DeployKinds.WDTT_PLUS, DeployKinds.OPENFLUX, DeployKinds.OPENFLUX_KEY)) {
-                    AppSecondaryButton(if (client.disabled) "Включить" else "Отключить", onToggle, modifier = Modifier.fillMaxWidth())
+                    AppSecondaryButton(if (client.disabled) UiText.get(R.string.ui_vklyuchit) else UiText.get(R.string.ui_otklyuchit), onToggle, modifier = Modifier.fillMaxWidth())
                 }
                 if (host.kind in setOf(DeployKinds.QWDTT, DeployKinds.MRTT, DeployKinds.WDTT_PLUS) && client.detail.isNotBlank()) {
-                    AppSecondaryButton("Отвязать устройства", onUnbind, modifier = Modifier.fillMaxWidth())
+                    AppSecondaryButton(UiText.get(R.string.ui_otvyazat_ustroystva_9fa174), onUnbind, modifier = Modifier.fillMaxWidth())
                 }
-                AppSecondaryButton("Удалить клиента", onDelete, icon = Icons.Filled.Delete, toneError = true, modifier = Modifier.fillMaxWidth())
+                AppSecondaryButton(UiText.get(R.string.ui_udalit_klienta_a7ffda), onDelete, icon = Icons.Filled.Delete, toneError = true, modifier = Modifier.fillMaxWidth())
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) } },
     )
 }

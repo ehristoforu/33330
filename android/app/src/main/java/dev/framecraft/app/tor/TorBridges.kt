@@ -1,4 +1,6 @@
 package dev.framecraft.app.tor
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.AppConfig
@@ -193,18 +195,18 @@ object TorBridges {
 
     fun sourceLabel(source: String): String {
         val parts = source.lowercase().split('+').map { it.trim() }.filter { it.isNotEmpty() }
-        if (parts.isEmpty()) return "авто"
+        if (parts.isEmpty()) return UiText.get(R.string.ui_avto_d3ce1b)
         val labels = LinkedHashSet<String>()
         for (part in parts) {
             labels += when (part) {
                 "moat", "defaults" -> "Moat"
-                "repo", "igareck", "scriptzteam" -> "РЕПО"
-                "custom" -> "свои"
-                "page" -> "сайт"
-                "webview" -> "браузер"
-                "auto" -> "авто"
-                "fallback" -> "резерв"
-                "builtin" -> "встроенные"
+                "repo", "igareck", "scriptzteam" -> UiText.get(R.string.ui_repo)
+                "custom" -> UiText.get(R.string.ui_svoi)
+                "page" -> UiText.get(R.string.ui_sayt)
+                "webview" -> UiText.get(R.string.ui_brauzer_2939d0)
+                "auto" -> UiText.get(R.string.ui_avto_d3ce1b)
+                "fallback" -> UiText.get(R.string.ui_rezerv_2215bd)
+                "builtin" -> UiText.get(R.string.ui_vstroennye)
                 else -> part
             }
         }
@@ -258,7 +260,7 @@ object TorBridges {
                 }
             }
             val lines = organize(merged)
-            if (lines.isEmpty()) throw IllegalStateException("источники мостов не ответили")
+            if (lines.isEmpty()) throw IllegalStateException(UiText.get(R.string.ui_istochniki_mostov_ne_otvetili))
             AutoFetch(lines, origins.joinToString("+"))
         } finally {
             pool.shutdownNow()
@@ -286,12 +288,12 @@ object TorBridges {
                     val listener = autoCacheListener
                     if (listener != null) listener(saved) else FrameCraftStore(app).saveAutoCache(saved)
                     CoreController.log(
-                        "[tor] авто: найдено ${fetched.bridges.size} мостов (${sourceLabel(fetched.source)})",
+                        UiText.get(R.string.ui_tor_avto_naydeno_mostov, fetched.bridges.size, sourceLabel(fetched.source)),
                     )
                 }
                 res.onFailure { e ->
                     if (cache.bridges.isEmpty()) {
-                        CoreController.log("[tor] авто: фоновая загрузка мостов не удалась: ${e.message ?: "ошибка"}")
+                        CoreController.log(UiText.get(R.string.ui_tor_avto_fonovaya_zagruzka_mostov_ne_udalas, e.message ?: UiText.get(R.string.ui_oshibka_de6012)))
                     }
                 }
             } finally {

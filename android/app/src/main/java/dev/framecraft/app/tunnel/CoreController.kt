@@ -1,4 +1,6 @@
 package dev.framecraft.app.tunnel
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.provider.Settings
@@ -26,21 +28,21 @@ data class PipelineStatus(
 enum class LogSeverity { INFO, OK, WARN, ERROR }
 
 enum class LogCategory(val title: String) {
-    CONNECTION("Соединение"),
-    NETWORK("Сеть"),
+    CONNECTION(UiText.get(R.string.ui_soedinenie)),
+    NETWORK(UiText.get(R.string.ui_set)),
     CARRIER("Carrier"),
     DNS("DNS"),
     TOR("Tor"),
     BASE("Base"),
     AETHER("Aether"),
     XRAY("Ray"),
-    TGPROXY("TG-сервис"),
-    SCAN("Сканер"),
-    SPEED("Скорость"),
-    ROUTING("Маршрутизация"),
-    PROBE("Проба"),
-    CORE("Ядро"),
-    SYSTEM("Общее"),
+    TGPROXY(UiText.get(R.string.ui_tg_servis)),
+    SCAN(UiText.get(R.string.ui_skaner)),
+    SPEED(UiText.get(R.string.ui_skorost)),
+    ROUTING(UiText.get(R.string.ui_marshrutizatsiya)),
+    PROBE(UiText.get(R.string.ui_proba)),
+    CORE(UiText.get(R.string.ui_yadro)),
+    SYSTEM(UiText.get(R.string.ui_obschee)),
 }
 
 data class LogEntry(
@@ -190,7 +192,7 @@ object CoreController {
             error = "",
             connectedSinceMs = _state.value.connectedSinceMs.takeIf { it > 0 } ?: System.currentTimeMillis(),
         )
-        log("[OK] TUN поднят · $ip")
+        log(UiText.get(R.string.ui_ok_tun_podnyat, ip))
     }
 
     fun log(raw: String) {
@@ -246,16 +248,16 @@ object CoreController {
         val lower = s.lowercase()
         return when {
             s.startsWith("ERR|") || s.startsWith("[ERR]") || s.contains("FATAL") ||
-                s.contains("DENIED:") || lower.contains("ошибка") || lower.contains("error") ||
-                lower.contains("failed") || lower.contains("отклонен") || lower.contains("отклонён") ||
-                lower.contains("не удалось") || lower.contains("не запустился") -> LogSeverity.ERROR
+                s.contains("DENIED:") || lower.contains(UiText.get(R.string.ui_oshibka_de6012)) || lower.contains("error") ||
+                lower.contains("failed") || lower.contains(UiText.get(R.string.ui_otklonen)) || lower.contains(UiText.get(R.string.ui_otklonen_d70625)) ||
+                lower.contains(UiText.get(R.string.ui_ne_udalos)) || lower.contains(UiText.get(R.string.ui_ne_zapustilsya)) -> LogSeverity.ERROR
             s.startsWith("CONF|") || s.startsWith("[OK]") || s.startsWith("WGCONF|") ||
-                s.contains("connected ip=") || lower.contains("готов") || lower.contains("ready") ||
-                lower.contains("подключен") || lower.contains("подключён") || lower.contains("успешно") ||
-                lower.contains("запущен") -> LogSeverity.OK
+                s.contains("connected ip=") || lower.contains(UiText.get(R.string.ui_gotov)) || lower.contains("ready") ||
+                lower.contains(UiText.get(R.string.ui_podklyuchen_0e62f5)) || lower.contains(UiText.get(R.string.ui_podklyuchen_a34455)) || lower.contains(UiText.get(R.string.ui_uspeshno)) ||
+                lower.contains(UiText.get(R.string.ui_zapuschen_6f442f)) -> LogSeverity.OK
             s.contains("WARN", ignoreCase = true) || lower.contains("timeout") ||
-                lower.contains("таймаут") || lower.contains("переподключ") || lower.contains("retry") ||
-                lower.contains("не отвечает") || lower.contains("предупрежд") -> LogSeverity.WARN
+                lower.contains(UiText.get(R.string.ui_taymaut)) || lower.contains(UiText.get(R.string.ui_perepodklyuch)) || lower.contains("retry") ||
+                lower.contains(UiText.get(R.string.ui_ne_otvechaet)) || lower.contains(UiText.get(R.string.ui_preduprezhd)) -> LogSeverity.WARN
             else -> LogSeverity.INFO
         }
     }
@@ -271,7 +273,7 @@ object CoreController {
         )
         return when {
             tag == "probe" || trimmed.startsWith("PROBE|") -> LogCategory.PROBE
-            tag == "dns" || tag in dnsTags || lower.contains("dns-профил") -> LogCategory.DNS
+            tag == "dns" || tag in dnsTags || lower.contains(UiText.get(R.string.ui_dns_profil)) -> LogCategory.DNS
             tag == "tor" || lower.startsWith("[err] tor") -> LogCategory.TOR
             tag == "base" || tag == "mode" || lower.startsWith("[err] base") || lower.startsWith("[err] mode") -> LogCategory.BASE
             tag == "aether" || lower.startsWith("[err] aether") -> LogCategory.AETHER
@@ -385,7 +387,7 @@ object CoreController {
 
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libframecraft.so")
         if (!bin.exists()) {
-            val err = "Бинарник ядра libframecraft.so не найден"
+            val err = UiText.get(R.string.ui_binarnik_yadra_libframecraft_so_ne_nayden)
             _lastFatalError.value = err
             _pipeline.value = _pipeline.value.copy(provider = PipelineStepState.ERROR)
             _state.value = CoreState(error = err)
@@ -405,10 +407,10 @@ object CoreController {
         if (p.vkAccessToken.isNotBlank()) pb.environment()["FRAMECRAFT_VK_TOKEN"] = p.vkAccessToken
         if (p.maxToken.isNotBlank()) pb.environment()["FRAMECRAFT_MAX_TOKEN"] = p.maxToken
 
-        log("[INFO] Запуск ядра: ${p.carrier}/${p.provider} -> ${p.server.host}:${peerPort(p)}${if (p.mode == "wg") " [wg]" else ""}")
+        log(UiText.get(R.string.ui_info_zapusk_yadra, p.carrier, p.provider, p.server.host, peerPort(p), if (p.mode == "wg") " [wg]" else ""))
 
         val proc = runCatching { pb.start() }.getOrElse {
-            val err = "Не удалось запустить ядро: ${it.message}"
+            val err = UiText.get(R.string.ui_ne_udalos_zapustit_yadro, it.message)
             _lastFatalError.value = err
             _pipeline.value = _pipeline.value.copy(provider = PipelineStepState.ERROR)
             _state.value = CoreState(error = err)
@@ -493,7 +495,7 @@ object CoreController {
             } catch (_: Exception) {
             }
             if (!stopped.get()) {
-                val errMsg = _state.value.error.ifBlank { "Ядро завершило работу" }
+                val errMsg = _state.value.error.ifBlank { UiText.get(R.string.ui_yadro_zavershilo_rabotu) }
                 _lastFatalError.value = errMsg
                 _pipeline.value = markPipelineFailure(_pipeline.value)
                 _state.value = _state.value.copy(
@@ -550,12 +552,12 @@ object CoreController {
             _diag.value = DiagResult(
                 running = false,
                 ok = false,
-                summary = "libframecraft.so не найден",
-                steps = listOf(DiagStep("Ядро", false, 0, "Отсутствует libframecraft.so")),
+                summary = UiText.get(R.string.ui_libframecraft_so_ne_nayden),
+                steps = listOf(DiagStep(UiText.get(R.string.ui_yadro), false, 0, UiText.get(R.string.ui_otsutstvuet_libframecraft_so))),
             )
             return
         }
-        _diag.value = DiagResult(running = true, summary = "Проверка соединения…")
+        _diag.value = DiagResult(running = true, summary = UiText.get(R.string.ui_proverka_soedineniya))
         Thread {
             val steps = mutableListOf<DiagStep>()
             var allOk = false
@@ -587,14 +589,14 @@ object CoreController {
                         val detail = parts.getOrNull(4).orEmpty()
                         when (stage) {
                             "carrier", "auth" -> {
-                                val title = if (stage == "carrier") "Провайдер и канал (${p.carrier}/${p.provider})" else "Авторизация на сервере"
+                                val title = if (stage == "carrier") UiText.get(R.string.ui_provayder_i_kanal, p.carrier, p.provider) else UiText.get(R.string.ui_avtorizatsiya_na_servere)
                                 val ok = status == "OK"
                                 steps.add(DiagStep(title, ok, ms, detail))
                                 _diag.value = DiagResult(running = true, steps = steps.toList())
                             }
                             "done" -> {
                                 allOk = status == "OK"
-                                summary = if (allOk) "Соединение полностью работоспособно (${ms} мс)" else detail
+                                summary = if (allOk) UiText.get(R.string.ui_soedinenie_polnostyu_rabotosposobno_ms, ms) else detail
                             }
                         }
                     } else if (line.startsWith("ERR|")) {
@@ -603,11 +605,11 @@ object CoreController {
                 }
                 val code = proc.waitFor()
                 if (summary.isBlank()) {
-                    summary = if (code == 0) "Диагностика завершена" else "Ошибка диагностики (код $code)"
+                    summary = if (code == 0) UiText.get(R.string.ui_diagnostika_zavershena) else UiText.get(R.string.ui_oshibka_diagnostiki_kod, code)
                 }
                 if (code == 0 && steps.isNotEmpty() && steps.all { it.ok }) allOk = true
             } catch (e: Exception) {
-                summary = e.message ?: "Ошибка запуска диагностики"
+                summary = e.message ?: UiText.get(R.string.ui_oshibka_zapuska_diagnostiki)
             }
             _diag.value = DiagResult(
                 running = false,
@@ -658,7 +660,7 @@ object CoreController {
         val name = sockPath.removePrefix("@")
         repeat(200) {
             if (isCancelled()) {
-                log("[ERR] TUN-fd: модуль остановился")
+                log(UiText.get(R.string.ui_err_tun_fd_modul_ostanovilsya))
                 return false
             }
             var client: android.net.LocalSocket? = null
@@ -673,25 +675,25 @@ object CoreController {
                 client.setFileDescriptorsForSend(arrayOf(fd.fileDescriptor))
                 client.outputStream.write(1)
                 client.outputStream.flush()
-                log("[OK] TUN-fd отдан ядру")
+                log(UiText.get(R.string.ui_ok_tun_fd_otdan_yadru))
                 return true
             } catch (_: Exception) {
                 if (isCancelled()) {
-                    log("[ERR] TUN-fd: модуль остановился")
+                    log(UiText.get(R.string.ui_err_tun_fd_modul_ostanovilsya))
                     return false
                 }
                 try {
                     Thread.sleep(50)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
-                    log("[ERR] TUN-fd прерван")
+                    log(UiText.get(R.string.ui_err_tun_fd_prervan))
                     return false
                 }
             } finally {
                 runCatching { client?.close() }
             }
         }
-        log("[ERR] TUN-fd не доставлен ядру за 10 с")
+        log(UiText.get(R.string.ui_err_tun_fd_ne_dostavlen_yadru_za_10_s))
         return false
     }
 }

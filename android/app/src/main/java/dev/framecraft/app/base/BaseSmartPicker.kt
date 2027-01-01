@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -102,5 +104,5 @@ object BaseSmartPicker {
     fun withStrategy(s: AppSettings, wifi: Boolean, id: String): AppSettings =
         if (wifi) s.copy(baseStrategyWifi = id) else s.copy(baseStrategyMobile = id)
 
-    fun networkLabel(wifi: Boolean): String = if (wifi) "Wi-Fi" else "Мобильная"
+    fun networkLabel(wifi: Boolean): String = if (wifi) "Wi-Fi" else UiText.get(R.string.ui_mobilnaya)
 }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -90,7 +92,7 @@ internal fun MozillaSignInDialog(
             result.onSuccess {
                 answer = ""
                 view = it
-            }.onFailure { error = it.message ?: "не удалось начать вход" }
+            }.onFailure { error = it.message ?: UiText.get(R.string.ui_ne_udalos_nachat_vhod) }
         }
     }
 
@@ -105,7 +107,7 @@ internal fun MozillaSignInDialog(
             result.onSuccess {
                 answer = ""
                 view = it
-            }.onFailure { error = it.message ?: "ответ не принят" }
+            }.onFailure { error = it.message ?: UiText.get(R.string.ui_otvet_ne_prinyat) }
         }
     }
 
@@ -116,7 +118,7 @@ internal fun MozillaSignInDialog(
             cancelActive()
             onDismiss()
         },
-        title = { Text("Вход в аккаунт Guardian", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_vhod_v_akkaunt_guardian), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (current == null) {
@@ -133,14 +135,14 @@ internal fun MozillaSignInDialog(
                         value = password,
                         onValueChange = { password = it.take(256) },
                         enabled = !sending,
-                        label = { Text("Пароль") },
+                        label = { Text(UiText.get(R.string.ui_parol)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "Аккаунт Guardian используется для получения бесплатного ProxyPass и показа квоты.",
+                        UiText.get(R.string.ui_akkaunt_guardian_daet_besplatnyy_proxypass_i_oto),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -148,7 +150,7 @@ internal fun MozillaSignInDialog(
                     Text(stepText(current), style = MaterialTheme.typography.bodyMedium)
                     if (current.passwordAccepted) {
                         Text(
-                            "Пароль принят",
+                            UiText.get(R.string.ui_parol_prinyat),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -164,7 +166,7 @@ internal fun MozillaSignInDialog(
                             )
                         } else {
                             Text(
-                                "Не удалось показать изображение CAPTCHA",
+                                UiText.get(R.string.ui_ne_udalos_pokazat_izobrazhenie_captcha),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
@@ -206,22 +208,22 @@ internal fun MozillaSignInDialog(
         confirmButton = {
             when {
                 current == null -> AppPrimaryButton(
-                    text = if (sending) "Вход…" else "Войти",
+                    text = if (sending) UiText.get(R.string.ui_vhod) else UiText.get(R.string.ui_voyti),
                     onClick = { submitStart() },
                     enabled = !sending && email.isNotBlank() && password.isNotEmpty(),
                 )
                 current.needsInput -> AppPrimaryButton(
-                    text = if (sending) "Отправка…" else "Подтвердить",
+                    text = if (sending) UiText.get(R.string.ui_otpravka) else UiText.get(R.string.ui_podtverdit),
                     onClick = { submitAnswer() },
                     enabled = !sending && answer.isNotBlank(),
                 )
                 current.step == "need_email_link" -> AppPrimaryButton(
-                    text = if (sending) "Проверка…" else "Я подтвердил",
+                    text = if (sending) UiText.get(R.string.ui_proverka) else UiText.get(R.string.ui_ya_podtverdil),
                     onClick = { submitAnswerValue("continue") },
                     enabled = !sending,
                 )
                 current.step == "failed" || current.step == "cancelled" -> AppPrimaryButton(
-                    text = "Повторить",
+                    text = UiText.get(R.string.ui_povtorit),
                     onClick = {
                         view = null
                         answer = ""
@@ -235,52 +237,52 @@ internal fun MozillaSignInDialog(
                 TextButton(onClick = {
                     cancelActive()
                     onDismiss()
-                }) { Text("Отмена") }
+                }) { Text(UiText.get(R.string.ui_otmena)) }
             } else {
-                TextButton(onClick = onDismiss) { Text("Закрыть") }
+                TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) }
             }
         },
     )
 }
 
 private fun stepText(view: MozillaSignIn): String = when (view.step) {
-    "working" -> "Проверка данных и вход…"
-    "need_email_code" -> "Введите код подтверждения из письма"
-    "need_totp" -> "Введите код из приложения-аутентификатора"
-    "need_unblock_code" -> "Введите код разблокировки из письма"
-    "need_captcha" -> "Введите символы с картинки"
-    "need_email_link" -> "Подтвердите вход по ссылке из письма"
-    "done" -> "Аккаунт добавлен"
-    "failed" -> "Не удалось войти"
-    "cancelled" -> "Вход отменён"
-    else -> view.message.ifBlank { "Вход…" }
+    "working" -> UiText.get(R.string.ui_proverka_dannyh_i_vhod)
+    "need_email_code" -> UiText.get(R.string.ui_vvedite_kod_podtverzhdeniya_iz_pisma)
+    "need_totp" -> UiText.get(R.string.ui_vvedite_kod_iz_prilozheniya_autentifikatora)
+    "need_unblock_code" -> UiText.get(R.string.ui_vvedite_kod_dostupa_iz_pisma)
+    "need_captcha" -> UiText.get(R.string.ui_vvedite_simvoly_s_kartinki)
+    "need_email_link" -> UiText.get(R.string.ui_podtverdite_vhod_po_ssylke_iz_pisma)
+    "done" -> UiText.get(R.string.ui_akkaunt_dobavlen)
+    "failed" -> UiText.get(R.string.ui_ne_udalos_voyti)
+    "cancelled" -> UiText.get(R.string.ui_vhod_otmenen)
+    else -> view.message.ifBlank { UiText.get(R.string.ui_vhod) }
 }
 
 private fun answerLabel(step: String): String = when (step) {
-    "need_email_code" -> "Код из письма"
-    "need_totp" -> "Код аутентификатора"
-    "need_unblock_code" -> "Код разблокировки"
-    "need_captcha" -> "Символы с картинки"
-    else -> "Ответ"
+    "need_email_code" -> UiText.get(R.string.ui_kod_iz_pisma)
+    "need_totp" -> UiText.get(R.string.ui_kod_autentifikatora)
+    "need_unblock_code" -> UiText.get(R.string.ui_kod_dostupa)
+    "need_captcha" -> UiText.get(R.string.ui_simvoly_s_kartinki)
+    else -> UiText.get(R.string.ui_otvet)
 }
 
 private fun localizedError(view: MozillaSignIn): String? {
     val code = view.errorCode
     if (code.isNotBlank()) {
         return when (code) {
-            "no_account" -> "Аккаунт с таким email не найден"
-            "wrong_password" -> "Неверный пароль"
-            "no_password" -> "Аккаунт использует вход через Google или Apple"
-            "too_many_attempts" -> "Слишком много попыток, повторите позже"
-            "unblock_code_rejected" -> "Код разблокировки не подошёл"
-            "wrong_code" -> "Неверный код из письма"
-            "wrong_totp" -> "Неверный код аутентификатора"
-            "too_many_codes" -> "Слишком много неверных кодов, начните заново"
-            "timed_out" -> "Время ожидания истекло"
-            "network" -> "Нет связи с сервером"
-            "dns" -> "Не удалось разрешить адрес сервера"
-            "blocked" -> "Проверка Fastly отклонила вход"
-            "token_blocked" -> "Финальный запрос токена отклонён"
+            "no_account" -> UiText.get(R.string.ui_akkaunt_s_takim_email_ne_nayden)
+            "wrong_password" -> UiText.get(R.string.ui_nevernyy_parol)
+            "no_password" -> UiText.get(R.string.ui_akkaunt_ispolzuet_vhod_cherez_google_ili_apple)
+            "too_many_attempts" -> UiText.get(R.string.ui_slishkom_mnogo_popytok_povtorite_pozzhe)
+            "unblock_code_rejected" -> UiText.get(R.string.ui_kod_dostupa_ne_podoshel)
+            "wrong_code" -> UiText.get(R.string.ui_nevernyy_kod_iz_pisma)
+            "wrong_totp" -> UiText.get(R.string.ui_nevernyy_kod_autentifikatora)
+            "too_many_codes" -> UiText.get(R.string.ui_slishkom_mnogo_nevernyh_kodov_nachnite_zanovo)
+            "timed_out" -> UiText.get(R.string.ui_vremya_ozhidaniya_isteklo)
+            "network" -> UiText.get(R.string.ui_net_svyazi_s_serverom)
+            "dns" -> UiText.get(R.string.ui_ne_udalos_razreshit_adres_servera)
+            "blocked" -> UiText.get(R.string.ui_proverka_fastly_otklonila_vhod)
+            "token_blocked" -> UiText.get(R.string.ui_finalnyy_zapros_tokena_otklonen)
             else -> view.error.takeIf { it.isNotBlank() }
         }
     }

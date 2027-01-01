@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.res.AssetManager
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +37,7 @@ internal data class LicenseDocument(
 internal object LicenseCatalog {
     private val titles = mapOf(
         "framecraft-LICENSE" to "FrameCraft · PolyForm Noncommercial 1.0.0",
-        "THIRD-PARTY-NOTICES" to "Сторонние компоненты",
+        "THIRD-PARTY-NOTICES" to UiText.get(R.string.ui_storonnie_komponenty),
         "psiphon-LICENSE" to "Psiphon",
         "sstp-LICENSE" to "SSTP",
         "radiance-LICENSE" to "Radiance",
@@ -95,7 +97,7 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = {
             Text(
-                selected?.title ?: "Лицензии открытого ПО",
+                selected?.title ?: UiText.get(R.string.ui_litsenzii_otkrytogo_po),
                 fontWeight = FontWeight.SemiBold,
             )
         },
@@ -104,7 +106,7 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
             if (doc == null) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "Собственный код FrameCraft распространяется по PolyForm Noncommercial 1.0.0. Сторонние компоненты сохраняют свои лицензии.",
+                        UiText.get(R.string.ui_sobstvennyy_kod_framecraft_rasprostranyaetsya_po),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -125,8 +127,8 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
                 SelectionContainer {
                     Text(
                         text = when {
-                            failed -> "Не удалось открыть документ"
-                            content == null -> "Загрузка…"
+                            failed -> UiText.get(R.string.ui_ne_udalos_otkryt_dokument)
+                            content == null -> UiText.get(R.string.ui_zagruzka)
                             else -> content.orEmpty()
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -138,18 +140,18 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
         },
         confirmButton = {
             if (selected == null) {
-                Button(onClick = onDismiss) { Text("Закрыть") }
+                Button(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) }
             } else {
                 TextButton(onClick = {
                     selected = null
                     content = null
                     failed = false
-                }) { Text("Назад") }
+                }) { Text(UiText.get(R.string.ui_nazad)) }
             }
         },
         dismissButton = {
             if (selected != null) {
-                TextButton(onClick = onDismiss) { Text("Закрыть") }
+                TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) }
             }
         },
     )

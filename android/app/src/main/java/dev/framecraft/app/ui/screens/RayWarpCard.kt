@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,7 +44,7 @@ internal fun RayWarpOptions(
     fun scanNow() {
         if (scanning) return
         scanning = true
-        status = "Сканирование точек WARP…"
+        status = UiText.get(R.string.ui_proverka_tochek_warp)
         scope.launch {
             val result: Result<List<WarpScanResult>> = withContext(Dispatchers.IO) {
                 try {
@@ -57,17 +59,17 @@ internal fun RayWarpOptions(
             status = result.fold(
                 onSuccess = { list ->
                     val best = list.firstOrNull()
-                    if (best != null) "Найдено ${list.size} · лучше ${best.endpoint} (${best.avgRttMs} мс)" else "Рабочие точки не найдены"
+                    if (best != null) UiText.get(R.string.ui_naydeno_luchshe_ms, list.size, best.endpoint, best.avgRttMs) else UiText.get(R.string.ui_rabochie_tochki_ne_naydeny)
                 },
-                onFailure = { error -> "Ошибка: ${error.message ?: "сканирование не удалось"}" },
+                onFailure = { error -> UiText.get(R.string.ui_oshibka_523167, error.message ?: UiText.get(R.string.ui_skanirovanie_ne_udalos)) },
             )
         }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Точки WARP", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        Text(UiText.get(R.string.ui_tochki_warp), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         SwitchRow(
-            title = "Фоновый подбор точек",
+            title = UiText.get(R.string.ui_fonovyy_podbor_tochek),
             checked = settings.warpBackgroundScan,
             enabled = enabled,
             onChange = { value ->
@@ -76,7 +78,7 @@ internal fun RayWarpOptions(
             },
         )
         Text(
-            if (stored.isNotEmpty()) "Сохранено точек: ${stored.size} · первая ${stored.first()}" else "Сохранённых точек нет, используются стандартные.",
+            if (stored.isNotEmpty()) UiText.get(R.string.ui_sohraneno_tochek_pervaya, stored.size, stored.first()) else UiText.get(R.string.ui_sohranennyh_tochek_net_ispolzuyutsya_standartnye),
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
@@ -84,7 +86,7 @@ internal fun RayWarpOptions(
             Text(status, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
         AppSecondaryButton(
-            text = if (scanning) "Сканирование…" else "Сканировать сейчас",
+            text = if (scanning) UiText.get(R.string.ui_proverka) else UiText.get(R.string.ui_proverit),
             onClick = { scanNow() },
             enabled = !scanning,
             modifier = Modifier.fillMaxWidth(),

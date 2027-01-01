@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 data class DnsProvider(
     val key: String,
@@ -19,7 +21,7 @@ object DnsCatalog {
         DnsProvider(
             key = "cloudflare",
             label = "Cloudflare",
-            note = "Без фильтрации",
+            note = UiText.get(R.string.ui_bez_filtratsii),
             plain = listOf("1.1.1.1", "1.0.0.1"),
             doh = "https://cloudflare-dns.com/dns-query",
             dohIp = "1.1.1.1",
@@ -29,7 +31,7 @@ object DnsCatalog {
         DnsProvider(
             key = "google",
             label = "Google",
-            note = "Без фильтрации",
+            note = UiText.get(R.string.ui_bez_filtratsii),
             plain = listOf("8.8.8.8", "8.8.4.4"),
             doh = "https://dns.google/dns-query",
             dohIp = "8.8.8.8",
@@ -39,7 +41,7 @@ object DnsCatalog {
         DnsProvider(
             key = "adguard",
             label = "AdGuard",
-            note = "Фильтр рекламы",
+            note = UiText.get(R.string.ui_filtr_reklamy),
             plain = listOf("94.140.14.14", "94.140.15.15"),
             doh = "https://dns.adguard-dns.com/dns-query",
             dohIp = "94.140.14.14",
@@ -49,7 +51,7 @@ object DnsCatalog {
         DnsProvider(
             key = "quad9",
             label = "Quad9",
-            note = "Защита от угроз",
+            note = UiText.get(R.string.ui_zaschita_ot_ugroz),
             plain = listOf("9.9.9.9", "149.112.112.112"),
             doh = "https://dns.quad9.net/dns-query",
             dohIp = "9.9.9.9",
@@ -58,8 +60,8 @@ object DnsCatalog {
         ),
         DnsProvider(
             key = "yandex",
-            label = "Яндекс",
-            note = "Российские сервисы",
+            label = UiText.get(R.string.ui_yandeks),
+            note = UiText.get(R.string.ui_rossiyskie_servisy),
             plain = listOf("77.88.8.8", "77.88.8.1"),
             doh = "https://common.dot.dns.yandex.net/dns-query",
             dohIp = "77.88.8.8",
@@ -69,7 +71,7 @@ object DnsCatalog {
         DnsProvider(
             key = "comss",
             label = "Comss",
-            note = "Глобальные сервисы · AI и обновления",
+            note = UiText.get(R.string.ui_globalnye_servisy_ai_i_obnovleniya),
             plain = listOf("83.220.169.155", "212.109.195.93", "195.133.25.16"),
             doh = "https://dns.comss.one/dns-query",
             dohIp = "91.107.124.176",
@@ -79,7 +81,7 @@ object DnsCatalog {
         DnsProvider(
             key = "webshift",
             label = "WebShift",
-            note = "Глобальные сервисы · SMART DNS",
+            note = UiText.get(R.string.ui_globalnye_servisy_smart_dns),
             plain = listOf("31.31.207.68"),
             doh = "https://d.webshiftvpn.ru/dns-query",
             dohIp = "31.31.207.68",
@@ -89,7 +91,7 @@ object DnsCatalog {
         DnsProvider(
             key = "magicdns",
             label = "MagicDNS",
-            note = "Глобальные сервисы",
+            note = UiText.get(R.string.ui_globalnye_servisy),
             plain = listOf("109.120.177.170", "45.88.163.92"),
             doh = "https://api.magicdns.ru/sync",
             dohIp = "109.120.177.170",
@@ -99,7 +101,7 @@ object DnsCatalog {
         DnsProvider(
             key = "wlrus",
             label = "Wlrus",
-            note = "Глобальные сервисы · Xbox и ТВ",
+            note = UiText.get(R.string.ui_globalnye_servisy_xbox_i_tv),
             plain = listOf("95.85.240.254", "138.124.254.134"),
             doh = "https://dns.wlrus.cfd/dns-query",
             dohIp = "95.85.240.254",
@@ -109,7 +111,7 @@ object DnsCatalog {
         DnsProvider(
             key = "zapret",
             label = "MoeDNS",
-            note = "Глобальные сервисы",
+            note = UiText.get(R.string.ui_globalnye_servisy),
             plain = listOf("83.217.211.149"),
             doh = "https://dns.zapret.moe/dns-query",
             dohIp = "83.217.211.149",
@@ -119,7 +121,7 @@ object DnsCatalog {
         DnsProvider(
             key = "dnsai",
             label = "DNS AI",
-            note = "Глобальные сервисы · AI-домены",
+            note = UiText.get(R.string.ui_globalnye_servisy_ai_domeny),
             plain = listOf("192.144.59.14", "186.246.49.127"),
             doh = "https://dns.dns-ai.ru/dns-query",
             dohIp = "192.144.59.14",
@@ -129,7 +131,7 @@ object DnsCatalog {
         DnsProvider(
             key = "geohide",
             label = "Geohide",
-            note = "Глобальные сервисы · RU",
+            note = UiText.get(R.string.ui_globalnye_servisy_ru),
             plain = listOf("193.233.112.67", "193.233.112.68"),
             doh = "https://geohide.ru/dns-query",
             dohIp = "193.233.112.67",
@@ -139,7 +141,7 @@ object DnsCatalog {
         DnsProvider(
             key = "geodema",
             label = "Geodema",
-            note = "Глобальные сервисы",
+            note = UiText.get(R.string.ui_globalnye_servisy),
             plain = listOf("179.236.130.10", "179.236.130.11"),
             doh = "https://dns.geodema.love/dns-query",
             dohIp = "179.236.130.10",
@@ -149,7 +151,7 @@ object DnsCatalog {
         DnsProvider(
             key = "semqka",
             label = "Semqka",
-            note = "Глобальные сервисы",
+            note = UiText.get(R.string.ui_globalnye_servisy),
             plain = listOf("31.77.59.46"),
             doh = "https://dns.semqka.xyz/dns-query",
             dohIp = "31.77.59.46",
@@ -159,7 +161,7 @@ object DnsCatalog {
         DnsProvider(
             key = "meoww",
             label = "Meoww",
-            note = "Глобальные сервисы · SMART DNS",
+            note = UiText.get(R.string.ui_globalnye_servisy_smart_dns),
             plain = listOf("80.87.195.231"),
             doh = "https://dns.meoww.cfd/dns-query",
             dohIp = "80.87.195.231",
@@ -169,7 +171,7 @@ object DnsCatalog {
         DnsProvider(
             key = "dagami",
             label = "Dagami",
-            note = "Глобальные сервисы",
+            note = UiText.get(R.string.ui_globalnye_servisy),
             plain = listOf("185.149.145.6"),
             doh = "https://dns.dagami.ru/dns-query",
             dohIp = "185.149.145.6",
@@ -179,7 +181,7 @@ object DnsCatalog {
         DnsProvider(
             key = "tamaev",
             label = "Tamaev",
-            note = "Глобальные сервисы",
+            note = UiText.get(R.string.ui_globalnye_servisy),
             plain = listOf("2.26.80.94"),
             doh = "https://tamaev-gifts.xyz/dns-query",
             dohIp = "2.26.80.94",
@@ -189,7 +191,7 @@ object DnsCatalog {
         DnsProvider(
             key = "shecan",
             label = "Shecan",
-            note = "Глобальные сервисы",
+            note = UiText.get(R.string.ui_globalnye_servisy),
             plain = listOf("185.51.200.2", "178.22.122.100"),
             doh = "https://free.shecan.ir/dns-query",
             dohIp = "185.51.200.2",
@@ -199,14 +201,14 @@ object DnsCatalog {
         DnsProvider(
             key = "malw",
             label = "Malw",
-            note = "Фильтр вредоносных сайтов",
+            note = UiText.get(R.string.ui_filtr_vredonosnyh_saytov),
             doh = "https://dns.malw.link/dns-query",
             dotHost = "dns.malw.link",
         ),
         DnsProvider(
             key = "nullsproxy",
             label = "Nulls DNS",
-            note = "Игры Supercell · DoT",
+            note = UiText.get(R.string.ui_igry_supercell_dot),
             dotHost = "dns.nullsproxy.com",
         ),
     )

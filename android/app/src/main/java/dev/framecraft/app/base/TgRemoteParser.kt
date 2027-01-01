@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.data.TgRemoteProxy
 import org.json.JSONObject
@@ -222,13 +224,13 @@ object TgRemoteParser {
     }
 
     fun ageLabel(ms: Long, now: Long = System.currentTimeMillis()): String {
-        if (ms <= 0L) return "ещё не было"
+        if (ms <= 0L) return UiText.get(R.string.ui_esche_ne_bylo)
         val sec = ((now - ms) / 1000).coerceAtLeast(0)
         return when {
-            sec < 60 -> "только что"
-            sec < 3600 -> "${sec / 60} мин назад"
-            sec < 86_400 -> "${sec / 3600} ч назад"
-            else -> "${sec / 86_400} дн назад"
+            sec < 60 -> UiText.get(R.string.ui_tolko_chto)
+            sec < 3600 -> UiText.get(R.string.ui_min_nazad, sec / 60)
+            sec < 86_400 -> UiText.get(R.string.ui_ch_nazad, sec / 3600)
+            else -> UiText.get(R.string.ui_dn_nazad, sec / 86_400)
         }
     }
 }

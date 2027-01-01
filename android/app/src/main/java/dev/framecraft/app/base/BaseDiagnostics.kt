@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import org.json.JSONObject
@@ -97,13 +99,13 @@ object BaseDiagnostics {
     }
 
     fun formatStats(stats: DesyncStats?): String {
-        if (stats == null) return "нет статистики"
+        if (stats == null) return UiText.get(R.string.ui_net_statistiki)
         val top = stats.groups.maxByOrNull { it.calls }
-        val topText = top?.let { " · группа #${it.id}: ${it.calls} выз., ${it.fails} ош." } ?: ""
+        val topText = top?.let { UiText.get(R.string.ui_gruppa_vyz_osh, it.id, it.calls, it.fails) } ?: ""
         val extra = buildList {
-            add("активных TCP=${stats.activeTcp}")
-            add("DoH=${stats.dohQueries}/${stats.dohFails} ош.")
-            add("DNS-резерв=${stats.dnsFallback}")
+            add(UiText.get(R.string.ui_aktivnyh_tcp, stats.activeTcp))
+            add(UiText.get(R.string.ui_doh_osh, stats.dohQueries, stats.dohFails))
+            add(UiText.get(R.string.ui_dns_rezerv, stats.dnsFallback))
             add("YouTube-DNS=${stats.youtubeDns}")
             add("Smart-DNS=${stats.smartSynths}")
             add("AI-dead=${stats.aiProxyDead}")
@@ -112,30 +114,30 @@ object BaseDiagnostics {
             add("QUIC-drop=${stats.quicDropped}")
             add("16KB-stall=${stats.throttled16Kb}")
             add("zero-EOF=${stats.zeroEof}")
-            add("каскад-сбои=${stats.cascadeFails}")
+            add(UiText.get(R.string.ui_kaskad_sboi, stats.cascadeFails))
         }.joinToString(" · ")
         return "TCP=${stats.totalTcp} UDP=${stats.totalUdp} · host-cache ${stats.hostCacheHits}/${stats.hostCacheCount} · autoTTL ${stats.autoTtlHits} · $extra$topText"
     }
 
     fun errorLabel(kind: String): String = when {
-        kind == "timeout" -> "таймаут"
-        kind == "reset" -> "RST/сброс"
-        kind == "tls" -> "TLS-ошибка"
-        kind == "eof" -> "пустой ответ"
+        kind == "timeout" -> UiText.get(R.string.ui_taymaut)
+        kind == "reset" -> UiText.get(R.string.ui_rst_sbros)
+        kind == "tls" -> UiText.get(R.string.ui_tls_oshibka)
+        kind == "eof" -> UiText.get(R.string.ui_pustoy_otvet)
         kind == "dns" -> "DNS"
-        kind == "connect" -> "нет соединения"
-        kind == "empty_host" -> "пустой хост"
+        kind == "connect" -> UiText.get(R.string.ui_net_soedineniya)
+        kind == "empty_host" -> UiText.get(R.string.ui_pustoy_host)
         kind == "socks_auth" || kind == "socks_proto" || kind.startsWith("socks") -> "SOCKS: $kind"
-        kind == "start" -> "движок не запустился"
+        kind == "start" -> UiText.get(R.string.ui_dvizhok_ne_zapustilsya)
         kind.startsWith("http_") -> "HTTP ${kind.removePrefix("http_")}"
-        kind == "short_body" -> "малый ответ (<24 КБ)"
-        kind == "empty_body" -> "пустое тело"
-        kind == "invalid_body" -> "некорректный ответ"
-        kind == "captcha_or_consent" -> "капча/согласие"
-        kind == "not_youtube_html" -> "не YouTube HTML"
-        kind == "not_discord_html" -> "не Discord HTML"
-        kind == "not_tls" -> "не TLS-ответ"
-        kind == "empty_tls" -> "пустой TLS-ответ"
+        kind == "short_body" -> UiText.get(R.string.ui_malyy_otvet_24_kb)
+        kind == "empty_body" -> UiText.get(R.string.ui_pustoe_telo)
+        kind == "invalid_body" -> UiText.get(R.string.ui_nekorrektnyy_otvet)
+        kind == "captcha_or_consent" -> UiText.get(R.string.ui_kapcha_soglasie)
+        kind == "not_youtube_html" -> UiText.get(R.string.ui_ne_youtube_html)
+        kind == "not_discord_html" -> UiText.get(R.string.ui_ne_discord_html)
+        kind == "not_tls" -> UiText.get(R.string.ui_ne_tls_otvet)
+        kind == "empty_tls" -> UiText.get(R.string.ui_pustoy_tls_otvet)
         kind.isBlank() -> "OK"
         else -> kind
     }
@@ -151,13 +153,13 @@ object BaseDiagnostics {
         var startError = ""
         if (!wasRunning) {
             if (strategy == null) {
-                startError = "нет стратегии"
+                startError = UiText.get(R.string.ui_net_strategii)
             } else if (!BaseEngine.available(context)) {
-                startError = "движок Base не загружен"
+                startError = UiText.get(R.string.ui_dvizhok_base_ne_zagruzhen)
             } else if (BaseEngine.start(context, strategy, strategy.sni.ifBlank { host }) != 0) {
-                startError = "BaseEngine.start вернул ошибку"
+                startError = UiText.get(R.string.ui_baseengine_start_vernul_oshibku)
             } else if (!BaseEngine.waitSocks(2500)) {
-                startError = "SOCKS 127.0.0.1:${BaseEngine.PORT} не ответил"
+                startError = UiText.get(R.string.ui_socks_127_0_0_1_ne_otvetil, BaseEngine.PORT)
                 BaseEngine.stop()
             } else {
                 launched = true
@@ -176,25 +178,25 @@ object BaseDiagnostics {
         val stats = if (launched) parseStats(BaseEngine.statsJson()) else null
         if (launched && !wasRunning) BaseEngine.stop()
         val lines = ArrayList<String>()
-        lines += "движок Base: ${if (BaseEngine.available(context)) "загружен" else "не загружен"}"
-        lines += "стратегия: ${strategy?.label ?: "не выбрана"}"
-        lines += "SOCKS 127.0.0.1:${BaseEngine.PORT}: ${if (wasRunning) "уже запущен" else if (launched) "поднялся" else "не поднялся"}"
-        if (startError.isNotBlank()) lines += "старт: $startError"
+        lines += UiText.get(R.string.ui_dvizhok_base, if (BaseEngine.available(context)) UiText.get(R.string.ui_zagruzhen_b96bce) else UiText.get(R.string.ui_ne_zagruzhen))
+        lines += UiText.get(R.string.ui_strategiya_731f90, strategy?.label ?: UiText.get(R.string.ui_ne_vybrana_21bec3))
+        lines += "SOCKS 127.0.0.1:${BaseEngine.PORT}: ${if (wasRunning) UiText.get(R.string.ui_uzhe_zapuschen) else if (launched) UiText.get(R.string.ui_podnyalsya) else UiText.get(R.string.ui_ne_podnyalsya)}"
+        if (startError.isNotBlank()) lines += UiText.get(R.string.ui_start, startError)
         if (download != null) {
             lines += if (download.ok) {
-                "загрузка 24 КБ: OK · ${download.bytes} Б · HTTP ${download.code}"
+                UiText.get(R.string.ui_zagruzka_24_kb_ok_b_http, download.bytes, download.code)
             } else {
-                "загрузка 24 КБ: FAIL · ${errorLabel(download.errorKind)} · ${download.bytes} Б"
+                UiText.get(R.string.ui_zagruzka_24_kb_fail_b, errorLabel(download.errorKind), download.bytes)
             }
         }
         if (pq != null) {
             lines += if (pq.ok) {
-                "PQ-TLS 1.8 КБ: OK · ${pq.responseBytes} Б"
+                UiText.get(R.string.ui_pq_tls_1_8_kb_ok_b, pq.responseBytes)
             } else {
-                "PQ-TLS 1.8 КБ: FAIL · ${errorLabel(pq.errorKind)}"
+                UiText.get(R.string.ui_pq_tls_1_8_kb_fail, errorLabel(pq.errorKind))
             }
         }
-        if (stats != null) lines += "движок: ${formatStats(stats)}"
+        if (stats != null) lines += UiText.get(R.string.ui_dvizhok_5a3e6c, formatStats(stats))
         val ok = launched && download?.ok == true && pq?.ok == true
         return BaseDiagnosticReport(ok, lines, download, pq, stats)
     }

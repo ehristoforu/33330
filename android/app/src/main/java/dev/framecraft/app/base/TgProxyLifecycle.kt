@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -34,8 +36,8 @@ class TgProxyLifecycle(
     private var screenReceiver: BroadcastReceiver? = null
     private val networkRecheck = Runnable {
         if (isActive() && isEnabled() && !TgProxy.isHealthy()) {
-            CoreController.log("[tg] локальный: сеть изменилась, восстановление")
-            onEnsure(false, "смена сети")
+            CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_set_izmenilas_vosstanovlenie))
+            onEnsure(false, UiText.get(R.string.ui_smena_seti))
         }
     }
 
@@ -102,7 +104,7 @@ class TgProxyLifecycle(
         }
         if (!PhysicalNetworkTracker.hasPhysicalLink(context)) return
         if (forceRestart && TgProxy.running) {
-            CoreController.log("[tg] локальный: смена сети, проверка канала")
+            CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_smena_seti_proverka_kanala))
         }
         val s = settings()
         if (TgProxy.running) {
@@ -134,7 +136,7 @@ class TgProxyLifecycle(
                 if (wake) {
                     TgProxy.onScreenWakeup(powerSave, s)
                     TgProxy.pushPowerTelemetry(context)
-                    onEnsure(false, "выход из сна")
+                    onEnsure(false, UiText.get(R.string.ui_vyhod_iz_sna))
                 } else if (sleep) {
                     TgProxy.onScreenState(screenOn, powerSave, s)
                     TgProxy.pushPowerTelemetry(context)

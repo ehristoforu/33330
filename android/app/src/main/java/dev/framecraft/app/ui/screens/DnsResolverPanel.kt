@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,7 +43,7 @@ fun DnsResolverPanel(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 selectedProfile?.let {
                     Text(
-                        "Профиль: ${it.name.ifBlank { it.protocol }}",
+                        UiText.get(R.string.ui_profil_2ff390, it.name.ifBlank { it.protocol }),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -50,7 +52,7 @@ fun DnsResolverPanel(
                 }
             }
             IconButton(onClick = onAdd) {
-                Icon(Icons.Filled.Add, contentDescription = "Добавить резолверы", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.Add, contentDescription = UiText.get(R.string.ui_dobavit_rezolvery), tint = MaterialTheme.colorScheme.primary)
             }
         }
         catalog.resolvers.forEach { item ->
@@ -63,7 +65,7 @@ fun DnsResolverPanel(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     ProtocolChip(item.name, on, modifier = Modifier.fillMaxWidth()) { onSelect(item) }
                     Text(
-                        "${item.servers.size} серверов · ${item.servers.take(3).joinToString(", ")}" +
+                        UiText.get(R.string.ui_serverov_9ebcae, item.servers.size, item.servers.take(3).joinToString(", ")) +
                             if (item.servers.size > 3) " …" else "",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -72,15 +74,15 @@ fun DnsResolverPanel(
                     )
                 }
                 IconButton(onClick = { onEdit(item) }) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Изменить")
+                    Icon(Icons.Filled.Edit, contentDescription = UiText.get(R.string.ui_izmenit))
                 }
                 IconButton(onClick = { onDelete(item) }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Удалить")
+                    Icon(Icons.Filled.Delete, contentDescription = UiText.get(R.string.ui_udalit))
                 }
             }
         }
         AppSecondaryButton(
-            text = "Добавить список",
+            text = UiText.get(R.string.ui_dobavit_spisok),
             onClick = onAdd,
             modifier = Modifier.fillMaxWidth(),
             height = 44.dp,

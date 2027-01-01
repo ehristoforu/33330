@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -97,7 +99,7 @@ internal fun ServerDeployScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AppBackHeader(
-            title = if (isNew) "Новый ${info.title}" else "Настройка ${info.title}",
+            title = if (isNew) UiText.get(R.string.ui_novyy_b12011, info.title) else UiText.get(R.string.ui_nastroyka, info.title),
             onBack = onBack,
         )
 
@@ -106,22 +108,22 @@ internal fun ServerDeployScreen(
                 Text(info.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(info.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            DeployField(h.name, { h = h.copy(name = it) }, "Название")
-            DeployField(h.host, { h = h.copy(host = it.trim()) }, "IP / домен VPS")
+            DeployField(h.name, { h = h.copy(name = it) }, UiText.get(R.string.ui_nazvanie))
+            DeployField(h.host, { h = h.copy(host = it.trim()) }, UiText.get(R.string.ui_ip_domen_vps))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                DeployField(h.sshUser, { h = h.copy(sshUser = it.trim()) }, "SSH пользователь", Modifier.weight(1f))
-                DeployField(h.sshPort.toString(), { v -> v.filter(Char::isDigit).toIntOrNull()?.let { h = h.copy(sshPort = it) } }, "SSH порт", Modifier.width(100.dp), number = true)
+                DeployField(h.sshUser, { h = h.copy(sshUser = it.trim()) }, UiText.get(R.string.ui_ssh_polzovatel), Modifier.weight(1f))
+                DeployField(h.sshPort.toString(), { v -> v.filter(Char::isDigit).toIntOrNull()?.let { h = h.copy(sshPort = it) } }, UiText.get(R.string.ui_ssh_port), Modifier.width(100.dp), number = true)
             }
-            DeployField(sshPass, { sshPass = it; h = h.copy(sshPassword = it) }, "SSH пароль", password = true)
-            DeployField(h.keyPassword, { h = h.copy(keyPassword = it) }, "Пароль SSH-ключа", password = true)
-            DeployField(h.sshKey, { h = h.copy(sshKey = it) }, "SSH приватный ключ (если без пароля)", singleLine = false, minLines = 2)
-            DeployField(h.sudoPassword, { h = h.copy(sudoPassword = it) }, "Пароль sudo (если не root)", password = true)
+            DeployField(sshPass, { sshPass = it; h = h.copy(sshPassword = it) }, UiText.get(R.string.ui_ssh_parol), password = true)
+            DeployField(h.keyPassword, { h = h.copy(keyPassword = it) }, UiText.get(R.string.ui_parol_ssh_klyucha), password = true)
+            DeployField(h.sshKey, { h = h.copy(sshKey = it) }, UiText.get(R.string.ui_ssh_privatnyy_klyuch_esli_bez_parolya), singleLine = false, minLines = 2)
+            DeployField(h.sudoPassword, { h = h.copy(sudoPassword = it) }, UiText.get(R.string.ui_parol_sudo_esli_ne_root), password = true)
         }
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (h.kind) {
                 DeployKinds.QWDTT -> {
-                    DeployField(h.password, { h = h.copy(password = it) }, "Пароль туннеля")
+                    DeployField(h.password, { h = h.copy(password = it) }, UiText.get(R.string.ui_parol_kanala))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         PortField(h, "dtlsPort", "DTLS / peer", { v -> h = h.copy(dtlsPort = v)  }, Modifier.weight(1f))
                         PortField(h, "wgPort", "WG", { v -> setPort("wgPort", v)  }, Modifier.weight(1f))
@@ -140,17 +142,17 @@ internal fun ServerDeployScreen(
                     }
                     TextButton(onClick = {
                         h = h.copy(password = DeployKinds.randomPassword(h.kind), adminToken = DeployKinds.randomToken())
-                    }) { Text("Сгенерировать пароль и токен") }
+                    }) { Text(UiText.get(R.string.ui_sgenerirovat_parol_i_token)) }
                 }
                 DeployKinds.CSQTT -> {
-                    DeployField(h.password, { h = h.copy(password = it) }, "Пароль туннеля (16 латинских букв и цифр)")
+                    DeployField(h.password, { h = h.copy(password = it) }, UiText.get(R.string.ui_parol_kanala_16_latinskih_bukv_i_tsifr))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         PortField(h, "dtlsPort", "Peer", { v -> h = h.copy(dtlsPort = v)  }, Modifier.weight(1f))
-                        PortField(h, "webPort", "Панель", { v -> setPort("webPort", v)  }, Modifier.weight(1f))
+                        PortField(h, "webPort", UiText.get(R.string.ui_panel), { v -> setPort("webPort", v)  }, Modifier.weight(1f))
                     }
-                    DeployField(DeployKinds.extraString(h, "webUser", "admin"), { setExtra("webUser", it) }, "Логин панели")
-                    DeployField(DeployKinds.extraString(h, "webSecret"), { setExtra("webSecret", it) }, "Пароль панели")
-                    DeployField(DeployKinds.extraString(h, "secretPath"), { setExtra("secretPath", it) }, "Секретный путь панели")
+                    DeployField(DeployKinds.extraString(h, "webUser", "admin"), { setExtra("webUser", it) }, UiText.get(R.string.ui_login_paneli))
+                    DeployField(DeployKinds.extraString(h, "webSecret"), { setExtra("webSecret", it) }, UiText.get(R.string.ui_parol_paneli))
+                    DeployField(DeployKinds.extraString(h, "secretPath"), { setExtra("secretPath", it) }, UiText.get(R.string.ui_sekretnyy_put_paneli))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         ProtocolChip("systemd", !DeployKinds.extraBool(h, "docker", false), modifier = Modifier.weight(1f)) { setExtra("docker", false) }
                         ProtocolChip("docker", DeployKinds.extraBool(h, "docker", false), modifier = Modifier.weight(1f)) { setExtra("docker", true) }
@@ -161,57 +163,57 @@ internal fun ServerDeployScreen(
                             "webSecret" to DeployKinds.randomPassword(h.kind),
                             "secretPath" to DeployKinds.randomSecretPath(),
                         )
-                    }) { Text("Сгенерировать пароли и путь") }
+                    }) { Text(UiText.get(R.string.ui_sgenerirovat_paroli_i_put)) }
                 }
                 DeployKinds.WDTT_PLUS -> {
-                    DeployField(h.password, { h = h.copy(password = it) }, "Главный пароль (8–256 символов)")
+                    DeployField(h.password, { h = h.copy(password = it) }, UiText.get(R.string.ui_glavnyy_parol_8_256_simvolov))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         PortField(h, "dtlsPort", "DTLS", { v -> h = h.copy(dtlsPort = v)  }, Modifier.weight(1f))
                         PortField(h, "wgPort", "WG", { v -> setPort("wgPort", v)  }, Modifier.weight(1f))
                     }
                     PortField(h, "localPort", "Local", { v -> setPort("localPort", v)  })
                     DeployField(DeployKinds.extraString(h, "dns", "1.1.1.1"), { setExtra("dns", it) }, "DNS")
-                    Text("При обновлении клиенты, ключи и привязки сохраняются", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(UiText.get(R.string.ui_klienty_klyuchi_i_privyazki_sohranyayutsya_pri_o), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 DeployKinds.MRTT -> {
-                    DeployField(h.password, { h = h.copy(password = it) }, "Пароль владельца")
+                    DeployField(h.password, { h = h.copy(password = it) }, UiText.get(R.string.ui_parol_vladeltsa))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         PortField(h, "dtlsPort", "DTLS / peer", { v -> h = h.copy(dtlsPort = v)  }, Modifier.weight(1f))
                         PortField(h, "adminPort", "Admin API", { v -> h = h.copy(adminPort = v)  }, Modifier.weight(1f))
                     }
                     PortField(h, "mrttRawPort", "RAW UDP", { v -> setPort("rawPort", v)  })
-                    DeployField(DeployKinds.extraString(h, "mdttDomain"), { setExtra("mdttDomain", it.trim()) }, "Домен MDTT (необязательно)")
+                    DeployField(DeployKinds.extraString(h, "mdttDomain"), { setExtra("mdttDomain", it.trim()) }, UiText.get(R.string.ui_domen_mdtt_neobyazatelno))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         ProtocolChip("systemd", !DeployKinds.extraBool(h, "docker", false), modifier = Modifier.weight(1f)) { setExtra("docker", false) }
                         ProtocolChip("docker", DeployKinds.extraBool(h, "docker", false), modifier = Modifier.weight(1f)) { setExtra("docker", true) }
                     }
                 }
                 DeployKinds.FREETURN -> {
-                    Text("Способ установки", style = MaterialTheme.typography.labelMedium)
+                    Text(UiText.get(R.string.ui_sposob_ustanovki), style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         ProtocolChip("docker", DeployKinds.extraString(h, "ftMethod", "docker") == "docker", modifier = Modifier.weight(1f)) { setExtra("ftMethod", "docker") }
                         ProtocolChip("systemd", DeployKinds.extraString(h, "ftMethod", "docker") == "systemd", modifier = Modifier.weight(1f)) { setExtra("ftMethod", "systemd") }
                     }
-                    Text("VPN на сервере", style = MaterialTheme.typography.labelMedium)
+                    Text(UiText.get(R.string.ui_server), style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        ProtocolChip("новый WG", DeployKinds.extraString(h, "ftBackend", "new") == "new", modifier = Modifier.weight(1f)) { setExtra("ftBackend", "new") }
-                        ProtocolChip("внешний", DeployKinds.extraString(h, "ftBackend", "new") == "external", modifier = Modifier.weight(1f)) { setExtra("ftBackend", "external") }
+                        ProtocolChip(UiText.get(R.string.ui_novyy_wg), DeployKinds.extraString(h, "ftBackend", "new") == "new", modifier = Modifier.weight(1f)) { setExtra("ftBackend", "new") }
+                        ProtocolChip(UiText.get(R.string.ui_vneshniy), DeployKinds.extraString(h, "ftBackend", "new") == "external", modifier = Modifier.weight(1f)) { setExtra("ftBackend", "external") }
                     }
-                    PortField(h, "dtlsPort", "Порт FreeTurn", { v -> h = h.copy(dtlsPort = v)  })
+                    PortField(h, "dtlsPort", UiText.get(R.string.ui_port_freeturn), { v -> h = h.copy(dtlsPort = v)  })
                     if (DeployKinds.extraString(h, "ftBackend", "new") == "external") {
-                        DeployField(DeployKinds.extraString(h, "ftConnect"), { setExtra("ftConnect", it.trim()) }, "Адрес VPN хост:порт")
+                        DeployField(DeployKinds.extraString(h, "ftConnect"), { setExtra("ftConnect", it.trim()) }, UiText.get(R.string.ui_adres_servera_host_port_71b782))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             ProtocolChip("udp", DeployKinds.extraString(h, "ftMode", "udp") == "udp", modifier = Modifier.weight(1f)) { setExtra("ftMode", "udp") }
                             ProtocolChip("tcp", DeployKinds.extraString(h, "ftMode", "udp") == "tcp", modifier = Modifier.weight(1f)) { setExtra("ftMode", "tcp") }
                         }
                     } else {
-                        PortField(h, "wgPort", "Порт WireGuard", { v -> setPort("wgPort", v)  })
+                        PortField(h, "wgPort", UiText.get(R.string.ui_port_wireguard), { v -> setPort("wgPort", v)  })
                     }
-                    DeployField(DeployKinds.extraString(h, "ftObf", "rtpopus3"), { setExtra("ftObf", it.trim()) }, "Профиль обфускации")
+                    DeployField(DeployKinds.extraString(h, "ftObf", "rtpopus3"), { setExtra("ftObf", it.trim()) }, UiText.get(R.string.ui_profil_obfuskatsii))
                 }
                 DeployKinds.OLCRTC -> {
                     val service = DeployKinds.extraString(h, "olService", "jitsi")
-                    Text("Сервис звонков", style = MaterialTheme.typography.labelMedium)
+                    Text(UiText.get(R.string.ui_servis_zvonkov), style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         ProtocolChip("Jitsi", service == "jitsi", modifier = Modifier.weight(1f)) { setExtra("olService", "jitsi") }
                         ProtocolChip("VK Teams", service == "vkteams", modifier = Modifier.weight(1f)) { setExtra("olService", "vkteams") }
@@ -219,40 +221,40 @@ internal fun ServerDeployScreen(
                     DeployField(
                         DeployKinds.extraString(h, "olRoom"),
                         { setExtra("olRoom", it.trim()) },
-                        if (service == "vkteams") "Ссылка на звонок VK Teams (необязательно)" else "Ссылка на комнату Jitsi",
+                        if (service == "vkteams") UiText.get(R.string.ui_ssylka_na_zvonok_vk_teams_neobyazatelno) else UiText.get(R.string.ui_ssylka_na_komnatu_jitsi),
                     )
                     Text(
-                        if (service == "vkteams") "Если ссылку не указать, сервер создаст гостевой звонок VK Teams сам"
-                        else "Ссылка вида https://meet.example.org/room",
+                        if (service == "vkteams") UiText.get(R.string.ui_bez_ssylki_server_sozdast_gostevoy_zvonok_vk_tea)
+                        else UiText.get(R.string.ui_ssylka_vida_https_meet_example_org_room),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 DeployKinds.OPENFLUX, DeployKinds.OPENFLUX_KEY -> {
-                    Text("TLS и панель", style = MaterialTheme.typography.labelMedium)
+                    Text(UiText.get(R.string.ui_tls_i_panel), style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         for (mode in listOf("ip", "domain", "http")) {
                             ProtocolChip(mode, DeployKinds.extraString(h, "tlsMode", "ip") == mode, modifier = Modifier.weight(1f)) { setExtra("tlsMode", mode) }
                         }
                     }
                     if (DeployKinds.extraString(h, "tlsMode", "ip") == "domain") {
-                        DeployField(DeployKinds.extraString(h, "domain"), { setExtra("domain", it.trim()) }, "Домен панели")
-                        DeployField(DeployKinds.extraString(h, "leEmail"), { setExtra("leEmail", it.trim()) }, "Email для Let's Encrypt")
+                        DeployField(DeployKinds.extraString(h, "domain"), { setExtra("domain", it.trim()) }, UiText.get(R.string.ui_domen_paneli))
+                        DeployField(DeployKinds.extraString(h, "leEmail"), { setExtra("leEmail", it.trim()) }, UiText.get(R.string.ui_email_dlya_let_s_encrypt))
                     }
-                    PortField(h, "httpsPort", "HTTPS порт", { v -> setPort("httpsPort", v)  })
+                    PortField(h, "httpsPort", UiText.get(R.string.ui_https_port), { v -> setPort("httpsPort", v)  })
                     DeployField(h.adminToken, { h = h.copy(adminToken = it) }, "Admin token")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        ProtocolChip("панель", DeployKinds.extraBool(h, "webPanel", true), modifier = Modifier.weight(1f)) { setExtra("webPanel", true) }
-                        ProtocolChip("без панели", !DeployKinds.extraBool(h, "webPanel", true), modifier = Modifier.weight(1f)) { setExtra("webPanel", false) }
+                        ProtocolChip(UiText.get(R.string.ui_panel_c86b88), DeployKinds.extraBool(h, "webPanel", true), modifier = Modifier.weight(1f)) { setExtra("webPanel", true) }
+                        ProtocolChip(UiText.get(R.string.ui_bez_paneli), !DeployKinds.extraBool(h, "webPanel", true), modifier = Modifier.weight(1f)) { setExtra("webPanel", false) }
                     }
                     if (h.kind == DeployKinds.OPENFLUX_KEY) {
-                        DeployField(DeployKinds.extraString(h, "docUrl"), { setExtra("docUrl", it.trim()) }, "Ссылка на документ для ключа")
+                        DeployField(DeployKinds.extraString(h, "docUrl"), { setExtra("docUrl", it.trim()) }, UiText.get(R.string.ui_ssylka_na_dokument_dlya_klyucha))
                     }
-                    TextButton(onClick = { h = h.copy(adminToken = DeployKinds.randomToken()) }) { Text("Сгенерировать admin token") }
+                    TextButton(onClick = { h = h.copy(adminToken = DeployKinds.randomToken()) }) { Text(UiText.get(R.string.ui_sgenerirovat_admin_token)) }
                 }
             }
             AppPrimaryButton(
-                text = if (running) "Выполняется…" else if (isNew) "Установить по SSH" else "Установить / обновить по SSH",
+                text = if (running) UiText.get(R.string.ui_vypolnyaetsya) else if (isNew) UiText.get(R.string.ui_ustanovit_po_ssh) else UiText.get(R.string.ui_ustanovit_obnovit_po_ssh),
                 onClick = {
                     val prepared = h.copy(sshPassword = sshPass).let { base ->
                         when (base.kind) {
@@ -270,7 +272,7 @@ internal fun ServerDeployScreen(
             )
             if (running) {
                 TextButton(onClick = { vm.cancelDeploy() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Остановить", color = MaterialTheme.colorScheme.error)
+                    Text(UiText.get(R.string.ui_ostanovit), color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -278,7 +280,7 @@ internal fun ServerDeployScreen(
         val log = deployState.logs
         if (log.isNotBlank() && (!isNew || deployState.running || deployState.error.isNotBlank())) {
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Вывод установщика", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Text(UiText.get(R.string.ui_vyvod_ustanovschika), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Text(
                     deployState.error.ifBlank { deployState.step },
                     style = MaterialTheme.typography.bodySmall,

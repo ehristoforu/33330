@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.os.PowerManager
@@ -88,12 +90,12 @@ object TgProxy {
     private fun startLocked(context: Context, s: AppSettings, secret: String, network: EngineNetwork): Int {
         val canonical = TgProxySecret.normalize(secret)
         if (canonical == null) {
-            _status.value = _status.value.copy(running = false, starting = false, port = 0, error = "Некорректный секрет", message = "Некорректный секрет", updatedAtMs = System.currentTimeMillis())
+            _status.value = _status.value.copy(running = false, starting = false, port = 0, error = UiText.get(R.string.ui_nekorrektnyy_sekret), message = UiText.get(R.string.ui_nekorrektnyy_sekret), updatedAtMs = System.currentTimeMillis())
             return MirrlyEngine.START_ERR_OTHER
         }
         val secret = canonical
         if (!MirrlyEngine.available) {
-            val msg = "движок не работает: ${MirrlyEngine.loadError.ifBlank { "библиотека не загружена" }}"
+            val msg = UiText.get(R.string.ui_dvizhok_ne_rabotaet_2b0cba, MirrlyEngine.loadError.ifBlank { UiText.get(R.string.ui_biblioteka_ne_zagruzhena) })
             running = false
             activePort = 0
             _status.value = _status.value.copy(
@@ -117,7 +119,7 @@ object TgProxy {
                 host = host,
                 lan = s.tgProxyLan,
                 http80 = s.tgProxyHttp80,
-                message = "работает на $host:$activePort",
+                message = UiText.get(R.string.ui_rabotaet_na, host, activePort),
                 error = "",
                 link = link,
                 updatedAtMs = System.currentTimeMillis(),
@@ -133,7 +135,7 @@ object TgProxy {
             host = host,
             lan = s.tgProxyLan,
             http80 = s.tgProxyHttp80,
-            message = "запуск…",
+            message = UiText.get(R.string.ui_zapusk_d7061b),
             error = "",
             link = "",
             updatedAtMs = System.currentTimeMillis(),
@@ -168,7 +170,7 @@ object TgProxy {
                 host = host,
                 lan = s.tgProxyLan,
                 http80 = s.tgProxyHttp80,
-                message = "работает на $host:$chosen",
+                message = UiText.get(R.string.ui_rabotaet_na, host, chosen),
                 error = "",
                 link = link,
                 updatedAtMs = System.currentTimeMillis(),
@@ -178,7 +180,7 @@ object TgProxy {
         running = false
         activePort = 0
         val nativeError = MirrlyEngine.lastStartError()
-        val message = nativeError.ifBlank { "не удалось запустить (код $lastCode)" }
+        val message = nativeError.ifBlank { UiText.get(R.string.ui_ne_udalos_zapustit_kod, lastCode) }
         _status.value = _status.value.copy(
             running = false,
             starting = false,
@@ -221,7 +223,7 @@ object TgProxy {
             running = false,
             starting = false,
             port = 0,
-            message = "остановлен",
+            message = UiText.get(R.string.ui_ostanovlen_dea969),
             error = "",
             link = "",
             updatedAtMs = System.currentTimeMillis(),

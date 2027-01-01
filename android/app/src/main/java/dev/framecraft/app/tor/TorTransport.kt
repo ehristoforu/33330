@@ -1,4 +1,6 @@
 package dev.framecraft.app.tor
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import IPtProxy.IPtProxy
 import android.content.Context
@@ -31,8 +33,8 @@ enum class TorTransport(val id: String) {
         }
 
         fun label(t: TorTransport): String = when (t) {
-            AUTO -> "Авто"
-            CUSTOM -> "Свои мосты"
+            AUTO -> UiText.get(R.string.ui_avto)
+            CUSTOM -> UiText.get(R.string.ui_svoi_mosty_a3008c)
             SNOWFLAKE -> "Snowflake"
             SNOWFLAKE_AMP -> "Snowflake AMP"
             OBFS4 -> "obfs4"
@@ -114,14 +116,14 @@ object TorPlanner {
     fun customSpecs(cfg: AppConfig, p: Profile): List<TorSpec> {
         val (bridges, source) = customBridges(cfg, p)
         if (bridges.isEmpty()) {
-            throw IllegalStateException("нет мостов — добавьте группу во вкладке «Профили»")
+            throw IllegalStateException(UiText.get(R.string.ui_net_mostov_dobavte_gruppu_vo_vkladke_profili))
         }
         val grouped = LinkedHashMap<String, MutableList<String>>()
         for (line in bridges) {
             val kind = TorBridges.kindOf(line) ?: continue
             grouped.getOrPut(kind) { mutableListOf() } += line
         }
-        if (grouped.isEmpty()) throw IllegalStateException("нет поддержанных мостов")
+        if (grouped.isEmpty()) throw IllegalStateException(UiText.get(R.string.ui_net_podderzhannyh_mostov))
         return grouped.map { (kind, lines) ->
             val plugin = pluginForKind(kind)
             tune(cfg, TorSpec(TorTransport.CUSTOM, plugin, pluginKeyFor(plugin), lines, false, source))
@@ -150,7 +152,7 @@ object TorPlanner {
 
     private fun snowflakeAmpSpec(ctx: Context): TorSpec {
         val base = BuiltinBridges.snowflake(ctx)
-        if (base.isEmpty()) throw IllegalStateException("нет встроенных snowflake-мостов")
+        if (base.isEmpty()) throw IllegalStateException(UiText.get(R.string.ui_net_vstroennyh_snowflake_mostov))
         val bridges = base.mapIndexed { i, line -> TorBridges.ampRebuild(line, i) }
         return TorSpec(TorTransport.SNOWFLAKE_AMP, IPtProxy.Snowflake, "snowflake", bridges, true, "snowflake-amp")
     }
@@ -174,7 +176,7 @@ object TorPlanner {
         "snowflake" -> IPtProxy.Snowflake
         "meek" -> IPtProxy.MeekLite
         "vanilla" -> null
-        "dnstt" -> throw IllegalStateException("dnstt не поддерживается этой сборкой IPtProxy")
+        "dnstt" -> throw IllegalStateException(UiText.get(R.string.ui_dnstt_ne_podderzhivaetsya_etoy_sborkoy_iptproxy))
         else -> null
     }
 

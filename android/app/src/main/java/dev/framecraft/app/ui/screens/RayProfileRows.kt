@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,8 +51,8 @@ internal fun RaySubscriptionRow(
     var showActions by remember { mutableStateOf(false) }
     val status = when {
         sub.error.isNotBlank() -> sub.error
-        sub.lastOkMs > 0L -> "обновлено"
-        else -> "ожидает обновления"
+        sub.lastOkMs > 0L -> UiText.get(R.string.ui_obnovleno)
+        else -> UiText.get(R.string.ui_ozhidaet_obnovleniya)
     }
     val quota = RaySubMeta.quotaText(sub.uploadBytes, sub.downloadBytes, sub.totalBytes)
     val expire = if (sub.expireAtMs > 0L) {
@@ -58,10 +60,10 @@ internal fun RaySubscriptionRow(
     } else ""
     val meta = listOfNotNull(
         RayConfig.subscriptionGroupLabel(sub.group),
-        "узлов ${sub.nodeCount}",
+        UiText.get(R.string.ui_uzlov, sub.nodeCount),
         status,
         quota.takeIf { it.isNotBlank() },
-        expire.takeIf { it.isNotBlank() }?.let { "до $it" },
+        expire.takeIf { it.isNotBlank() }?.let { UiText.get(R.string.ui_do_ff687c, it) },
     ).joinToString(" · ")
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -95,13 +97,13 @@ internal fun RaySubscriptionRow(
                     TextButton(
                         enabled = sub.enabled && !busy,
                         onClick = { showActions = false; onRefresh() },
-                    ) { Text("Обновить") }
-                    TextButton(onClick = { showActions = false; onEdit() }) { Text("Изменить") }
-                    TextButton(onClick = { showActions = false; onRemove() }) { Text("Удалить") }
+                    ) { Text(UiText.get(R.string.ui_obnovit)) }
+                    TextButton(onClick = { showActions = false; onEdit() }) { Text(UiText.get(R.string.ui_izmenit)) }
+                    TextButton(onClick = { showActions = false; onRemove() }) { Text(UiText.get(R.string.ui_udalit)) }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showActions = false }) { Text("Закрыть") }
+                TextButton(onClick = { showActions = false }) { Text(UiText.get(R.string.ui_zakryt)) }
             },
         )
     }
@@ -121,7 +123,7 @@ internal fun RayNodeRow(
     val endpoint = RayPing.endpoint(node)
     val pingText = when {
         pinging && ping == null -> "…"
-        ping?.latencyMs != null -> "${ping.latencyMs} мс"
+        ping?.latencyMs != null -> UiText.get(R.string.ui_ms, ping.latencyMs)
         ping?.error?.isNotBlank() == true -> ping?.error.orEmpty().take(16)
         else -> "—"
     }
@@ -165,9 +167,9 @@ internal fun RayNodeRow(
             if (selected || pinned) {
                 Text(
                     when {
-                        selected && pinned -> "Выбран · закреплён"
-                        selected -> "Выбран"
-                        else -> "Закреплён"
+                        selected && pinned -> UiText.get(R.string.ui_vybran_zakreplen)
+                        selected -> UiText.get(R.string.ui_vybran)
+                        else -> UiText.get(R.string.ui_zakreplen)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
@@ -191,24 +193,24 @@ internal fun RayNodeRow(
 internal fun RayNodeInfoDialog(nodeName: String, result: RayNodeCheckResult, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Проверка узла") },
+        title = { Text(UiText.get(R.string.ui_proverka_uzla)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(nodeName, style = MaterialTheme.typography.bodySmall)
                 if (result.error.isNotBlank()) {
                     Text(result.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 } else {
-                    if (result.latencyMs != null) Text("Задержка: ${result.latencyMs} мс", style = MaterialTheme.typography.bodySmall)
+                    if (result.latencyMs != null) Text(UiText.get(R.string.ui_zaderzhka_ms, result.latencyMs), style = MaterialTheme.typography.bodySmall)
                     if (result.exitIp.isNotBlank()) {
                         val loc = if (result.country.isNotBlank()) " (${result.country})" else ""
-                        Text("Выход: ${result.exitIp}$loc", style = MaterialTheme.typography.bodySmall)
+                        Text(UiText.get(R.string.ui_vyhod_e46e50, result.exitIp, loc), style = MaterialTheme.typography.bodySmall)
                     }
                     if (result.downloadMbps > 0.0) {
-                        Text("Загрузка: ${"%.1f".format(result.downloadMbps)} Мбит/с", style = MaterialTheme.typography.bodySmall)
+                        Text(UiText.get(R.string.ui_zagruzka_mbit_s, "%.1f".format(result.downloadMbps)), style = MaterialTheme.typography.bodySmall)
                     }
                     if (result.exitIp.isNotBlank() && result.exitIp == result.directIp) {
                         Text(
-                            "IP не изменился — проверьте утечку или работу прокси",
+                            UiText.get(R.string.ui_ip_ne_izmenilsya_proverte_utechku_ili_rabotu_ser),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -217,7 +219,7 @@ internal fun RayNodeInfoDialog(nodeName: String, result: RayNodeCheckResult, onD
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Закрыть") }
+            TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) }
         },
     )
 }
@@ -239,17 +241,17 @@ internal fun RayNodeActionsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (manual) {
-                    TextButton(onClick = onSelect) { Text("Выбрать для ручного режима") }
+                    TextButton(onClick = onSelect) { Text(UiText.get(R.string.ui_vybrat_dlya_ruchnogo_rezhima)) }
                 }
                 TextButton(onClick = onPin) {
-                    Text(if (pinned) "Открепить в автовыборе" else "Закрепить в автовыборе")
+                    Text(if (pinned) UiText.get(R.string.ui_otkrepit_v_avtovybore) else UiText.get(R.string.ui_zakrepit_v_avtovybore))
                 }
-                TextButton(onClick = onInfo) { Text("Проверить: задержка, выход, скорость") }
-                TextButton(onClick = onShare) { Text("QR-код и ссылка узла") }
+                TextButton(onClick = onInfo) { Text(UiText.get(R.string.ui_proverit_zaderzhka_vyhod_skorost)) }
+                TextButton(onClick = onShare) { Text(UiText.get(R.string.ui_qr_kod_i_ssylka_uzla)) }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Закрыть") }
+            TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) }
         },
     )
 }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -120,7 +122,7 @@ class MozillaClient(
                 val message = json?.optString("error", "").orEmpty().ifBlank { "HTTP ${response.code}" }
                 throw MozillaApiException(message, response.code)
             }
-            return json ?: throw MozillaApiException("некорректный ответ API", response.code)
+            return json ?: throw MozillaApiException(UiText.get(R.string.ui_nekorrektnyy_otvet_api), response.code)
         }
     }
 }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import java.io.File
@@ -60,7 +62,7 @@ object MozillaEngine {
         onLine: (String) -> Unit,
     ): Result<Launch> = runCatching {
         val bin = binary(context)
-        if (!bin.isFile) error("модуль Guardian не установлен")
+        if (!bin.isFile) error(UiText.get(R.string.ui_modul_guardian_ne_ustanovlen))
         val appContext = context.applicationContext ?: context
         val dir = File(appContext.filesDir, "mozilla").apply { mkdirs() }
         val args = buildArgs(dir, socksPort, apiPort)

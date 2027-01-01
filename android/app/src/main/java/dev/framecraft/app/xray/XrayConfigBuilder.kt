@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -74,13 +76,13 @@ object XrayConfigBuilder {
         allocatePort: ((MutableSet<Int>, Int) -> Int)? = null,
         options: RayBuildOptions = RayBuildOptions(),
     ): Result<XrayGeneratedConfig> = runCatching {
-        require(nodes.isNotEmpty()) { "нет подходящих ключей" }
-        require(socksPort in 1..65535) { "некорректный порт" }
+        require(nodes.isNotEmpty()) { UiText.get(R.string.ui_net_podhodyaschih_klyuchey) }
+        require(socksPort in 1..65535) { UiText.get(R.string.ui_nekorrektnyy_port) }
         val preferred = RayConfig.normalizeEngine(options.engine)
         val converted = nodes.mapNotNull { node ->
             if (preferred == RayConfig.ENGINE_AUTO) node else RayEngineConverter.convert(node, preferred)
         }
-        require(converted.isNotEmpty()) { "нет ключей для выбранного движка" }
+        require(converted.isNotEmpty()) { UiText.get(R.string.ui_net_klyuchey_dlya_vybrannogo_dvizhka) }
         val usedPorts = HashSet<Int>()
         val allocator = allocatePort ?: ::allocateBridgePort
         val singOutbounds = JSONArray()
@@ -142,7 +144,7 @@ object XrayConfigBuilder {
             memberNames += node.name
             memberMeta += Triple(node.fingerprint, node.originFingerprint, tag)
         }
-        require(memberTags.length() > 0) { "нет корректных ключей" }
+        require(memberTags.length() > 0) { UiText.get(R.string.ui_net_korrektnyh_klyuchey) }
         val selectedTag = when (RayConfig.normalizeBalancer(options.balancer)) {
             RayConfig.BALANCER_MANUAL -> {
                 val wanted = options.selectedFingerprint.trim()

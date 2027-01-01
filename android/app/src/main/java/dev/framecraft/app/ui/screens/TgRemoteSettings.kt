@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -27,17 +29,17 @@ internal fun TgRemoteSettingsAccordion(
 ) {
     var extrasText by remember(s.tgRemoteExtraSources) { mutableStateOf(s.tgRemoteExtraSources) }
     TgAccordionHeader(
-        title = "Настройки удалённого режима",
-        summary = "таймаут ${s.tgRemoteTimeoutSec} с · потоков ${s.tgRemoteConcurrency} · " +
-            if (s.tgRemoteAutoRefresh) "каждые ${s.tgRemoteIntervalMin} мин" else "автообновление выкл",
+        title = UiText.get(R.string.ui_nastroyki_udalennogo_rezhima),
+        summary = UiText.get(R.string.ui_taymaut_s_potokov, s.tgRemoteTimeoutSec, s.tgRemoteConcurrency) +
+            if (s.tgRemoteAutoRefresh) UiText.get(R.string.ui_kazhdye_min, s.tgRemoteIntervalMin) else UiText.get(R.string.ui_avtoobnovlenie_vykl),
         expanded = expanded,
         onToggle = onToggle,
     )
     if (!expanded) return
 
-    TgGroupLabel("Дополнительные источники")
+    TgGroupLabel(UiText.get(R.string.ui_dopolnitelnye_istochniki))
     Text(
-        "Ссылки на сообщения или файлы со списками MTProto-узлов. По одному адресу в строке, необязательно.",
+        UiText.get(R.string.ui_ssylki_na_soobscheniya_ili_fayly_so_spiskami_mtp),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -54,50 +56,50 @@ internal fun TgRemoteSettingsAccordion(
     )
     if (extrasText.isNotEmpty()) {
         Text(
-            "Добавлено адресов: ${TgRemoteParser.customSourceUrls(extrasText).size}",
+            UiText.get(R.string.ui_dobavleno_adresov, TgRemoteParser.customSourceUrls(extrasText).size),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 
-    TgGroupLabel("Автообновление")
+    TgGroupLabel(UiText.get(R.string.ui_avtoobnovlenie))
     TgSwitchRow(
-        title = "Автообновление",
-        subtitle = "Периодически перечитывать сообщение и проверять узлы",
+        title = UiText.get(R.string.ui_avtoobnovlenie),
+        subtitle = UiText.get(R.string.ui_perechityvat_soobschenie_i_proveryat_uzly),
         checked = s.tgRemoteAutoRefresh,
     ) { value ->
         onTick()
         onApply { it.copy(tgRemoteAutoRefresh = value) }
     }
-    Text("Интервал обновления", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(UiText.get(R.string.ui_interval_obnovleniya), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf(15, 30, 60, 180).forEach { minutes ->
-            ProtocolChip("$minutes мин", s.tgRemoteIntervalMin == minutes, modifier = Modifier.weight(1f)) {
+            ProtocolChip(UiText.get(R.string.ui_min, minutes), s.tgRemoteIntervalMin == minutes, modifier = Modifier.weight(1f)) {
                 onTick()
                 onApply { it.copy(tgRemoteIntervalMin = minutes) }
             }
         }
     }
     TgSwitchRow(
-        title = "Проверять после обновления",
-        subtitle = "Сразу запускать MTProto-проверку найденных узлов",
+        title = UiText.get(R.string.ui_proveryat_posle_obnovleniya),
+        subtitle = UiText.get(R.string.ui_proveryat_naydennye_uzly_srazu),
         checked = s.tgRemoteAutoCheck,
     ) { value ->
         onTick()
         onApply { it.copy(tgRemoteAutoCheck = value) }
     }
 
-    TgGroupLabel("Проверка MTProto")
-    Text("Таймаут проверки", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TgGroupLabel(UiText.get(R.string.ui_proverka_mtproto))
+    Text(UiText.get(R.string.ui_taymaut_proverki), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf(3, 5, 8, 12).forEach { sec ->
-            ProtocolChip("$sec с", s.tgRemoteTimeoutSec == sec, modifier = Modifier.weight(1f)) {
+            ProtocolChip(UiText.get(R.string.ui_s, sec), s.tgRemoteTimeoutSec == sec, modifier = Modifier.weight(1f)) {
                 onTick()
                 onApply { it.copy(tgRemoteTimeoutSec = sec) }
             }
         }
     }
-    Text("Одновременных проверок", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(UiText.get(R.string.ui_odnovremennyh_proverok), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         listOf(8, 16, 32, 50).forEach { n ->
             ProtocolChip("$n", s.tgRemoteConcurrency == n, modifier = Modifier.weight(1f)) {
@@ -107,8 +109,8 @@ internal fun TgRemoteSettingsAccordion(
         }
     }
     TgSwitchRow(
-        title = "Убирать нерабочие",
-        subtitle = "Показывать только живые и ещё не проверенные узлы",
+        title = UiText.get(R.string.ui_ubirat_nerabochie),
+        subtitle = UiText.get(R.string.ui_pokazyvat_zhivye_i_neproverennye_uzly),
         checked = s.tgRemoteHideDead,
     ) { value ->
         onTick()

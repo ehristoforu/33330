@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,15 +24,15 @@ internal fun ProfileDeleteDialog(vm: AppViewModel, pending: Profile?, onDismiss:
     val p = pending ?: return
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Удалить профиль?") },
-        text = { Text(p.name.ifBlank { p.server.host.ifBlank { "Мост" } }) },
+        title = { Text(UiText.get(R.string.ui_udalit_profil)) },
+        text = { Text(p.name.ifBlank { p.server.host.ifBlank { UiText.get(R.string.ui_most_5ad295) } }) },
         confirmButton = {
             TextButton(onClick = {
                 vm.deleteProfile(p.id)
                 onDismiss()
-            }) { Text("Удалить") }
+            }) { Text(UiText.get(R.string.ui_udalit)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }
 
@@ -39,15 +41,15 @@ internal fun BridgeGroupDeleteDialog(vm: AppViewModel, group: String?, onDismiss
     val name = group ?: return
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Удалить группу «$name»?") },
-        text = { Text("Будут удалены все профили-мосты этой группы.") },
+        title = { Text(UiText.get(R.string.ui_udalit_gruppu_ce40cf, name)) },
+        text = { Text(UiText.get(R.string.ui_budut_udaleny_vse_profili_mosty_etoy_gruppy)) },
         confirmButton = {
             TextButton(onClick = {
                 vm.removeBridgeGroup(name)
                 onDismiss()
-            }) { Text("Удалить") }
+            }) { Text(UiText.get(R.string.ui_udalit)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }
 
@@ -57,22 +59,22 @@ internal fun BridgeGroupRenameDialog(vm: AppViewModel, group: String?, onDismiss
     var name by remember(current) { mutableStateOf(current) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Переименовать группу") },
+        title = { Text(UiText.get(R.string.ui_pereimenovat_gruppu)) },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                label = { Text("Название") },
+                label = { Text(UiText.get(R.string.ui_nazvanie)) },
             )
         },
         confirmButton = {
             TextButton(onClick = {
                 vm.renameBridgeGroup(current, name)
                 onDismiss()
-            }) { Text("Сохранить") }
+            }) { Text(UiText.get(R.string.ui_sohranit)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }
 
@@ -82,20 +84,20 @@ internal fun BridgeGroupCreateDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     var bridges by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Новая группа мостов") },
+        title = { Text(UiText.get(R.string.ui_novaya_gruppa_mostov)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
-                    label = { Text("Название группы") },
+                    label = { Text(UiText.get(R.string.ui_nazvanie_gruppy)) },
                 )
                 OutlinedTextField(
                     value = bridges,
                     onValueChange = { bridges = it },
                     minLines = 5,
-                    label = { Text("Мосты, по одному в строке") },
+                    label = { Text(UiText.get(R.string.ui_mosty_po_odnomu_v_stroke)) },
                     modifier = Modifier.height(170.dp),
                 )
             }
@@ -104,8 +106,8 @@ internal fun BridgeGroupCreateDialog(vm: AppViewModel, onDismiss: () -> Unit) {
             TextButton(onClick = {
                 vm.addBridgeGroup(name, bridges.lines())
                 onDismiss()
-            }) { Text("Добавить") }
+            }) { Text(UiText.get(R.string.ui_dobavit)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }

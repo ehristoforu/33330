@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
@@ -57,7 +59,7 @@ object LanternEngine {
             }.getOrDefault(false)
         }
 
-    fun errorMessage(): String = lastError.ifBlank { "движок Lantern не запустился" }
+    fun errorMessage(): String = lastError.ifBlank { UiText.get(R.string.ui_dvizhok_lantern_ne_zapustilsya) }
 
     fun armForStart(): Long = synchronized(generationLock) {
         stopRequested = false

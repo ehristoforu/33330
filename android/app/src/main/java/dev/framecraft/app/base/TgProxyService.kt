@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.app.Service
 import android.content.Context
@@ -81,10 +83,10 @@ class TgProxyService : Service() {
         KeepAliveReceiver.scheduleProxyHeartbeat(this, KeepAliveReceiver.DEFAULT_HEARTBEAT_INTERVAL_MS)
         startLoops()
         when (action) {
-            ACTION_RESTART -> runner.requestEnsure(forceRestart = true, reason = "перезапуск")
-            ACTION_CHECK -> runner.requestEnsure(forceRestart = false, reason = "проверка")
-            ACTION_SYNC -> runner.requestEnsure(forceRestart = false, reason = "синхронизация")
-            else -> runner.requestEnsure(forceRestart = false, reason = "запуск")
+            ACTION_RESTART -> runner.requestEnsure(forceRestart = true, reason = UiText.get(R.string.ui_perezapusk_d182a3))
+            ACTION_CHECK -> runner.requestEnsure(forceRestart = false, reason = UiText.get(R.string.ui_proverka_2f2dc2))
+            ACTION_SYNC -> runner.requestEnsure(forceRestart = false, reason = UiText.get(R.string.ui_sinhronizatsiya))
+            else -> runner.requestEnsure(forceRestart = false, reason = UiText.get(R.string.ui_zapusk_2607e7))
         }
         QuickTileService.requestSync(this)
         return Service.START_STICKY
@@ -99,9 +101,9 @@ class TgProxyService : Service() {
     private fun promote(): Boolean {
         val text = when {
             TgProxy.running && TgProxy.activePort > 0 ->
-                "Telegram-сервис работает · ${TgProxy.status.value.host}:${TgProxy.activePort}"
-            TgProxy.status.value.starting -> "Telegram-сервис запускается"
-            else -> "Telegram-сервис"
+                UiText.get(R.string.ui_telegram_servis_rabotaet_e2cbfb, TgProxy.status.value.host, TgProxy.activePort)
+            TgProxy.status.value.starting -> UiText.get(R.string.ui_telegram_servis_zapuskaetsya)
+            else -> UiText.get(R.string.ui_telegram_servis)
         }
         val notif = TgProxyNotify.build(this, text)
         return runCatching {
@@ -126,7 +128,7 @@ class TgProxyService : Service() {
                     }
                     TgProxy.pushPowerTelemetry(this@TgProxyService)
                     if (!TgProxy.isHealthyStable()) {
-                        CoreController.log("[tg] локальный: нет ответа, восстановление")
+                        CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_net_otveta_vosstanovlenie))
                         runner.requestEnsure(false, "watchdog")
                     } else if (runner.maybeAutoStopIdle()) {
                         break
@@ -160,7 +162,7 @@ class TgProxyService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (active && !manualStop && isEnabled()) {
-            runner.requestEnsure(false, "задача закрыта")
+            runner.requestEnsure(false, UiText.get(R.string.ui_zadacha_zakryta))
             KeepAliveReceiver.scheduleProxyHeartbeat(this, KeepAliveReceiver.TASK_REMOVED_REVIVE_DELAY_MS)
         }
         super.onTaskRemoved(rootIntent)
@@ -187,7 +189,7 @@ class TgProxyService : Service() {
         keepAlive = null
         runCatching { runner.stopEngine() }
         KeepAliveReceiver.cancelProxyHeartbeat(this)
-        CoreController.log("[tg] локальный: остановлен")
+        CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_ostanovlen))
         QuickTileService.requestSync(this)
         stopForeground(Service.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -285,8 +287,8 @@ class TgProxyService : Service() {
             val rc = runCatching { TgProxy.start(appCtx, effective, secret, network) }.getOrDefault(-1)
             if (rc == 0) {
                 val endpoint = "${TgProxy.status.value.host}:${TgProxy.activePort}"
-                CoreController.log("[tg] локальный: сервис поднят в фоне · $endpoint")
-                TgProxyNotify.update(appCtx, "Telegram-сервис работает · $endpoint")
+                CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_servis_podnyat_v_fone, endpoint))
+                TgProxyNotify.update(appCtx, UiText.get(R.string.ui_telegram_servis_rabotaet, endpoint))
             }
         }
 
@@ -307,7 +309,7 @@ class TgProxyService : Service() {
         fun sync(context: Context) {
             val inst = instance
             if (inst != null && inst.active) {
-                inst.runner.requestEnsure(false, "синхронизация")
+                inst.runner.requestEnsure(false, UiText.get(R.string.ui_sinhronizatsiya))
             } else {
                 send(context, ACTION_SYNC)
             }
@@ -334,7 +336,7 @@ class TgProxyService : Service() {
             if (!s.tgProxyEnabled && !s.tgProxyAutoStart && !wasDesiredRunning(context)) return
             val inst = instance
             if (inst != null && inst.active) {
-                inst.runner.requestEnsure(false, "приложение")
+                inst.runner.requestEnsure(false, UiText.get(R.string.ui_prilozhenie))
             } else {
                 send(context, ACTION_START)
             }

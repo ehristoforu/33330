@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import java.io.BufferedReader
@@ -64,9 +66,9 @@ object XrayRunner {
         return runCatching {
             stop()
             val binary = File(context.applicationInfo.nativeLibraryDir, "libframecraft_xray.so")
-            require(binary.exists()) { "модуль Ray не найден" }
+            require(binary.exists()) { UiText.get(R.string.ui_modul_ray_ne_nayden) }
             val dir = File(context.noBackupFilesDir, "xray/run-${System.nanoTime()}")
-            require(dir.mkdirs() || dir.isDirectory) { "не удалось создать каталог Ray" }
+            require(dir.mkdirs() || dir.isDirectory) { UiText.get(R.string.ui_ne_udalos_sozdat_katalog_ray) }
             runCatching { dir.setReadable(false, false); dir.setWritable(false, false); dir.setExecutable(false, false); dir.setReadable(true, true); dir.setWritable(true, true); dir.setExecutable(true, true) }
             val singBoxFile = File(dir, "singbox.json")
             singBoxFile.writeText(config.singBoxJson, Charsets.UTF_8)
@@ -104,14 +106,14 @@ object XrayRunner {
                 if (process.isAlive) {
                     runCatching { process.waitFor(200, TimeUnit.MILLISECONDS) }
                 }
-                if (errorRef.get().isBlank()) errorRef.set("ядро Ray остановилось")
+                if (errorRef.get().isBlank()) errorRef.set(UiText.get(R.string.ui_yadro_ray_ostanovilos))
             }
             active = launch
             launch
         }.onFailure {
             runCatching { watcher?.close() }
             runCatching { dirCleanup(context) }
-            onLog("ошибка запуска")
+            onLog(UiText.get(R.string.ui_oshibka_zapuska_44a389))
         }
     }
 
@@ -157,7 +159,7 @@ object XrayRunner {
             return
         }
         if (trimmed.startsWith("XRAY_CORE|")) {
-            onLog("ядро запущено")
+            onLog(UiText.get(R.string.ui_yadro_zapuscheno))
             return
         }
         if (trimmed.startsWith("XRAY|")) {

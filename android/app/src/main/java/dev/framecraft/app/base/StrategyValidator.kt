@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 data class StrategyValidation(
     val ok: Boolean,
@@ -73,7 +75,7 @@ object StrategyValidator {
         val warnings = ArrayList<String>()
         val tokens = rawTokens.filter { it.isNotBlank() }
         if (tokens.isEmpty()) {
-            return StrategyValidation(false, listOf("Укажите аргументы стратегии"))
+            return StrategyValidation(false, listOf(UiText.get(R.string.ui_ukazhite_argumenty_strategii)))
         }
         var i = 0
         while (i < tokens.size) {
@@ -92,8 +94,8 @@ object StrategyValidator {
                             i++
                         }
                         name in longFlagOptions -> {
-                            if (eq >= 0) errors += "$name не принимает значение"
-                            if (name == "--md5sig") addWarning(warnings, "-S / --md5sig требует root/raw sockets; используйте --autottl или --wssize -Y")
+                            if (eq >= 0) errors += UiText.get(R.string.ui_ne_prinimaet_znachenie, name)
+                            if (name == "--md5sig") addWarning(warnings, UiText.get(R.string.ui_s_md5sig_trebuet_root_raw_sockets_ispolzuyte_aut))
                             i++
                         }
                         name in longValueOptions -> {
@@ -109,11 +111,11 @@ object StrategyValidator {
                                     i++
                                 }
                             } else if (inline != null) {
-                                if (inline.isBlank()) errors += "$name: пустое значение"
+                                if (inline.isBlank()) errors += UiText.get(R.string.ui_pustoe_znachenie, name)
                                 validateValue(name, inline, errors)
                                 i++
                             } else if (i + 1 >= tokens.size) {
-                                errors += "$name: нет значения"
+                                errors += UiText.get(R.string.ui_net_znacheniya, name)
                                 i++
                             } else {
                                 validateValue(name, tokens[i + 1], errors)
@@ -121,7 +123,7 @@ object StrategyValidator {
                             }
                         }
                         else -> {
-                            errors += "Неизвестный флаг $name"
+                            errors += UiText.get(R.string.ui_neizvestnyy_flag, name)
                             i++
                         }
                     }
@@ -133,30 +135,30 @@ object StrategyValidator {
                             if (token.length > 2) {
                                 i++
                             } else if (i + 1 >= tokens.size) {
-                                errors += "-$ch: нет значения"
+                                errors += UiText.get(R.string.ui_net_znacheniya_222321, ch)
                                 i++
                             } else {
                                 i += 2
                             }
                         }
                         ch in shortFlagOptions -> {
-                            if (token.length > 2) errors += "Флаг -$ch нельзя объединять"
-                            if (ch == 'S') addWarning(warnings, "-S (--md5sig) требует root/raw sockets; используйте --autottl или --wssize -Y")
+                            if (token.length > 2) errors += UiText.get(R.string.ui_flag_nelzya_obedinyat, ch)
+                            if (ch == 'S') addWarning(warnings, UiText.get(R.string.ui_s_md5sig_trebuet_root_raw_sockets_ispolzuyte_aut_011a0e))
                             i++
                         }
                         else -> {
-                            errors += "Неизвестный флаг -$ch"
+                            errors += UiText.get(R.string.ui_neizvestnyy_flag_2c5ff9, ch)
                             i++
                         }
                     }
                 }
                 else -> {
-                    errors += "Лишний аргумент: $token"
+                    errors += UiText.get(R.string.ui_lishniy_argument, token)
                     i++
                 }
             }
         }
-        if (tokens.any { it == "-K" || it == "--proto" }) warnings += "Проверьте параметры протокола"
+        if (tokens.any { it == "-K" || it == "--proto" }) warnings += UiText.get(R.string.ui_proverte_parametry_protokola)
         val normalized = tokens.filterNot { it == "desync" || it == "ciadpi" }.joinToString(" ")
         val groups = tokens.count { token ->
             (token.startsWith("-") && !token.startsWith("--") && token.length >= 2 && token[1] == 'A') ||
@@ -165,11 +167,11 @@ object StrategyValidator {
         }
         val hasCircular = tokens.any { it == "--circular" }
         if (hasCircular && tokens.any { it.startsWith("-L") && it.contains('s') }) {
-            addWarning(warnings, "--circular конфликтует с -Ls; -Ls игнорируется")
+            addWarning(warnings, UiText.get(R.string.ui_circular_konfliktuet_s_ls_ls_ignoriruetsya))
         }
         val firstGroupTokens = tokens.takeWhile { token -> !isGroupSeparator(token) }
         if (firstGroupTokens.any { token -> isOobToken(token) }) {
-            addWarning(warnings, "OOB/DisOOB в первой группе может вызывать SYN-бан на Ростелеком AS12389")
+            addWarning(warnings, UiText.get(R.string.ui_oob_disoob_v_pervoy_gruppe_mozhet_vyzyvat_syn_ba))
         }
         val hasAnti16kb = tokens.any { it == "--wssize" || it.startsWith("--wssize=") || it == "--anti-16kb" || it.startsWith("--anti-16kb=") || (it.startsWith("-W") && !it.contains('.')) }
         val hasFake = tokens.any { token ->
@@ -217,12 +219,12 @@ object StrategyValidator {
 
     private fun warningForLong(name: String): String = when (name) {
         "--fake-tls", "--fake-http", "--fake-data", "--fake-data-external", "--fake-tls-blob", "--fake-http-blob" ->
-            "$name: внешний blob заменён синтезированным TLS/HTTP-шаблоном"
+            UiText.get(R.string.ui_vneshniy_blob_zamenen_sintezirovannym_tls_http_s, name)
         "--filter-tcp", "--filter-udp", "--filter-l7", "--wf-tcp", "--wf-udp" ->
-            "$name требует root/raw sockets; используйте -V443 / -Kt / -Kq"
+            UiText.get(R.string.ui_trebuet_root_raw_sockets_ispolzuyte_v443_kt_kq, name)
         "--dpi-desync-fooling" ->
-            "$name требует root/raw sockets; используйте --wssize 1024:2097152 -Y --tlsrec 1+s или --autottl"
-        else -> "$name требует root/raw sockets и пропущен"
+            UiText.get(R.string.ui_trebuet_root_raw_sockets_ispolzuyte_wssize_1024, name)
+        else -> UiText.get(R.string.ui_trebuet_root_raw_sockets_i_propuschen, name)
     }
 
     fun supportedTokens(rawTokens: List<String>): List<String> {
@@ -318,47 +320,47 @@ object StrategyValidator {
         when (name) {
             "--mss" -> {
                 val n = value.toIntOrNull()
-                if (n == null || n !in 88..1460) errors += "--mss: ожидается 88..1460"
+                if (n == null || n !in 88..1460) errors += UiText.get(R.string.ui_mss_ozhidaetsya_88_1460)
             }
             "--wssize", "--anti-16kb" -> {
                 if (value.isNotBlank() && !Regex("^\\d+(?::\\d+)?$").matches(value)) {
-                    errors += "$name: формат clamp[:restore]"
+                    errors += UiText.get(R.string.ui_format_clamp_restore, name)
                 }
             }
             "--circular-cfg" -> {
-                if (!Regex("^\\d+(?::\\d+)?$").matches(value)) errors += "--circular-cfg: формат fails[:cooldown]"
+                if (!Regex("^\\d+(?::\\d+)?$").matches(value)) errors += UiText.get(R.string.ui_circular_cfg_format_fails_cooldown)
             }
             "--tlsminor", "--tls-minor" -> {
                 val n = value.toIntOrNull()
-                if (n == null || n !in 0..4) errors += "$name: ожидается 0..4"
+                if (n == null || n !in 0..4) errors += UiText.get(R.string.ui_ozhidaetsya_0_4, name)
             }
             "--proto", "--payload" -> {
-                if (value.isBlank()) errors += "$name: пустое значение"
+                if (value.isBlank()) errors += UiText.get(R.string.ui_pustoe_znachenie, name)
             }
             "--rcvbuf" -> {
                 val main = value.substringBefore(':').toLongOrNull()
                 if (main == null || main !in 256..1048576) {
-                    errors += "--rcvbuf: ожидается 256..1048576[:rest]"
+                    errors += UiText.get(R.string.ui_rcvbuf_ozhidaetsya_256_1048576_rest)
                 } else if (value.contains(':')) {
                     val rest = value.substringAfter(':').toLongOrNull()
-                    if (rest == null || rest !in 0..4194304) errors += "--rcvbuf: неверный restore"
+                    if (rest == null || rest !in 0..4194304) errors += UiText.get(R.string.ui_rcvbuf_nevernyy_restore)
                 }
             }
             "--tls-pad" -> {
                 val n = value.toIntOrNull()
-                if (n == null || n !in 1..15000) errors += "--tls-pad: ожидается 1..15000"
+                if (n == null || n !in 1..15000) errors += UiText.get(R.string.ui_tls_pad_ozhidaetsya_1_15000)
             }
             "--udp-redirect" -> {
-                if (!value.contains('=')) errors += "--udp-redirect: формат from=to"
+                if (!value.contains('=')) errors += UiText.get(R.string.ui_udp_redirect_format_from_to)
             }
             "--tlsrec", "--split", "--multisplit", "--disorder", "--multidisorder", "--oob", "--disoob", "--fake", "--fake-offset" -> {
                 if (!isPosToken(value)) {
-                    errors += "$name: ожидается позиция или якорь"
+                    errors += UiText.get(R.string.ui_ozhidaetsya_pozitsiya_ili_yakor, name)
                 }
             }
             "--autottl" -> {
                 val m = Regex("""^\d{1,2}(?::\d{1,3}(?:-\d{1,3})?)?$""").matchEntire(value)
-                if (m == null) errors += "--autottl: формат delta[:min[-max]]"
+                if (m == null) errors += UiText.get(R.string.ui_autottl_format_delta_min_max)
             }
         }
     }

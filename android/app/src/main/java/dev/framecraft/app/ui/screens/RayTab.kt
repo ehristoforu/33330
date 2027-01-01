@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,7 +63,7 @@ fun RayTab(
     val manual = userMode == RayConfig.USER_MANUAL
     val balancerMode = RayConfig.normalizeBalancer(s.rayBalancer)
     val protection = RayConfig.normalizeProtection(s.rayProtection)
-    val modeLabel = if (manual) "Вручную" else XrayCatalog.label(s.xrayMode)
+    val modeLabel = if (manual) UiText.get(R.string.ui_vruchnuyu) else XrayCatalog.label(s.xrayMode)
     val summary = "$modeLabel · ${RayConfig.protectionLabel(protection)}"
 
     LaunchedEffect(Unit) { vm.reloadRayLibrary() }
@@ -73,20 +75,20 @@ fun RayTab(
         haptics.tick()
         vm.refreshRay(force = true) { ok ->
             scope.launch(Dispatchers.Main) {
-                status = if (ok) "Ключи обновлены" else "Источники не отвечают"
+                status = if (ok) UiText.get(R.string.ui_klyuchi_obnovleny) else UiText.get(R.string.ui_istochniki_ne_otvechayut)
                 if (ok) haptics.confirm() else haptics.reject()
             }
         }
     }
 
     val heroSubtitle = when {
-        running && balancer.total > 0 -> "$summary · узлы ${balancer.alive}/${balancer.total}"
-        running -> "$summary · подбор ключей"
-        refresh.busy -> "$summary · обновление"
+        running && balancer.total > 0 -> UiText.get(R.string.ui_uzly_702deb, summary, balancer.alive, balancer.total)
+        running -> UiText.get(R.string.ui_podbor_klyuchey, summary)
+        refresh.busy -> UiText.get(R.string.ui_obnovlenie_cc6e83, summary)
         else -> summary
     }
     val errorLine = core.error.isNotBlank() && !running && status.isBlank()
-    val autoSummary = "Стратегия: ${RayTuning.autoStrategyLabel(s.rayAutoStrategy)} · держать ${RayConfig.normalizeAutoExpected(s.rayAutoExpected)}"
+    val autoSummary = UiText.get(R.string.ui_strategiya_derzhat, RayTuning.autoStrategyLabel(s.rayAutoStrategy), RayConfig.normalizeAutoExpected(s.rayAutoExpected))
     val engineSummary = "${RayConfig.engineLabel(s.rayEngine)} · mux ${RayTuning.muxLabel(s.rayMux)}"
     val filterCount = listOf(
         s.rayFilterInclude,
@@ -94,8 +96,8 @@ fun RayTab(
         s.rayFilterProtocols,
         s.rayRouteRules,
     ).sumOf { value -> value.lines().count { it.isNotBlank() } }
-    val filterSummary = if (filterCount == 0) "По умолчанию" else "Правил и фильтров: $filterCount"
-    val subSummary = "HWID ${if (s.rayHwid) "вкл" else "выкл"} · свой UA ${if (s.rayUserAgent.isNotBlank()) "да" else "нет"}"
+    val filterSummary = if (filterCount == 0) UiText.get(R.string.ui_po_umolchaniyu) else UiText.get(R.string.ui_pravil_i_filtrov, filterCount)
+    val subSummary = UiText.get(R.string.ui_hwid_svoy_ua, if (s.rayHwid) UiText.get(R.string.ui_vkl) else UiText.get(R.string.ui_vykl), if (s.rayUserAgent.isNotBlank()) UiText.get(R.string.ui_da) else UiText.get(R.string.ui_net))
 
     Column(
         modifier = Modifier
@@ -111,15 +113,15 @@ fun RayTab(
             subtitle = heroSubtitle,
             statusLabel = stateLabel,
             statusTone = stateTone,
-            secondaryLabel = if (refresh.busy) "Обновление…" else "Обновить",
+            secondaryLabel = if (refresh.busy) UiText.get(R.string.ui_obnovlenie) else UiText.get(R.string.ui_obnovit),
             onSecondary = { refreshLists() },
             secondaryEnabled = !running && !refresh.busy,
             secondaryIcon = Icons.Filled.Refresh,
             primaryLabel = when {
-                core.connected -> "Отключить"
-                core.running -> "Отменить"
-                cooldown > 0 -> "Подождите $cooldown с"
-                else -> "Подключить Ray"
+                core.connected -> UiText.get(R.string.ui_otklyuchit)
+                core.running -> UiText.get(R.string.ui_otmenit)
+                cooldown > 0 -> UiText.get(R.string.ui_podozhdite_s, cooldown)
+                else -> UiText.get(R.string.ui_podklyuchit_ray)
             },
             primaryEnabled = running || cooldown == 0,
             primaryIcon = if (running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
@@ -170,7 +172,7 @@ fun RayTab(
 
         if (running) {
             RayAccordionCard(
-                title = "Балансер",
+                title = UiText.get(R.string.ui_balanser),
                 summary = RayBalancerSummary(balancer),
                 initiallyExpanded = true,
             ) {
@@ -179,7 +181,7 @@ fun RayTab(
         }
 
         if (!manual && balancerMode == RayConfig.BALANCER_AUTO) {
-            RayAccordionCard(title = "Автовыбор", summary = autoSummary) {
+            RayAccordionCard(title = UiText.get(R.string.ui_avtovybor), summary = autoSummary) {
                 RayAutoTuningOptions(
                     settings = s,
                     enabled = !running,
@@ -197,7 +199,7 @@ fun RayTab(
             }
         }
 
-        RayAccordionCard(title = "Движок и транспорт", summary = engineSummary) {
+        RayAccordionCard(title = UiText.get(R.string.ui_dvizhok_i_transport), summary = engineSummary) {
             RayEngineOptions(
                 settings = s,
                 enabled = !running,
@@ -223,7 +225,7 @@ fun RayTab(
             }
         }
 
-        RayAccordionCard(title = "Фильтры и DNS", summary = filterSummary) {
+        RayAccordionCard(title = UiText.get(R.string.ui_filtry_i_dns), summary = filterSummary) {
             RayNetworkCard(
                 settings = s,
                 enabled = !running,
@@ -236,7 +238,7 @@ fun RayTab(
             )
         }
 
-        RayAccordionCard(title = "Подписки и HWID", summary = subSummary) {
+        RayAccordionCard(title = UiText.get(R.string.ui_podpiski_i_hwid), summary = subSummary) {
             RaySubscriptionOptions(
                 settings = s,
                 enabled = !running,

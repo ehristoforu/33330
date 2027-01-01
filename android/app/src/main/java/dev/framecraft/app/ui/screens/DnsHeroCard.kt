@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,10 +54,10 @@ fun DnsHeroCard(
     val colors = MaterialTheme.colorScheme
     var profileMenu by remember { mutableStateOf(false) }
     val statusLabel = when {
-        coreConnected -> "Подключено"
-        coreRunning -> "Подключение…"
-        coreError -> "Ошибка"
-        else -> "Отключено"
+        coreConnected -> UiText.get(R.string.ui_podklyucheno)
+        coreRunning -> UiText.get(R.string.ui_podklyuchenie)
+        coreError -> UiText.get(R.string.ui_oshibka)
+        else -> UiText.get(R.string.ui_otklyucheno)
     }
     val tone = when {
         coreConnected -> FrameCraftColors.connected
@@ -65,7 +67,7 @@ fun DnsHeroCard(
     }
     val message = when {
         routerError && routerMessage.isNotBlank() -> routerMessage
-        coreRunning && runtime.hasProgress -> runtime.phaseLabel + if (runtime.valid > 0) " · рабочих ${runtime.valid}" else ""
+        coreRunning && runtime.hasProgress -> runtime.phaseLabel + if (runtime.valid > 0) UiText.get(R.string.ui_rabochih, runtime.valid) else ""
         else -> ""
     }
     ConnectionHeroCard(
@@ -73,13 +75,13 @@ fun DnsHeroCard(
         subtitle = subtitle,
         statusLabel = statusLabel,
         statusTone = tone,
-        secondaryLabel = "Профили",
+        secondaryLabel = UiText.get(R.string.ui_profili),
         onSecondary = onOpenProfiles,
         secondaryIcon = Icons.Filled.FolderOpen,
         primaryLabel = when {
-            coreRunning -> "Отмена"
-            cooldown > 0 -> "Подождите $cooldown с"
-            else -> "Запустить"
+            coreRunning -> UiText.get(R.string.ui_otmena)
+            cooldown > 0 -> UiText.get(R.string.ui_podozhdite_s, cooldown)
+            else -> UiText.get(R.string.ui_zapustit)
         },
         onPrimary = { if (coreRunning) onDisconnect() else onConnect() },
         primaryEnabled = coreRunning || cooldown == 0,
@@ -90,7 +92,7 @@ fun DnsHeroCard(
         if (profiles.isNotEmpty() && selectedProfile != null) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 AppSecondaryButton(
-                    text = "Профиль: ${selectedProfile.name.ifBlank { selectedProfile.server.host.ifBlank { selectedProfile.protocol } }}",
+                    text = UiText.get(R.string.ui_profil_2ff390, selectedProfile.name.ifBlank { selectedProfile.server.host.ifBlank { selectedProfile.protocol } }),
                     onClick = { profileMenu = true },
                     icon = Icons.Filled.PlayArrow,
                     height = 44.dp,
@@ -132,7 +134,7 @@ fun DnsHeroCard(
             )
             if (runtime.total > 0) {
                 Text(
-                    "Резолверы: ${runtime.completed}/${runtime.total} · рабочих ${runtime.valid} · отклонено ${runtime.rejected}",
+                    UiText.get(R.string.ui_rezolvery_rabochih_otkloneno, runtime.completed, runtime.total, runtime.valid, runtime.rejected),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -140,16 +142,16 @@ fun DnsHeroCard(
         }
         if (runtime.hasTraffic) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DnsMetric("Скорость", runtime.speedText(), Modifier.weight(1.3f))
-                DnsMetric("Трафик", runtime.trafficText(), Modifier.weight(1f))
-                DnsMetric("Потери", "%.1f%%".format(runtime.lossPercent), Modifier.weight(0.8f))
+                DnsMetric(UiText.get(R.string.ui_skorost), runtime.speedText(), Modifier.weight(1.3f))
+                DnsMetric(UiText.get(R.string.ui_trafik), runtime.trafficText(), Modifier.weight(1f))
+                DnsMetric(UiText.get(R.string.ui_poteri), "%.1f%%".format(runtime.lossPercent), Modifier.weight(0.8f))
             }
             if (runtime.activeResolverCount > 0 || runtime.activeResolvers.isNotEmpty()) {
                 Text(
                     buildString {
-                        append("Активных резолверов: ")
+                        append(UiText.get(R.string.ui_aktivnyh_rezolverov))
                         append(if (runtime.activeResolverCount > 0) runtime.activeResolverCount else runtime.activeResolvers.size)
-                        if (runtime.standbyResolvers.isNotEmpty()) append(" · в запасе: ${runtime.standbyResolvers.size}")
+                        if (runtime.standbyResolvers.isNotEmpty()) append(UiText.get(R.string.ui_v_zapase, runtime.standbyResolvers.size))
                         if (runtime.transportSummary.isNotBlank()) append(" · ${runtime.transportSummary.lowercase()}")
                     },
                     style = MaterialTheme.typography.labelSmall,

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -160,17 +162,17 @@ fun TunnelTab(
         else -> "TURN · ${active.carrier.ifBlank { "turn" }}"
     }
     val heroSubtitle = when {
-        active == null -> "Импортируйте ссылку или создайте профиль"
+        active == null -> UiText.get(R.string.ui_importiruyte_ssylku_ili_sozdayte_profil)
         nativeProtocol -> {
             val summary = nativeProfileSummary(active).take(3).joinToString(" · ") { "${it.first}: ${it.second}" }
-            summary.ifBlank { active.name.ifBlank { active.server.host.ifBlank { "Без имени" } } }
+            summary.ifBlank { active.name.ifBlank { active.server.host.ifBlank { UiText.get(R.string.ui_bez_imeni) } } }
         }
-        else -> "${active.server.host.ifBlank { "сервер не задан" }} · ${providerLabel(active.provider)}"
+        else -> "${active.server.host.ifBlank { UiText.get(R.string.ui_server_ne_zadan) }} · ${providerLabel(active.provider)}"
     }
     val headerSubtitle = when {
-        active == null -> "Нет активного профиля"
-        nativeProtocol -> "${nativeProtocolTitle(active.protocol)} · ${active.name.ifBlank { active.server.host.ifBlank { "Без имени" } }}"
-        else -> "${active.name.ifBlank { active.server.host.ifBlank { "Без имени" } }} · ${active.carrier.ifBlank { "turn" }}"
+        active == null -> UiText.get(R.string.ui_net_aktivnogo_profilya)
+        nativeProtocol -> "${nativeProtocolTitle(active.protocol)} · ${active.name.ifBlank { active.server.host.ifBlank { UiText.get(R.string.ui_bez_imeni) } }}"
+        else -> "${active.name.ifBlank { active.server.host.ifBlank { UiText.get(R.string.ui_bez_imeni) } }} · ${active.carrier.ifBlank { "turn" }}"
     }
 
     Column(
@@ -191,16 +193,16 @@ fun TunnelTab(
             subtitle = heroSubtitle,
             statusLabel = stateLabel,
             statusTone = stateTone,
-            secondaryLabel = if (active != null) "Параметры" else "Импорт",
+            secondaryLabel = if (active != null) UiText.get(R.string.ui_parametry) else UiText.get(R.string.ui_import),
             secondaryIcon = Icons.Filled.Key,
             secondaryToneError = active != null && secretsMissing,
             onSecondary = { if (active != null) onEditProfile(active) else onAddLink() },
             primaryLabel = when {
-                tunnelConnecting && !connectCancelArmed -> "Подключение…"
-                tunnelConnecting -> "Отмена"
-                tunnelRunning -> "Остановить"
-                cooldown > 0 -> "Подождите $cooldown с"
-                else -> "Запустить"
+                tunnelConnecting && !connectCancelArmed -> UiText.get(R.string.ui_podklyuchenie)
+                tunnelConnecting -> UiText.get(R.string.ui_otmena)
+                tunnelRunning -> UiText.get(R.string.ui_ostanovit)
+                cooldown > 0 -> UiText.get(R.string.ui_podozhdite_s, cooldown)
+                else -> UiText.get(R.string.ui_zapustit)
             },
             primaryEnabled = (active != null && !secretsMissing && !tunnelConnecting && cooldown == 0) || runningOrCancel,
             primaryIcon = if (runningOrCancel) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
@@ -217,7 +219,7 @@ fun TunnelTab(
             if (vpnProfiles.isNotEmpty() && active != null) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     AppSecondaryButton(
-                        text = "Профиль: ${active.name.ifBlank { active.server.host.ifBlank { "Без имени" } }}",
+                        text = UiText.get(R.string.ui_profil_2ff390, active.name.ifBlank { active.server.host.ifBlank { UiText.get(R.string.ui_bez_imeni) } }),
                         onClick = { profileMenu = true },
                         icon = Icons.Filled.PlayArrow,
                         height = 44.dp,
@@ -259,7 +261,7 @@ fun TunnelTab(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "Параметры TURN",
+                        UiText.get(R.string.ui_parametry_turn),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
@@ -288,7 +290,7 @@ fun TunnelTab(
                         }
                     }
                 }
-                Text("Потоки: ${workers.toInt()}", style = MaterialTheme.typography.bodyMedium)
+                Text(UiText.get(R.string.ui_potoki_d828e6, workers.toInt()), style = MaterialTheme.typography.bodyMedium)
                 Slider(
                     value = workers,
                     onValueChange = { workers = it },
@@ -320,7 +322,7 @@ fun TunnelTab(
             val showTeamsChoice = (protocol in setOf("qwdtt", "csqtt", "wdttplus") || (protocol == "freeturn" && provider != "direct"))
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Параметры ${nativeProtocolTitle(protocol)}",
+                    UiText.get(R.string.ui_parametry_c13d8e, nativeProtocolTitle(protocol)),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.fillMaxWidth(),
@@ -347,13 +349,13 @@ fun TunnelTab(
                             }
                         }
                     } else {
-                        Text("Вход", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                        Text(UiText.get(R.string.ui_vhod_4c3fdc), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             ProtocolChip(
-                                "Аккаунт VK",
+                                UiText.get(R.string.ui_akkaunt_vk),
                                 selected = !nativeTeams,
                                 modifier = Modifier.weight(1f),
                             ) {
@@ -376,7 +378,7 @@ fun TunnelTab(
                     }
                     val safeIndex = sliderIndex.coerceIn(workerValues.indices)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Потоки: ${workerValues[safeIndex]}", style = MaterialTheme.typography.bodyMedium)
+                        Text(UiText.get(R.string.ui_potoki_d828e6, workerValues[safeIndex]), style = MaterialTheme.typography.bodyMedium)
                         if (workerValues.size > 1) {
                             Slider(
                                 value = safeIndex.toFloat(),
@@ -396,13 +398,13 @@ fun TunnelTab(
                 if (protocol in setOf("qwdtt", "csqtt", "wdttplus", "freeturn") && provider != "direct" && !nativeTeams) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         AppSecondaryButton(
-                            text = if (vkAuthorized) "VK: обновить" else "Войти в VK",
+                            text = if (vkAuthorized) UiText.get(R.string.ui_vk_obnovit) else UiText.get(R.string.ui_voyti_v_vk),
                             onClick = onVkLogin,
                             modifier = Modifier.weight(1f),
                         )
                         if (protocol != "qwdtt") {
                             AppSecondaryButton(
-                                text = "Создать звонок",
+                                text = UiText.get(R.string.ui_sozdat_zvonok),
                                 onClick = { vm.createVkCallForActive { } },
                                 modifier = Modifier.weight(1f),
                             )
@@ -411,8 +413,8 @@ fun TunnelTab(
                 } else if (protocol == "mrtt" && provider != "teams") {
                     AppSecondaryButton(
                         text = when {
-                            provider == "max" -> if (maxAuthorized) "MAX: обновить" else "Войти в MAX"
-                            else -> if (vkAuthorized) "VK: обновить" else "Войти в VK"
+                            provider == "max" -> if (maxAuthorized) UiText.get(R.string.ui_max_obnovit) else UiText.get(R.string.ui_voyti_v_max)
+                            else -> if (vkAuthorized) UiText.get(R.string.ui_vk_obnovit) else UiText.get(R.string.ui_voyti_v_vk)
                         },
                         onClick = if (provider == "max") onMaxLogin else onVkLogin,
                         modifier = Modifier.fillMaxWidth(),
@@ -435,16 +437,16 @@ fun TunnelTab(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppSecondaryButton(
                         text = if (active.provider == "vk") {
-                            if (vkAuthorized) "VK: обновить" else "Войти в VK"
+                            if (vkAuthorized) UiText.get(R.string.ui_vk_obnovit) else UiText.get(R.string.ui_voyti_v_vk)
                         } else {
-                            if (maxAuthorized) "MAX: обновить" else "Войти в MAX"
+                            if (maxAuthorized) UiText.get(R.string.ui_max_obnovit) else UiText.get(R.string.ui_voyti_v_max)
                         },
                         onClick = if (active.provider == "vk") onVkLogin else onMaxLogin,
                         modifier = Modifier.weight(1f),
                     )
                     if (active.provider == "vk") {
                         AppSecondaryButton(
-                            text = "Создать звонок",
+                            text = UiText.get(R.string.ui_sozdat_zvonok),
                             onClick = { vm.createVkCallForActive { } },
                             modifier = Modifier.weight(1f),
                         )

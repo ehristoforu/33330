@@ -1,4 +1,6 @@
 package dev.framecraft.app.proxy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -28,7 +30,7 @@ object LocalHttpProxy {
     fun start(listenPort: Int, upstreamSocksPort: Int, username: String, password: String, onLog: (String) -> Unit = {}): Boolean {
         stop()
         if (listenPort !in 1024..65535 || upstreamSocksPort !in 1..65535) {
-            onLog("HTTP-шлюз: неверный порт")
+            onLog(UiText.get(R.string.ui_http_shlyuz_nevernyy_port))
             return false
         }
         val socket = runCatching {
@@ -37,7 +39,7 @@ object LocalHttpProxy {
                 bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), listenPort))
             }
         }.getOrElse { error ->
-            onLog("HTTP-шлюз 127.0.0.1:$listenPort не запущен: ${error.message ?: error.javaClass.simpleName}")
+            onLog(UiText.get(R.string.ui_http_shlyuz_127_0_0_1_ne_zapuschen, listenPort, error.message ?: error.javaClass.simpleName))
             return false
         }
         server = socket

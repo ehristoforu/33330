@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -74,7 +76,7 @@ internal fun LastCommandCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Последнее событие",
+                UiText.get(R.string.ui_poslednee_sobytie),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
@@ -132,7 +134,7 @@ internal fun FatalErrorCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Ошибка",
+                UiText.get(R.string.ui_oshibka),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
                 color = colors.onErrorContainer,
@@ -142,13 +144,13 @@ internal fun FatalErrorCard(
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("FrameCraft Error", text))
-                    Toast.makeText(context, "Ошибка скопирована", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, UiText.get(R.string.ui_oshibka_skopirovana), Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.size(36.dp),
             ) {
                 Icon(
                     Icons.Filled.ContentCopy,
-                    contentDescription = "Копировать",
+                    contentDescription = UiText.get(R.string.ui_kopirovat),
                     tint = colors.onErrorContainer,
                     modifier = Modifier.size(18.dp),
                 )
@@ -156,7 +158,7 @@ internal fun FatalErrorCard(
             IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
                 Icon(
                     Icons.Filled.Close,
-                    contentDescription = "Свернуть",
+                    contentDescription = UiText.get(R.string.ui_svernut),
                     tint = colors.onErrorContainer,
                     modifier = Modifier.size(18.dp),
                 )
@@ -175,9 +177,9 @@ internal fun FatalErrorCard(
 @Composable
 internal fun ConnectionPipelineCard(pipeline: PipelineStatus, modifier: Modifier = Modifier) {
     val steps = listOf(
-        "Конфиг" to pipeline.config,
-        "Провайдер" to pipeline.provider,
-        "Канал" to pipeline.carrier,
+        UiText.get(R.string.ui_konfig) to pipeline.config,
+        UiText.get(R.string.ui_provayder) to pipeline.provider,
+        UiText.get(R.string.ui_kanal) to pipeline.carrier,
         "Auth" to pipeline.auth,
         "TUN" to pipeline.tun,
     )

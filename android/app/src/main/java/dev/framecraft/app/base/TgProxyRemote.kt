@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.AppSettings
@@ -63,7 +65,7 @@ object TgProxyRemote {
     fun cancel() {
         if (!isBusy()) return
         io.cancel()
-        _state.value = _state.value.copy(message = "Остановка…")
+        _state.value = _state.value.copy(message = UiText.get(R.string.ui_ostanovka))
     }
 
     private fun start(context: Context, settings: AppSettings, cache: TgRemoteCache, fetch: Boolean, check: Boolean): Boolean {
@@ -74,7 +76,7 @@ object TgProxyRemote {
             _state.value = State(
                 busy = true,
                 stage = if (fetch) "fetch" else "check",
-                message = if (fetch) "Загрузка сообщения…" else "Подготовка проверки…",
+                message = if (fetch) UiText.get(R.string.ui_zagruzka_soobscheniya) else UiText.get(R.string.ui_podgotovka_proverki),
                 total = cache.proxies.size,
                 alive = cache.proxies.count { it.alive },
             )
@@ -98,7 +100,7 @@ object TgProxyRemote {
         val url = raw.trim()
         val allowed = url.startsWith("https://t.me/") || url.startsWith("https://telegram.me/")
         if (!allowed || url.any { it.isWhitespace() }) {
-            throw IOException("Источник должен быть ссылкой https://t.me/…")
+            throw IOException(UiText.get(R.string.ui_istochnik_dolzhen_byt_ssylkoy_https_t_me))
         }
         return url
     }
@@ -115,13 +117,13 @@ object TgProxyRemote {
                 _state.value = State(
                     busy = true,
                     stage = "fetch",
-                    message = "Загрузка источников…",
+                    message = UiText.get(R.string.ui_zagruzka_istochnikov),
                     total = cache.proxies.size,
                     alive = cache.proxies.count { it.alive },
                 )
                 val extras = (TgRemoteParser.defaultExtraUrls() + TgRemoteParser.customSourceUrls(settings.tgRemoteExtraSources))
                     .distinct()
-                CoreController.log("[tg] удалённый: загрузка сообщения и источников: ${1 + extras.size}")
+                CoreController.log(UiText.get(R.string.ui_tg_udalennyy_zagruzka_soobscheniya_i_istochnikov, 1 + extras.size))
                 val sources = listOf<Pair<String, Boolean>>(url to true) + extras.map { it to false }
                 val results = arrayOfNulls<SourceOutcome>(sources.size)
                 val workers = sources.mapIndexed { index, (source, primary) ->
@@ -138,7 +140,7 @@ object TgProxyRemote {
                                             results[index] = SourceOutcome(parsed.proxies, parsed.updatedText, "")
                                             return@thread
                                         }
-                                        if (firstError.isBlank()) firstError = "В сообщении не найдены MTProto-узлы"
+                                        if (firstError.isBlank()) firstError = UiText.get(R.string.ui_v_soobschenii_ne_naydeny_mtproto_uzly)
                                     } catch (cancel: TgRemoteCancelled) {
                                         throw cancel
                                     } catch (t: Throwable) {
@@ -146,7 +148,7 @@ object TgProxyRemote {
                                         if (firstError.isBlank()) firstError = t.message ?: t.javaClass.simpleName
                                     }
                                 }
-                                results[index] = SourceOutcome(emptyList(), "", firstError.ifBlank { "Сообщение не загрузилось" })
+                                results[index] = SourceOutcome(emptyList(), "", firstError.ifBlank { UiText.get(R.string.ui_soobschenie_ne_zagruzilos) })
                             } else {
                                 var firstError = ""
                                 var found: List<dev.framecraft.app.data.TgRemoteProxy> = emptyList()
@@ -159,7 +161,7 @@ object TgProxyRemote {
                                             found = parsed
                                             break
                                         }
-                                        if (firstError.isBlank()) firstError = "узлы не найдены"
+                                        if (firstError.isBlank()) firstError = UiText.get(R.string.ui_uzly_ne_naydeny)
                                     } catch (cancel: TgRemoteCancelled) {
                                         throw cancel
                                     } catch (t: Throwable) {
@@ -167,7 +169,7 @@ object TgProxyRemote {
                                         if (firstError.isBlank()) firstError = t.message ?: t.javaClass.simpleName
                                     }
                                 }
-                                results[index] = SourceOutcome(found, "", if (found.isEmpty()) firstError.ifBlank { "узлы не найдены" } else "")
+                                results[index] = SourceOutcome(found, "", if (found.isEmpty()) firstError.ifBlank { UiText.get(R.string.ui_uzly_ne_naydeny) } else "")
                             }
                         } catch (_: TgRemoteCancelled) {
                         } catch (t: Throwable) {
@@ -183,7 +185,7 @@ object TgProxyRemote {
                 var firstError = ""
                 var okSources = 0
                 sources.forEachIndexed { index, (source, primary) ->
-                    val outcome = results[index] ?: SourceOutcome(emptyList(), "", "источник не ответил")
+                    val outcome = results[index] ?: SourceOutcome(emptyList(), "", UiText.get(R.string.ui_istochnik_ne_otvetil))
                     if (primary) {
                         if (outcome.proxies.isNotEmpty()) {
                             if (outcome.updatedText.isNotBlank()) updatedText = outcome.updatedText
@@ -191,22 +193,22 @@ object TgProxyRemote {
                             okSources++
                         } else {
                             if (firstError.isBlank()) firstError = outcome.error
-                            CoreController.log("[tg] удалённый: сообщение не загрузилось, используются дополнительные источники")
+                            CoreController.log(UiText.get(R.string.ui_tg_udalennyy_soobschenie_ne_zagruzilos_ispolzuyu))
                         }
                     } else {
-                        val host = runCatching { java.net.URI(source).host }.getOrNull().orEmpty().ifBlank { "источник" }
+                        val host = runCatching { java.net.URI(source).host }.getOrNull().orEmpty().ifBlank { UiText.get(R.string.ui_istochnik) }
                         if (outcome.proxies.isNotEmpty()) {
                             outcome.proxies.forEach { parsedProxies.putIfAbsent(it.key, it) }
                             okSources++
-                            CoreController.log("[tg] удалённый: $host — ${outcome.proxies.size} узлов")
+                            CoreController.log(UiText.get(R.string.ui_tg_udalennyy_uzlov, host, outcome.proxies.size))
                         } else {
                             val reason = outcome.error.take(80)
-                            CoreController.log("[tg] удалённый: $host пропущен ($reason)")
+                            CoreController.log(UiText.get(R.string.ui_tg_udalennyy_propuschen, host, reason))
                         }
                     }
                 }
                 if (parsedProxies.isEmpty() || okSources == 0) {
-                    throw IOException(firstError.ifBlank { "Не удалось получить узлы ни из одного источника" })
+                    throw IOException(firstError.ifBlank { UiText.get(R.string.ui_ne_udalos_poluchit_uzly_ni_iz_odnogo_istochnika) })
                 }
                 val previous = cache.proxies.associateBy { it.key }
                 val merged = parsedProxies.values.map { proxy ->
@@ -231,11 +233,11 @@ object TgProxyRemote {
                     ),
                 )
                 val updated = updatedText.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                CoreController.log("[tg] удалённый: источников ${okSources}/${1 + extras.size}, найдено MTProto ${merged.size}$updated")
+                CoreController.log(UiText.get(R.string.ui_tg_udalennyy_istochnikov_naydeno_mtproto, okSources, 1 + extras.size, merged.size, updated))
                 if (!check) {
                     _state.value = State(
                         busy = false,
-                        message = "Получено узлов: ${merged.size}",
+                        message = UiText.get(R.string.ui_polucheno_uzlov, merged.size),
                         total = merged.size,
                         completed = merged.size,
                         alive = merged.count { it.alive },
@@ -247,7 +249,7 @@ object TgProxyRemote {
             if (!check || cache.proxies.isEmpty()) {
                 _state.value = State(
                     busy = false,
-                    message = if (cache.proxies.isEmpty()) "Список пуст" else "Готово",
+                    message = if (cache.proxies.isEmpty()) UiText.get(R.string.ui_spisok_pust) else UiText.get(R.string.ui_gotovo),
                     total = cache.proxies.size,
                     completed = cache.proxies.size,
                     alive = cache.proxies.count { it.alive },
@@ -256,22 +258,22 @@ object TgProxyRemote {
             }
             runCheck(context, settings, cache, { persist(it) }) { next -> cache = next }
         } catch (_: TgRemoteCancelled) {
-            CoreController.log("[tg] удалённый: проверка отменена")
-            _state.value = _state.value.copy(busy = false, stage = "", message = "Отменено", error = "")
+            CoreController.log(UiText.get(R.string.ui_tg_udalennyy_proverka_otmenena))
+            _state.value = _state.value.copy(busy = false, stage = "", message = UiText.get(R.string.ui_otmeneno), error = "")
         } catch (t: Throwable) {
             if (io.isCancelled()) {
-                CoreController.log("[tg] удалённый: проверка отменена")
-                _state.value = _state.value.copy(busy = false, stage = "", message = "Отменено", error = "")
+                CoreController.log(UiText.get(R.string.ui_tg_udalennyy_proverka_otmenena))
+                _state.value = _state.value.copy(busy = false, stage = "", message = UiText.get(R.string.ui_otmeneno), error = "")
                 return
             }
             val msg = t.message?.trim()?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
             val failed = cache.copy(sourceUrl = cache.sourceUrl.ifBlank { sourceUrl(settings) }, lastError = msg)
             persist(failed)
-            CoreController.log("[tg] удалённый: ошибка: $msg")
+            CoreController.log(UiText.get(R.string.ui_tg_udalennyy_oshibka, msg))
             _state.value = State(
                 busy = false,
                 stage = "",
-                message = "Ошибка: $msg",
+                message = UiText.get(R.string.ui_oshibka_523167, msg),
                 total = failed.proxies.size,
                 completed = failed.proxies.count { it.checked },
                 alive = failed.proxies.count { it.alive },
@@ -294,12 +296,12 @@ object TgProxyRemote {
         _state.value = State(
             busy = true,
             stage = "check",
-            message = "Проверка 0/$total",
+            message = UiText.get(R.string.ui_proverka_0, total),
             total = total,
             completed = 0,
             alive = proxies.count { it.alive },
         )
-        CoreController.log("[tg] удалённый: проверка $total узлов · таймаут $timeout с · потоков $concurrency")
+        CoreController.log(UiText.get(R.string.ui_tg_udalennyy_proverka_uzlov_taymaut_s_potokov, total, timeout, concurrency))
         var completed = 0
         var latest = cache
         val seen = HashSet<Int>()
@@ -313,7 +315,7 @@ object TgProxyRemote {
                     val updated = old.copy(
                         alive = result.ok,
                         pingMs = if (result.ok) result.pingMs else 0L,
-                        error = if (result.ok) "" else result.error.ifBlank { "не отвечает" },
+                        error = if (result.ok) "" else result.error.ifBlank { UiText.get(R.string.ui_ne_otvechaet) },
                         checkedAtMs = System.currentTimeMillis(),
                     )
                     if (!result.ok && errors.size < 3 && result.error.isNotBlank()) errors += result.error.take(80)
@@ -326,7 +328,7 @@ object TgProxyRemote {
                     _state.value = State(
                         busy = true,
                         stage = "check",
-                        message = "Проверка $completed/$total",
+                        message = UiText.get(R.string.ui_proverka_53ce24, completed, total),
                         total = total,
                         completed = completed,
                         alive = latest.proxies.count { it.alive },
@@ -344,7 +346,7 @@ object TgProxyRemote {
                 list[i] = old.copy(
                     alive = false,
                     pingMs = 0L,
-                    error = "нет результата",
+                    error = UiText.get(R.string.ui_net_rezultata),
                     checkedAtMs = now,
                 )
                 changed = true
@@ -367,14 +369,14 @@ object TgProxyRemote {
         persist(done)
         updateCache(done)
         CoreController.log(
-            "[tg] удалённый: проверено $total, живых $alive" +
-                best?.let { " · лучший $it мс" }.orEmpty() +
-                if (errors.isNotEmpty()) " · ошибки: ${errors.joinToString(" | ")}" else "",
+            UiText.get(R.string.ui_tg_udalennyy_provereno_zhivyh, total, alive) +
+                best?.let { UiText.get(R.string.ui_luchshiy_ms, it) }.orEmpty() +
+                if (errors.isNotEmpty()) UiText.get(R.string.ui_oshibki_4a3960, errors.joinToString(" | ")) else "",
         )
         _state.value = State(
             busy = false,
             stage = "",
-            message = "Готово: $alive из $total",
+            message = UiText.get(R.string.ui_gotovo_iz, alive, total),
             total = total,
             completed = total,
             alive = alive,

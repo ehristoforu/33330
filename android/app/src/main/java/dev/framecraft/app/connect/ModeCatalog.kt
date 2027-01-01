@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 data class ModeOption(
     val key: String,
@@ -36,16 +38,16 @@ object BaseModeCatalog {
     const val AUTO = "auto"
 
     val options = listOf(
-        ModeOption(BASE, "Базовый", "Локальный движок со стратегиями"),
-        ModeOption(AUTO, "Авто", "Выберет рабочий режим по проверке каналов"),
-        ModeOption(HYBRID, "Гибрид", "Базовый сразу, WARP в фоне для выбранных сервисов"),
-        ModeOption(AUTOWARP, "WARP", "Автономный WARP: ключ и точка входа подбираются автоматически"),
-        ModeOption(MASQUE, "MASQUE", "WARP поверх HTTP/3 или HTTP/2"),
-        ModeOption(AETHER, "Aether", "WARP через Aether с выбором страны выхода"),
-        ModeOption(PROTON, "Proton", "Бесплатные серверы Proton на 24 часа"),
-        ModeOption(MOZILLA, "Guardian", "Бесплатные серверы Guardian по аккаунту"),
-        ModeOption(PSIPHON, "Psiphon", "Публичные серверы Psiphon с обходом блокировок"),
-        ModeOption(LANTERN, "Lantern", "Публичные серверы Lantern с авто-выбором"),
+        ModeOption(BASE, UiText.get(R.string.ui_bazovyy), UiText.get(R.string.ui_lokalnyy_dvizhok_so_strategiyami)),
+        ModeOption(AUTO, UiText.get(R.string.ui_avto), UiText.get(R.string.ui_vyberet_rabochiy_rezhim_po_proverke_kanalov)),
+        ModeOption(HYBRID, UiText.get(R.string.ui_gibrid), UiText.get(R.string.ui_bazovyy_srazu_warp_v_fone_dlya_vybrannyh_serviso)),
+        ModeOption(AUTOWARP, "WARP", UiText.get(R.string.ui_avtonomnyy_warp_klyuch_i_tochka_vhoda_podbirayut)),
+        ModeOption(MASQUE, "MASQUE", UiText.get(R.string.ui_warp_poverh_http_3_ili_http_2)),
+        ModeOption(AETHER, "Aether", UiText.get(R.string.ui_warp_cherez_aether_s_vyborom_strany_vyhoda)),
+        ModeOption(PROTON, "Proton", UiText.get(R.string.ui_besplatnye_servery_proton_na_24_chasa)),
+        ModeOption(MOZILLA, "Guardian", UiText.get(R.string.ui_besplatnye_servery_guardian_po_akkauntu)),
+        ModeOption(PSIPHON, "Psiphon", UiText.get(R.string.ui_publichnye_servery_psiphon_s_avtopodborom)),
+        ModeOption(LANTERN, "Lantern", UiText.get(R.string.ui_publichnye_servery_lantern_s_avto_vyborom)),
     )
 
     fun normalize(key: String): String = when (key.trim().lowercase()) {
@@ -83,35 +85,35 @@ object BaseModeCatalog {
     )
 
     val endpoints = listOf(
-        EndpointOption("auto", "Авто · Cloudflare", ""),
+        EndpointOption("auto", UiText.get(R.string.ui_avto_cloudflare), ""),
         EndpointOption("engage", "Cloudflare · 192.1:500", "162.159.192.1:500"),
         EndpointOption("anycast-1", "Cloudflare · 192.2:1014", "162.159.192.2:1014"),
         EndpointOption("anycast-2", "Cloudflare · 96.1:4500", "188.114.96.1:4500"),
         EndpointOption("anycast-3", "Cloudflare · 193.2:908", "162.159.193.2:908"),
-        EndpointOption("custom", "Свой адрес", ""),
+        EndpointOption("custom", UiText.get(R.string.ui_svoy_adres), ""),
     )
 
     val junkPresets = listOf(
-        PresetOption("auto", "Авто"),
-        PresetOption("light", "Лёгкая"),
-        PresetOption("medium", "Средняя"),
-        PresetOption("strong", "Сильная"),
-        PresetOption("aggressive", "Максимальная"),
-        PresetOption("off", "Выкл"),
+        PresetOption("auto", UiText.get(R.string.ui_avto)),
+        PresetOption("light", UiText.get(R.string.ui_legkaya)),
+        PresetOption("medium", UiText.get(R.string.ui_srednyaya)),
+        PresetOption("strong", UiText.get(R.string.ui_silnaya)),
+        PresetOption("aggressive", UiText.get(R.string.ui_maksimalnaya)),
+        PresetOption("off", UiText.get(R.string.ui_vykl_d04c64)),
     )
 
     val i1Presets = listOf(
-        PresetOption("auto", "Авто"),
-        PresetOption("off", "Выкл"),
-        PresetOption("compact", "Компактный QUIC"),
-        PresetOption("full", "Полный QUIC"),
-        PresetOption("dynamic", "Динамический"),
-        PresetOption("dual-dns", "Двойной DNS/STUN"),
+        PresetOption("auto", UiText.get(R.string.ui_avto)),
+        PresetOption("off", UiText.get(R.string.ui_vykl_d04c64)),
+        PresetOption("compact", UiText.get(R.string.ui_kompaktnyy_quic)),
+        PresetOption("full", UiText.get(R.string.ui_polnyy_quic)),
+        PresetOption("dynamic", UiText.get(R.string.ui_dinamicheskiy)),
+        PresetOption("dual-dns", UiText.get(R.string.ui_dvoynoy_dns_stun)),
         PresetOption("dual-quic", "STUN + QUIC"),
     )
 
     val masqueTransports = listOf(
-        PresetOption("auto", "Авто (H3 → H2)"),
+        PresetOption("auto", UiText.get(R.string.ui_avto_h3_h2)),
         PresetOption("http3", "HTTP/3"),
         PresetOption("http2", "HTTP/2"),
     )
@@ -124,8 +126,8 @@ object BaseModeCatalog {
     )
 
     val aetherNat64 = listOf(
-        PresetOption("auto", "Авто"),
-        PresetOption("off", "Выкл"),
+        PresetOption("auto", UiText.get(R.string.ui_avto)),
+        PresetOption("off", UiText.get(R.string.ui_vykl_d04c64)),
         PresetOption("NL", "NL"),
         PresetOption("GB", "GB"),
         PresetOption("FI", "FI"),
@@ -133,9 +135,9 @@ object BaseModeCatalog {
     )
 
     val aetherScans = listOf(
-        PresetOption("turbo", "Быстро"),
-        PresetOption("balanced", "Обычно"),
-        PresetOption("thorough", "Тщательно"),
+        PresetOption("turbo", UiText.get(R.string.ui_bystro)),
+        PresetOption("balanced", UiText.get(R.string.ui_obychno)),
+        PresetOption("thorough", UiText.get(R.string.ui_tschatelno)),
     )
 
     fun normalizeAetherProtocol(key: String): String =
@@ -155,18 +157,18 @@ object BaseModeCatalog {
         aetherProtocols.firstOrNull { it.key == normalizeAetherProtocol(key) }?.label ?: "Gool"
 
     fun aetherNat64Label(key: String): String =
-        aetherNat64.firstOrNull { it.key == normalizeAetherNat64(key) }?.label ?: "Авто"
+        aetherNat64.firstOrNull { it.key == normalizeAetherNat64(key) }?.label ?: UiText.get(R.string.ui_avto)
 
     fun aetherScanLabel(key: String): String =
-        aetherScans.firstOrNull { it.key == normalizeAetherScan(key) }?.label ?: "Обычно"
+        aetherScans.firstOrNull { it.key == normalizeAetherScan(key) }?.label ?: UiText.get(R.string.ui_obychno)
 
-    val dnsPresets = listOf(PresetOption("auto", "Авто")) +
+    val dnsPresets = listOf(PresetOption("auto", UiText.get(R.string.ui_avto))) +
         DnsCatalog.selectableDns
             .filter { it.doh.isNotBlank() || it.plain.isNotEmpty() }
             .map { PresetOption(it.key, it.label) }
 
     val protonProtocols = listOf(
-        PresetOption("auto", "Авто"),
+        PresetOption("auto", UiText.get(R.string.ui_avto)),
         PresetOption("awg31", "AWG 3.1"),
         PresetOption("awg30", "AWG 3.0"),
         PresetOption("awg20", "AWG 2.0"),
@@ -180,7 +182,7 @@ object BaseModeCatalog {
     }
 
     fun protonProtocolLabel(key: String): String =
-        protonProtocols.firstOrNull { it.key == normalizeProtonProtocol(key) }?.label ?: "Авто"
+        protonProtocols.firstOrNull { it.key == normalizeProtonProtocol(key) }?.label ?: UiText.get(R.string.ui_avto)
 
 
     val mozillaTransports = listOf(
@@ -190,7 +192,7 @@ object BaseModeCatalog {
     )
 
     val mozillaIpVersions = listOf(
-        PresetOption("auto", "Авто"),
+        PresetOption("auto", UiText.get(R.string.ui_avto)),
         PresetOption("dual", "Dual"),
         PresetOption("ipv6_first", "IPv6"),
         PresetOption("ipv4", "IPv4"),
@@ -198,21 +200,21 @@ object BaseModeCatalog {
     )
 
     val mozillaHelloSplits = listOf(
-        PresetOption("auto", "Авто"),
-        PresetOption("off", "Выкл"),
-        PresetOption("first-byte", "Первый байт"),
+        PresetOption("auto", UiText.get(R.string.ui_avto)),
+        PresetOption("off", UiText.get(R.string.ui_vykl_d04c64)),
+        PresetOption("first-byte", UiText.get(R.string.ui_pervyy_bayt)),
         PresetOption("sni", "SNI"),
-        PresetOption("record", "Запись"),
+        PresetOption("record", UiText.get(R.string.ui_zapis)),
     )
 
     val mozillaEchModes = listOf(
-        PresetOption("on", "Авто"),
-        PresetOption("require", "Обязательно"),
-        PresetOption("off", "Выкл"),
+        PresetOption("on", UiText.get(R.string.ui_avto)),
+        PresetOption("require", UiText.get(R.string.ui_obyazatelno)),
+        PresetOption("off", UiText.get(R.string.ui_vykl_d04c64)),
     )
 
     val mozillaProxyTypes = listOf(
-        PresetOption("", "Авто"),
+        PresetOption("", UiText.get(R.string.ui_avto)),
         PresetOption("socks5", "SOCKS5"),
         PresetOption("http", "HTTP"),
     )

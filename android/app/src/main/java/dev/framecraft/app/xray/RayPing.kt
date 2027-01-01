@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -30,12 +32,12 @@ object RayPing {
 
     fun ping(node: XrayNode, timeoutMs: Int = 4_000, connector: RayPingConnector = defaultConnector): RayPingResult {
         val target = endpoint(node)
-            ?: return RayPingResult(node.fingerprint, error = "нет адреса")
+            ?: return RayPingResult(node.fingerprint, error = UiText.get(R.string.ui_net_adresa))
         val ms = connector(target.first, target.second, timeoutMs.coerceAtLeast(200))
         return if (ms != null) {
             RayPingResult(node.fingerprint, latencyMs = ms.coerceAtLeast(0))
         } else {
-            RayPingResult(node.fingerprint, error = "нет ответа")
+            RayPingResult(node.fingerprint, error = UiText.get(R.string.ui_net_otveta))
         }
     }
 
@@ -55,7 +57,7 @@ object RayPing {
             }
             futures.mapIndexed { index, future ->
                 runCatching { future.get((timeoutMs + 1500L), TimeUnit.MILLISECONDS) }
-                    .getOrElse { RayPingResult(nodes[index].fingerprint, error = "таймаут") }
+                    .getOrElse { RayPingResult(nodes[index].fingerprint, error = UiText.get(R.string.ui_taymaut)) }
             }
         } finally {
             pool.shutdownNow()

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.components
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -79,7 +81,7 @@ fun AppTopBar(
         )
         RoundIconButton(
             icon = Icons.Outlined.Settings,
-            contentDescription = "Настройки",
+            contentDescription = UiText.get(R.string.ui_nastroyki),
             onClick = onOpenSettings,
         )
     }
@@ -166,7 +168,7 @@ fun StatusStrip(
     )
     val modeText = when {
         isTor -> {
-            val t = tor.transport.ifBlank { "Авто" }
+            val t = tor.transport.ifBlank { UiText.get(R.string.ui_avto) }
             "Tor · $t" + if (tor.bridgeCount > 0) " (${tor.bridgeCount})" else ""
         }
         isBase -> {
@@ -175,21 +177,21 @@ fun StatusStrip(
                 BaseModeCatalog.AETHER -> "Base · Aether"
                 BaseModeCatalog.PSIPHON -> "Base · Psiphon"
                 BaseModeCatalog.LANTERN -> "Base · Lantern"
-                else -> "Base · локальный профиль"
+                else -> UiText.get(R.string.ui_base_lokalnyy_profil)
             }
         }
-        isRay -> "Ray · " + core.activeProvider.ifBlank { "Авто" }
-        isDns -> "DNS · туннель"
+        isRay -> "Ray · " + core.activeProvider.ifBlank { UiText.get(R.string.ui_avto) }
+        isDns -> UiText.get(R.string.ui_dns_soedinenie)
         else -> {
             val carrier = core.activeCarrier.ifBlank { "turn" }
             "Turn · $carrier"
         }
     }
     val stateText = when {
-        connected -> "Подключено"
+        connected -> UiText.get(R.string.ui_podklyucheno)
         failed -> core.error
-        connecting -> tor.message.ifBlank { "Подключение…" }
-        else -> "Отключено"
+        connecting -> tor.message.ifBlank { UiText.get(R.string.ui_podklyuchenie) }
+        else -> UiText.get(R.string.ui_otklyucheno)
     }
     val uptime = if (connected && core.connectedSinceMs > 0) {
         formatUptime(System.currentTimeMillis() - core.connectedSinceMs)
@@ -240,12 +242,12 @@ fun StatusStrip(
             val parts = listOfNotNull(
                 probe.exitIp.takeIf { it.isNotBlank() },
                 probe.exitCountry.takeIf { it.isNotBlank() },
-                probe.pingMs?.let { "$it мс" },
+                probe.pingMs?.let { UiText.get(R.string.ui_ms, it) },
                 speedText,
             )
             if (probe.running || parts.isNotEmpty()) {
                 Text(
-                    if (parts.isEmpty()) "Проверка соединения…" else parts.joinToString(" · "),
+                    if (parts.isEmpty()) UiText.get(R.string.ui_proverka_soedineniya) else parts.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,

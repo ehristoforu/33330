@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,12 +59,12 @@ fun DnsMainPanel(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "Резолверы",
+                UiText.get(R.string.ui_rezolvery),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
             )
             Text(
-                resolver?.let { "${it.name} · ${it.servers.size} серверов" } ?: "Список не выбран",
+                resolver?.let { UiText.get(R.string.ui_serverov, it.name, it.servers.size) } ?: UiText.get(R.string.ui_spisok_ne_vybran),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -78,7 +80,7 @@ fun DnsMainPanel(
                 )
             }
             AppSecondaryButton(
-                text = "Пресеты резолверов",
+                text = UiText.get(R.string.ui_presety_rezolverov),
                 onClick = onOpenResolvers,
                 modifier = Modifier.fillMaxWidth(),
                 height = 44.dp,
@@ -97,7 +99,7 @@ private fun DnsSpeedCard(speedMode: String, onSelect: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "Скорость DNS",
+            UiText.get(R.string.ui_skorost_dns),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
         )
@@ -105,9 +107,9 @@ private fun DnsSpeedCard(speedMode: String, onSelect: (String) -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ProtocolChip("Обычный", speedMode == "balanced", modifier = Modifier.weight(1f)) { onSelect("balanced") }
-            ProtocolChip("Быстрый", speedMode == "fast", modifier = Modifier.weight(1f)) { onSelect("fast") }
-            ProtocolChip("Максимум", speedMode == "turbo", modifier = Modifier.weight(1f)) { onSelect("turbo") }
+            ProtocolChip(UiText.get(R.string.ui_obychnyy), speedMode == "balanced", modifier = Modifier.weight(1f)) { onSelect("balanced") }
+            ProtocolChip(UiText.get(R.string.ui_bystryy), speedMode == "fast", modifier = Modifier.weight(1f)) { onSelect("fast") }
+            ProtocolChip(UiText.get(R.string.ui_maksimum), speedMode == "turbo", modifier = Modifier.weight(1f)) { onSelect("turbo") }
         }
     }
 }
@@ -124,15 +126,15 @@ private fun DnsProxyCard(vm: AppViewModel, cfg: AppConfig) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "HTTP-шлюз",
+                    UiText.get(R.string.ui_http_shlyuz),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
                     when {
-                        s.dnsHttpProxyEnabled && active -> "Активен на 127.0.0.1:${s.dnsHttpProxyPort}"
-                        s.dnsHttpProxyEnabled -> "Запустится вместе с DNS-туннелем"
-                        else -> "Выключен"
+                        s.dnsHttpProxyEnabled && active -> UiText.get(R.string.ui_aktiven_na_127_0_0_1, s.dnsHttpProxyPort)
+                        s.dnsHttpProxyEnabled -> UiText.get(R.string.ui_zapustitsya_vmeste_s_dns_profilem)
+                        else -> UiText.get(R.string.ui_vyklyuchen)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (s.dnsHttpProxyEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -145,7 +147,7 @@ private fun DnsProxyCard(vm: AppViewModel, cfg: AppConfig) {
         }
         if (s.dnsHttpProxyEnabled) {
             Text(
-                "Локальный порт (только 127.0.0.1)",
+                UiText.get(R.string.ui_lokalnyy_port_tolko_127_0_0_1),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -157,18 +159,18 @@ private fun DnsProxyCard(vm: AppViewModel, cfg: AppConfig) {
                 OutlinedTextField(
                     value = portText,
                     onValueChange = { value -> portText = value.filter(Char::isDigit).take(5) },
-                    label = { Text("Порт") },
+                    label = { Text(UiText.get(R.string.ui_port)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
                 )
                 val parsed = portText.toIntOrNull()
                 AppSecondaryButton(
-                    text = "Применить",
+                    text = UiText.get(R.string.ui_primenit),
                     onClick = {
                         if (parsed != null) {
                             vm.updateSettings { it.copy(dnsHttpProxyPort = parsed.coerceIn(1024, 65535)) }
-                            vm.notify("Порт HTTP-шлюза: ${parsed.coerceIn(1024, 65535)}")
+                            vm.notify(UiText.get(R.string.ui_port_http_shlyuza, parsed.coerceIn(1024, 65535)))
                         }
                     },
                     enabled = parsed != null && parsed in 1024..65535 && parsed != s.dnsHttpProxyPort,
@@ -199,5 +201,5 @@ private fun Modifier.clickableText(onClick: () -> Unit): Modifier {
 private fun profileSummary(profile: Profile): String = buildString {
     append(profile.protocol)
     if (profile.server.host.isNotBlank()) append(" · ${profile.server.host}")
-    if (profile.dns.isNotEmpty()) append(" · ${profile.dns.size} резолверов")
+    if (profile.dns.isNotEmpty()) append(UiText.get(R.string.ui_rezolverov, profile.dns.size))
 }

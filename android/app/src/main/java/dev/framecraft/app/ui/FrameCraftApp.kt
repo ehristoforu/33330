@@ -1,4 +1,5 @@
 package dev.framecraft.app.ui
+import dev.framecraft.app.R
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -63,10 +64,10 @@ import dev.framecraft.app.ui.screens.TorTab
 import dev.framecraft.app.ui.screens.TunnelTab
 
 private val allNavItems = listOf(
-    NavItem(0, "Соединение", Icons.Outlined.VpnKey),
-    NavItem(2, "Профили", Icons.Outlined.Folder),
-    NavItem(3, "Маршрутизация", Icons.Outlined.FilterList),
-    NavItem(4, "Логи", Icons.Outlined.Terminal),
+    NavItem(0, UiText.get(R.string.ui_soedinenie), Icons.Outlined.VpnKey),
+    NavItem(2, UiText.get(R.string.ui_profili), Icons.Outlined.Folder),
+    NavItem(3, UiText.get(R.string.ui_marshrutizatsiya), Icons.Outlined.FilterList),
+    NavItem(4, UiText.get(R.string.ui_logi), Icons.Outlined.Terminal),
 )
 
 @Composable
@@ -129,14 +130,14 @@ fun FrameCraftApp(
         )
         vm.removeBuiltinDnsProfiles()
         CrashGuard.takePending(context)?.let {
-            snack.showSnackbar("Приложение восстановлено после сбоя: $it")
+            snack.showSnackbar(UiText.get(R.string.ui_prilozhenie_vosstanovleno_posle_sboya, it))
         }
     }
 
     val crash by CrashGuard.notice.collectAsStateWithLifecycle()
     LaunchedEffect(crash) {
         crash?.let {
-            snack.showSnackbar("Ошибка устранена: ${it.message}")
+            snack.showSnackbar(UiText.get(R.string.ui_oshibka_ustranena, it.message))
             CrashGuard.dismiss()
         }
     }
@@ -169,7 +170,7 @@ fun FrameCraftApp(
             containerColor = Color.Transparent,
             topBar = {
                 AppTopBar(
-                    title = if (tgOpen) "TG-сервис" else if (selectedTab == 0) {
+                    title = if (tgOpen) UiText.get(R.string.ui_tg_servis) else if (selectedTab == 0) {
                         "FrameCraft"
                     } else {
                         activeNavItems.firstOrNull { it.id == selectedTab }?.label ?: "FrameCraft"
@@ -282,7 +283,7 @@ fun FrameCraftApp(
                         2 -> ProfilesTab(
                             vm = vm,
                             onAddLink = { showImport = true },
-                            onCreateNew = { editProfile = Profile(name = "Новый профиль", protocol = "") },
+                            onCreateNew = { editProfile = Profile(name = UiText.get(R.string.ui_novyy_profil), protocol = "") },
                             onEdit = { editProfile = it },
                             onExport = { exportProfile = it },
                             onApplied = { selectedTab = 0 },

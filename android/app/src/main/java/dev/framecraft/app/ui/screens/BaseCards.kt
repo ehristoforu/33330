@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,9 +49,9 @@ fun BaseStrategyCard(
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Стратегия · $netLabel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                Text(UiText.get(R.string.ui_strategiya, netLabel), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    currentLabel ?: if (customActive) "Своя команда" else "Не выбрана",
+                    currentLabel ?: if (customActive) UiText.get(R.string.ui_svoya_komanda) else UiText.get(R.string.ui_ne_vybrana),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -57,13 +59,13 @@ fun BaseStrategyCard(
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("Авто-стратегия", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(UiText.get(R.string.ui_avto_strategiya), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 AppSwitch(checked = auto, enabled = autoEnabled, onCheckedChange = onAutoChange)
             }
         }
         Text(
-            if (auto) "Подбор и смена стратегии при сбое и смене сети"
-            else "Ручной выбор стратегии",
+            if (auto) UiText.get(R.string.ui_podbor_i_smena_strategii_pri_sboe_i_smene_seti)
+            else UiText.get(R.string.ui_ruchnoy_vybor_strategii),
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant,
             maxLines = 2,
@@ -73,20 +75,20 @@ fun BaseStrategyCard(
             Text(currentMeta, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (lastCheck.isNotBlank()) {
-            Text("Последняя проверка: $lastCheck", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 2)
+            Text(UiText.get(R.string.ui_poslednyaya_proverka, lastCheck), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 2)
         }
         AppPrimaryButton(
-            text = "Выбрать",
+            text = UiText.get(R.string.ui_vybrat),
             onClick = onPick,
             enabled = customEnabled,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            AppSecondaryButton(text = "Создать", onClick = onCreate, enabled = customEnabled, modifier = Modifier.weight(1f))
-            AppSecondaryButton(text = "Диагностика", onClick = onDiagnostics, enabled = diagEnabled, modifier = Modifier.weight(1f))
+            AppSecondaryButton(text = UiText.get(R.string.ui_sozdat), onClick = onCreate, enabled = customEnabled, modifier = Modifier.weight(1f))
+            AppSecondaryButton(text = UiText.get(R.string.ui_diagnostika), onClick = onDiagnostics, enabled = diagEnabled, modifier = Modifier.weight(1f))
         }
         AppSecondaryButton(
-            text = if (showCustom) "Свернуть свою команду" else "Своя команда",
+            text = if (showCustom) UiText.get(R.string.ui_svernut_svoyu_komandu) else UiText.get(R.string.ui_svoya_komanda),
             onClick = { showCustom = !showCustom },
             enabled = customEnabled,
             modifier = Modifier.fillMaxWidth(),
@@ -96,7 +98,7 @@ fun BaseStrategyCard(
                 value = if (auto) "" else custom,
                 onValueChange = onCustomChange,
                 enabled = customEnabled && !auto,
-                label = { Text("Аргументы (хост ${host.ifBlank { "www.google.com" }})") },
+                label = { Text(UiText.get(R.string.ui_argumenty_host, host.ifBlank { "www.google.com" })) },
                 placeholder = { Text("-s1+s -d3+s --autottl 2:3-12") },
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 modifier = Modifier.fillMaxWidth(),

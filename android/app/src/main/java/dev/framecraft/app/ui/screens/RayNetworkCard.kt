@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,7 +42,7 @@ internal fun SaveField(
     )
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppSecondaryButton(
-            text = "Сохранить",
+            text = UiText.get(R.string.ui_sohranit),
             onClick = { onSave(text) },
             enabled = enabled && text != value,
             height = 36.dp,
@@ -62,44 +64,44 @@ internal fun RayNetworkCard(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Фильтры узлов", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        Text(UiText.get(R.string.ui_filtry_uzlov), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         SaveField(
-            label = "Оставить (имена, протоколы, адреса через запятую)",
+            label = UiText.get(R.string.ui_ostavit_imena_protokoly_adresa_cherez_zapyatuyu),
             value = settings.rayFilterInclude,
             enabled = enabled,
             placeholder = "vless, de, node-",
             onSave = onInclude,
         )
         SaveField(
-            label = "Исключить (через запятую)",
+            label = UiText.get(R.string.ui_isklyuchit_cherez_zapyatuyu),
             value = settings.rayFilterExclude,
             enabled = enabled,
             placeholder = "ads, test",
             onSave = onExclude,
         )
         SaveField(
-            label = "Протоколы (пусто — все)",
+            label = UiText.get(R.string.ui_protokoly_pusto_vse),
             value = settings.rayFilterProtocols,
             enabled = enabled,
             placeholder = "vless, trojan, shadowsocks",
             onSave = onProtocols,
         )
         SwitchRow(
-            title = "Исключать узлы без проверки TLS",
+            title = UiText.get(R.string.ui_isklyuchat_uzly_bez_proverki_tls),
             checked = settings.rayDropInsecure,
             enabled = enabled,
             onChange = onDropInsecure,
         )
-        Text("DNS и маршрутизация", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+        Text(UiText.get(R.string.ui_dns_i_marshrutizatsiya), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         SaveField(
-            label = "Удалённый DNS (udp://, tcp://, tls://, https://, local)",
+            label = UiText.get(R.string.ui_udalennyy_dns_udp_tcp_tls_https_local),
             value = settings.rayRemoteDns,
             enabled = enabled,
             placeholder = "https://1.1.1.1/dns-query",
             onSave = onRemoteDns,
         )
         SaveField(
-            label = "Правила: domain:, keyword:, ip:, geosite:, geoip:, ruleset:, block: (по строке)",
+            label = UiText.get(R.string.ui_pravila_domain_keyword_ip_geosite_geoip_ruleset),
             value = settings.rayRouteRules,
             enabled = enabled,
             placeholder = "domain:example.com\ngeosite:category-ads-all\nip:10.0.0.0/8\nblock:ads.example.com",
@@ -107,7 +109,7 @@ internal fun RayNetworkCard(
             onSave = onRouteRules,
         )
         Text(
-            "domain/ip/geosite/geoip/ruleset — напрямую, block — отклонить, остальное — через прокси.",
+            UiText.get(R.string.ui_domain_ip_geosite_geoip_ruleset_napryamuyu_block),
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )

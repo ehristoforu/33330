@@ -1,4 +1,6 @@
 package dev.framecraft.app.carrier
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.Profile
@@ -31,7 +33,7 @@ internal data class CarrierRaceEvent(
     val error: String = "",
 )
 
-internal class CarrierCancelled : Exception("остановлено")
+internal class CarrierCancelled : Exception(UiText.get(R.string.ui_ostanovleno_907d78))
 
 object CarrierManager {
     private val _state = MutableStateFlow(CarrierState())
@@ -76,7 +78,7 @@ object CarrierManager {
             running = true,
             protocol = launch.kind.protocol,
             socksPort = launch.tcpPort,
-            message = "${launch.kind.protocol} готов",
+            message = UiText.get(R.string.ui_gotov_e460d2, launch.kind.protocol),
         )
         CoreController.updatePipeline(
             provider = PipelineStepState.OK,
@@ -94,37 +96,37 @@ object CarrierManager {
     ): Result<Int> = runCatching {
         stop()
         val kind = NativeCarrierRegistry.kindForProfile(profile)
-            ?: error("Native carrier для протокола «${profile.protocol}» не поддерживается")
+            ?: error(UiText.get(R.string.ui_native_carrier_dlya_protokola_ne_podderzhivaetsy, profile.protocol))
         val isDns = NativeCarrierRegistry.isDnsProtocol(profile.protocol)
         val label = if (isDns) "dns" else "carrier"
-        _state.value = CarrierState(protocol = kind.protocol, message = "Запуск ${kind.protocol}")
-        CoreController.log("[$label] ${kind.protocol}: запуск ${kind.executable}")
+        _state.value = CarrierState(protocol = kind.protocol, message = UiText.get(R.string.ui_zapusk_3a0006, kind.protocol))
+        CoreController.log(UiText.get(R.string.ui_zapusk_d23c79, label, kind.protocol, kind.executable))
         CoreController.updatePipeline(provider = PipelineStepState.RUNNING)
         val launch = try {
             CarrierLauncher.createLaunch(context, profile, dns)
         } catch (e: Throwable) {
-            _state.value = CarrierState(protocol = kind.protocol, error = e.message ?: "Ошибка запуска")
+            _state.value = CarrierState(protocol = kind.protocol, error = e.message ?: UiText.get(R.string.ui_oshibka_zapuska_82c67c))
             CoreController.failPipeline()
             throw e
         }
-        CoreController.log("[$label] ${kind.protocol}: ожидание SOCKS5")
+        CoreController.log(UiText.get(R.string.ui_ozhidanie_socks5, label, kind.protocol))
         val ready = CarrierLauncher.awaitReady(launch, readyTimeoutMs) { false }
         if (!ready) {
             val reason = CarrierLauncher.failureReason(launch, readyTimeoutMs)
             launch.close()
-            _state.value = CarrierState(protocol = kind.protocol, error = reason, message = "Ошибка ${kind.protocol}")
+            _state.value = CarrierState(protocol = kind.protocol, error = reason, message = UiText.get(R.string.ui_oshibka_15e588, kind.protocol))
             CoreController.failPipeline()
-            CoreController.log("[$label] ${kind.protocol}: ошибка — $reason")
+            CoreController.log(UiText.get(R.string.ui_oshibka_4b147d, label, kind.protocol, reason))
             error(reason)
         }
         if (!activate(launch) { false }) {
             launch.close()
             throw CarrierCancelled()
         }
-        CoreController.log("[$label] ${kind.protocol}: SOCKS5 готов на 127.0.0.1:${launch.tcpPort}")
+        CoreController.log(UiText.get(R.string.ui_socks5_gotov_na_127_0_0_1, label, kind.protocol, launch.tcpPort))
         launch.tcpPort
     }.onFailure { e ->
-        _state.value = _state.value.copy(running = false, error = e.message ?: "Ошибка", message = "")
+        _state.value = _state.value.copy(running = false, error = e.message ?: UiText.get(R.string.ui_oshibka), message = "")
     }
 
     private fun probeTimeout(profile: Profile, defaultMs: Long): Long {
@@ -152,7 +154,7 @@ object CarrierManager {
         isCancelled: () -> Boolean,
         onEvent: (CarrierRaceEvent) -> Unit,
     ): Result<Profile> = runCatching {
-        if (profiles.isEmpty()) error("DNS-ключи не найдены")
+        if (profiles.isEmpty()) error(UiText.get(R.string.ui_dns_klyuchi_ne_naydeny))
         stop()
         val total = profiles.size
         val workers = concurrency.coerceIn(1, 4)
@@ -173,7 +175,7 @@ object CarrierManager {
                 val launch = try {
                     CarrierLauncher.createLaunch(context, candidate, dns)
                 } catch (t: Throwable) {
-                    return@submit ProbeResult(null, candidate, false, t.message?.takeIf { it.isNotBlank() } ?: "ошибка запуска")
+                    return@submit ProbeResult(null, candidate, false, t.message?.takeIf { it.isNotBlank() } ?: UiText.get(R.string.ui_oshibka_zapuska_44a389))
                 }
                 if (cancelled()) {
                     runCatching { launch.close() }
@@ -202,7 +204,7 @@ object CarrierManager {
                 val future = completion.poll(100, TimeUnit.MILLISECONDS) ?: continue
                 inflight--
                 val res = runCatching { future.get() }.getOrElse { e ->
-                    ProbeResult(null, profiles.first(), false, e.message?.takeIf { it.isNotBlank() } ?: "ошибка проверки")
+                    ProbeResult(null, profiles.first(), false, e.message?.takeIf { it.isNotBlank() } ?: UiText.get(R.string.ui_oshibka_proverki_00d53b))
                 }
                 if (res.launch != null && !cancelFlag.get() && !isCancelled()) {
                     chosen = res.launch
@@ -210,7 +212,7 @@ object CarrierManager {
                 } else {
                     res.launch?.let { runCatching { it.close() } }
                     if (!res.cancelled) {
-                        val err = res.error.ifBlank { "не удалось подключиться" }
+                        val err = res.error.ifBlank { UiText.get(R.string.ui_ne_udalos_podklyuchitsya) }
                         lastError = err
                         onEvent(CarrierRaceEvent(CarrierRacePhase.FAILED, res.profile, 0, total, err))
                     }
@@ -227,7 +229,7 @@ object CarrierManager {
                     runCatching { future.get() }.getOrNull()?.launch?.let { runCatching { it.close() } }
                 }
                 if (isCancelled()) throw CarrierCancelled()
-                error(lastError.ifBlank { "не удалось подключиться ни по одному ключу" })
+                error(lastError.ifBlank { UiText.get(R.string.ui_ne_udalos_podklyuchitsya_ni_po_odnomu_klyuchu) })
             }
             val winner = chosen
             cancelFlag.set(true)

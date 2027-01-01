@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,14 +43,14 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Проверка сети", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(UiText.get(R.string.ui_proverka_seti), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
                     when {
-                        running -> "Идёт проверка…"
-                        probe.error == "unsupported" -> "Не поддерживается в этом режиме"
+                        running -> UiText.get(R.string.ui_proverka)
+                        probe.error == "unsupported" -> UiText.get(R.string.ui_ne_podderzhivaetsya_v_etom_rezhime)
                         probe.error.isNotBlank() -> probe.error
-                        probe.hasResult -> "Готово"
-                        else -> "Запустится после подключения"
+                        probe.hasResult -> UiText.get(R.string.ui_gotovo)
+                        else -> UiText.get(R.string.ui_zapustitsya_posle_podklyucheniya)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (probe.error.isNotBlank() && !running) colors.error else colors.onSurfaceVariant,
@@ -57,7 +59,7 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
                 )
             }
             AppSecondaryButton(
-                text = if (running) "Идёт…" else "Проверить",
+                text = if (running) UiText.get(R.string.ui_proverka) else UiText.get(R.string.ui_proverit),
                 onClick = { vm.rerunProbes() },
                 enabled = !running,
                 height = 44.dp,
@@ -66,8 +68,8 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
 
         if (probe.hasResult) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ProbeRow("Интернет", if (probe.internet == true) "Есть" else "Нет")
-                ProbeRow("Задержка", probe.pingMs?.let { "$it мс" }.orEmpty())
+                ProbeRow(UiText.get(R.string.ui_internet), if (probe.internet == true) UiText.get(R.string.ui_est) else UiText.get(R.string.ui_net_d0cd22))
+                ProbeRow(UiText.get(R.string.ui_zaderzhka), probe.pingMs?.let { UiText.get(R.string.ui_ms, it) }.orEmpty())
                 if (probe.exitIp.isNotBlank()) {
                     val place = if (probe.exitCountry.isNotBlank()) {
                         "${probe.exitCountry} · ${countryName(probe.exitCountry)}"
@@ -76,18 +78,18 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
                     }
                     ProbeRow("IP", listOf(probe.exitIp, place).filter { it.isNotBlank() }.joinToString(" · "))
                     if (probe.ipUpdatedAtMs > 0L) {
-                        ProbeRow("IP обновлён", SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(probe.ipUpdatedAtMs)))
+                        ProbeRow(UiText.get(R.string.ui_ip_obnovlen), SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(probe.ipUpdatedAtMs)))
                     }
                 }
                 val speed = buildString {
-                    probe.downMbps?.let { append("↓ %.1f Мбит/с".format(it)) }
+                    probe.downMbps?.let { append(UiText.get(R.string.ui_1f_mbit_s).format(it)) }
                     probe.upMbps?.let {
                         if (isNotEmpty()) append("  ")
-                        append("↑ %.1f Мбит/с".format(it))
+                        append(UiText.get(R.string.ui_1f_mbit_s_1f7a86).format(it))
                     }
                 }
-                ProbeRow("Скорость", speed)
-                if (probe.bestTestServer.isNotBlank()) ProbeRow("Сервер", probe.bestTestServer)
+                ProbeRow(UiText.get(R.string.ui_skorost), speed)
+                if (probe.bestTestServer.isNotBlank()) ProbeRow(UiText.get(R.string.ui_server), probe.bestTestServer)
             }
         }
 
@@ -97,9 +99,9 @@ fun ProbeCard(vm: AppViewModel, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Автопроба", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(UiText.get(R.string.ui_avtoproba), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    "IP, задержка и скорость обновляются автоматически",
+                    UiText.get(R.string.ui_ip_zaderzhka_i_skorost_obnovlyayutsya_avtomatich),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )

@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.util.Base64
 
@@ -8,9 +10,9 @@ object VpnConfigParser {
 
     fun parse(rawText: String, fallbackLabel: String = ""): Result<ParsedVpnConfig> {
         val cleaned = rawText.removePrefix("\uFEFF")
-        if (cleaned.isBlank()) return Result.failure(IllegalArgumentException("пустой файл"))
+        if (cleaned.isBlank()) return Result.failure(IllegalArgumentException(UiText.get(R.string.ui_pustoy_fayl)))
         if (cleaned.toByteArray(Charsets.UTF_8).size > MAX_BYTES) {
-            return Result.failure(IllegalArgumentException("файл больше 64 КБ"))
+            return Result.failure(IllegalArgumentException(UiText.get(R.string.ui_fayl_bolshe_64_kb)))
         }
         val iface = LinkedHashMap<String, String>()
         val peer = LinkedHashMap<String, String>()
@@ -33,13 +35,13 @@ object VpnConfigParser {
             }
         }
         val privateKey = iface["privatekey"].orEmpty()
-        if (!Keys.isValid(privateKey)) return Result.failure(IllegalArgumentException("неверный приватный ключ"))
+        if (!Keys.isValid(privateKey)) return Result.failure(IllegalArgumentException(UiText.get(R.string.ui_nevernyy_privatnyy_klyuch)))
         val publicKey = peer["publickey"].orEmpty()
-        if (!Keys.isValid(publicKey)) return Result.failure(IllegalArgumentException("неверный публичный ключ"))
+        if (!Keys.isValid(publicKey)) return Result.failure(IllegalArgumentException(UiText.get(R.string.ui_nevernyy_publichnyy_klyuch)))
         val psk = peer["presharedkey"].orEmpty()
-        if (psk.isNotEmpty() && !Keys.isValid(psk)) return Result.failure(IllegalArgumentException("неверный PSK"))
+        if (psk.isNotEmpty() && !Keys.isValid(psk)) return Result.failure(IllegalArgumentException(UiText.get(R.string.ui_nevernyy_psk)))
         val endpoint = peer["endpoint"].orEmpty().trim()
-        if (!Endpoint.isValid(endpoint)) return Result.failure(IllegalArgumentException("неверный endpoint"))
+        if (!Endpoint.isValid(endpoint)) return Result.failure(IllegalArgumentException(UiText.get(R.string.ui_nevernyy_endpoint)))
         var v4 = ""
         var v6 = ""
         iface["address"].orEmpty().split(',').forEach { token ->

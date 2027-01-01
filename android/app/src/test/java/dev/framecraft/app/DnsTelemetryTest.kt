@@ -26,7 +26,7 @@ class DnsTelemetryTest {
         assertEquals(3, progress.valid)
         assertEquals(2, progress.rejected)
         assertEquals(45, progress.percent)
-        assertEquals("Сканирование 5/10", progress.phaseLabel)
+        assertEquals("Проверка 5/10", progress.phaseLabel)
         assertTrue(progress.hasProgress)
 
         DnsTelemetry.onLine("WD_STATS up_bps=1024 up_total=2048 down_bps=2048 down_total=4096 loss_pm=25 resolvers=7 transport=\"doh\"")

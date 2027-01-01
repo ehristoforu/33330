@@ -1,4 +1,5 @@
 package dev.framecraft.app
+import dev.framecraft.app.ui.UiText
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -55,9 +56,9 @@ class AuthActivity : Activity() {
         }
         status = TextView(this).apply {
             text = when (mode) {
-                "bridges" -> "Мосты Tor"
-                "max" -> "Вход в MAX"
-                else -> "Вход в VK"
+                "bridges" -> UiText.get(R.string.ui_mosty_tor)
+                "max" -> UiText.get(R.string.ui_vhod_v_max)
+                else -> UiText.get(R.string.ui_vhod_v_vk)
             }
             setTextColor(Color.BLACK)
             textSize = 16f
@@ -71,7 +72,7 @@ class AuthActivity : Activity() {
         }, LinearLayout.LayoutParams(iconSize, iconSize))
         bar.addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(Button(this).apply {
-            text = "Повтор"
+            text = UiText.get(R.string.ui_povtor)
             setOnClickListener {
                 loginAttempt++
                 load()
@@ -94,12 +95,12 @@ class AuthActivity : Activity() {
         })
         if (mode == "bridges") {
             bar.addView(Button(this).apply {
-                text = "Готово"
+                text = UiText.get(R.string.ui_gotovo)
                 setOnClickListener { collectBridgesAndFinish() }
             })
         }
         bar.addView(Button(this).apply {
-            text = "Закрыть"
+            text = UiText.get(R.string.ui_zakryt)
             setOnClickListener {
                 if (mode == "bridges") collectBridgesAndFinish() else finish()
             }
@@ -138,7 +139,7 @@ class AuthActivity : Activity() {
         if (mode == "bridges") {
             web.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String?) {
-                    status.text = "Скопируйте мосты или нажмите «Готово»"
+                    status.text = UiText.get(R.string.ui_skopiruyte_mosty_ili_nazhmite_gotovo)
                 }
             }
             return
@@ -161,10 +162,10 @@ class AuthActivity : Activity() {
                         checkToken(r.trim().trim('"'))
                     }
                     if (!useOAuth) {
-                        status.text = "Проверяю сессию VK…"
+                        status.text = UiText.get(R.string.ui_proveryayu_sessiyu_vk)
                         tryWebToken()
                     } else {
-                        status.text = "Вход в VK (OAuth)"
+                        status.text = UiText.get(R.string.ui_vhod_v_vk_oauth)
                     }
                 }
             }
@@ -179,10 +180,10 @@ class AuthActivity : Activity() {
                             q.orEmpty()
                         }.getOrDefault("")
                         if (code.isNotBlank()) {
-                            status.text = "Обмен кода VK на токен…"
+                            status.text = UiText.get(R.string.ui_obmen_koda_vk_na_token)
                             exchangeVkCode(code)
                         } else {
-                            status.text = "VK не выдал ни токен, ни код. Попробуйте UA."
+                            status.text = UiText.get(R.string.ui_vk_ne_vydal_ni_token_ni_kod_poprobuyte_ua)
                         }
                         return true
                     }
@@ -206,7 +207,7 @@ class AuthActivity : Activity() {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame && !error.description.contains("UNKNOWN_URL_SCHEME")) {
-                    status.text = "Ошибка сети: ${error.description}"
+                    status.text = UiText.get(R.string.ui_oshibka_seti, error.description)
                 }
             }
 
@@ -328,7 +329,7 @@ class AuthActivity : Activity() {
                 if (token.isNotBlank()) {
                     deliverToken(token)
                 } else {
-                    status.text = "VK: код не обменялся. ${last.take(80)}"
+                    status.text = UiText.get(R.string.ui_vk_kod_ne_obmenyalsya, last.take(80))
                 }
             }
         }.start()
@@ -385,7 +386,7 @@ class AuthActivity : Activity() {
                 if (token.isNotBlank()) {
                     deliverToken(token)
                 } else {
-                    status.text = "Вход в VK: ${last.take(80)}"
+                    status.text = UiText.get(R.string.ui_vhod_v_vk_889f8a, last.take(80))
                 }
             }
         }.start()

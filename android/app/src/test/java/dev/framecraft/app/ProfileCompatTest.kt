@@ -123,7 +123,7 @@ class ProfileCompatTest {
         )
         for (protocol in listOf("dnstt", "vaydns", "slipstream", "masterdns", "stormdns", "cottendns", "soar", "slipnet")) {
             assertEquals(
-                listOf("DNS-туннель: импортируйте профиль"),
+                listOf("DNS-профиль: импортируйте профиль"),
                 ProfileCompat.blockers(Profile(id = uuid, protocol = protocol)),
             )
         }

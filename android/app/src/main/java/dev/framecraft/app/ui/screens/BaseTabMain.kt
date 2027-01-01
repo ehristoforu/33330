@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -73,15 +75,15 @@ fun BaseTabMain(
             subtitle = heroSubtitle,
             statusLabel = stateLabel,
             statusTone = stateTone,
-            secondaryLabel = "Тест сети",
+            secondaryLabel = UiText.get(R.string.ui_proverka_seti),
             secondaryIcon = Icons.Filled.PowerSettingsNew,
             secondaryEnabled = !coreRunning,
             onSecondary = onSecondary,
             primaryLabel = when {
-                coreConnected -> "Стоп"
-                coreRunning -> "Отмена"
-                cooldown > 0 -> "Подождите $cooldown с"
-                else -> "Запустить"
+                coreConnected -> UiText.get(R.string.ui_stop)
+                coreRunning -> UiText.get(R.string.ui_otmena)
+                cooldown > 0 -> UiText.get(R.string.ui_podozhdite_s, cooldown)
+                else -> UiText.get(R.string.ui_zapustit)
             },
             primaryEnabled = running || cooldown == 0,
             primaryIcon = if (running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,

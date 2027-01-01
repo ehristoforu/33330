@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -90,18 +92,18 @@ fun DiagnosticsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Проверка соединения", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_proverka_soedineniya_40e49e), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    "Тест проверяет получение TURN-канала и авторизацию на сервере.",
+                    UiText.get(R.string.ui_proverka_turn_kanala_i_avtorizatsii_na_servere),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (diag.running) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Text(diag.summary.ifBlank { "Идёт проверка…" }, style = MaterialTheme.typography.bodyMedium)
+                        Text(diag.summary.ifBlank { UiText.get(R.string.ui_proverka) }, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 diag.steps.forEach { step ->
@@ -123,7 +125,7 @@ fun DiagnosticsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                                 modifier = Modifier.size(20.dp),
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("${step.name} (${step.durationMs} мс)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                                Text(UiText.get(R.string.ui_ms_507aaa, step.name, step.durationMs), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
                                 Text(step.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -141,10 +143,10 @@ fun DiagnosticsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
         },
         confirmButton = {
             Button(enabled = !diag.running, onClick = { vm.runDiagnostics(ctx) }) {
-                Text(if (diag.steps.isEmpty()) "Проверить" else "Повторить")
+                Text(if (diag.steps.isEmpty()) UiText.get(R.string.ui_proverit) else UiText.get(R.string.ui_povtorit))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) } },
     )
 }
 
@@ -157,7 +159,7 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Импорт профилей", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_import_profiley), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -165,10 +167,10 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     onValueChange = { raw = it },
                     label = {
                         Text(
-                            if (netMode == "dns") "DNS-ключ (dnst://, masterdns://, soar:// и др.) или JSON"
-                            else if (netMode == "tor") "Ссылка профиля, конфигурация или JSON"
-                            else if (netMode == "ray" || netMode == "xray") "Ссылка на подписку Ray или ключ (vless://, vmess://, trojan://, ss://, hy2:// …)"
-                            else "qwdtt://, csqtt://, mrtt://, olcrtc://, openflux://, freeturn://, sstp://, aivpn://, dnst://, tots://, jorey:// или JSON"
+                            if (netMode == "dns") UiText.get(R.string.ui_dns_klyuch_ili_json)
+                            else if (netMode == "tor") UiText.get(R.string.ui_ssylka_profilya_konfiguratsiya_ili_json)
+                            else if (netMode == "ray" || netMode == "xray") UiText.get(R.string.ui_ssylka_na_podpisku_ili_klyuch_profilya)
+                            else UiText.get(R.string.ui_ssylka_provaydera_profil_ili_json)
                         )
                     },
                     minLines = 3,
@@ -178,7 +180,7 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                 OutlinedTextField(
                     value = pass,
                     onValueChange = { pass = it },
-                    label = { Text("Пароль (если ссылка зашифрована)") },
+                    label = { Text(UiText.get(R.string.ui_parol_esli_ssylka_zashifrovana)) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -193,10 +195,10 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     if (vm.addFromLink(raw, pass)) onDismiss()
                 },
             ) {
-                Text("Импортировать")
+                Text(UiText.get(R.string.ui_importirovat))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }
 
@@ -209,12 +211,12 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
 
     if (showQr && uri != null) {
         QrCodeDialog(
-            title = profile.name.ifBlank { "Профиль FrameCraft" },
+            title = profile.name.ifBlank { UiText.get(R.string.ui_profil_framecraft) },
             payload = uri,
             onCopy = {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("FrameCraft Link", uri))
-                Toast.makeText(ctx, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, UiText.get(R.string.ui_ssylka_skopirovana), Toast.LENGTH_SHORT).show()
             },
             onDismiss = { showQr = false },
         )
@@ -223,12 +225,12 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Экспорт профиля", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_eksport_profilya), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (uri == null) {
                     Text(
-                        exported.exceptionOrNull()?.message ?: "Не удалось собрать ссылку",
+                        exported.exceptionOrNull()?.message ?: UiText.get(R.string.ui_ne_udalos_sobrat_ssylku),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -252,14 +254,14 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
                             onClick = {
                                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("FrameCraft Link", uri))
-                                Toast.makeText(ctx, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, UiText.get(R.string.ui_ssylka_skopirovana), Toast.LENGTH_SHORT).show()
                             },
                             shape = AppShapes.lg,
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Копировать")
+                            Text(UiText.get(R.string.ui_kopirovat))
                         }
                         OutlinedButton(
                             onClick = { showQr = true },
@@ -268,12 +270,12 @@ fun ExportProfileDialog(vm: AppViewModel, profile: Profile, onDismiss: () -> Uni
                         ) {
                             Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("QR-код")
+                            Text(UiText.get(R.string.ui_qr_kod))
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Готово") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_gotovo)) } },
     )
 }

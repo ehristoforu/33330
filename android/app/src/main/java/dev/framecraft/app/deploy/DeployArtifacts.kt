@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import okhttp3.OkHttpClient
@@ -27,11 +29,11 @@ object DeployArtifacts {
             if (sha256(bytes) == expectedSha) return Artifact(bytes, expectedSha)
             target.delete()
         }
-        onProgress(5, "Загрузка установщика")
+        onProgress(5, UiText.get(R.string.ui_zagruzka_ustanovschika))
         val request = Request.Builder().url(url).build()
         http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("Не удалось загрузить установщик: HTTP ${response.code}")
-            val body = response.body ?: throw IllegalStateException("Пустой ответ загрузки")
+            if (!response.isSuccessful) throw IllegalStateException(UiText.get(R.string.ui_ne_udalos_zagruzit_ustanovschik_http, response.code))
+            val body = response.body ?: throw IllegalStateException(UiText.get(R.string.ui_pustoy_otvet_zagruzki))
             val total = body.contentLength()
             val out = java.io.ByteArrayOutputStream()
             body.byteStream().use { input ->
@@ -41,14 +43,14 @@ object DeployArtifacts {
                     val n = input.read(buf)
                     if (n < 0) break
                     read += n
-                    if (read > 120_000_000L) throw IllegalStateException("Файл установщика слишком большой")
+                    if (read > 120_000_000L) throw IllegalStateException(UiText.get(R.string.ui_fayl_ustanovschika_slishkom_bolshoy))
                     out.write(buf, 0, n)
-                    if (total > 0) onProgress((5 + read * 15 / total).toInt().coerceIn(5, 20), "Загрузка установщика")
+                    if (total > 0) onProgress((5 + read * 15 / total).toInt().coerceIn(5, 20), UiText.get(R.string.ui_zagruzka_ustanovschika))
                 }
             }
             val bytes = out.toByteArray()
             val actual = sha256(bytes)
-            if (actual != expectedSha) throw IllegalStateException("Контрольная сумма установщика не совпала")
+            if (actual != expectedSha) throw IllegalStateException(UiText.get(R.string.ui_kontrolnaya_summa_ustanovschika_ne_sovpala))
             target.writeBytes(bytes)
             return Artifact(bytes, actual)
         }
@@ -59,8 +61,8 @@ object DeployArtifacts {
         try {
             tmp.writeBytes(bytes)
             ZipFile(tmp).use { zip ->
-                val item = zip.getEntry(name) ?: throw IllegalStateException("В установщике нет файла $name")
-                if (item.size !in 1..40_000_000L) throw IllegalStateException("Некорректный размер $name")
+                val item = zip.getEntry(name) ?: throw IllegalStateException(UiText.get(R.string.ui_v_ustanovschike_net_fayla, name))
+                if (item.size !in 1..40_000_000L) throw IllegalStateException(UiText.get(R.string.ui_nekorrektnyy_razmer, name))
                 return zip.getInputStream(item).use { it.readBytes() }
             }
         } finally {
@@ -112,7 +114,7 @@ object DeployArtifacts {
 
     fun parseOpenFluxResult(output: String): JSONObject {
         val line = output.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("OPENFLUX_DEPLOY_RESULT ") }
-            ?: throw IllegalStateException("Установщик OpenFlux не вернул результат")
+            ?: throw IllegalStateException(UiText.get(R.string.ui_ustanovschik_openflux_ne_vernul_rezultat))
         val obj = JSONObject()
         for (part in line.removePrefix("OPENFLUX_DEPLOY_RESULT ").split(' ')) {
             val at = part.indexOf('=')

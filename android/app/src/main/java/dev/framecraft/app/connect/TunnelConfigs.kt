@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.util.Base64
 
@@ -84,10 +86,10 @@ data class WgConfig(
     val awg: AwgParams = AwgParams(),
 ) {
     fun validate(): List<String> = buildList {
-        if (!Keys.isValid(privateKey)) add("privateKey: ожидается base64 32 байта")
-        if (!Keys.isValid(peer.publicKey)) add("peer.publicKey: ожидается base64 32 байта")
-        if (peer.presharedKey.isNotBlank() && !Keys.isValid(peer.presharedKey)) add("peer.presharedKey: ожидается base64 32 байта")
-        if (addresses.isEmpty()) add("addresses: нужен хотя бы один адрес")
+        if (!Keys.isValid(privateKey)) add(UiText.get(R.string.ui_privatekey_ozhidaetsya_base64_32_bayta))
+        if (!Keys.isValid(peer.publicKey)) add(UiText.get(R.string.ui_peer_publickey_ozhidaetsya_base64_32_bayta))
+        if (peer.presharedKey.isNotBlank() && !Keys.isValid(peer.presharedKey)) add(UiText.get(R.string.ui_peer_presharedkey_ozhidaetsya_base64_32_bayta))
+        if (addresses.isEmpty()) add(UiText.get(R.string.ui_addresses_nuzhen_hotya_by_odin_adres))
         addresses.filterNot { Cidr.isValid(it) }.forEach { add("address: $it") }
         peer.allowedIps.filterNot { Cidr.isValid(it) }.forEach { add("allowedIps: $it") }
         if (!Endpoint.isValid(peer.endpoint)) add("endpoint: host:port")
@@ -95,7 +97,7 @@ data class WgConfig(
         if (peer.keepalive !in 0..65535) add("keepalive: 0..65535")
         if (awg.jc !in 0..128) add("Jc: 0..128")
         if (awg.jmin !in 0..1280 || awg.jmax !in 0..1280) add("Jmin/Jmax: 0..1280")
-        if (awg.jmin > 0 && awg.jmax > 0 && awg.jmin > awg.jmax) add("Jmin не может быть больше Jmax")
+        if (awg.jmin > 0 && awg.jmax > 0 && awg.jmin > awg.jmax) add(UiText.get(R.string.ui_jmin_ne_mozhet_byt_bolshe_jmax))
         if (awg.s1 !in 0..1280 || awg.s2 !in 0..1280 || awg.s3 !in 0..1280 || awg.s4 !in 0..1280) add("S1..S4: 0..1280")
     }
 
@@ -130,7 +132,7 @@ data class WarpConfig(
         if (!Keys.isValid(peerPublicKey)) add("peerPublicKey")
         if (addresses.isEmpty()) add("addresses")
         if (!Endpoint.isValid(endpoint)) add("endpoint")
-        if (reserved.size != 3) add("reserved: 3 байта")
+        if (reserved.size != 3) add(UiText.get(R.string.ui_reserved_3_bayta))
         if (mtu !in 576..1500) add("mtu")
     }
 
@@ -155,10 +157,10 @@ data class MasqueConfig(
     val mtu: Int = 1280,
 ) {
     fun validate(): List<String> = buildList {
-        if (!proxyUrl.startsWith("https://")) add("proxyUrl: нужен https://")
+        if (!proxyUrl.startsWith("https://")) add(UiText.get(R.string.ui_proxyurl_nuzhen_https))
         if (mtu !in 1200..1500) add("mtu: 1200..1500")
-        if (certPins.any { it.isNotBlank() && !it.startsWith("sha256/") }) add("certPins: формат sha256/base64")
-        if (clientCertPath.isBlank() != clientKeyPath.isBlank()) add("clientCertPath и clientKeyPath задаются вместе")
+        if (certPins.any { it.isNotBlank() && !it.startsWith("sha256/") }) add(UiText.get(R.string.ui_certpins_format_sha256_base64))
+        if (clientCertPath.isBlank() != clientKeyPath.isBlank()) add(UiText.get(R.string.ui_clientcertpath_i_clientkeypath_zadayutsya_vmeste))
     }
 }
 
@@ -217,10 +219,10 @@ object Cidr {
 object TunnelConfigs {
     fun build(protocol: TunnelProtocol, wg: WgConfig? = null, warp: WarpConfig? = null, masque: MasqueConfig? = null): Result<String> {
         val errors = when (protocol) {
-            TunnelProtocol.WARP -> warp?.validate() ?: listOf("WARP: нет конфигурации")
-            TunnelProtocol.MASQUE_H3 -> masque?.validate() ?: listOf("MASQUE: нет конфигурации")
+            TunnelProtocol.WARP -> warp?.validate() ?: listOf(UiText.get(R.string.ui_warp_net_konfiguratsii))
+            TunnelProtocol.MASQUE_H3 -> masque?.validate() ?: listOf(UiText.get(R.string.ui_masque_net_konfiguratsii))
             else -> {
-                val e = wg?.validate() ?: listOf("WireGuard: нет конфигурации")
+                val e = wg?.validate() ?: listOf(UiText.get(R.string.ui_wireguard_net_konfiguratsii))
                 if (protocol != TunnelProtocol.WIREGUARD && e.isEmpty() && wg != null) {
                     awgVersionErrors(protocol, wg.awg) + e
                 } else e
@@ -239,16 +241,16 @@ object TunnelConfigs {
 
     fun awgVersionErrors(protocol: TunnelProtocol, p: AwgParams): List<String> = buildList {
         if (protocol == TunnelProtocol.AMNEZIAWG_15 && (p.i1.isNotBlank() || p.j1.isNotBlank())) {
-            add("${protocol.label}: I/J-пакеты требуют 2.0+")
+            add(UiText.get(R.string.ui_i_j_pakety_trebuyut_2_0, protocol.label))
         }
         if (protocol == TunnelProtocol.AMNEZIAWG_20 && p.j1.isNotBlank()) {
-            add("${protocol.label}: J-пакеты требуют 3.0+")
+            add(UiText.get(R.string.ui_j_pakety_trebuyut_3_0, protocol.label))
         }
         if (protocol == TunnelProtocol.AMNEZIAWG_30 && p.j1.isBlank() && p.j2.isBlank() && p.j3.isBlank()) {
-            add("${protocol.label}: ожидается хотя бы один J-пакет")
+            add(UiText.get(R.string.ui_ozhidaetsya_hotya_by_odin_j_paket, protocol.label))
         }
         if (protocol == TunnelProtocol.AMNEZIAWG_31 && p.i1.isBlank()) {
-            add("${protocol.label}: ожидается I1")
+            add(UiText.get(R.string.ui_ozhidaetsya_i1, protocol.label))
         }
     }
 }

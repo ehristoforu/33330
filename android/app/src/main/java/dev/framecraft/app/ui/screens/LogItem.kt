@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.ui.components.tactileClick
 
@@ -60,7 +62,7 @@ internal fun LogRow(
             .tactileClick {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("FrameCraft Log", entry.message))
-                Toast.makeText(context, "Строка скопирована", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, UiText.get(R.string.ui_stroka_skopirovana), Toast.LENGTH_SHORT).show()
             }
             .padding(vertical = 1.dp),
         verticalAlignment = Alignment.Top,
@@ -109,7 +111,7 @@ internal fun logCategoryColor(category: LogCategory, primary: Color): Color = wh
 
 internal fun shareLogs(context: Context, text: String) {
     if (text.isBlank()) {
-        Toast.makeText(context, "Логов пока нет", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, UiText.get(R.string.ui_logov_poka_net), Toast.LENGTH_SHORT).show()
         return
     }
     runCatching {
@@ -121,12 +123,12 @@ internal fun shareLogs(context: Context, text: String) {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "Экспорт логов"))
+        context.startActivity(Intent.createChooser(intent, UiText.get(R.string.ui_eksport_logov)))
     }.onFailure {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text.take(32000))
         }
-        context.startActivity(Intent.createChooser(intent, "Поделиться логами"))
+        context.startActivity(Intent.createChooser(intent, UiText.get(R.string.ui_podelitsya_logami)))
     }
 }

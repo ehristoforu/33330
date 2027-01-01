@@ -1,4 +1,6 @@
 package dev.framecraft.app.dns
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.carrier.NativeCarrierRegistry
@@ -197,7 +199,7 @@ object DnsAutoKeys {
 
     fun sourceForCustom(url: String, index: Int): Source {
         val host = runCatching { URL(url).host }.getOrNull()?.removePrefix("www.").orEmpty()
-        return Source(url, host.ifBlank { "Свой репозиторий ${index + 1}" })
+        return Source(url, host.ifBlank { UiText.get(R.string.ui_svoy_repozitoriy, index + 1) })
     }
 
     fun fetchAuto(
@@ -223,7 +225,7 @@ object DnsAutoKeys {
             val waitMs = timeoutMs * 2L + 2_000L
             val fetched = tasks.map { pool.submit(it) }
                 .mapNotNull { runCatching { it.get(waitMs, TimeUnit.MILLISECONDS) }.getOrNull() }
-            if (fetched.isEmpty()) throw IllegalStateException("источники DNS-ключей не ответили")
+            if (fetched.isEmpty()) throw IllegalStateException(UiText.get(R.string.ui_istochniki_dns_klyuchey_ne_otvetili))
             val texts = fetched.filter { it.text.isNotBlank() }
             val links = texts.flatMap { extractLinks(it.text) }
             val parsed = parseLinks(links)
@@ -231,7 +233,7 @@ object DnsAutoKeys {
                 .map { it.label }
                 .distinct()
             if (parsed.keys.isEmpty() && parsed.skippedLocked == 0) {
-                throw IllegalStateException("DNS-ключи не найдены")
+                throw IllegalStateException(UiText.get(R.string.ui_dns_klyuchi_ne_naydeny))
             }
             AutoFetch(
                 keys = parsed.keys,
@@ -256,7 +258,7 @@ object DnsAutoKeys {
 
     fun sourceLabel(source: String): String {
         val parts = source.split('+').map { it.trim() }.filter { it.isNotEmpty() }
-        return if (parts.isEmpty()) "интернет" else parts.joinToString(" · ")
+        return if (parts.isEmpty()) UiText.get(R.string.ui_internet_eeeb1b) else parts.joinToString(" · ")
     }
 
     fun protocolSummary(profiles: List<Profile>): String =
@@ -278,15 +280,15 @@ object DnsAutoKeys {
                     val listener = cacheListener
                     if (listener != null) listener(saved) else FrameCraftStore(app).saveDnsAutoCache(saved)
                     CoreController.log(
-                        "[dns] авто: ${saved.keys.size} ключей" +
+                        UiText.get(R.string.ui_dns_avto_klyuchey_948a5a, saved.keys.size) +
                             if (saved.skippedLocked > 0) {
-                                if (SlipnetCrypto.isConfigured()) " · slipnet-enc не расшифровано: ${saved.skippedLocked}"
-                                else " · slipnet-enc пропущено (нет ключа): ${saved.skippedLocked}"
+                                if (SlipnetCrypto.isConfigured()) UiText.get(R.string.ui_slipnet_enc_ne_rasshifrovano, saved.skippedLocked)
+                                else UiText.get(R.string.ui_slipnet_enc_propuscheno_net_klyucha, saved.skippedLocked)
                             } else "",
                     )
                 }.onFailure { e ->
                     if (cache.keys.isEmpty()) {
-                        CoreController.log("[dns] авто: фоновая загрузка не удалась: ${e.message ?: "ошибка"}")
+                        CoreController.log(UiText.get(R.string.ui_dns_avto_fonovaya_zagruzka_ne_udalas, e.message ?: UiText.get(R.string.ui_oshibka_de6012)))
                     }
                 }
             } finally {

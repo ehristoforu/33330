@@ -1,4 +1,6 @@
 package dev.framecraft.app.tor
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import IPtProxy.Controller
 import android.content.Context
@@ -62,7 +64,7 @@ object TorSpecWriter {
         val file = TorService.getTorrc(ctx)
         file.parentFile?.mkdirs()
         file.writeText(torrc)
-        CoreController.log("[tor] torrc записан, запускаю TorService")
+        CoreController.log(UiText.get(R.string.ui_tor_torrc_zapisan_zapuskayu_torservice))
     }
 
     private fun bridgeIce(line: String): String =

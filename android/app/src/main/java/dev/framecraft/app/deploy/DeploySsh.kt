@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.util.Base64
 import com.jcraft.jsch.ChannelExec
@@ -59,7 +61,7 @@ object DeploySsh {
         } catch (e: Exception) {
             val msg = e.message.orEmpty()
             if (msg.contains("HostKey", ignoreCase = true) || msg.contains("reject", ignoreCase = true)) {
-                throw DeploySshException("SSH host key изменился (возможна MITM-атака)", seenKey)
+                throw DeploySshException(UiText.get(R.string.ui_ssh_host_key_izmenilsya_vozmozhna_mitm_ataka), seenKey)
             }
             throw DeploySshException("SSH: ${msg.ifBlank { e.javaClass.simpleName }}", seenKey)
         }
@@ -99,7 +101,7 @@ object DeploySsh {
             channel.connect(20_000)
             while (true) {
                 currentCoroutineContext().ensureActive()
-                if (System.currentTimeMillis() > deadline) throw DeploySshException("Превышено время ожидания SSH-команды")
+                if (System.currentTimeMillis() > deadline) throw DeploySshException(UiText.get(R.string.ui_prevysheno_vremya_ozhidaniya_ssh_komandy))
                 var readAny = false
                 while (input.available() > 0) {
                     val count = input.read(buffer)
@@ -144,7 +146,7 @@ object DeploySsh {
             channel.connect(20_000)
             while (true) {
                 currentCoroutineContext().ensureActive()
-                if (System.currentTimeMillis() > deadline) throw DeploySshException("Превышено время ожидания SSH-команды")
+                if (System.currentTimeMillis() > deadline) throw DeploySshException(UiText.get(R.string.ui_prevysheno_vremya_ozhidaniya_ssh_komandy))
                 var readAny = false
                 while (input.available() > 0) {
                     val count = input.read(buffer)

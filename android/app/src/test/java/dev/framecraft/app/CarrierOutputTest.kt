@@ -37,7 +37,7 @@ class CarrierOutputTest {
 
     @Test
     fun formatsTimeoutReason() {
-        assertEquals("туннель не ответил за 36 с", CarrierOutput.timeoutReason(36_000L))
-        assertEquals("туннель не ответил за 1 с", CarrierOutput.timeoutReason(1L))
+        assertEquals("канал не ответил за 36 с", CarrierOutput.timeoutReason(36_000L))
+        assertEquals("канал не ответил за 1 с", CarrierOutput.timeoutReason(1L))
     }
 }

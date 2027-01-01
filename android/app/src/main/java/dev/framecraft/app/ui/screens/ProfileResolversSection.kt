@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,7 +61,7 @@ internal fun ProfileResolversSection(
     ) {
         if (dnsProfiles.isEmpty()) {
             AppSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
-                Text("DNS-профили", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                Text(UiText.get(R.string.ui_dns_profili), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             }
         }
         DnsResolverPanel(

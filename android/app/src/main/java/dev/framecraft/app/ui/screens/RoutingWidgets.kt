@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.ui.components.tactileClick
 
@@ -104,24 +106,24 @@ fun ColumnScope.AppsPane(
                 OutlinedTextField(
                     value = search,
                     onValueChange = onSearch,
-                    placeholder = { Text("Поиск") },
+                    placeholder = { Text(UiText.get(R.string.ui_poisk)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
                 if (search.isNotEmpty()) {
                     IconButton(onClick = { onSearch("") }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Очистить", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Close, contentDescription = UiText.get(R.string.ui_ochistit), modifier = Modifier.size(16.dp))
                     }
                 }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onToggleSystem) {
-                Text("Системные: ${if (showSystem) "вкл" else "выкл"}", style = MaterialTheme.typography.labelSmall)
+                Text(UiText.get(R.string.ui_sistemnye, if (showSystem) UiText.get(R.string.ui_vkl) else UiText.get(R.string.ui_vykl)), style = MaterialTheme.typography.labelSmall)
             }
             Spacer(Modifier.weight(1f))
             if (selected.isNotEmpty()) {
-                TextButton(onClick = onClear) { Text("Снять все", style = MaterialTheme.typography.labelSmall) }
+                TextButton(onClick = onClear) { Text(UiText.get(R.string.ui_snyat_vse), style = MaterialTheme.typography.labelSmall) }
             }
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -168,8 +170,8 @@ fun InputRow(value: String, onValue: (String) -> Unit, placeholder: String, onAd
             modifier = Modifier.weight(1f),
         )
         TextButton(onClick = onAdd) {
-            Icon(Icons.Filled.Add, contentDescription = "Добавить")
-            Text("Добавить")
+            Icon(Icons.Filled.Add, contentDescription = UiText.get(R.string.ui_dobavit))
+            Text(UiText.get(R.string.ui_dobavit))
         }
     }
 }
@@ -184,7 +186,7 @@ fun ListRow(value: String, onDelete: () -> Unit) {
     ) {
         Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(value, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Удалить") }
+            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = UiText.get(R.string.ui_udalit)) }
         }
     }
 }
@@ -197,7 +199,7 @@ fun exportSplitToClipboard(ctx: Context, routing: SplitTunnel) {
         .put("domains", JSONArray(routing.domains))
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("FrameCraft Routing", obj.toString(2)))
-    Toast.makeText(ctx, "Правила маршрутизации скопированы", Toast.LENGTH_SHORT).show()
+    Toast.makeText(ctx, UiText.get(R.string.ui_pravila_marshrutizatsii_skopirovany), Toast.LENGTH_SHORT).show()
 }
 
 fun importSplitFromClipboard(ctx: Context): SplitTunnel? {

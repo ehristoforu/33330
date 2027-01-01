@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,9 +27,9 @@ private fun flowRuleAction(flow: BaseFlow): String = when {
 }
 
 private fun flowActionLabel(action: String): String = when {
-    action.startsWith("direct") -> "напрямую"
-    action == "block" -> "ограничение"
-    action == "dpi" -> "профиль"
+    action.startsWith("direct") -> UiText.get(R.string.ui_napryamuyu)
+    action == "block" -> UiText.get(R.string.ui_zapret)
+    action == "dpi" -> UiText.get(R.string.ui_profil_9f0878)
     else -> action
 }
 
@@ -55,7 +57,7 @@ fun FlowInspectorDialog(
     if (!visible) return
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Потоки") },
+        title = { Text(UiText.get(R.string.ui_potoki)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -63,7 +65,7 @@ fun FlowInspectorDialog(
             ) {
                 if (flows.isEmpty()) {
                     Text(
-                        "Потоков пока нет",
+                        UiText.get(R.string.ui_potokov_poka_net),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -83,12 +85,12 @@ fun FlowInspectorDialog(
                             modifier = Modifier.weight(1f),
                         )
                         if (host.isNotBlank()) {
-                            TextButton(onClick = { onPin(host, action) }) { Text("Закрепить") }
+                            TextButton(onClick = { onPin(host, action) }) { Text(UiText.get(R.string.ui_zakrepit)) }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) } },
     )
 }

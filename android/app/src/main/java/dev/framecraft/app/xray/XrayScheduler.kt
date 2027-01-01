@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
@@ -65,14 +67,14 @@ object XrayScheduler {
                 updatedSources = result.updatedSources,
                 failedSources = result.failedSources,
                 error = when {
-                    result.updatedSources == 0 && result.cache.nodes.isEmpty() -> "Нет рабочих источников"
-                    result.updatedSources == 0 && result.failedSources > 0 -> "Источники не отвечают"
+                    result.updatedSources == 0 && result.cache.nodes.isEmpty() -> UiText.get(R.string.ui_net_rabochih_istochnikov)
+                    result.updatedSources == 0 && result.failedSources > 0 -> UiText.get(R.string.ui_istochniki_ne_otvechayut)
                     else -> ""
                 },
             )
             result
         } catch (t: Throwable) {
-            _state.value = _state.value.copy(busy = false, failedSources = groups.size, error = "Ошибка обновления")
+            _state.value = _state.value.copy(busy = false, failedSources = groups.size, error = UiText.get(R.string.ui_oshibka_obnovleniya_d6cc60))
             XrayRefreshResult(XrayStore(appContext).load(), 0, groups.size, 0, false)
         } finally {
             busy = false
@@ -126,7 +128,7 @@ object XrayScheduler {
                     lastSuccessMs = successAt(cache, library, emptySet()),
                     updatedSources = updated,
                     failedSources = failed,
-                    error = if (failed > 0) refreshed?.error.orEmpty().ifBlank { "Источник не отвечает" } else "",
+                    error = if (failed > 0) refreshed?.error.orEmpty().ifBlank { UiText.get(R.string.ui_istochnik_ne_otvechaet) } else "",
                 )
                 return@synchronized RayRefreshOutcome(
                     XrayRefreshResult(cache, updated, failed, parsed, updated > 0),
@@ -178,14 +180,14 @@ object XrayScheduler {
                 updatedSources = updated,
                 failedSources = failed,
                 error = when {
-                    updated == 0 && cache.nodes.isEmpty() -> "Нет рабочих источников"
-                    updated == 0 && failed > 0 -> "Источники не отвечают"
+                    updated == 0 && cache.nodes.isEmpty() -> UiText.get(R.string.ui_net_rabochih_istochnikov)
+                    updated == 0 && failed > 0 -> UiText.get(R.string.ui_istochniki_ne_otvechayut)
                     else -> ""
                 },
             )
             RayRefreshOutcome(XrayRefreshResult(cache, updated, failed, parsed, updated > 0), library)
         } catch (t: Throwable) {
-            _state.value = _state.value.copy(busy = false, error = "Ошибка обновления")
+            _state.value = _state.value.copy(busy = false, error = UiText.get(R.string.ui_oshibka_obnovleniya_d6cc60))
             val store2 = XrayStore(appContext)
             RayRefreshOutcome(XrayRefreshResult(store2.load(), 0, 1, 0, false), store2.loadLibrary())
         } finally {

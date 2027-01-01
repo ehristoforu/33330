@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.components
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -95,7 +97,7 @@ fun AppBackHeader(
         IconButton(onClick = onBack) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Назад",
+                contentDescription = UiText.get(R.string.ui_nazad),
                 tint = MaterialTheme.colorScheme.onBackground,
             )
         }
@@ -209,10 +211,10 @@ fun rememberConnectCooldown(): Int {
 fun connectionStatus(core: CoreState): Pair<String, Color> {
     val colors = MaterialTheme.colorScheme
     val label = when {
-        core.connected -> "Подключено"
-        core.running -> "Подключение…"
-        core.error.isNotBlank() -> "Ошибка"
-        else -> "Отключено"
+        core.connected -> UiText.get(R.string.ui_podklyucheno)
+        core.running -> UiText.get(R.string.ui_podklyuchenie)
+        core.error.isNotBlank() -> UiText.get(R.string.ui_oshibka)
+        else -> UiText.get(R.string.ui_otklyucheno)
     }
     val tone = when {
         core.connected -> FrameCraftColors.connected

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -176,7 +178,7 @@ internal fun MozillaBrowserSignInDialog(
     channel.onSession = { email, token ->
         val address = email.trim().ifBlank { initialEmail.trim() }
         if (address.isBlank()) {
-            error = "Не удалось определить email аккаунта"
+            error = UiText.get(R.string.ui_ne_udalos_opredelit_email_akkaunta)
         } else {
             scope.launch {
                 if (accepting) return@launch
@@ -187,7 +189,7 @@ internal fun MozillaBrowserSignInDialog(
                 }
                 accepting = false
                 result.onSuccess { signingIn = it }
-                    .onFailure { error = it.message ?: "не удалось принять сессию" }
+                    .onFailure { error = it.message ?: UiText.get(R.string.ui_ne_udalos_prinyat_sessiyu) }
             }
         }
     }
@@ -220,7 +222,7 @@ internal fun MozillaBrowserSignInDialog(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
                 ) {
                     Text(
-                        "Вход через аккаунт Guardian",
+                        UiText.get(R.string.ui_vhod_cherez_akkaunt_guardian),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
@@ -228,7 +230,7 @@ internal fun MozillaBrowserSignInDialog(
                     TextButton(onClick = {
                         cancelActive()
                         onDismiss()
-                    }) { Text("Закрыть") }
+                    }) { Text(UiText.get(R.string.ui_zakryt)) }
                 }
                 if (loading || accepting) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -260,7 +262,7 @@ internal fun MozillaBrowserSignInDialog(
                                     ) {
                                         if (request.isForMainFrame) {
                                             loading = false
-                                            error = webError.description?.toString().orEmpty().ifBlank { "страница не загрузилась" }
+                                            error = webError.description?.toString().orEmpty().ifBlank { UiText.get(R.string.ui_stranitsa_ne_zagruzilas) }
                                         }
                                     }
                                 }
@@ -278,11 +280,11 @@ internal fun MozillaBrowserSignInDialog(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     val status = when {
-                        active == null -> "Войдите в аккаунт Guardian на странице выше"
-                        active.step == "done" -> "Аккаунт добавлен"
-                        active.step == "failed" -> active.error.ifBlank { "Не удалось войти" }
-                        active.step == "cancelled" -> "Вход отменён"
-                        else -> "Подтверждение входа…"
+                        active == null -> UiText.get(R.string.ui_voydite_v_akkaunt_guardian_na_stranitse_vyshe)
+                        active.step == "done" -> UiText.get(R.string.ui_akkaunt_dobavlen)
+                        active.step == "failed" -> active.error.ifBlank { UiText.get(R.string.ui_ne_udalos_voyti) }
+                        active.step == "cancelled" -> UiText.get(R.string.ui_vhod_otmenen)
+                        else -> UiText.get(R.string.ui_podtverzhdenie_vhoda)
                     }
                     Text(
                         status,

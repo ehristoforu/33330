@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
@@ -77,7 +79,7 @@ object BaseEngine {
                     .redirectErrorStream(true)
                     .start()
             }.getOrElse { error ->
-                CoreController.log("[base] движок: ${error.message ?: error.javaClass.simpleName}")
+                CoreController.log(UiText.get(R.string.ui_base_dvizhok, error.message ?: error.javaClass.simpleName))
                 return -1
             }
             process = started
@@ -99,7 +101,7 @@ object BaseEngine {
                 }
             } catch (error: Throwable) {
                 if (process === proc && running.get()) {
-                    CoreController.log("[base] чтение логов: ${error.message ?: error.javaClass.simpleName}")
+                    CoreController.log(UiText.get(R.string.ui_base_chtenie_logov, error.message ?: error.javaClass.simpleName))
                 }
             } finally {
                 if (process === proc) running.set(false)
@@ -199,7 +201,7 @@ object BaseEngine {
             BaseStrategy(
                 id = record.strategyId,
                 name = record.label.ifBlank { record.strategyId },
-                description = "Кэш авто · ${AutopilotAnalyzer.profileLabel(record.tspuProfile)}",
+                description = UiText.get(R.string.ui_kesh_avto, AutopilotAnalyzer.profileLabel(record.tspuProfile)),
                 tags = listOf("auto", "cache"),
                 protocol = "any",
                 sni = "www.google.com",
@@ -219,7 +221,7 @@ object BaseEngine {
                     .thenByDescending { it.weight },
             )
         if (all.isEmpty()) {
-            progress("стратегии не найдены")
+            progress(UiText.get(R.string.ui_strategii_ne_naydeny))
             return null
         }
         val primary = probeHost.trim().ifBlank { "www.youtube.com" }
@@ -230,10 +232,10 @@ object BaseEngine {
         for ((index, s) in all.withIndex()) {
             if (isCancelled()) break
             if (System.currentTimeMillis() > deadline) {
-                progress("время подбора вышло · проверено ${index}/${all.size}")
+                progress(UiText.get(R.string.ui_vremya_podbora_vyshlo_provereno, index, all.size))
                 break
             }
-            progress("проверка ${index + 1}/${all.size}: ${s.label}")
+            progress(UiText.get(R.string.ui_proverka_2f1a9c, index + 1, all.size, s.label))
             val result = probeCandidate(context, s, primary, targets, 2500, isCancelled)
             results += result
             BaseMlAnalyzer.recordResult(context, s, result)
@@ -245,11 +247,11 @@ object BaseEngine {
             val reserves = BaseCatalog.reserveCandidates(context)
                 .filter { it.id != excludeId && it.enabled && it.args.isNotEmpty() }
             if (reserves.isNotEmpty()) {
-                progress("резерв стратегий: ${reserves.size}")
+                progress(UiText.get(R.string.ui_rezerv_strategiy, reserves.size))
                 val reserveDeadline = System.currentTimeMillis() + RESERVE_BUDGET_MS
                 for ((index, s) in reserves.withIndex()) {
                     if (isCancelled() || System.currentTimeMillis() > reserveDeadline) break
-                    progress("резерв ${index + 1}/${reserves.size}: ${s.label}")
+                    progress(UiText.get(R.string.ui_rezerv_11915e, index + 1, reserves.size, s.label))
                     val result = probeCandidate(context, s, primary, targets, RESERVE_PROBE_TIMEOUT_MS, isCancelled)
                     results += result
                     progress(probeLine(result, s.label, result.downloadedBytes))
@@ -303,9 +305,9 @@ object BaseEngine {
         }
         progress(
             when {
-                resultId == null -> "подбор: ничего не подошло"
-                resultId == AutopilotController.SYNTH_ID -> "подбор: синтезирована стратегия авто"
-                else -> "подбор: выбрана $resultId"
+                resultId == null -> UiText.get(R.string.ui_podbor_nichego_ne_podoshlo)
+                resultId == AutopilotController.SYNTH_ID -> UiText.get(R.string.ui_podbor_sintezirovana_strategiya_avto)
+                else -> UiText.get(R.string.ui_podbor_vybrana, resultId)
             },
         )
         return resultId
@@ -342,7 +344,7 @@ object BaseEngine {
             attempts = 2
             successes = if (confirmed.ok) 2 else 1
             if (!confirmed.ok) {
-                CoreController.log("[base] нестабильная проба ${strategy.label}: ${BaseDiagnostics.errorLabel(confirmed.errorKind)}")
+                CoreController.log(UiText.get(R.string.ui_base_nestabilnaya_proba, strategy.label, BaseDiagnostics.errorLabel(confirmed.errorKind)))
             }
         }
         val pq = if (download?.ok == true && !isCancelled()) {
@@ -376,11 +378,11 @@ object BaseEngine {
         buildString {
             append(if (result.ok) "OK" else "FAIL")
             append(" · $label")
-            append(" · $bytes Б")
+            append(UiText.get(R.string.ui_b_d2604c, bytes))
             if (result.pqOk) append(" · PQ OK")
-            if (result.unstable) append(" · нестабильно")
+            if (result.unstable) append(UiText.get(R.string.ui_nestabilno))
             if (!result.ok) append(" · ${BaseDiagnostics.errorLabel(result.errorKind)}")
-            append(" · ${result.ms} мс")
+            append(UiText.get(R.string.ui_ms_d6d74a, result.ms))
         }
 
     fun evaluateStrategy(
@@ -438,17 +440,17 @@ object BaseEngine {
         val results = ArrayList<BaseProbeResult>()
         for ((index, strategy) in list.withIndex()) {
             if (isCancelled()) break
-            onProgress("Проверка ${index + 1}/${list.size} · ${strategy.label}")
+            onProgress(UiText.get(R.string.ui_proverka_ab3035, index + 1, list.size, strategy.label))
             if (isCancelled()) break
             val result = evaluateStrategy(context, strategy, host, timeoutMs)
             results += result
             onProgress(
                 buildString {
                     append(if (result.ok) "OK" else "FAIL")
-                    append(" · ${result.downloadedBytes} Б")
+                    append(UiText.get(R.string.ui_b_d2604c, result.downloadedBytes))
                     append(" · PQ ").append(if (result.pqOk) "OK" else result.errorKind)
-                    if (result.unstable) append(" · нестабильно")
-                    append(" · ${result.ms} мс")
+                    if (result.unstable) append(UiText.get(R.string.ui_nestabilno))
+                    append(UiText.get(R.string.ui_ms_d6d74a, result.ms))
                 },
             )
         }

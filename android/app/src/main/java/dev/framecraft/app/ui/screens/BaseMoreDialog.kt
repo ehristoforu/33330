@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,14 +61,14 @@ fun BaseMoreDialog(
     if (!visible) return
     var customDraft by remember(custom, visible) { mutableStateOf(custom) }
     DragSheet(visible = visible, onDismiss = onDismiss, partiallyExpanded = true) { close ->
-        Text("Настройки Base", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(UiText.get(R.string.ui_nastroyki_base), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(12.dp))
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
                 Text(
-                    currentLabel ?: if (auto) "Авто-подбор" else "Стратегия не выбрана",
+                    currentLabel ?: if (auto) UiText.get(R.string.ui_avto_podbor) else UiText.get(R.string.ui_strategiya_ne_vybrana),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                 )
@@ -81,14 +83,14 @@ fun BaseMoreDialog(
                 }
                 if (lastCheck.isNotBlank()) {
                     Text(
-                        "Последняя проверка: $lastCheck",
+                        UiText.get(R.string.ui_poslednyaya_proverka, lastCheck),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                     )
                 }
                 SwitchRow(
-                    title = "Авто-стратегия",
+                    title = UiText.get(R.string.ui_avto_strategiya),
                     checked = auto,
                     enabled = !coreRunning,
                     onChange = onAutoChange,
@@ -97,14 +99,14 @@ fun BaseMoreDialog(
                     value = if (auto) "" else customDraft,
                     onValueChange = { customDraft = it },
                     enabled = !coreRunning && !auto,
-                    label = { Text("Команда вручную (хост ${host.ifBlank { "www.youtube.com" }})") },
+                    label = { Text(UiText.get(R.string.ui_komanda_vruchnuyu_host, host.ifBlank { "www.youtube.com" })) },
                     placeholder = { Text("-s1+s -d3+s --autottl 2:3-12") },
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 3,
                 )
                 AppSecondaryButton(
-                    text = "Применить команду",
+                    text = UiText.get(R.string.ui_primenit_komandu),
                     onClick = { onCustomApply(customDraft) },
                     enabled = !coreRunning && !auto && customDraft.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
@@ -112,14 +114,14 @@ fun BaseMoreDialog(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppSecondaryButton(
-                        text = "Все стратегии",
+                        text = UiText.get(R.string.ui_vse_strategii),
                         onClick = onPick,
                         enabled = !coreRunning,
                         modifier = Modifier.weight(1f),
                         height = 44.dp,
                     )
                     AppSecondaryButton(
-                        text = "Создать",
+                        text = UiText.get(R.string.ui_sozdat),
                         onClick = onCreate,
                         enabled = !coreRunning,
                         modifier = Modifier.weight(1f),
@@ -128,14 +130,14 @@ fun BaseMoreDialog(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppSecondaryButton(
-                        text = "Импорт",
+                        text = UiText.get(R.string.ui_import),
                         onClick = onImport,
                         enabled = !coreRunning,
                         modifier = Modifier.weight(1f),
                         height = 44.dp,
                     )
                     AppSecondaryButton(
-                        text = "Диагностика",
+                        text = UiText.get(R.string.ui_diagnostika),
                         onClick = onDiagnostics,
                         enabled = diagAllowed,
                         modifier = Modifier.weight(1f),
@@ -143,13 +145,13 @@ fun BaseMoreDialog(
                     )
                 }
                 AppSecondaryButton(
-                    text = "Инспектор потоков",
+                    text = UiText.get(R.string.ui_inspektor_potokov),
                     onClick = onFlows,
                     enabled = true,
                     modifier = Modifier.fillMaxWidth(),
                     height = 44.dp,
                 )
-                Text("Проверка стратегии", style = MaterialTheme.typography.labelMedium)
+                Text(UiText.get(R.string.ui_proverka_strategii), style = MaterialTheme.typography.labelMedium)
                 BaseStrategyTestControl(
                     vm = vm,
                     strategyProvider = {
@@ -172,7 +174,7 @@ fun BaseMoreDialog(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            TextButton(onClick = close) { Text("Готово") }
+            TextButton(onClick = close) { Text(UiText.get(R.string.ui_gotovo)) }
         }
     }
 }

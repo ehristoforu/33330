@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -136,32 +138,32 @@ internal fun ServerCreateScreen(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AppBackHeader(title = "Новый сервер", onBack = onBack)
+        AppBackHeader(title = UiText.get(R.string.ui_novyy_server), onBack = onBack)
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("VPS и SSH", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Text(UiText.get(R.string.ui_vps_i_ssh), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             Text(
-                "Данные подключения общие для всех протоколов на этом сервере",
+                UiText.get(R.string.ui_dannye_podklyucheniya_obschie_dlya_vseh_protokol),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            GroupField(name, { name = it }, "Название сервера")
-            GroupField(host, { host = it.trim() }, "IP / домен VPS")
+            GroupField(name, { name = it }, UiText.get(R.string.ui_nazvanie_servera))
+            GroupField(host, { host = it.trim() }, UiText.get(R.string.ui_ip_domen_vps))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                GroupField(sshUser, { sshUser = it.trim() }, "SSH пользователь", Modifier.weight(1f))
-                GroupField(sshPort, { v -> v.filter(Char::isDigit).let { sshPort = it } }, "SSH порт", Modifier.width(100.dp), number = true)
+                GroupField(sshUser, { sshUser = it.trim() }, UiText.get(R.string.ui_ssh_polzovatel), Modifier.weight(1f))
+                GroupField(sshPort, { v -> v.filter(Char::isDigit).let { sshPort = it } }, UiText.get(R.string.ui_ssh_port), Modifier.width(100.dp), number = true)
             }
-            GroupField(sshPassword, { sshPassword = it }, "SSH пароль", password = true)
-            GroupField(keyPassword, { keyPassword = it }, "Пароль SSH-ключа", password = true)
-            GroupField(sshKey, { sshKey = it }, "SSH приватный ключ (если без пароля)", singleLine = false, minLines = 2)
-            GroupField(sudoPassword, { sudoPassword = it }, "Пароль sudo (если не root)", password = true)
+            GroupField(sshPassword, { sshPassword = it }, UiText.get(R.string.ui_ssh_parol), password = true)
+            GroupField(keyPassword, { keyPassword = it }, UiText.get(R.string.ui_parol_ssh_klyucha), password = true)
+            GroupField(sshKey, { sshKey = it }, UiText.get(R.string.ui_ssh_privatnyy_klyuch_esli_bez_parolya), singleLine = false, minLines = 2)
+            GroupField(sudoPassword, { sudoPassword = it }, UiText.get(R.string.ui_parol_sudo_esli_ne_root), password = true)
         }
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text("Протоколы", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                StatusPill("выбрано ${selected.size}", selected.isNotEmpty())
+                Text(UiText.get(R.string.ui_protokoly), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                StatusPill(UiText.get(R.string.ui_vybrano_0f7aaa, selected.size), selected.isNotEmpty())
             }
             Text(
-                "Каждый протокол ставится отдельной службой. Порты и секреты подбираются автоматически без пересечений — их можно изменить позже.",
+                UiText.get(R.string.ui_kazhdyy_protokol_ustanavlivaetsya_otdelnoy_sluzh),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -201,7 +203,7 @@ internal fun ServerCreateScreen(
             }
         }
         AppPrimaryButton(
-            text = if (selected.isEmpty()) "Выберите протоколы" else "Создать сервер · ${selected.size}",
+            text = if (selected.isEmpty()) UiText.get(R.string.ui_vyberite_protokoly) else UiText.get(R.string.ui_sozdat_server, selected.size),
             onClick = {
                 val port = sshPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 22
                 val ordered = kinds.map { it.id }.filter { it in selected }
@@ -234,10 +236,10 @@ private fun ProtocolPickerDialog(
     val items = DeployBundle.available(existing)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Добавить протокол", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_dobavit_protokol), fontWeight = FontWeight.Medium) },
         text = {
             if (items.isEmpty()) {
-                Text("Все совместимые протоколы уже добавлены", style = MaterialTheme.typography.bodySmall)
+                Text(UiText.get(R.string.ui_vse_sovmestimye_protokoly_uzhe_dobavleny), style = MaterialTheme.typography.bodySmall)
             } else {
                 Column(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
@@ -267,7 +269,7 @@ private fun ProtocolPickerDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) } },
     )
 }
 
@@ -300,9 +302,9 @@ internal fun ServerGroupOverviewScreen(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AppBackHeader(title = lead.groupName.ifBlank { lead.host.ifBlank { "Сервер" } }, onBack = onBack) {
+        AppBackHeader(title = lead.groupName.ifBlank { lead.host.ifBlank { UiText.get(R.string.ui_server) } }, onBack = onBack) {
             IconButton(onClick = { pick = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Добавить протокол", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.Add, contentDescription = UiText.get(R.string.ui_dobavit_protokol), tint = MaterialTheme.colorScheme.primary)
             }
         }
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -311,23 +313,23 @@ internal fun ServerGroupOverviewScreen(
                     Text("VPS ${lead.host}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${lead.sshUser}@${lead.host}:${lead.sshPort}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                StatusPill("$installedCount / ${members.size} устан.", installedCount > 0)
+                StatusPill(UiText.get(R.string.ui_ustan, installedCount, members.size), installedCount > 0)
             }
             if (lead.hostPin.isNotBlank()) {
                 Text("SSH pin: ${lead.hostPin.take(28)}…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (runningHere) {
-                Text("Выполняется: ${deployState.step} (${deployState.percent}%)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                Text(UiText.get(R.string.ui_vypolnyaetsya_868f68, deployState.step, deployState.percent), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 LinearProgressIndicator(progress = { deployState.percent / 100f }, modifier = Modifier.fillMaxWidth())
             }
             Text(
-                "Протоколы запускаются отдельными службами на этом VPS. Выберите протокол, чтобы установить его или создать ключи.",
+                UiText.get(R.string.ui_protokoly_rabotayut_otdelnymi_sluzhbami_na_vps_v),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (manageable != null) {
                 AppSecondaryButton(
-                    text = "Ключи и ссылки протоколов",
+                    text = UiText.get(R.string.ui_klyuchi_i_ssylki_protokolov),
                     onClick = { onClients(manageable.id) },
                     icon = Icons.Filled.People,
                     modifier = Modifier.fillMaxWidth(),
@@ -348,17 +350,17 @@ internal fun ServerGroupOverviewScreen(
                         Text(info.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(info.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    StatusPill(if (installed) "вкл" else "выкл", installed)
+                    StatusPill(if (installed) UiText.get(R.string.ui_vkl) else UiText.get(R.string.ui_vykl), installed)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (installed) "Установлен${if (h.version.isNotBlank()) " · v${h.version}" else ""}" else "Не установлен",
+                        if (installed) UiText.get(R.string.ui_ustanovlen, if (h.version.isNotBlank()) " · v${h.version}" else "") else UiText.get(R.string.ui_ne_ustanovlen_b61d74),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (installed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (ports.isNotBlank()) {
-                    Text("Порты: $ports", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(UiText.get(R.string.ui_porty, ports), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (link.isNotBlank()) {
                     Surface(
@@ -377,21 +379,21 @@ internal fun ServerGroupOverviewScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(onClick = { copyText(ctx, link, "Ссылка скопирована") }) {
-                                Icon(Icons.Filled.ContentCopy, contentDescription = "Копировать ссылку", modifier = Modifier.padding(2.dp))
+                            IconButton(onClick = { copyText(ctx, link, UiText.get(R.string.ui_ssylka_skopirovana)) }) {
+                                Icon(Icons.Filled.ContentCopy, contentDescription = UiText.get(R.string.ui_kopirovat_ssylku), modifier = Modifier.padding(2.dp))
                             }
                         }
                     }
                     if (!link.startsWith("http")) {
                         AppSecondaryButton(
-                            text = "Добавить профиль в приложение",
-                            onClick = { if (vm.addFromLink(link)) vm.notify("Профиль добавлен") },
+                            text = UiText.get(R.string.ui_dobavit_profil_v_prilozhenie),
+                            onClick = { if (vm.addFromLink(link)) vm.notify(UiText.get(R.string.ui_profil_dobavlen)) },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
                 AppPrimaryButton(
-                    text = if (installed) "Настроить / обновить по SSH" else "Установить по SSH",
+                    text = if (installed) UiText.get(R.string.ui_nastroit_obnovit_po_ssh) else UiText.get(R.string.ui_ustanovit_po_ssh),
                     onClick = { onDeploy(h.id) },
                     icon = Icons.Filled.CloudUpload,
                     modifier = Modifier.fillMaxWidth(),
@@ -399,14 +401,14 @@ internal fun ServerGroupOverviewScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     if (keysReady) {
                         AppSecondaryButton(
-                            text = if (h.kind == DeployKinds.CSQTT) "Панель и ключи" else "Ключи и клиенты",
+                            text = if (h.kind == DeployKinds.CSQTT) UiText.get(R.string.ui_panel_i_klyuchi) else UiText.get(R.string.ui_klyuchi_i_klienty),
                             onClick = { onClients(h.id) },
                             icon = Icons.Filled.People,
                             modifier = Modifier.weight(1f),
                         )
                     }
                     AppSecondaryButton(
-                        text = "Открыть / удалить",
+                        text = UiText.get(R.string.ui_otkryt_udalit),
                         onClick = { onOpenHost(h.id) },
                         modifier = Modifier.weight(1f),
                     )
@@ -414,14 +416,14 @@ internal fun ServerGroupOverviewScreen(
             }
         }
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Новый протокол", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Text(UiText.get(R.string.ui_novyy_protokol), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             Text(
-                "Добавьте ещё один совместимый протокол на этот же VPS. Свободные порты подберутся автоматически.",
+                UiText.get(R.string.ui_dobavte_sovmestimyy_protokol_na_etot_vps_svobodn),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             AppSecondaryButton(
-                text = "Добавить протокол",
+                text = UiText.get(R.string.ui_dobavit_protokol),
                 onClick = { pick = true },
                 icon = Icons.Filled.Add,
                 modifier = Modifier.fillMaxWidth(),

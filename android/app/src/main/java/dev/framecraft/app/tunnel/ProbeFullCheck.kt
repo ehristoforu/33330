@@ -1,4 +1,6 @@
 package dev.framecraft.app.tunnel
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.io.IOException
 
@@ -32,9 +34,9 @@ internal object ProbeFullCheck {
             }
         }
         val pingMs = ping ?: fallbackPing
-            ?: throw (lastError ?: IOException("HTTP не отвечает"))
+            ?: throw (lastError ?: IOException(UiText.get(R.string.ui_http_ne_otvechaet)))
         if (!isCurrent()) return
-        CoreController.log("[probe] интернет OK · ping $pingMs мс")
+        CoreController.log(UiText.get(R.string.ui_probe_internet_ok_ping_ms, pingMs))
 
         val exit = ProbeTransport.resolveExitInfo(currentRoute)
         if (!isCurrent()) return
@@ -51,12 +53,12 @@ internal object ProbeFullCheck {
         }
         if (exit.first.isNotBlank()) {
             if (previousIp.isNotBlank() && ipChanged) {
-                CoreController.log("[probe] IP изменился: $previousIp → ${exit.first} · ${exitCountry.ifBlank { "-" }}")
+                CoreController.log(UiText.get(R.string.ui_probe_ip_izmenilsya, previousIp, exit.first, exitCountry.ifBlank { "-" }))
             } else {
                 CoreController.log("[probe] IP ${exit.first} · ${exitCountry.ifBlank { "-" }}")
             }
         } else {
-            CoreController.log("[probe] IP не определён")
+            CoreController.log(UiText.get(R.string.ui_probe_ip_ne_opredelen))
         }
         Telemetry.onProbeResult(pingMs, true)
         ProbeRunner.updateState(
@@ -90,7 +92,7 @@ internal object ProbeFullCheck {
                         updatedAtMs = System.currentTimeMillis(),
                     ),
                 )
-                CoreController.log("[probe] скорость ↓ ${"%.1f".format(mbps)} Мбит/с")
+                CoreController.log(UiText.get(R.string.ui_probe_skorost_mbit_s, "%.1f".format(mbps)))
             }
         }
     }

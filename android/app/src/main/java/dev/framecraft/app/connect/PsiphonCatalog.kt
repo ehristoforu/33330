@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.util.Locale
 
@@ -17,14 +19,14 @@ object PsiphonCatalog {
     const val DEVICE_REGION_AUTO = "auto"
 
     val modes = listOf(
-        PresetOption(AUTO, "Авто"),
+        PresetOption(AUTO, UiText.get(R.string.ui_avto)),
         PresetOption(CDN, "CDN"),
-        PresetOption(DIRECT, "Напрямую"),
+        PresetOption(DIRECT, UiText.get(R.string.ui_napryamuyu_cdf01a)),
         PresetOption(INPROXY, "In-proxy"),
     )
 
     val regions = listOf(
-        PresetOption("auto", "Авто"),
+        PresetOption("auto", UiText.get(R.string.ui_avto)),
         PresetOption("RU", "RU"),
         PresetOption("DE", "DE"),
         PresetOption("NL", "NL"),
@@ -40,7 +42,7 @@ object PsiphonCatalog {
 
     val deviceRegions = listOf(
         PresetOption("RU", "RU"),
-        PresetOption("auto", "Авто"),
+        PresetOption("auto", UiText.get(R.string.ui_avto)),
         PresetOption("IR", "IR"),
         PresetOption("CN", "CN"),
         PresetOption("US", "US"),
@@ -48,10 +50,10 @@ object PsiphonCatalog {
     )
 
     val dnsPresets = listOf(
-        PresetOption(DNS_RUSSIA, "Россия"),
-        PresetOption(DNS_PUBLIC, "Публичные"),
-        PresetOption(DNS_OFF, "Выкл"),
-        PresetOption(DNS_CUSTOM, "Свой"),
+        PresetOption(DNS_RUSSIA, UiText.get(R.string.ui_rossiya)),
+        PresetOption(DNS_PUBLIC, UiText.get(R.string.ui_publichnye)),
+        PresetOption(DNS_OFF, UiText.get(R.string.ui_vykl_d04c64)),
+        PresetOption(DNS_CUSTOM, UiText.get(R.string.ui_svoy)),
     )
 
     val russiaDns = listOf(

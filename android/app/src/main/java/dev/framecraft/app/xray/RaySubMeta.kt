@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import org.json.JSONObject
 import java.net.URI
@@ -163,7 +165,7 @@ object RaySubMeta {
 
     fun formatBytes(bytes: Long): String {
         if (bytes <= 0L) return "0"
-        val units = listOf("Б", "КБ", "МБ", "ГБ", "ТБ")
+        val units = listOf(UiText.get(R.string.ui_b_3b677e), UiText.get(R.string.ui_kb), UiText.get(R.string.ui_mb), UiText.get(R.string.ui_gb), UiText.get(R.string.ui_tb))
         var value = bytes.toDouble()
         var index = 0
         while (value >= 1024.0 && index < units.lastIndex) {
@@ -176,7 +178,7 @@ object RaySubMeta {
     fun quotaText(upload: Long, download: Long, total: Long): String {
         val used = (upload + download).coerceAtLeast(0L)
         if (upload == 0L && download == 0L && total == 0L) return ""
-        return if (total > 0L) "${formatBytes(used)} из ${formatBytes(total)}" else "${formatBytes(used)}"
+        return if (total > 0L) UiText.get(R.string.ui_iz_40ddd2, formatBytes(used), formatBytes(total)) else "${formatBytes(used)}"
     }
 
     fun subscriptionJson(sub: RaySubscription): JSONObject = sub.toJson()

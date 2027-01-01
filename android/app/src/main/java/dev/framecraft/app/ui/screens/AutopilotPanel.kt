@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -42,29 +44,29 @@ fun AutopilotPanel(
     val ctx = LocalContext.current
     val state by AutopilotController.state.collectAsStateWithLifecycle()
     val diagnosis = when (state.diagnosis) {
-        "regional_whitelist" -> "Локальные ресурсы работают"
-        "all_blocked" -> "Нет рабочих каналов"
-        "clean" -> "Чистая сеть"
-        "sni_blackhole" -> "Нет ответа по SNI"
-        "sni_rst" -> "Соединение сбрасывается при запуске"
-        "zero_eof" -> "Пустой ответ при запуске"
-        "tls_alert" -> "Ошибка TLS при соединении"
-        "http_redirect" -> "Переадресация HTTP-запроса"
-        "16kb_shaper" -> "Снижение скорости после 16 КБ"
-        "hard_block" -> "Связь хуже обычной"
-        "offline" -> "Нет сети"
-        "probing" -> "Сканирование…"
-        else -> "Ожидание проверки"
+        "regional_whitelist" -> UiText.get(R.string.ui_lokalnye_resursy_rabotayut)
+        "all_blocked" -> UiText.get(R.string.ui_net_rabochih_kanalov)
+        "clean" -> UiText.get(R.string.ui_chistaya_set)
+        "sni_blackhole" -> UiText.get(R.string.ui_net_otveta_po_sni)
+        "sni_rst" -> UiText.get(R.string.ui_soedinenie_sbrasyvaetsya_pri_zapuske)
+        "zero_eof" -> UiText.get(R.string.ui_pustoy_otvet_pri_zapuske)
+        "tls_alert" -> UiText.get(R.string.ui_oshibka_tls_pri_soedinenii)
+        "http_redirect" -> UiText.get(R.string.ui_pereadresatsiya_http_zaprosa)
+        "16kb_shaper" -> UiText.get(R.string.ui_snizhenie_skorosti_posle_16_kb)
+        "hard_block" -> UiText.get(R.string.ui_svyaz_huzhe_obychnoy)
+        "offline" -> UiText.get(R.string.ui_net_seti)
+        "probing" -> UiText.get(R.string.ui_proverka)
+        else -> UiText.get(R.string.ui_ozhidanie_proverki)
     }
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Авто",
+                UiText.get(R.string.ui_avto),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                if (state.state == "probing") "проверка" else "готов",
+                if (state.state == "probing") UiText.get(R.string.ui_proverka_2f2dc2) else UiText.get(R.string.ui_gotov),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -72,7 +74,7 @@ fun AutopilotPanel(
         Text(diagnosis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.tspuProfile.isNotBlank()) {
             Text(
-                "Профиль сети: ${AutopilotAnalyzer.profileLabel(state.tspuProfile)}",
+                UiText.get(R.string.ui_profil_seti, AutopilotAnalyzer.profileLabel(state.tspuProfile)),
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -80,21 +82,21 @@ fun AutopilotPanel(
         }
         if (state.genomeGeneration > 0) {
             Text(
-                "Вариант автоподбора: ${state.genomeGeneration}" + (if (state.genomeNote.isNotBlank()) " · ${state.genomeNote}" else ""),
+                UiText.get(R.string.ui_variant_avtopodbora, state.genomeGeneration) + (if (state.genomeNote.isNotBlank()) " · ${state.genomeNote}" else ""),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
         if (state.warpHint) {
             Text(
-                "Канал нестабилен — попробуйте резервный транспорт или другой профиль",
+                UiText.get(R.string.ui_kanal_nestabilen_poprobuyte_drugoy_transport_ili),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
             )
         }
         if (state.networkKey != "default") {
             Text(
-                "Сеть: ${state.networkKey} · оператор: ${state.ispAsn} · в кэше: ${state.cachedTriplets}",
+                UiText.get(R.string.ui_set_operator_v_keshe, state.networkKey, state.ispAsn, state.cachedTriplets),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -110,19 +112,19 @@ fun AutopilotPanel(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppPrimaryButton(
-                text = "Сканировать",
+                text = UiText.get(R.string.ui_proverit),
                 onClick = onRescan,
                 enabled = enabled && state.state != "probing",
                 modifier = Modifier.weight(1f),
             )
             AppSecondaryButton(
-                text = "Копировать",
+                text = UiText.get(R.string.ui_kopirovat),
                 onClick = {
                     val text = state.synthesizedArgs.ifBlank { state.tspuProfile }
                     if (text.isNotBlank()) {
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         cm?.setPrimaryClip(ClipData.newPlainText("auto", text))
-                        onMessage("Скопировано")
+                        onMessage(UiText.get(R.string.ui_skopirovano))
                     }
                 },
                 enabled = state.synthesizedArgs.isNotBlank(),
@@ -130,10 +132,10 @@ fun AutopilotPanel(
             )
         }
         AppSecondaryButton(
-            text = "Сбросить кэш авто",
+            text = UiText.get(R.string.ui_sbrosit_kesh_avto),
             onClick = {
                 AutopilotController.clearCache(ctx)
-                onMessage("Кэш авто очищен")
+                onMessage(UiText.get(R.string.ui_kesh_avto_ochischen))
             },
             enabled = state.cachedTriplets > 0 || state.synthesizedArgs.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
@@ -158,7 +160,7 @@ fun BaseAutopilotCard(
         enabled = !running,
         onRescan = {
             if (!running) {
-                onStatus("Авто: сканирование…")
+                onStatus(UiText.get(R.string.ui_avto_skanirovanie))
                 scope.launch {
                     val picked = withContext(Dispatchers.IO) {
                         runCatching {
@@ -173,10 +175,10 @@ fun BaseAutopilotCard(
                             vm.updateSettings { x ->
                                 BaseSmartPicker.withStrategy(x, wifi, chosen.id).copy(baseStrategy = chosen.id, baseAuto = false)
                             }
-                            onStatus("Авто выбрал: ${chosen.label}")
+                            onStatus(UiText.get(R.string.ui_avto_vybral, chosen.label))
                         }
                     } else {
-                        onStatus("Авто: подходящая стратегия не найдена")
+                        onStatus(UiText.get(R.string.ui_avto_podhodyaschaya_strategiya_ne_naydena))
                     }
                 }
             }

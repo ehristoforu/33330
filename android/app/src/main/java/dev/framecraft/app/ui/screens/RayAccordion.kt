@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +63,7 @@ internal fun RayAccordionCard(
             }
             Icon(
                 Icons.Filled.KeyboardArrowDown,
-                contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                contentDescription = if (expanded) UiText.get(R.string.ui_svernut) else UiText.get(R.string.ui_razvernut),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.rotate(if (expanded) 180f else 0f),
             )

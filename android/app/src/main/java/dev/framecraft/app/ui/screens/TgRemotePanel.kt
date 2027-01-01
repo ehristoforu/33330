@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,22 +67,22 @@ fun TgRemotePanel(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "MTProto из Telegram",
+                        UiText.get(R.string.ui_mtproto_iz_telegram),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        if (total == 0) "Список ещё не загружен"
-                        else "Обновлено ${TgRemoteParser.ageLabel(cache.fetchedAtMs)}",
+                        if (total == 0) UiText.get(R.string.ui_spisok_esche_ne_zagruzhen)
+                        else UiText.get(R.string.ui_obnovleno_19df74, TgRemoteParser.ageLabel(cache.fetchedAtMs)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 val pillText = when {
-                    state.busy -> if (state.stage == "fetch") "загрузка" else "проверка"
-                    errorLine.isNotBlank() -> "ошибка"
-                    total == 0 -> "пусто"
-                    else -> "$alive живых"
+                    state.busy -> if (state.stage == "fetch") UiText.get(R.string.ui_zagruzka_d07d5a) else UiText.get(R.string.ui_proverka_2f2dc2)
+                    errorLine.isNotBlank() -> UiText.get(R.string.ui_oshibka_de6012)
+                    total == 0 -> UiText.get(R.string.ui_pusto)
+                    else -> UiText.get(R.string.ui_zhivyh, alive)
                 }
                 val pillTone = when {
                     state.busy -> MaterialTheme.colorScheme.primary
@@ -92,14 +94,14 @@ fun TgRemotePanel(vm: AppViewModel) {
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                RemoteStat("Найдено", total.toString(), Modifier.weight(1f))
+                RemoteStat(UiText.get(R.string.ui_naydeno), total.toString(), Modifier.weight(1f))
                 RemoteStat(
-                    "Живых",
+                    UiText.get(R.string.ui_zhivyh_dcee65),
                     alive.toString(),
                     Modifier.weight(1f),
                     tone = if (alive > 0) FrameCraftColors.connected else MaterialTheme.colorScheme.onSurface,
                 )
-                RemoteStat("Проверено", "$checked/$total", Modifier.weight(1f))
+                RemoteStat(UiText.get(R.string.ui_provereno), "$checked/$total", Modifier.weight(1f))
             }
 
             if (state.busy) {
@@ -139,7 +141,7 @@ fun TgRemotePanel(vm: AppViewModel) {
             }
             if (errorLine.isNotBlank() && !state.busy) {
                 Text(
-                    "Ошибка: $errorLine",
+                    UiText.get(R.string.ui_oshibka_523167, errorLine),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     maxLines = 3,
@@ -149,7 +151,7 @@ fun TgRemotePanel(vm: AppViewModel) {
 
             if (state.busy) {
                 AppSecondaryButton(
-                    text = "Остановить",
+                    text = UiText.get(R.string.ui_ostanovit),
                     onClick = {
                         haptics.tick()
                         vm.cancelTgRemote()
@@ -159,7 +161,7 @@ fun TgRemotePanel(vm: AppViewModel) {
                 )
             } else {
                 AppPrimaryButton(
-                    text = "Обновить и проверить",
+                    text = UiText.get(R.string.ui_obnovit_i_proverit),
                     onClick = {
                         haptics.tick()
                         vm.refreshTgRemote(ctx, fetch = true, check = true)
@@ -168,7 +170,7 @@ fun TgRemotePanel(vm: AppViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 AppSecondaryButton(
-                    text = "Проверить без загрузки",
+                    text = UiText.get(R.string.ui_proverit_bez_zagruzki),
                     onClick = {
                         haptics.tick()
                         vm.refreshTgRemote(ctx, fetch = false, check = true)
@@ -183,15 +185,15 @@ fun TgRemotePanel(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "MTProto-узлы",
+                        UiText.get(R.string.ui_mtproto_uzly),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
                         when {
-                            total == 0 -> "Пока пусто"
-                            sorted.isEmpty() -> "Живых нет"
-                            else -> "Показано ${shown.size} из ${sorted.size} · живые сверху"
+                            total == 0 -> UiText.get(R.string.ui_poka_pusto)
+                            sorted.isEmpty() -> UiText.get(R.string.ui_zhivyh_net)
+                            else -> UiText.get(R.string.ui_pokazano_iz_zhivye_sverhu, shown.size, sorted.size)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -199,18 +201,18 @@ fun TgRemotePanel(vm: AppViewModel) {
                 }
                 if (total > 0) {
                     Pill(
-                        if (s.tgRemoteHideDead) "$alive живых" else "все $total",
+                        if (s.tgRemoteHideDead) UiText.get(R.string.ui_zhivyh, alive) else UiText.get(R.string.ui_vse_86d507, total),
                         tone = if (alive > 0) FrameCraftColors.connected else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             if (total > 0) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    ProtocolChip("Живые", s.tgRemoteHideDead, modifier = Modifier.weight(1f)) {
+                    ProtocolChip(UiText.get(R.string.ui_zhivye), s.tgRemoteHideDead, modifier = Modifier.weight(1f)) {
                         haptics.tick()
                         vm.updateSettings { it.copy(tgRemoteHideDead = true) }
                     }
-                    ProtocolChip("Все", !s.tgRemoteHideDead, modifier = Modifier.weight(1f)) {
+                    ProtocolChip(UiText.get(R.string.ui_vse), !s.tgRemoteHideDead, modifier = Modifier.weight(1f)) {
                         haptics.tick()
                         vm.updateSettings { it.copy(tgRemoteHideDead = false) }
                     }
@@ -221,7 +223,7 @@ fun TgRemotePanel(vm: AppViewModel) {
             }
             if (sorted.size > visibleCount) {
                 AppSecondaryButton(
-                    text = "Показать ещё ${min(PROXY_PAGE_SIZE, sorted.size - visibleCount)}",
+                    text = UiText.get(R.string.ui_pokazat_esche, min(PROXY_PAGE_SIZE, sorted.size - visibleCount)),
                     onClick = {
                         haptics.tick()
                         visibleCount += PROXY_PAGE_SIZE
@@ -232,7 +234,7 @@ fun TgRemotePanel(vm: AppViewModel) {
             }
             if (visibleCount > PROXY_PAGE_SIZE) {
                 AppSecondaryButton(
-                    text = "Свернуть",
+                    text = UiText.get(R.string.ui_svernut),
                     onClick = {
                         haptics.tick()
                         visibleCount = PROXY_PAGE_SIZE

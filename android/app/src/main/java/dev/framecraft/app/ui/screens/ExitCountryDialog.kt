@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.ui.components.tactileClick
 
@@ -37,7 +39,7 @@ import dev.framecraft.app.ui.components.DragSheet
 import dev.framecraft.app.ui.components.countryName
 
 fun exitCountryLabel(code: String): String {
-    val c = normalizeExitCode(code) ?: return "Мир / авто"
+    val c = normalizeExitCode(code) ?: return UiText.get(R.string.ui_mir_avto)
     val name = exitCountryByCode(c)?.name ?: countryName(c)
     return "$name ($c)"
 }
@@ -57,20 +59,20 @@ internal fun ExitCountryDialog(
         }
     }
     DragSheet(visible = true, onDismiss = onDismiss) { close ->
-        Text("Выходная страна", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(UiText.get(R.string.ui_vyhodnaya_strana), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             query,
             { query = it },
-            label = { Text("Поиск") },
+            label = { Text(UiText.get(R.string.ui_poisk)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         Column(Modifier.heightIn(max = 430.dp)) {
             CountryRow(
                 flag = "ALL",
-                title = "Мир / авто",
-                subtitle = "Без ограничения страны выхода",
+                title = UiText.get(R.string.ui_mir_avto),
+                subtitle = UiText.get(R.string.ui_lyubaya_strana_vyhoda),
                 selected = selected == null,
                 onClick = { onPick(""); close() },
             )
@@ -132,7 +134,7 @@ private fun CountryRow(
         if (selected) {
             Icon(
                 Icons.Filled.Check,
-                contentDescription = "Выбрано",
+                contentDescription = UiText.get(R.string.ui_vybrano_c8775d),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp),
             )

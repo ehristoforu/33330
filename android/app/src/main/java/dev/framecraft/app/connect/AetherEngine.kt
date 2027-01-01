@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.AppSettings
@@ -66,7 +68,7 @@ object AetherEngine {
         onLine: (String) -> Unit,
     ): Result<Launch> = runCatching {
         val bin = binary(context)
-        if (!bin.isFile) error("модуль Aether не установлен")
+        if (!bin.isFile) error(UiText.get(R.string.ui_modul_aether_ne_ustanovlen))
         val appContext = context.applicationContext ?: context
         val dir = File(appContext.filesDir, "aether").apply { mkdirs() }
         val args = buildArgs(settings, socksPort, dir)

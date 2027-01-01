@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.util.Locale
 
@@ -18,9 +20,9 @@ data class ExitPolicy(
     }
 
     fun describe(): String = when {
-        deny.isNotEmpty() -> "кроме ${deny.joinToString(", ")}"
-        allow.isNotEmpty() -> "только ${allow.joinToString(", ")}"
-        else -> "Авто"
+        deny.isNotEmpty() -> UiText.get(R.string.ui_krome, deny.joinToString(", "))
+        allow.isNotEmpty() -> UiText.get(R.string.ui_tolko, allow.joinToString(", "))
+        else -> UiText.get(R.string.ui_avto)
     }
 }
 
@@ -47,7 +49,7 @@ object BaseExitPolicy {
     }
 
     fun label(selected: List<String>): String =
-        if (selected.isEmpty()) "Авто" else selected.joinToString(", ")
+        if (selected.isEmpty()) UiText.get(R.string.ui_avto) else selected.joinToString(", ")
 
     fun normalizeCheckSeconds(seconds: Int): Int =
         if (seconds <= 0) DEFAULT_CHECK_SECONDS else seconds.coerceIn(MIN_CHECK_SECONDS, MAX_CHECK_SECONDS)

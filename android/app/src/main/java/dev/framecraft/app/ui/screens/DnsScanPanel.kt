@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,12 +79,12 @@ fun DnsScanPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "Сканер резолверов",
+            UiText.get(R.string.ui_skaner_rezolverov),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
         )
         Text(
-            "Движок проверки (по умолчанию быстрый UDP)",
+            UiText.get(R.string.ui_dvizhok_proverki_po_umolchaniyu_bystryy_udp),
             style = MaterialTheme.typography.labelSmall,
             color = colors.onSurfaceVariant,
         )
@@ -99,7 +101,7 @@ fun DnsScanPanel(
         OutlinedTextField(
             value = resolversText,
             onValueChange = { resolversText = it },
-            label = { Text("Резолверы (IP или IP:порт, по одному в строке)") },
+            label = { Text(UiText.get(R.string.ui_rezolvery_ip_ili_ip_port_po_odnomu_v_stroke)) },
             textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
             minLines = 4,
             maxLines = 8,
@@ -112,14 +114,14 @@ fun DnsScanPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "К проверке: ${manualServers.size}",
+                UiText.get(R.string.ui_k_proverke, manualServers.size),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
             selectedResolver?.let { preset ->
                 Text(
-                    "из «${preset.name}»",
+                    UiText.get(R.string.ui_iz, preset.name),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
@@ -129,7 +131,7 @@ fun DnsScanPanel(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppPrimaryButton(
-                text = if (scan.running) "Проверка…" else "Начать скан",
+                text = if (scan.running) UiText.get(R.string.ui_proverka) else UiText.get(R.string.ui_nachat_skan),
                 onClick = {
                     vm.startDnsScan(ctx, scanProfile, manualServers)
                 },
@@ -139,7 +141,7 @@ fun DnsScanPanel(
             )
             if (scan.running) {
                 AppSecondaryButton(
-                    text = "Остановить",
+                    text = UiText.get(R.string.ui_ostanovit),
                     onClick = { vm.cancelDnsScan() },
                     icon = Icons.Filled.Stop,
                     toneError = true,
@@ -158,28 +160,28 @@ fun DnsScanPanel(
                 val profile = selectedProfile
                 if (profile != null) {
                     vm.saveProfile(profile.copy(dns = servers))
-                    vm.notify("Резолверы применены к «${profile.name.ifBlank { profile.protocol }}»")
+                    vm.notify(UiText.get(R.string.ui_rezolvery_primeneny_k, profile.name.ifBlank { profile.protocol }))
                 }
             },
         )
     }
 
     if (saveOpen) {
-        var name by remember { mutableStateOf("Рабочие резолверы ${manualServers.size}") }
+        var name by remember { mutableStateOf(UiText.get(R.string.ui_rabochie_rezolvery, manualServers.size)) }
         AlertDialog(
             onDismissRequest = { saveOpen = false },
-            title = { Text("Сохранить как список резолверов") },
+            title = { Text(UiText.get(R.string.ui_sohranit_kak_spisok_rezolverov)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("Название") },
+                        label = { Text(UiText.get(R.string.ui_nazvanie)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "Будет сохранено ${scan.validResolvers.size} рабочих резолверов.",
+                        UiText.get(R.string.ui_budet_sohraneno_rabochih_rezolverov, scan.validResolvers.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -195,12 +197,12 @@ fun DnsScanPanel(
                             servers = scan.validResolvers,
                         )
                         onAddPreset(preset)
-                        vm.notify("Список «${preset.name}» сохранён")
+                        vm.notify(UiText.get(R.string.ui_spisok_sohranen, preset.name))
                         saveOpen = false
                     },
-                ) { Text("Сохранить", fontWeight = FontWeight.Medium) }
+                ) { Text(UiText.get(R.string.ui_sohranit), fontWeight = FontWeight.Medium) }
             },
-            dismissButton = { TextButton(onClick = { saveOpen = false }) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = { saveOpen = false }) { Text(UiText.get(R.string.ui_otmena)) } },
         )
     }
 }

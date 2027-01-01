@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.carrier.SocksProbe
@@ -39,7 +41,7 @@ object RayDelayTest {
         return if (code != null && ProbePolicy.isPreferred(code)) {
             RayDelayResult("", latencyMs = elapsed)
         } else {
-            RayDelayResult("", error = if (code == null) "нет ответа" else "код $code")
+            RayDelayResult("", error = if (code == null) UiText.get(R.string.ui_net_otveta) else UiText.get(R.string.ui_kod, code))
         }
     }
 
@@ -76,7 +78,7 @@ object RayDelayTest {
         timeoutMs: Int,
     ): Result<Pair<RayLaunch, RayDelayResult>> = runCatching {
         val binary = File(context.applicationInfo.nativeLibraryDir, "libframecraft_xray.so")
-        require(binary.isFile) { "модуль Ray не найден" }
+        require(binary.isFile) { UiText.get(R.string.ui_modul_ray_ne_nayden) }
         val socksPort = nextPort()
         val user = UUID.randomUUID().toString()
         val pass = UUID.randomUUID().toString()
@@ -90,7 +92,7 @@ object RayDelayTest {
             options = RayBuildOptions(engine = RayConfig.ENGINE_AUTO, balancer = RayConfig.BALANCER_MANUAL),
         ).getOrThrow()
         val dir = File(context.noBackupFilesDir, "xray/test-${System.nanoTime()}")
-        require(dir.mkdirs() || dir.isDirectory) { "нет каталога теста" }
+        require(dir.mkdirs() || dir.isDirectory) { UiText.get(R.string.ui_net_kataloga_testa) }
         dir.setReadable(false, false)
         dir.setWritable(false, false)
         dir.setExecutable(false, false)
@@ -118,7 +120,7 @@ object RayDelayTest {
             process.isAlive
         }
         if (!ready) {
-            val reason = lastLine.get().ifBlank { "ядро не запустилось" }
+            val reason = lastLine.get().ifBlank { UiText.get(R.string.ui_yadro_ne_zapustilos) }
             runCatching { launch.close() }
             error(reason)
         }
@@ -181,7 +183,7 @@ object RayDelayTest {
             runCatching { launch.close() }
             return result
         }
-        return RayDelayResult(node.fingerprint, error = started.exceptionOrNull()?.message ?: "ошибка теста")
+        return RayDelayResult(node.fingerprint, error = started.exceptionOrNull()?.message ?: UiText.get(R.string.ui_oshibka_testa))
     }
 
     fun testAll(
@@ -206,7 +208,7 @@ object RayDelayTest {
             }
             futures.mapIndexed { index, future ->
                 runCatching { future.get((timeoutMs + READY_TIMEOUT_MS + 5_000L), TimeUnit.MILLISECONDS) }
-                    .getOrElse { RayDelayResult(nodes[index].fingerprint, error = "таймаут") }
+                    .getOrElse { RayDelayResult(nodes[index].fingerprint, error = UiText.get(R.string.ui_taymaut)) }
             }
         } finally {
             pool.shutdownNow()

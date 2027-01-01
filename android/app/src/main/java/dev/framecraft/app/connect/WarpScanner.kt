@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import org.json.JSONArray
@@ -38,8 +40,8 @@ object WarpScanner {
         onProgress: (WarpScanProgress) -> Unit = {},
     ): Result<List<WarpScanResult>> = runCatching {
         val bin = WarpEngine.binary(context)
-        if (!bin.isFile) error("модуль режимов не установлен")
-        if (identity.privateKey.isBlank()) error("нет ключа WARP")
+        if (!bin.isFile) error(UiText.get(R.string.ui_modul_rezhimov_ne_ustanovlen))
+        if (identity.privateKey.isBlank()) error(UiText.get(R.string.ui_net_klyucha_warp))
         val seeds = (WarpEndpoints.load(context) + BaseModeCatalog.verifiedEndpoints).distinct()
         val config = JSONObject()
             .put("privateKey", identity.privateKey)
@@ -87,7 +89,7 @@ object WarpScanner {
             if (!proc.waitFor(PROCESS_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 proc.destroyForcibly()
                 proc.waitFor(1000, TimeUnit.MILLISECONDS)
-                error("истекло время сканирования")
+                error(UiText.get(R.string.ui_isteklo_vremya_skanirovaniya))
             }
             outReader.join(1500)
             errReader.join(1500)
@@ -96,7 +98,7 @@ object WarpScanner {
             if (proc.exitValue() != 0 || obj == null || !obj.optBoolean("ok", false)) {
                 val msg = runCatching { JSONObject(err.trim().lines().last()).optString("error") }.getOrNull()
                     ?: obj?.optString("error").orEmpty()
-                error(msg.takeIf { it.isNotBlank() } ?: "сканирование не удалось")
+                error(msg.takeIf { it.isNotBlank() } ?: UiText.get(R.string.ui_skanirovanie_ne_udalos))
             }
             parseResults(obj).also { results ->
                 if (results.isNotEmpty()) {

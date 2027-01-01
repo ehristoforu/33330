@@ -1,4 +1,6 @@
 package dev.framecraft.app.update
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.os.SystemClock
@@ -182,7 +184,7 @@ object UpdateDownloader {
                         part.delete()
                         existing = 0L
                     }
-                    val body = response.body ?: throw IOException("Пустой ответ")
+                    val body = response.body ?: throw IOException(UiText.get(R.string.ui_pustoy_otvet_12ea2d))
                     val remaining = body.contentLength()
                     total = if (code == 206 && remaining >= 0L) existing + remaining else remaining.coerceAtLeast(0L)
                     stream = body.byteStream()
@@ -227,7 +229,7 @@ object UpdateDownloader {
             val message = if (paused || t is PauseSignal) {
                 ""
             } else {
-                "Пауза: " + (t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName)
+                UiText.get(R.string.ui_pauza_1f74db) + (t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName)
             }
             updateFor(ctx, release, UpdatePhase.PAUSED) { cur ->
                 cur.copy(
@@ -262,7 +264,7 @@ object UpdateDownloader {
                         phase = UpdatePhase.PAUSED,
                         downloaded = 0L,
                         total = 0L,
-                        error = "SHA-256 не совпал",
+                        error = UiText.get(R.string.ui_sha_256_ne_sovpal),
                     )
                 }
                 return

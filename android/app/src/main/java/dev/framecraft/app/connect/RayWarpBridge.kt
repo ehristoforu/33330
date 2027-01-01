@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.system.Os
@@ -44,7 +46,7 @@ object RayWarpBridge {
                     masque.getOrThrow()
                 } else {
                     stop()
-                    CoreController.log("[ray-warp] MASQUE недоступен, переключение на AWG")
+                    CoreController.log(UiText.get(R.string.ui_ray_warp_masque_nedostupen_pereklyuchenie_na_awg))
                     startAwg(context, settings)
                 }
             }
@@ -57,8 +59,8 @@ object RayWarpBridge {
         settings: AppSettings,
         callback: MasqueServiceCallback?,
     ): Int {
-        if (callback == null) error("WARP MASQUE недоступен вне VPN-сервиса")
-        if (!MasqueNativeEngine.ensureLoaded()) error("библиотека MASQUE не загружена")
+        if (callback == null) error(UiText.get(R.string.ui_warp_masque_nedostupen_vne_servisa))
+        if (!MasqueNativeEngine.ensureLoaded()) error(UiText.get(R.string.ui_biblioteka_masque_ne_zagruzhena))
         val identity = WarpEngine.startMasque(context, android.os.Build.MODEL ?: "Android").getOrThrow()
         val inspected = runCatching { MasqueNativeEngine.nativeInspectIdentity(identity) }.getOrNull().orEmpty()
         val (v4Raw, v6Raw) = WarpEngine.extractIdentityAddress(inspected.ifBlank { identity })
@@ -69,7 +71,7 @@ object RayWarpBridge {
         val fds = socketPair()
         val engine = fds.first
         try {
-            if (!serve(L3_SOCKET, fds.second)) error("L3-SOCKS не принял канал")
+            if (!serve(L3_SOCKET, fds.second)) error(UiText.get(R.string.ui_l3_socks_ne_prinyal_kanal))
         } finally {
             runCatching { Os.close(fds.second) }
         }
@@ -85,7 +87,7 @@ object RayWarpBridge {
         } finally {
             runCatching { enginePfd.close() }
         }
-        if (started.isFailure) error(started.exceptionOrNull()?.message ?: "MASQUE не запустился")
+        if (started.isFailure) error(started.exceptionOrNull()?.message ?: UiText.get(R.string.ui_masque_ne_zapustilsya))
         return port
     }
 
@@ -119,10 +121,10 @@ object RayWarpBridge {
                     CoreController.log("[ray-warp] $line")
                 }
             }
-            if (started.isFailure) error(started.exceptionOrNull()?.message ?: "AWG не запустился")
-            if (!serve(L3_SOCKET, fds.second)) error("L3-SOCKS не принял канал")
+            if (started.isFailure) error(started.exceptionOrNull()?.message ?: UiText.get(R.string.ui_awg_ne_zapustilsya))
+            if (!serve(L3_SOCKET, fds.second)) error(UiText.get(R.string.ui_l3_socks_ne_prinyal_kanal))
             if (!serve(AWG_SOCKET, engine)) {
-                CoreController.log("[ray-warp] AWG не принял канал")
+                CoreController.log(UiText.get(R.string.ui_ray_warp_awg_ne_prinyal_kanal))
             }
         } finally {
             runCatching { Os.close(fds.second) }
@@ -139,7 +141,7 @@ object RayWarpBridge {
 
     private fun startL3(context: Context, v4: String, v6: String, dns: List<String>): Process {
         val bin = File(context.applicationInfo.nativeLibraryDir, "libframecraft_base.so")
-        if (!bin.isFile) error("модуль L3-SOCKS не установлен")
+        if (!bin.isFile) error(UiText.get(R.string.ui_modul_l3_socks_ne_ustanovlen))
         val command = ArrayList<String>()
         command += bin.absolutePath
         command += listOf("l3-socks", "-tun-sock", L3_SOCKET, "-listen", "127.0.0.1:0", "-ipv4", v4, "-mtu", MTU, "-dns", dns.joinToString(","))
@@ -169,14 +171,14 @@ object RayWarpBridge {
                     }
                 }
             } catch (t: Throwable) {
-                CoreController.log("[ray-warp] лог: ${t.message ?: t.javaClass.simpleName}")
+                CoreController.log(UiText.get(R.string.ui_ray_warp_log, t.message ?: t.javaClass.simpleName))
             } finally {
                 ready.countDown()
             }
         }
-        if (!ready.await(READY_TIMEOUT_MS, TimeUnit.MILLISECONDS)) error("L3-SOCKS не ответил")
+        if (!ready.await(READY_TIMEOUT_MS, TimeUnit.MILLISECONDS)) error(UiText.get(R.string.ui_l3_socks_ne_otvetil))
         val port = result.get()
-        if (port <= 0) error("L3-SOCKS не открыл порт")
+        if (port <= 0) error(UiText.get(R.string.ui_l3_socks_ne_otkryl_port))
         CoreController.log("[ray-warp] L3-SOCKS 127.0.0.1:$port")
         return port
     }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -152,15 +154,15 @@ fun ProfileEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Редактор профиля", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text(UiText.get(R.string.ui_redaktor_profilya), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Закрыть")
+                        Icon(Icons.Filled.Close, contentDescription = UiText.get(R.string.ui_zakryt))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "${p.protocol} · ${p.method}" +
-                        if (p.carrierConfig.isNotBlank()) " · конфиг ссылки" else "",
+                        if (p.carrierConfig.isNotBlank()) UiText.get(R.string.ui_konfig_ssylki) else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth(),
@@ -174,14 +176,14 @@ fun ProfileEditorDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (p.carrier != "tor") {
-                    Text("Сервер", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
-                    OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text(UiText.get(R.string.ui_server), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                    OutlinedTextField(p.name, { p = p.copy(name = it) }, label = { Text(UiText.get(R.string.ui_nazvanie)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(p.server.host, { p = p.copy(server = p.server.copy(host = it.trim())) }, label = { Text("IP / домен") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(p.server.host, { p = p.copy(server = p.server.copy(host = it.trim())) }, label = { Text(UiText.get(R.string.ui_ip_domen)) }, singleLine = true, modifier = Modifier.weight(1f))
                         OutlinedTextField(
                             p.server.port.toString(),
                             { p = p.copy(server = p.server.copy(port = it.toIntOrNull() ?: 56000)) },
-                            label = { Text("Порт") },
+                            label = { Text(UiText.get(R.string.ui_port)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.width(100.dp),
@@ -191,7 +193,7 @@ fun ProfileEditorDialog(
                         OutlinedTextField(
                             p.server.rawPort.takeIf { it != 0 }?.toString().orEmpty(),
                             { p = p.copy(server = p.server.copy(rawPort = it.toIntOrNull() ?: 0)) },
-                            label = { Text("Raw-порт пира (пусто = основной; qWDTT raw: 56003)") },
+                            label = { Text(UiText.get(R.string.ui_raw_port_pira_pusto_osnovnoy_qwdtt_56003)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -200,14 +202,14 @@ fun ProfileEditorDialog(
                     OutlinedTextField(
                         p.server.password,
                         { p = p.copy(server = p.server.copy(password = it)) },
-                        label = { Text("Пароль соединения") },
+                        label = { Text(UiText.get(R.string.ui_parol_soedineniya)) },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     }
 
-                    Text("Транспорт до сервера", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                    Text(UiText.get(R.string.ui_transport_do_servera), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                     Box {
                         OutlinedButton(onClick = { carrierMenu = true }, shape = AppShapes.lg, modifier = Modifier.fillMaxWidth()) {
                             Text(carrierLabel(p.carrier))
@@ -233,15 +235,15 @@ fun ProfileEditorDialog(
                     }
 
                     if (p.carrier != "tor") {
-                    Text("Режим ядра", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                    Text(UiText.get(R.string.ui_rezhim_yadra), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                     if (p.carrier == "turn" || p.carrier == "direct") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            ProtocolChip("Сырой IP (raw)", p.mode == "raw", modifier = Modifier.weight(1f)) { p = p.copy(mode = "raw") }
+                            ProtocolChip(UiText.get(R.string.ui_syroy_ip_raw), p.mode == "raw", modifier = Modifier.weight(1f)) { p = p.copy(mode = "raw") }
                             ProtocolChip("WireGuard", p.mode == "wg", modifier = Modifier.weight(1f)) { p = p.copy(mode = "wg") }
                         }
                     } else {
                         Text(
-                            "Для ${carrierLabel(p.carrier)} используется только сырой IP (raw).",
+                            UiText.get(R.string.ui_ispolzuetsya_tolko_raw_ip, carrierLabel(p.carrier)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -249,7 +251,7 @@ fun ProfileEditorDialog(
                     }
 
                     if (p.carrier == "turn") {
-                        Text("Провайдер TURN", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                        Text(UiText.get(R.string.ui_provayder_turn), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         Box {
                             OutlinedButton(onClick = { providerMenu = true }, shape = AppShapes.lg, modifier = Modifier.fillMaxWidth()) {
                                 Text(providerLabel(p.provider))
@@ -264,19 +266,19 @@ fun ProfileEditorDialog(
                             }
                         }
                         if (p.provider == "vk") {
-                            ProtocolChip("Аккаунт VK", true, modifier = Modifier.fillMaxWidth()) {
+                            ProtocolChip(UiText.get(R.string.ui_akkaunt_vk), true, modifier = Modifier.fillMaxWidth()) {
                                 p = p.copy(authMode = "account")
                             }
                             OutlinedButton(onClick = onVkLogin, shape = AppShapes.md, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (p.vkAccessToken.isNotBlank() || globalVk) "VK токен сохранён (обновить)" else "Войти в VK")
+                                Text(if (p.vkAccessToken.isNotBlank() || globalVk) UiText.get(R.string.ui_vk_token_sohranen_obnovit) else UiText.get(R.string.ui_voyti_v_vk))
                             }
-                            OutlinedTextField(p.vkAccessToken, { p = p.copy(vkAccessToken = it) }, label = { Text("VK access_token (необяз. если вошли глобально)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(p.vkAccessToken, { p = p.copy(vkAccessToken = it) }, label = { Text(UiText.get(R.string.ui_vk_access_token_neobyazatelno_pri_obschem_vhode)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         }
                         if (p.provider == "max") {
                             OutlinedButton(onClick = onMaxLogin, shape = AppShapes.md, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (p.maxToken.isNotBlank() || globalMax) "MAX токен сохранён (обновить)" else "Войти в MAX")
+                                Text(if (p.maxToken.isNotBlank() || globalMax) UiText.get(R.string.ui_max_token_sohranen_obnovit) else UiText.get(R.string.ui_voyti_v_max))
                             }
-                            OutlinedTextField(p.maxToken, { p = p.copy(maxToken = it) }, label = { Text("MAX token (необяз. если вошли глобально)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(p.maxToken, { p = p.copy(maxToken = it) }, label = { Text(UiText.get(R.string.ui_max_token_neobyazatelno_pri_obschem_vhode)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         }
                         if (p.provider == "manual") {
                             OutlinedTextField(
@@ -293,25 +295,25 @@ fun ProfileEditorDialog(
                             OutlinedTextField(p.jitsiRoom, { p = p.copy(jitsiRoom = it, invite = it) }, label = { Text("Jitsi host/room") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         } else if (p.provider == "vk-teams") {
                             Text(
-                                "Гость регистрируется сам, ссылка и аккаунт не нужны.",
+                                UiText.get(R.string.ui_gost_registriruetsya_bez_ssylki_i_akkaunta),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
                             val invLabel = when (p.provider) {
-                                "ok" -> "Ссылка OK / joincall"
+                                "ok" -> UiText.get(R.string.ui_ssylka_ok_joincall)
                                 "max" -> "MAX group ID"
-                                else -> "Ссылка / хэш звонка (необяз. для VK аккаунта)"
+                                else -> UiText.get(R.string.ui_ssylka_ili_hesh_zvonka_neobyazatelno_dlya_vk)
                             }
                             OutlinedTextField(p.invite, { p = p.copy(invite = it) }, label = { Text(invLabel) }, minLines = 2, modifier = Modifier.fillMaxWidth())
                         }
                     }
 
                     if (p.carrier == "turn" || p.carrier == "direct") {
-                        Text("Обфускация", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                        Text(UiText.get(R.string.ui_obfuskatsiya), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             ProtocolChip("ChaCha20", p.obfs == "rtp-chacha", modifier = Modifier.weight(1f)) { p = p.copy(obfs = "rtp-chacha") }
-                            ProtocolChip("Голос + видео", p.obfs == "rtp-unified", modifier = Modifier.weight(1f)) { p = p.copy(obfs = "rtp-unified") }
+                            ProtocolChip(UiText.get(R.string.ui_golos_video), p.obfs == "rtp-unified", modifier = Modifier.weight(1f)) { p = p.copy(obfs = "rtp-unified") }
                             ProtocolChip("SRTP", p.obfs == "rtp-srtp", modifier = Modifier.weight(1f)) { p = p.copy(obfs = "rtp-srtp") }
                         }
                         var saltMenu by remember { mutableStateOf(false) }
@@ -320,7 +322,7 @@ fun ProfileEditorDialog(
                         }
                         Box {
                             OutlinedButton(onClick = { saltMenu = true }, shape = AppShapes.lg, modifier = Modifier.fillMaxWidth()) {
-                                Text("Соль: $saltLabel")
+                                Text(UiText.get(R.string.ui_sol, saltLabel))
                             }
                             DropdownMenu(saltMenu, { saltMenu = false }) {
                                 listOf("" to "WDTT / qWDTT / TurnPlus", "mrtt" to "MRTT", "csqtt" to "CSQTT", "framecraft" to "FrameCraft (legacy)").forEach { (v, label) ->
@@ -331,7 +333,7 @@ fun ProfileEditorDialog(
                     }
 
                     if (p.carrier == "s3") {
-                        Text("S3 параметры", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                        Text(UiText.get(R.string.ui_s3_parametry), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         OutlinedTextField(p.s3.endpoint, { p = p.copy(s3 = p.s3.copy(endpoint = it.trim())) }, label = { Text("Endpoint (https://storage.yandexcloud.net)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(p.s3.region, { p = p.copy(s3 = p.s3.copy(region = it.trim())) }, label = { Text("Region") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -343,7 +345,7 @@ fun ProfileEditorDialog(
                     }
 
                     if (p.carrier.startsWith("room-") || p.carrier == "telemost") {
-                        Text("Room / WebSocket канал", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                        Text(UiText.get(R.string.ui_room_websocket_kanal), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
                         OutlinedTextField(p.room.url, { p = p.copy(room = p.room.copy(url = it.trim())) }, label = { Text("Room / WebSocket URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(p.room.token, { p = p.copy(room = p.room.copy(token = it.trim())) }, label = { Text("Room token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
@@ -352,7 +354,7 @@ fun ProfileEditorDialog(
                         OutlinedTextField(
                             p.workers.toString(),
                             { p = p.copy(workers = it.toIntOrNull()?.coerceIn(1, 32) ?: 9) },
-                            label = { Text("Воркеры") },
+                            label = { Text(UiText.get(R.string.ui_vorkery)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.weight(1f),
@@ -369,7 +371,7 @@ fun ProfileEditorDialog(
                     OutlinedTextField(
                         p.dns.joinToString(","),
                         { p = p.copy(dns = it.split(",").map(String::trim).filter(String::isNotEmpty)) },
-                        label = { Text("DNS (через запятую)") },
+                        label = { Text(UiText.get(R.string.ui_dns_cherez_zapyatuyu)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -381,12 +383,12 @@ fun ProfileEditorDialog(
                         onClick = { vm.saveProfile(p); onDismiss() },
                         shape = AppShapes.md,
                         modifier = Modifier.weight(1f).height(44.dp),
-                    ) { Text("Сохранить", fontWeight = FontWeight.SemiBold) }
+                    ) { Text(UiText.get(R.string.ui_sohranit), fontWeight = FontWeight.SemiBold) }
                     Button(
                         onClick = { vm.saveProfile(p); vm.setActive(p.id); onDismiss() },
                         shape = AppShapes.md,
                         modifier = Modifier.weight(1f).height(44.dp),
-                    ) { Text("Активировать", fontWeight = FontWeight.Medium) }
+                    ) { Text(UiText.get(R.string.ui_aktivirovat), fontWeight = FontWeight.Medium) }
                 }
             }
         }
@@ -426,13 +428,13 @@ private fun ManualProtocolChooser(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Протокол и режим", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text(UiText.get(R.string.ui_protokol_i_rezhim), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Закрыть")
+                        Icon(Icons.Filled.Close, contentDescription = UiText.get(R.string.ui_zakryt))
                     }
                 }
                 Text(
-                    "Выберите протокол — дальше откроются его режимы и параметры",
+                    UiText.get(R.string.ui_vyberite_protokol_dlya_nastroyki_rezhimov_i_para),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -445,7 +447,7 @@ private fun ManualProtocolChooser(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ProtocolChip(
-                        label = "TURN / каналы · raw и WireGuard",
+                        label = UiText.get(R.string.ui_turn_kanaly_raw_i_wireguard),
                         selected = false,
                         modifier = Modifier.fillMaxWidth(),
                     ) { onPick("turn") }

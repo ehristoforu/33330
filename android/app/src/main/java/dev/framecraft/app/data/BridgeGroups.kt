@@ -1,4 +1,6 @@
 package dev.framecraft.app.data
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 data class BridgeGroupView(
     val name: String,
@@ -12,7 +14,7 @@ fun buildBridgeGroups(cfg: AppConfig): List<BridgeGroupView> {
     val out = mutableListOf<BridgeGroupView>()
     if (cfg.autoBridges.bridges.isNotEmpty()) {
         out += BridgeGroupView(
-            name = "Авто",
+            name = UiText.get(R.string.ui_avto),
             source = cfg.autoBridges.source.ifBlank { "auto" },
             profiles = emptyList(),
             isAuto = true,
@@ -29,7 +31,7 @@ fun buildBridgeGroups(cfg: AppConfig): List<BridgeGroupView> {
     val known = byGroup.keys.map { it.lowercase() }.toSet()
     for (set in cfg.bridgeSets) {
         if (set.bridges.isEmpty() || set.name.lowercase() in known) continue
-        out += BridgeGroupView(set.name.ifBlank { "Мои мосты" }, set.source, emptyList(), false, set.bridges.size)
+        out += BridgeGroupView(set.name.ifBlank { UiText.get(R.string.ui_moi_mosty) }, set.source, emptyList(), false, set.bridges.size)
     }
     return out
 }

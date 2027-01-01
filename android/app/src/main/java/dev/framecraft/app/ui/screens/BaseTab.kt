@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,9 +81,9 @@ fun BaseTab(
     val hero = baseHeroText(strategyRelevant, mode, netLabel, currentStrategy, auto, customActive, core.error, running)
     val selectedStrategy = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null
     val currentLabel = currentStrategy?.label ?: when {
-        auto -> "Авто-подбор"
-        customActive -> "Своя команда"
-        else -> "Не выбрана"
+        auto -> UiText.get(R.string.ui_avto_podbor)
+        customActive -> UiText.get(R.string.ui_svoya_komanda)
+        else -> UiText.get(R.string.ui_ne_vybrana)
     }
     fun pickStrategy(st: BaseStrategy) {
         haptics.tick()
@@ -89,7 +91,7 @@ fun BaseTab(
             BaseSmartPicker.withStrategy(x, wifi, st.id).copy(baseStrategy = st.id, baseAuto = false)
         }
         custom = st.command
-        status = "Выбрана: ${st.label}"
+        status = UiText.get(R.string.ui_vybrana, st.label)
         vm.notify(status)
     }
 
@@ -111,7 +113,7 @@ fun BaseTab(
     fun setAuto(v: Boolean) {
         haptics.tick()
         vm.updateSettings { it.copy(baseAuto = v) }
-        status = if (v) "Авто-подбор: при сбое и смене сети" else "Выберите стратегию"
+        status = if (v) UiText.get(R.string.ui_avto_podbor_pri_sboe_i_smene_seti) else UiText.get(R.string.ui_vyberite_strategiyu)
         vm.notify(status)
     }
 
@@ -121,7 +123,7 @@ fun BaseTab(
         vm.updateSettings { st ->
             BaseSmartPicker.withStrategy(st, wifi, id).copy(baseStrategy = id, baseAuto = false)
         }
-        status = "Своя команда применена"
+        status = UiText.get(R.string.ui_svoya_komanda_primenena)
         vm.notify(status)
     }
 
@@ -131,7 +133,7 @@ fun BaseTab(
         status = label
         scope.launch {
             val result = runCatching { withContext(Dispatchers.IO) { block() } }
-            status = result.getOrElse { "${label.removeSuffix("…")}: ${it.message ?: "ошибка"}" }
+            status = result.getOrElse { "${label.removeSuffix("…")}: ${it.message ?: UiText.get(R.string.ui_oshibka_de6012)}" }
             vm.notify(status)
         }
     }
@@ -139,12 +141,12 @@ fun BaseTab(
     fun runDiagnostics() {
         val target = selectedStrategy ?: if (customActive) BaseStrategies.custom(custom) else null
         showMore = false
-        diagReport = "Проверка…"
+        diagReport = UiText.get(R.string.ui_proverka)
         scope.launch {
             diagReport = try {
                 withContext(Dispatchers.IO) { BaseDiagnostics.run(ctx, target, host, 3500) }.text()
             } catch (t: Throwable) {
-                "Ошибка диагностики: ${t.message ?: t.javaClass.simpleName}"
+                UiText.get(R.string.ui_oshibka_diagnostiki, t.message ?: t.javaClass.simpleName)
             }
         }
     }
@@ -175,16 +177,16 @@ fun BaseTab(
             showNetTest = true
         },
         onEnrollWarp = {
-            runModeAction("Получение ключа WARP…") {
+            runModeAction(UiText.get(R.string.ui_poluchenie_klyucha_warp)) {
                 val identity = WarpEngine.enroll(ctx).getOrThrow()
                 ModeSecrets.saveWarpIdentity(ctx, identity)
-                "Ключ WARP получен · ${identity.addressV4}"
+                UiText.get(R.string.ui_klyuch_warp_poluchen, identity.addressV4)
             }
         },
         onPrepareMasque = {
-            runModeAction("Подготовка профиля MASQUE…") {
+            runModeAction(UiText.get(R.string.ui_podgotovka_profilya_masque)) {
                 WarpEngine.startMasque(ctx).getOrThrow()
-                "Профиль MASQUE готов"
+                UiText.get(R.string.ui_profil_masque_gotov)
             }
         },
         onRunTest = {
@@ -266,7 +268,7 @@ fun BaseTab(
                 val kept = existing.filterNot { it.substringBeforeLast('=', "").trim().equals(host, ignoreCase = true) }
                 st.copy(engineDomainRules = (kept + rule).joinToString("\n"))
             }
-            status = "Правило: $host → $action"
+            status = UiText.get(R.string.ui_pravilo, host, action)
             vm.notify(status)
         },
         onDismissFlows = { showFlows = false },
@@ -284,7 +286,7 @@ fun BaseTab(
             val n = runCatching { BaseStrategies.saveUser(ctx, text) }.getOrDefault(0)
             if (n > 0) {
                 strategies = BaseStrategies.load(ctx).distinctBy { it.id }
-                status = "Добавлено: $n"
+                status = UiText.get(R.string.ui_dobavleno, n)
             }
             n > 0
         },
@@ -300,7 +302,7 @@ fun BaseTab(
         onDismissNetTest = { showNetTest = false },
         onApplyMode = { picked ->
             vm.updateSettings { it.copy(baseMode = picked) }
-            status = "Режим: ${BaseModeCatalog.label(picked)}"
+            status = UiText.get(R.string.ui_rezhim, BaseModeCatalog.label(picked))
             vm.notify(status)
         },
         onDismissDiagnostics = { diagReport = "" },

@@ -1,4 +1,6 @@
 package dev.framecraft.app.carrier
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.data.Profile
 import org.json.JSONArray
@@ -116,8 +118,8 @@ object NativeCarrierRegistry {
         scanOnly: Boolean = false,
         speedMode: String = "balanced",
     ): String {
-        require(socksPort in 1..65535 && udpPort in 1..65535) { "Некорректный локальный порт" }
-        val kind = kindForProfile(profile) ?: error("Протокол ${profile.protocol} не поддерживается native carrier")
+        require(socksPort in 1..65535 && udpPort in 1..65535) { UiText.get(R.string.ui_nekorrektnyy_lokalnyy_port) }
+        val kind = kindForProfile(profile) ?: error(UiText.get(R.string.ui_protokol_ne_podderzhivaetsya_native_carrier, profile.protocol))
         val o = when (kind) {
             CarrierKind.OPENFLUX -> openfluxConfig(profile)
             CarrierKind.OPENFLUXKEY -> openfluxKeyConfig(profile)
@@ -134,7 +136,7 @@ object NativeCarrierRegistry {
             CarrierKind.AIVPN -> aivpnConfig(profile)
             CarrierKind.SSTP -> sstpConfig(profile)
             CarrierKind.JOREY -> joreyConfig(profile, socksPort, udpPort)
-            CarrierKind.TOTS -> error("ToTS запускается через системный TUN-сервис")
+            CarrierKind.TOTS -> error(UiText.get(R.string.ui_tots_zapuskaetsya_cherez_sistemnyy_tun_servis))
         }
         if (kind != CarrierKind.WDTTPLUS && kind != CarrierKind.JOREY && kind != CarrierKind.TOTS) {
             o.put("socks", "127.0.0.1:$socksPort")
@@ -148,13 +150,13 @@ object NativeCarrierRegistry {
         profile.carrierConfig.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     private fun openfluxConfig(profile: Profile): JSONObject {
-        val o = saved(profile) ?: error("Профиль OpenFlux должен быть импортирован из ссылки openflux://")
-        val transports = o.optJSONArray("transports") ?: error("OpenFlux: нет transports")
-        require(transports.length() in 1..16) { "OpenFlux: недопустимое число транспортов" }
+        val o = saved(profile) ?: error(UiText.get(R.string.ui_profil_openflux_dolzhen_byt_importirovan_iz_ssyl))
+        val transports = o.optJSONArray("transports") ?: error(UiText.get(R.string.ui_openflux_net_transports))
+        require(transports.length() in 1..16) { UiText.get(R.string.ui_openflux_nedopustimoe_chislo_transportov) }
         val negotiate = o.optBoolean("negotiate", false)
-        if (transports.length() > 1) require(negotiate) { "OpenFlux: несколько транспортов требуют negotiate" }
+        if (transports.length() > 1) require(negotiate) { UiText.get(R.string.ui_openflux_neskolko_transportov_trebuyut_negotiate) }
         val secret = o.optString("secret")
-        if (negotiate) require(secret.length >= 16) { "OpenFlux: secret короче 16 символов" }
+        if (negotiate) require(secret.length >= 16) { UiText.get(R.string.ui_openflux_secret_koroche_16_simvolov) }
         o.remove("type"); o.remove("name"); o.remove("tag")
         for (kind in listOf("yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "direct")) {
             o.remove("transport_$kind")
@@ -168,11 +170,11 @@ object NativeCarrierRegistry {
         val transport = o.optString("transport").ifBlank { "yandex" }.lowercase()
         o.put("transport", transport)
         require(transport in setOf("yandex", "volga", "max", "boards", "mailru", "mts", "telemost", "cupsonline", "avito", "yandex_multistream")) {
-            "OpenFlux Key: неизвестный транспорт"
+            UiText.get(R.string.ui_openflux_key_neizvestnyy_transport)
         }
         if (transport == "max") {
             require(o.optString("max_token").isNotBlank() && o.optString("max_uid", "0").toLongOrNull() != 0L) {
-                "OpenFlux Key: для MAX нужны токен и ID"
+                UiText.get(R.string.ui_openflux_key_dlya_max_nuzhny_token_i_id)
             }
             o.remove("doc_url"); o.remove("doc_urls")
         } else {
@@ -183,7 +185,7 @@ object NativeCarrierRegistry {
             }
         }
         if (o.optBoolean("e2e_encryption") && o.optString("key_token").isBlank()) {
-            error("OpenFlux Key: для сквозного шифрования нужен key_token")
+            error(UiText.get(R.string.ui_openflux_key_dlya_skvoznogo_shifrovaniya_nuzhen))
         }
         return o
     }
@@ -201,24 +203,24 @@ object NativeCarrierRegistry {
         val provider = o.optString("provider", "jitsi").lowercase()
         val transport = o.optString("transport", "datachannel").lowercase()
         require(provider in setOf("jitsi", "telemost", "wbstream", "vkcalls", "vkteams", "mtslink", "dion", "salutejazz", "max", "ktalk")) {
-            "olcRTC: неизвестный провайдер"
+            UiText.get(R.string.ui_olcrtc_neizvestnyy_provayder)
         }
-        require(transport in setOf("datachannel", "vp8channel", "seichannel", "videochannel")) { "olcRTC: неизвестный транспорт" }
+        require(transport in setOf("datachannel", "vp8channel", "seichannel", "videochannel")) { UiText.get(R.string.ui_olcrtc_neizvestnyy_transport) }
         require(provider !in setOf("vkcalls", "vkteams", "mtslink", "dion") || transport == "vp8channel") {
-            "olcRTC: для этого сервиса нужен транспорт vp8channel"
+            UiText.get(R.string.ui_olcrtc_dlya_etogo_servisa_nuzhen_transport_vp8ch)
         }
         require(provider !in setOf("salutejazz", "max", "ktalk") || transport == "datachannel") {
-            "olcRTC: для этого сервиса нужен транспорт datachannel"
+            UiText.get(R.string.ui_olcrtc_dlya_etogo_servisa_nuzhen_transport_datac)
         }
         require(provider != "telemost" || transport !in setOf("datachannel", "seichannel")) {
-            "olcRTC: Telemost не поддерживает выбранный транспорт"
+            UiText.get(R.string.ui_olcrtc_telemost_ne_podderzhivaet_vybrannyy_trans)
         }
-        require(provider != "max" || o.optString("token").isNotBlank()) { "olcRTC: для MAX нужен токен" }
+        require(provider != "max" || o.optString("token").isNotBlank()) { UiText.get(R.string.ui_olcrtc_dlya_max_nuzhen_token) }
         require(provider != "wbstream" || transport != "datachannel" || o.optString("token").isNotBlank()) {
-            "olcRTC: для WB Stream нужен токен"
+            UiText.get(R.string.ui_olcrtc_dlya_wb_stream_nuzhen_token)
         }
-        require(o.optString("room").isNotBlank()) { "olcRTC: не задана комната" }
-        require(o.optString("key").matches(Regex("[0-9a-fA-F]{64}"))) { "olcRTC: ключ должен быть 64 hex-символа" }
+        require(o.optString("room").isNotBlank()) { UiText.get(R.string.ui_olcrtc_ne_zadana_komnata) }
+        require(o.optString("key").matches(Regex("[0-9a-fA-F]{64}"))) { UiText.get(R.string.ui_olcrtc_klyuch_dolzhen_byt_64_hex_simvola) }
         return o
     }
 
@@ -228,10 +230,10 @@ object NativeCarrierRegistry {
         val host = cfg.optString("server").ifBlank { profile.server.host }.trim()
         val port = cfg.optInt("server_port", profile.server.port).takeIf { it in 1..65535 } ?: profile.server.port
         val password = cfg.optString("password").ifBlank { profile.server.password }
-        require(host.isNotBlank()) { "qWDTT: не задан сервер" }
-        require(port in 1..65535) { "qWDTT: неверный порт сервера" }
-        require(password.isNotBlank()) { "qWDTT: не задан пароль" }
-        require(!password.contains('|') && !password.contains('\n') && !password.contains('\r')) { "qWDTT: недопустимый символ в пароле" }
+        require(host.isNotBlank()) { UiText.get(R.string.ui_qwdtt_ne_zadan_server) }
+        require(port in 1..65535) { UiText.get(R.string.ui_qwdtt_nevernyy_port_servera) }
+        require(password.isNotBlank()) { UiText.get(R.string.ui_qwdtt_ne_zadan_parol) }
+        require(!password.contains('|') && !password.contains('\n') && !password.contains('\r')) { UiText.get(R.string.ui_qwdtt_nedopustimyy_simvol_v_parole) }
         val rawMode = cfg.optString("mode", "wg").ifBlank { "wg" }.lowercase() in setOf("raw", "rawtun")
         val rawPort = cfg.optInt("raw_port", profile.server.rawPort).takeIf { it in 1..65535 } ?: profile.server.rawPort
         val directPort = cfg.optInt("direct_port", 56002).takeIf { it in 1..65535 } ?: 56002
@@ -239,25 +241,25 @@ object NativeCarrierRegistry {
         val hashSource = cfg.optString("hash_source", "manual").ifBlank { "manual" }
         val accountMode = !teams
         if (accountMode) {
-            require(token.isNotBlank()) { "qWDTT: войдите в аккаунт VK" }
-            require(token.length <= 4096 && token.none(Char::isWhitespace)) { "qWDTT: неверный VK токен" }
+            require(token.isNotBlank()) { UiText.get(R.string.ui_qwdtt_voydite_v_akkaunt_vk) }
+            require(token.length <= 4096 && token.none(Char::isWhitespace)) { UiText.get(R.string.ui_qwdtt_nevernyy_vk_token) }
         }
         val maxWorkers = if (accountMode) 162 else 27
         val workers = normalizeWorkers(cfg.optInt("workers", profile.workers), maxWorkers)
         val obfs = cfg.optString("obfs", "audio").ifBlank { "audio" }
-        require(obfs in setOf("audio", "video")) { "qWDTT: неверная обфускация" }
+        require(obfs in setOf("audio", "video")) { UiText.get(R.string.ui_qwdtt_nevernaya_obfuskatsiya) }
         val goDns = cfg.optString("go_dns", "yandex").ifBlank { "yandex" }
         val vkAnonPath = cfg.optString("vk_anon_path", "vkcalls").ifBlank { "vkcalls" }
         val captcha = cfg.optString("captcha_mode", "auto").ifBlank { "auto" }
-        require(vkAnonPath in setOf("vkcalls", "legacy")) { "qWDTT: неверный режим авторизации VK" }
-        require(captcha in setOf("auto", "wv", "rjs")) { "qWDTT: неверный режим капчи" }
+        require(vkAnonPath in setOf("vkcalls", "legacy")) { UiText.get(R.string.ui_qwdtt_nevernyy_rezhim_avtorizatsii_vk) }
+        require(captcha in setOf("auto", "wv", "rjs")) { UiText.get(R.string.ui_qwdtt_nevernyy_rezhim_kapchi) }
         val turnTransport = when {
             cfg.has("turn_transport") -> cfg.optString("turn_transport").lowercase().let { if (it == "udp") "udp" else "tcp" }
             cfg.has("turn_tcp") -> if (cfg.optBoolean("turn_tcp", true)) "tcp" else "udp"
             else -> "tcp"
         }
         val device = cfg.optString("device_id").ifBlank { deviceId }
-        require(device.isNotBlank() && device.none { it == '|' || it == '\n' || it == '\r' }) { "qWDTT: неверный идентификатор устройства" }
+        require(device.isNotBlank() && device.none { it == '|' || it == '\n' || it == '\r' }) { UiText.get(R.string.ui_qwdtt_nevernyy_identifikator_ustroystva) }
         val o = JSONObject()
             .put("type", "qwdtt")
             .put("tag", profile.name)
@@ -299,22 +301,22 @@ object NativeCarrierRegistry {
         val host = cfg.optString("server").ifBlank { profile.server.host }.trim()
         val port = cfg.optInt("server_port", profile.server.port).takeIf { it in 1..65535 } ?: profile.server.port
         val password = cfg.optString("password").ifBlank { profile.server.password }
-        require(host.isNotBlank()) { "CSQTT: не задан сервер" }
-        require(port in 1..65535) { "CSQTT: неверный порт сервера" }
-        require(password.isNotBlank()) { "CSQTT: не задан пароль" }
-        require(password.none { it == '|' || it == '\n' || it == '\r' }) { "CSQTT: недопустимый символ в пароле" }
+        require(host.isNotBlank()) { UiText.get(R.string.ui_csqtt_ne_zadan_server) }
+        require(port in 1..65535) { UiText.get(R.string.ui_csqtt_nevernyy_port_servera) }
+        require(password.isNotBlank()) { UiText.get(R.string.ui_csqtt_ne_zadan_parol) }
+        require(password.none { it == '|' || it == '\n' || it == '\r' }) { UiText.get(R.string.ui_csqtt_nedopustimyy_simvol_v_parole) }
         val hashes = NativeSchema.hashesFrom(cfg).take(6)
         val token = profile.vkAccessToken.ifBlank { cfg.optString("vk_access_token") }.trim()
-        require(token.length <= 4096 && token.none(Char::isWhitespace)) { "CSQTT: неверный VK токен" }
+        require(token.length <= 4096 && token.none(Char::isWhitespace)) { UiText.get(R.string.ui_csqtt_nevernyy_vk_token) }
         val autoJs = !teams && token.isNotBlank()
         if (!teams) {
-            require(autoJs || hashes.isNotEmpty()) { "CSQTT: добавьте хэши VK, войдите в аккаунт или выберите VK Teams" }
+            require(autoJs || hashes.isNotEmpty()) { UiText.get(R.string.ui_csqtt_dobavte_heshi_vk_voydite_v_akkaunt_ili_vyb) }
             if (!autoJs) {
-                require(hashes.all { it.length >= 16 && it.none { ch -> ch == ',' || ch.isWhitespace() } }) { "CSQTT: некорректный хэш звонка" }
+                require(hashes.all { it.length >= 16 && it.none { ch -> ch == ',' || ch.isWhitespace() } }) { UiText.get(R.string.ui_csqtt_nekorrektnyy_hesh_zvonka) }
             }
         }
         val version = cfg.optString("csqtt_version", "2.5.0").ifBlank { "2.5.0" }
-        require(version in setOf("2.5.0", "2.5.3", "2.1.9")) { "CSQTT: неизвестная версия $version" }
+        require(version in setOf("2.5.0", "2.5.3", "2.1.9")) { UiText.get(R.string.ui_csqtt_neizvestnaya_versiya, version) }
         val variant = when (version) {
             "2.1.9" -> "compat"
             "2.5.3" -> "csqttr"
@@ -333,15 +335,15 @@ object NativeCarrierRegistry {
             }
         }
         val obfs = cfg.optString("obfs", "unified").ifBlank { "unified" }
-        require(obfs in setOf("audio", "video", "unified")) { "CSQTT: неверная обфускация" }
+        require(obfs in setOf("audio", "video", "unified")) { UiText.get(R.string.ui_csqtt_nevernaya_obfuskatsiya) }
         val fingerprint = cfg.optString("fingerprint", "firefox").ifBlank { "firefox" }
         val clientIds = cfg.optString("client_ids", "8202606,6287487").ifBlank { "8202606,6287487" }
         val captcha = cfg.optString("captcha_mode", "auto").ifBlank { "auto" }
-        require(captcha in setOf("auto", "wv", "rjs")) { "CSQTT: неверный режим капчи" }
+        require(captcha in setOf("auto", "wv", "rjs")) { UiText.get(R.string.ui_csqtt_nevernyy_rezhim_kapchi) }
         val vkAnonPath = if (teams) "vkcalls" else if (autoJs) "auto_js" else cfg.optString("vk_anon_path", "vkcalls").ifBlank { "vkcalls" }
-        require(vkAnonPath in setOf("vkcalls", "legacy", "auto_js")) { "CSQTT: неверный режим авторизации VK" }
+        require(vkAnonPath in setOf("vkcalls", "legacy", "auto_js")) { UiText.get(R.string.ui_csqtt_nevernyy_rezhim_avtorizatsii_vk) }
         val device = cfg.optString("device_id").ifBlank { deviceId }
-        require(device.isNotBlank() && device.none { it == '|' || it == '\n' || it == '\r' }) { "CSQTT: неверный идентификатор устройства" }
+        require(device.isNotBlank() && device.none { it == '|' || it == '\n' || it == '\r' }) { UiText.get(R.string.ui_csqtt_nevernyy_identifikator_ustroystva) }
         val generation = cfg.optLong("generation", 0L).takeIf { it > 0L }
             ?: maxOf(csqttGeneration.incrementAndGet(), System.currentTimeMillis() / 1000L)
         val salt = cfg.optString("salt").ifBlank { UUID.randomUUID().toString().replace("-", "") }
@@ -390,10 +392,10 @@ object NativeCarrierRegistry {
         val host = cfg.optString("server").ifBlank { profile.server.host }.trim()
         val port = cfg.optInt("server_port", profile.server.port).takeIf { it in 1..65535 } ?: profile.server.port
         val password = cfg.optString("password").ifBlank { profile.server.password }
-        require(host.isNotBlank()) { "MRTT: не задан сервер" }
-        require(port in 1..65535) { "MRTT: неверный порт сервера" }
-        require(password.isNotBlank()) { "MRTT: не задан пароль" }
-        require(password.none { it == '|' || it.isISOControl() }) { "MRTT: недопустимый символ в пароле" }
+        require(host.isNotBlank()) { UiText.get(R.string.ui_mrtt_ne_zadan_server) }
+        require(port in 1..65535) { UiText.get(R.string.ui_mrtt_nevernyy_port_servera) }
+        require(password.isNotBlank()) { UiText.get(R.string.ui_mrtt_ne_zadan_parol) }
+        require(password.none { it == '|' || it.isISOControl() }) { UiText.get(R.string.ui_mrtt_nedopustimyy_simvol_v_parole) }
         val provider = when (cfg.optString("provider", profile.provider).lowercase()) {
             "max" -> "max"
             "teams", "vk-teams" -> "teams"
@@ -406,7 +408,7 @@ object NativeCarrierRegistry {
         val workers = cfg.optInt("workers", profile.workers).coerceIn(1, 100)
         val turnTransport = cfg.optString("turn_transport", "udp").ifBlank { "udp" }.let { if (it == "udp") "udp" else "tcp" }
         val srtp = cfg.optString("srtp_mode").ifBlank { cfg.optString("native_srtp", "auto").ifBlank { "auto" } }
-        require(srtp in setOf("auto", "wrap", "dtls")) { "MRTT: неверный режим SRTP" }
+        require(srtp in setOf("auto", "wrap", "dtls")) { UiText.get(R.string.ui_mrtt_nevernyy_rezhim_srtp) }
         val clientPort = cfg.optInt("client_port", 9000).takeIf { it in 1..65535 } ?: 9000
         val useServer = cfg.optBoolean("use_server", true)
         val o = JSONObject()
@@ -449,8 +451,8 @@ object NativeCarrierRegistry {
         val cfg = NativeSchema.initialConfig(profile)
         val host = cfg.optString("server").ifBlank { profile.server.host }.trim()
         val port = cfg.optInt("server_port", profile.server.port).takeIf { it in 1..65535 } ?: profile.server.port
-        require(host.isNotBlank()) { "FreeTurn: не задан сервер" }
-        require(port in 1..65535) { "FreeTurn: неверный порт сервера" }
+        require(host.isNotBlank()) { UiText.get(R.string.ui_freeturn_ne_zadan_server) }
+        require(port in 1..65535) { UiText.get(R.string.ui_freeturn_nevernyy_port_servera) }
         val provider = cfg.optString("provider", "vk").ifBlank { "vk" }.let { if (it == "direct") "direct" else "vk" }
         val teams = provider != "direct" && NativeSchema.isTeams(cfg)
         val rawLinks = listText(cfg, "links").ifBlank { profile.invite }
@@ -465,23 +467,23 @@ object NativeCarrierRegistry {
             teams -> listOf("https://vk.com/call/join/vkteams")
             else -> emptyList()
         }
-        require(provider == "direct" || effectiveLinks.isNotEmpty()) { "FreeTurn: добавьте ссылку на звонок VK или выберите VK Teams" }
+        require(provider == "direct" || effectiveLinks.isNotEmpty()) { UiText.get(R.string.ui_freeturn_dobavte_ssylku_na_zvonok_vk_ili_vyberit) }
         val threads = cfg.optInt("threads", 12).coerceIn(0, 256).let { if (it == 0) 12 else it }
         val streams = cfg.optInt("streams_per_cred", 12).coerceIn(0, 256).let { if (it == 0) 12 else it }
         val relayTransport = cfg.optString("relay_transport", "tcp").ifBlank { "tcp" }.let { if (it == "udp") "udp" else "tcp" }
         val tunnelMode = cfg.optString("tunnel_mode", "udp").ifBlank { "udp" }.let { if (it == "tcp") "tcp" else "udp" }
         val tcp = tunnelMode == "tcp"
         val wg = cfg.optString("wg_config").trim()
-        require(wg.isEmpty() || wg.contains("[Interface]", ignoreCase = true)) { "FreeTurn: проверьте конфигурацию WireGuard или AmneziaWG" }
+        require(wg.isEmpty() || wg.contains("[Interface]", ignoreCase = true)) { UiText.get(R.string.ui_freeturn_proverte_konfiguratsiyu_wireguard_ili_a) }
         val tunnel = !tcp && wg.isNotEmpty()
         val obfProfile = cfg.optString("obf_profile", "none").ifBlank { "none" }
-        require(obfProfile in setOf("none", "rtpopus", "rtpopus2", "rtpopus3")) { "FreeTurn: неверная обфускация" }
+        require(obfProfile in setOf("none", "rtpopus", "rtpopus2", "rtpopus3")) { UiText.get(R.string.ui_freeturn_nevernaya_obfuskatsiya) }
         val obfKey = cfg.optString("obf_key").trim()
-        if (obfProfile != "none") require(obfKey.matches(Regex("[0-9a-fA-F]{64}"))) { "FreeTurn: ключ обфускации должен быть 64 hex-символа" }
+        if (obfProfile != "none") require(obfKey.matches(Regex("[0-9a-fA-F]{64}"))) { UiText.get(R.string.ui_freeturn_klyuch_obfuskatsii_dolzhen_byt_64_hex_s) }
         val obfTiming = cfg.optInt("obf_timing", 0).coerceAtLeast(0)
         val clientId = cfg.optString("client_id").trim()
         val dnsMode = cfg.optString("dns_mode", "auto").ifBlank { "auto" }
-        require(dnsMode in setOf("auto", "plain", "doh")) { "FreeTurn: неверный режим DNS" }
+        require(dnsMode in setOf("auto", "plain", "doh")) { UiText.get(R.string.ui_freeturn_nevernyy_rezhim_dns) }
         val dnsServers = cfg.optString("dns_servers").split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val token = profile.vkAccessToken.ifBlank { cfg.optString("vk_access_token") }.trim()
         val bond = tcp && cfg.optBoolean("bond", false)
@@ -542,18 +544,18 @@ object NativeCarrierRegistry {
         val host = cfg.optString("server").ifBlank { profile.server.host }.trim()
         val port = cfg.optInt("server_port", profile.server.port).takeIf { it in 1..65535 } ?: profile.server.port
         val password = cfg.optString("password").ifBlank { profile.server.password }
-        require(host.isNotBlank()) { "WDTT Plus: не задан сервер" }
-        require(port in 1..65535) { "WDTT Plus: неверный порт сервера" }
-        require(password.isNotBlank()) { "WDTT Plus: не задан пароль" }
-        require(password.none { it == '\n' || it == '\r' }) { "WDTT Plus: недопустимый символ в пароле" }
+        require(host.isNotBlank()) { UiText.get(R.string.ui_wdtt_plus_ne_zadan_server) }
+        require(port in 1..65535) { UiText.get(R.string.ui_wdtt_plus_nevernyy_port_servera) }
+        require(password.isNotBlank()) { UiText.get(R.string.ui_wdtt_plus_ne_zadan_parol) }
+        require(password.none { it == '\n' || it == '\r' }) { UiText.get(R.string.ui_wdtt_plus_nedopustimyy_simvol_v_parole) }
         val device = cfg.optString("device_id").ifBlank { deviceId }
-        require(device.isNotBlank() && device.none { it == '\n' || it == '\r' }) { "WDTT Plus: неверный идентификатор устройства" }
+        require(device.isNotBlank() && device.none { it == '\n' || it == '\r' }) { UiText.get(R.string.ui_wdtt_plus_nevernyy_identifikator_ustroystva) }
         val hashes = NativeSchema.hashesFrom(cfg).take(4)
         val token = profile.vkAccessToken.ifBlank { cfg.optString("vk_access_token") }.trim()
         val accountMode = !teams && token.isNotBlank()
-        require(teams || accountMode || hashes.isNotEmpty()) { "WDTT Plus: добавьте хэши VK, войдите в аккаунт или выберите VK Teams" }
+        require(teams || accountMode || hashes.isNotEmpty()) { UiText.get(R.string.ui_wdtt_plus_dobavte_heshi_vk_voydite_v_akkaunt_ili) }
         if (!teams && !accountMode) {
-            require(hashes.all { it.length >= 16 && it.none { ch -> ch == ',' || ch.isWhitespace() } }) { "WDTT Plus: некорректный хэш звонка" }
+            require(hashes.all { it.length >= 16 && it.none { ch -> ch == ',' || ch.isWhitespace() } }) { UiText.get(R.string.ui_wdtt_plus_nekorrektnyy_hesh_zvonka) }
         }
         val maxWorkers = cfg.optInt("max_workers", 0).takeIf { it in 9..108 }?.let { it / 9 * 9 } ?: 108
         val workers = normalizeWorkers(cfg.optInt("workers", profile.workers), maxWorkers)
@@ -563,14 +565,14 @@ object NativeCarrierRegistry {
             else -> hashes
         }
         val fingerprint = cfg.optString("fingerprint", "firefox").ifBlank { "firefox" }
-        require(fingerprint in setOf("firefox", "chrome", "safari", "ios", "android", "random")) { "WDTT Plus: неверный отпечаток TLS" }
+        require(fingerprint in setOf("firefox", "chrome", "safari", "ios", "android", "random")) { UiText.get(R.string.ui_wdtt_plus_nevernyy_otpechatok_tls) }
         val clientIds = cfg.optString("client_ids", "6287487,8202606").ifBlank { "6287487,8202606" }
-        require(clientIds.matches(Regex("[0-9]+(?:,[0-9]+){0,15}"))) { "WDTT Plus: неверный список Client ID" }
+        require(clientIds.matches(Regex("[0-9]+(?:,[0-9]+){0,15}"))) { UiText.get(R.string.ui_wdtt_plus_nevernyy_spisok_client_id) }
         val captcha = cfg.optString("captcha_mode", "auto").ifBlank { "auto" }
-        require(captcha in setOf("auto", "wv", "rjs")) { "WDTT Plus: неверный режим капчи" }
+        require(captcha in setOf("auto", "wv", "rjs")) { UiText.get(R.string.ui_wdtt_plus_nevernyy_rezhim_kapchi) }
         val turnSni = cfg.optString("turn_sni", "ya.ru").trim().ifBlank { "ya.ru" }
         require(turnSni.length <= 253 && !turnSni.startsWith('.') && !turnSni.endsWith('.') && !turnSni.contains("..")) {
-            "WDTT Plus: неверный внешний SNI"
+            UiText.get(R.string.ui_wdtt_plus_nevernyy_vneshniy_sni)
         }
         val tcpOnly = cfg.optBoolean("tcp_only", false)
         val rtMasque = cfg.optBoolean("rt_masque", false)
@@ -613,7 +615,7 @@ object NativeCarrierRegistry {
             .put("socks_password", credentials.password)
         if (teams && privateDir.isNotBlank()) {
             val state = File(privateDir, "wdttplus/teams")
-            require(state.isDirectory || state.mkdirs()) { "WDTT Plus: не удалось создать каталог VK Teams" }
+            require(state.isDirectory || state.mkdirs()) { UiText.get(R.string.ui_wdtt_plus_ne_udalos_sozdat_katalog_vk_teams) }
             val peer = hostPort(host, port)
             val digest = { value: String ->
                 java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
@@ -658,12 +660,12 @@ object NativeCarrierRegistry {
     ): JSONObject {
         val o = NativeSchema.initialConfig(profile)
         o.put("type", type)
-        require(o.optString("domain").isNotBlank()) { "DNS-туннель: не задан домен" }
+        require(o.optString("domain").isNotBlank()) { UiText.get(R.string.ui_dns_profil_ne_zadan_domen) }
         if (type == "soar") {
             val zone = SoarConfig.normalizeZone(o.optString("domain"))
-            require(SoarConfig.isValidZone(zone)) { "Soar: неверный домен туннеля" }
+            require(SoarConfig.isValidZone(zone)) { UiText.get(R.string.ui_soar_nevernyy_domen) }
             val pub = o.optString("pubkey").ifBlank { o.optString("server_public_key") }.trim()
-            val raw = SoarConfig.publicKey(pub) ?: error("Soar: некорректный публичный ключ")
+            val raw = SoarConfig.publicKey(pub) ?: error(UiText.get(R.string.ui_soar_nekorrektnyy_publichnyy_klyuch))
             o.put("domain", zone)
             o.put("server_public_key", java.util.Base64.getEncoder().encodeToString(raw))
             o.put("soar", applySoarSpeed(SoarConfig.normalize(o.optJSONObject("soar")), speedMode))
@@ -727,12 +729,12 @@ object NativeCarrierRegistry {
     private fun s3BypassConfig(profile: Profile): JSONObject {
         val o = NativeSchema.initialConfig(profile)
         o.put("type", "s3bypass")
-        val storage = o.optJSONObject("storage") ?: error("S3-профиль: нет storage")
+        val storage = o.optJSONObject("storage") ?: error(UiText.get(R.string.ui_s3_profil_net_storage))
         require(storage.optString("bucket").isNotBlank() && storage.optString("accessKey").isNotBlank() && storage.optString("secretKey").isNotBlank()) {
-            "S3-профиль: заполните bucket, accessKey, secretKey"
+            UiText.get(R.string.ui_s3_profil_zapolnite_bucket_accesskey_secretkey)
         }
         require(storage.optString("endpoint").isNotBlank() || storage.optString("region").isNotBlank()) {
-            "S3-профиль: укажите endpoint или region"
+            UiText.get(R.string.ui_s3_profil_ukazhite_endpoint_ili_region)
         }
         return o
     }
@@ -740,20 +742,20 @@ object NativeCarrierRegistry {
     private fun aivpnConfig(profile: Profile): JSONObject {
         val o = NativeSchema.initialConfig(profile)
         val key = o.optString("key").trim()
-        require(key.startsWith("aivpn://", true)) { "AI-профиль: некорректный ключ" }
+        require(key.startsWith("aivpn://", true)) { UiText.get(R.string.ui_ai_profil_nekorrektnyy_klyuch) }
         val payload = runCatching {
             val raw = key.substring(8).trimEnd('=')
             JSONObject(String(java.util.Base64.getUrlDecoder().decode(raw), Charsets.UTF_8))
-        }.getOrNull() ?: error("AI-профиль: некорректный ключ")
-        require(payload.optString("s").isNotBlank() && payload.optString("k").isNotBlank()) { "AI-профиль: некорректный ключ" }
+        }.getOrNull() ?: error(UiText.get(R.string.ui_ai_profil_nekorrektnyy_klyuch))
+        require(payload.optString("s").isNotBlank() && payload.optString("k").isNotBlank()) { UiText.get(R.string.ui_ai_profil_nekorrektnyy_klyuch) }
         val mask = o.optString("mask", "auto").ifBlank { "auto" }
         require(mask in setOf(
             "auto", "webrtc_zoom_v3", "quic_https_v2", "webrtc_yandex_telemost_v1",
             "webrtc_vk_teams_v1", "webrtc_sberjazz_v1", "telegram_calls_v1", "whatsapp_voip_v1",
             "vk_video_v1", "sber_salute_v1", "avito_api_v1",
-        )) { "AI-профиль: неизвестный профиль трафика" }
+        )) { UiText.get(R.string.ui_ai_profil_neizvestnyy_profil_trafika) }
         val adaptive = o.optInt("adaptive_level", 0)
-        require(adaptive in 0..3) { "AI-профиль: неверный уровень адаптации" }
+        require(adaptive in 0..3) { UiText.get(R.string.ui_ai_profil_nevernyy_uroven_adaptatsii) }
         val admin = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
         val dnsValue = o.opt("dns")
         val dnsList = when (dnsValue) {
@@ -762,7 +764,7 @@ object NativeCarrierRegistry {
             else -> emptyList()
         }
         require(dnsList.size <= 4 && dnsList.all { it.matches(Regex("^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$")) }) {
-            "AI-профиль: DNS — до четырёх IPv4-адресов"
+            UiText.get(R.string.ui_ai_profil_dns_do_chetyreh_ipv4_adresov)
         }
         o.put("type", "aivpn")
         o.put("key", key)
@@ -779,8 +781,8 @@ object NativeCarrierRegistry {
         o.put("type", "sstp")
         val server = o.optString("server").trim()
         val port = o.optInt("server_port", 443)
-        require(server.isNotBlank() && port in 1..65535) { "SSTP: неверный сервер" }
-        require(o.optString("username").isNotBlank() && o.optString("password").isNotBlank()) { "SSTP: нужны логин и пароль" }
+        require(server.isNotBlank() && port in 1..65535) { UiText.get(R.string.ui_sstp_nevernyy_server) }
+        require(o.optString("username").isNotBlank() && o.optString("password").isNotBlank()) { UiText.get(R.string.ui_sstp_nuzhny_login_i_parol) }
         o.put("server", server)
         o.put("server_port", port)
         if (!o.has("allow_insecure")) o.put("allow_insecure", false)
@@ -789,10 +791,10 @@ object NativeCarrierRegistry {
     }
 
     private fun joreyConfig(profile: Profile, socksPort: Int, udpPort: Int): JSONObject {
-        val wrapper = saved(profile) ?: error("Jorey: импортируйте ссылку jorey://")
+        val wrapper = saved(profile) ?: error(UiText.get(R.string.ui_jorey_importiruyte_ssylku_jorey))
         val config = wrapper.optJSONObject("config")
             ?: runCatching { JSONObject(wrapper.optString("config")) }.getOrNull()
-            ?: error("Jorey: нет конфигурации")
+            ?: error(UiText.get(R.string.ui_jorey_net_konfiguratsii))
         val canonical = JSONObject(config.toString())
         val wss = canonical.optString("wss").trim()
         val https = canonical.optString("https").trim()
@@ -800,11 +802,11 @@ object NativeCarrierRegistry {
         val seed = canonical.optString("seed").trim()
         val caPem = canonical.optString("caPem").trim()
         val psk = canonical.optString("psk").trim()
-        require(wss.isNotBlank() && https.isNotBlank()) { "Jorey: не заданы адреса WSS и HTTPS" }
-        require(tlsName.isNotBlank()) { "Jorey: не задано имя TLS" }
-        require(seed.isNotBlank()) { "Jorey: не задан сид" }
-        require(caPem.contains("BEGIN CERTIFICATE")) { "Jorey: неверный сертификат CA" }
-        require(psk.matches(Regex("[0-9a-fA-F]{64}"))) { "Jorey: PSK должен быть 64 hex-символа" }
+        require(wss.isNotBlank() && https.isNotBlank()) { UiText.get(R.string.ui_jorey_ne_zadany_adresa_wss_i_https) }
+        require(tlsName.isNotBlank()) { UiText.get(R.string.ui_jorey_ne_zadano_imya_tls) }
+        require(seed.isNotBlank()) { UiText.get(R.string.ui_jorey_ne_zadan_sid) }
+        require(caPem.contains("BEGIN CERTIFICATE")) { UiText.get(R.string.ui_jorey_nevernyy_sertifikat_ca) }
+        require(psk.matches(Regex("[0-9a-fA-F]{64}"))) { UiText.get(R.string.ui_jorey_psk_dolzhen_byt_64_hex_simvola) }
         canonical.put("version", canonical.optInt("version", 1))
         canonical.put("wss", wss)
         canonical.put("https", https)
@@ -1209,8 +1211,8 @@ object NativeCarrierRegistry {
 
     fun isNoisyLog(line: String): Boolean {
         val l = line.lowercase()
-        if (l.contains("error") || l.contains("fatal") || l.contains("fail") || l.contains("panic") || l.contains("ошиб")) return false
-        return l.contains("[дебаг]") || l.contains("[debug]") || l.contains("[raw-diag") ||
-            l.contains("[статистика]") || l.contains("throttling:") || l.contains("waiting...")
+        if (l.contains("error") || l.contains("fatal") || l.contains("fail") || l.contains("panic") || l.contains(UiText.get(R.string.ui_oshib))) return false
+        return l.contains(UiText.get(R.string.ui_debag)) || l.contains("[debug]") || l.contains("[raw-diag") ||
+            l.contains(UiText.get(R.string.ui_statistika_54ebee)) || l.contains("throttling:") || l.contains("waiting...")
     }
 }

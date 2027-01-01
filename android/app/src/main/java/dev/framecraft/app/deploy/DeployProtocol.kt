@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.data.ManagedHost
 import org.json.JSONObject
@@ -59,10 +61,10 @@ object DeployProtocol {
             "    { rm -rf \"\$keep\"; echo 'WDTT_RESTORED=1'; } || echo 'WDTT_RESTORED=0'\nfi\nexit 1"
 
     fun qwdttFailure(exit: Int, output: String): String = when {
-        output.contains("WDTT_BACKUP_FAILED=1") -> "Не удалось сохранить копию работающего сервера qWDTT"
-        output.contains("WDTT_RESTORED=1") -> "Установка не удалась (код $exit); прежний сервер восстановлен"
-        output.contains("WDTT_RESTORED=0") -> "Установка не удалась (код $exit), прежний сервер не запустился"
-        else -> "Установщик завершился с кодом $exit"
+        output.contains("WDTT_BACKUP_FAILED=1") -> UiText.get(R.string.ui_ne_udalos_sohranit_kopiyu_rabotayuschego_servera)
+        output.contains("WDTT_RESTORED=1") -> UiText.get(R.string.ui_ustanovka_ne_udalas_kod_prezhniy_server_vosstano, exit)
+        output.contains("WDTT_RESTORED=0") -> UiText.get(R.string.ui_ustanovka_ne_udalas_kod_prezhniy_server_ne_zapus, exit)
+        else -> UiText.get(R.string.ui_ustanovschik_zavershilsya_s_kodom, exit)
     }
 
     fun csqttFailure(exit: Int, output: String): String {
@@ -70,12 +72,12 @@ object DeployProtocol {
             ?.split('|', limit = 3)?.getOrNull(2)?.take(360).orEmpty()
         val message = when {
             output.lineSequence().any { it.trim() == "CSQTT_DEPLOY_ROLLBACK_FAILED" } || exit == 31 ->
-                "Установка не завершена, автоматический откат не удался"
+                UiText.get(R.string.ui_ustanovka_ne_zavershena_avtomaticheskiy_otkat_ne)
             output.lineSequence().any { it.trim() == "CSQTT_DEPLOY_ROLLED_BACK" } || exit == 30 ->
-                "Установка не завершена; прежняя установка восстановлена"
-            exit == 20 -> "Новый сервер не прошёл предзапусковую проверку"
-            exit == 2 -> "Установщик отклонил параметры развёртывания"
-            else -> "Установщик CSQTT завершился с кодом $exit"
+                UiText.get(R.string.ui_ustanovka_ne_zavershena_prezhnyaya_ustanovka_vos)
+            exit == 20 -> UiText.get(R.string.ui_novyy_server_ne_proshel_predzapuskovuyu_proverku)
+            exit == 2 -> UiText.get(R.string.ui_ustanovschik_otklonil_parametry_razvertyvaniya)
+            else -> UiText.get(R.string.ui_ustanovschik_csqtt_zavershilsya_s_kodom, exit)
         }
         return if (detail.isEmpty()) message else "$message: $detail"
     }
@@ -85,8 +87,8 @@ object DeployProtocol {
         val reason = lines.lastOrNull { it.startsWith("MRTT_DEPLOY_ERROR|") }?.substringAfter('|')?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: lines.mapNotNull { it.substringAfter("[✗]", "").trim().takeIf(String::isNotEmpty) }.lastOrNull()?.take(360)
-            ?: "Установщик не подтвердил запуск MRTT"
-        return if (lines.any { it == "MRTT_DEPLOY_CLEANUP_FAILED" }) "$reason. Частичную установку не удалось убрать" else reason
+            ?: UiText.get(R.string.ui_ustanovschik_ne_podtverdil_zapusk_mrtt)
+        return if (lines.any { it == "MRTT_DEPLOY_CLEANUP_FAILED" }) UiText.get(R.string.ui_chastichnuyu_ustanovku_ne_udalos_ubrat, reason) else reason
     }
 
     fun successful(kind: String, exit: Int, output: String): Boolean = exit == 0 && when (kind) {

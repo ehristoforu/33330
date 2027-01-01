@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.data.AppSettings
 import org.json.JSONArray
@@ -11,10 +13,10 @@ object MasqueSmartDns {
 
     val categories = listOf(
         SmartDnsCategory("ai", "AI"),
-        SmartDnsCategory("games", "Игры"),
-        SmartDnsCategory("music", "Музыка"),
-        SmartDnsCategory("social", "Соцсети"),
-        SmartDnsCategory("work_dev", "Работа"),
+        SmartDnsCategory("games", UiText.get(R.string.ui_igry)),
+        SmartDnsCategory("music", UiText.get(R.string.ui_muzyka)),
+        SmartDnsCategory("social", UiText.get(R.string.ui_sotsseti)),
+        SmartDnsCategory("work_dev", UiText.get(R.string.ui_rabota)),
     )
 
     private val aiDomains = listOf(

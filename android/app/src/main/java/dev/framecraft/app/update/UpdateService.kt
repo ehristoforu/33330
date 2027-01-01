@@ -1,4 +1,6 @@
 package dev.framecraft.app.update
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -103,7 +105,7 @@ class UpdateService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val builder = NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle("Обновление FrameCraft${if (version.isNotBlank()) " $version" else ""}")
+            .setContentTitle(UiText.get(R.string.ui_obnovlenie_framecraft, if (version.isNotBlank()) " $version" else ""))
             .setContentText(statusText(state))
             .setSmallIcon(dev.framecraft.app.R.drawable.ic_framecraft_notify)
             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, dev.framecraft.app.R.drawable.ic_framecraft_large))
@@ -117,22 +119,22 @@ class UpdateService : Service() {
         if (state.active) {
             builder.setProgress(100, state.progress, state.phase == UpdatePhase.VERIFYING)
             if (state.phase == UpdatePhase.RUNNING) {
-                builder.addAction(0, "Пауза", pause)
+                builder.addAction(0, UiText.get(R.string.ui_pauza), pause)
             }
-            builder.addAction(0, "Отменить", cancel)
+            builder.addAction(0, UiText.get(R.string.ui_otmenit), cancel)
         } else if (state.phase == UpdatePhase.PAUSED) {
-            builder.addAction(0, "Продолжить", resume)
-            builder.addAction(0, "Отменить", cancel)
+            builder.addAction(0, UiText.get(R.string.ui_prodolzhit), resume)
+            builder.addAction(0, UiText.get(R.string.ui_otmenit), cancel)
         }
         return builder.build()
     }
 
     private fun statusText(state: UpdateDownloadState): String = when (state.phase) {
-        UpdatePhase.RUNNING -> "Скачивание ${state.progress}%"
-        UpdatePhase.VERIFYING -> "Проверка SHA-256…"
-        UpdatePhase.PAUSED -> state.error.ifBlank { "Пауза" }
-        UpdatePhase.READY -> "Скачано · откройте приложение для установки"
-        else -> "Ожидание"
+        UpdatePhase.RUNNING -> UiText.get(R.string.ui_skachivanie, state.progress)
+        UpdatePhase.VERIFYING -> UiText.get(R.string.ui_proverka_sha_256)
+        UpdatePhase.PAUSED -> state.error.ifBlank { UiText.get(R.string.ui_pauza) }
+        UpdatePhase.READY -> UiText.get(R.string.ui_skachano_otkroyte_prilozhenie_dlya_ustanovki)
+        else -> UiText.get(R.string.ui_ozhidanie)
     }
 
     override fun onDestroy() {
@@ -145,8 +147,8 @@ class UpdateService : Service() {
 
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(CHANNEL, "Обновления", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Загрузка обновлений приложения"
+            val ch = NotificationChannel(CHANNEL, UiText.get(R.string.ui_obnovleniya), NotificationManager.IMPORTANCE_LOW).apply {
+                description = UiText.get(R.string.ui_zagruzka_obnovleniy_prilozheniya)
                 setShowBadge(false)
             }
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(ch)

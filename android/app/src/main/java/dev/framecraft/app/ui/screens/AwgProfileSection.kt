@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,24 +21,24 @@ internal fun AwgProfileSection(
     onImport: () -> Unit,
     onClear: () -> Unit,
 ) {
-    Text("Профиль WARP / AWG", style = MaterialTheme.typography.labelMedium)
+    Text(UiText.get(R.string.ui_profil_warp_awg), style = MaterialTheme.typography.labelMedium)
     if (profile != null) {
         Text(
-            "Загружен: ${profile.label} · ${profile.endpoint}",
+            UiText.get(R.string.ui_zagruzhen, profile.label, profile.endpoint),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 2,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppSecondaryButton(
-                text = "Заменить",
+                text = UiText.get(R.string.ui_zamenit),
                 onClick = onImport,
                 enabled = enabled,
                 modifier = Modifier.weight(1f),
                 height = 44.dp,
             )
             AppSecondaryButton(
-                text = "Сбросить",
+                text = UiText.get(R.string.ui_sbrosit),
                 onClick = onClear,
                 enabled = enabled,
                 modifier = Modifier.weight(1f),
@@ -45,13 +47,13 @@ internal fun AwgProfileSection(
         }
     } else {
         Text(
-            "Ключ WARP создаётся автоматически",
+            UiText.get(R.string.ui_klyuch_warp_sozdaetsya_avtomaticheski),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
         AppSecondaryButton(
-            text = "Импорт конфига .conf",
+            text = UiText.get(R.string.ui_import_konfiga_conf),
             onClick = onImport,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),

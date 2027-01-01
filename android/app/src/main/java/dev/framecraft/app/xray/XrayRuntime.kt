@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -55,7 +57,7 @@ object XrayRuntime {
         var (cache, library) = syncedCache(context)
         val now = System.currentTimeMillis()
         if (forceRefresh || RayNodePool.needsRefresh(cache, library, settings, wifiNetwork, now)) {
-            onLog("обновление списков")
+            onLog(UiText.get(R.string.ui_obnovlenie_spiskov_038d54))
             val outcome = XrayScheduler.refreshRayBlocking(context, settings, wifiNetwork, force = forceRefresh)
             cache = outcome.result.cache
             library = outcome.library
@@ -69,9 +71,9 @@ object XrayRuntime {
         }
         require(nodes.isNotEmpty()) {
             if (RayConfig.normalizeUserMode(settings.rayUserMode) == RayConfig.USER_MANUAL) {
-                "нет доступных ключей: добавьте подписку или ключ"
+                UiText.get(R.string.ui_net_dostupnyh_klyuchey_dobavte_podpisku_ili_klyu)
             } else {
-                "нет подходящих ключей"
+                UiText.get(R.string.ui_net_podhodyaschih_klyuchey)
             }
         }
         val group = currentGroup(settings, wifiNetwork)
@@ -89,9 +91,9 @@ object XrayRuntime {
             RayConfig.PROTECT_WARP -> {
                 val port = RayWarpBridge.start(context, settings, masqueCallback).getOrThrow()
                 chainPort = port
-                onLog("защита WARP ${RayConfig.warpTransportLabel(settings.rayWarpTransport)} · 127.0.0.1:$port")
+                onLog(UiText.get(R.string.ui_zaschita_warp_127_0_0_1, RayConfig.warpTransportLabel(settings.rayWarpTransport), port))
             }
-            RayConfig.PROTECT_CDN -> onLog("защита CDN CF")
+            RayConfig.PROTECT_CDN -> onLog(UiText.get(R.string.ui_zaschita_cdn_cf))
             else -> Unit
         }
         val options = RayBuildOptions(
@@ -129,7 +131,7 @@ object XrayRuntime {
         if (!settings.rayCdnRotate) return nodes
         val customEdges = RayCdn.parseEdges(settings.rayCdnEdges)
         val expanded = if (customEdges.isNotEmpty()) RayCdn.expand(nodes, edges = customEdges) else RayCdn.expand(nodes)
-        if (expanded.size != nodes.size) onLog("CDN CF: узлов ${nodes.size} → ${expanded.size}")
+        if (expanded.size != nodes.size) onLog(UiText.get(R.string.ui_cdn_cf_uzlov, nodes.size, expanded.size))
         return expanded
     }
 
@@ -142,7 +144,7 @@ object XrayRuntime {
         onLog: (String) -> Unit = {},
         onBalancer: (Int, Int) -> Unit = { _, _ -> },
     ): Result<XraySession> = runCatching {
-        require(!XrayScheduler.FROZEN) { "режим Ray заморожен" }
+        require(!XrayScheduler.FROZEN) { UiText.get(R.string.ui_rezhim_ray_zamorozhen) }
         val (nodes, group) = prepareNodes(context, settings, wifiNetwork, forceRefresh, onLog)
         val options = buildOptions(context, settings, masqueCallback, onLog)
         val protectedNodes = protectNodes(nodes, settings, onLog)
@@ -157,17 +159,17 @@ object XrayRuntime {
         val launchResult = XrayRunner.start(context, generated, dnsServers, onLog, onBalancer)
         val launch = launchResult.getOrElse { failure ->
             RayWarpBridge.stop()
-            error(failure.message ?: "ядро не запустилось")
+            error(failure.message ?: UiText.get(R.string.ui_yadro_ne_zapustilos))
         }
         val ready = SocksProbe.waitReady(socksPort, username, password, READY_TIMEOUT_MS) { launch.isAlive() }
         if (!ready) {
-            val reason = launch.lastError.ifBlank { "ядро не запустилось" }
+            val reason = launch.lastError.ifBlank { UiText.get(R.string.ui_yadro_ne_zapustilos) }
             runCatching { launch.close() }
             RayWarpBridge.stop()
             error(reason)
         }
         val label = when {
-            RayConfig.normalizeUserMode(settings.rayUserMode) == RayConfig.USER_MANUAL -> "Вручную"
+            RayConfig.normalizeUserMode(settings.rayUserMode) == RayConfig.USER_MANUAL -> UiText.get(R.string.ui_vruchnuyu)
             else -> XrayCatalog.groupLabel(group)
         }
         XraySession(launch, group, probeIndex, label, protectedNodes, options)
@@ -181,7 +183,7 @@ object XrayRuntime {
         onBalancer: (Int, Int) -> Unit = { _, _ -> },
     ): Result<XraySession> = runCatching {
         val nodes = current.nodes.filter { it.engine == XrayCatalog.ENGINE_XRAY || it.engine == XrayCatalog.ENGINE_SINGBOX }
-        require(nodes.isNotEmpty()) { "нет подходящих ключей" }
+        require(nodes.isNotEmpty()) { UiText.get(R.string.ui_net_podhodyaschih_klyuchey) }
         val port = current.launch.socksPort
         val username = current.launch.username
         val password = current.launch.password
@@ -194,7 +196,7 @@ object XrayRuntime {
         val launch = XrayRunner.start(context, generated, dnsServers, onLog, onBalancer).getOrThrow()
         val ready = SocksProbe.waitReady(port, username, password, READY_TIMEOUT_MS) { launch.isAlive() }
         if (!ready) {
-            val reason = launch.lastError.ifBlank { "ядро не запустилось" }
+            val reason = launch.lastError.ifBlank { UiText.get(R.string.ui_yadro_ne_zapustilos) }
             runCatching { launch.close() }
             error(reason)
         }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,11 +57,11 @@ fun NetworkTestSheet(
     }
 
     DragSheet(visible = visible, onDismiss = onDismiss) { close ->
-        Text("Тест сети", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(UiText.get(R.string.ui_proverka_seti), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 if (running) {
-                    Text("Проверка каналов…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(UiText.get(R.string.ui_proverka_kanalov), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val current = report
                 if (current != null) {
@@ -71,7 +73,7 @@ fun NetworkTestSheet(
                                     Text(channel.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Text(
-                                    if (channel.ok) "${channel.rttMs} мс" else "FAIL",
+                                    if (channel.ok) UiText.get(R.string.ui_ms, channel.rttMs) else "FAIL",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (channel.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
@@ -82,7 +84,7 @@ fun NetworkTestSheet(
                     if (current.modeRecommendation.isNotBlank()) {
                         val mode = BaseModeCatalog.option(current.modeRecommendation)
                         Text(
-                            "Рекомендация: ${mode.label}",
+                            UiText.get(R.string.ui_rekomendatsiya, mode.label),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
                         )
@@ -93,7 +95,7 @@ fun NetworkTestSheet(
                         )
                     }
                 } else if (!running) {
-                    Text("Тест не выполнен", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text(UiText.get(R.string.ui_proverka_ne_vypolnena), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
         Spacer(Modifier.height(16.dp))
@@ -104,13 +106,13 @@ fun NetworkTestSheet(
         ) {
             val mode = report?.modeRecommendation.orEmpty()
             if (mode.isNotBlank()) {
-                TextButton(onClick = { nonce++ }, enabled = !running) { Text("Повторить") }
+                TextButton(onClick = { nonce++ }, enabled = !running) { Text(UiText.get(R.string.ui_povtorit)) }
             }
-            TextButton(onClick = close) { Text("Закрыть") }
+            TextButton(onClick = close) { Text(UiText.get(R.string.ui_zakryt)) }
             if (mode.isNotBlank()) {
-                TextButton(onClick = { onApplyMode(mode); close() }) { Text("Применить ${BaseModeCatalog.label(mode)}") }
+                TextButton(onClick = { onApplyMode(mode); close() }) { Text(UiText.get(R.string.ui_primenit_28aa22, BaseModeCatalog.label(mode))) }
             } else {
-                TextButton(onClick = { nonce++ }, enabled = !running) { Text("Повторить") }
+                TextButton(onClick = { nonce++ }, enabled = !running) { Text(UiText.get(R.string.ui_povtorit)) }
             }
         }
     }

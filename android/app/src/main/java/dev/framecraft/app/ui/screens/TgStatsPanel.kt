@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -48,39 +50,39 @@ internal fun TgStatsPanel(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Статистика",
+                    UiText.get(R.string.ui_statistika),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    if (running && raw != null) "обновляется" else "ожидание",
+                    if (running && raw != null) UiText.get(R.string.ui_obnovlyaetsya) else UiText.get(R.string.ui_ozhidanie_5c309e),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                 )
             }
             if (raw == null) {
                 Text(
-                    "Нет данных от сервиса",
+                    UiText.get(R.string.ui_net_dannyh_ot_servisa),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                 )
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Metric("Скорость", "↓ ${formatRate(latest?.downBps ?: 0.0)} ↑ ${formatRate(latest?.upBps ?: 0.0)}", Modifier.weight(1f))
-                    Metric("Соединения", "${raw.active ?: latest?.active ?: 0L} / ${raw.total ?: latest?.total ?: 0L}", Modifier.weight(1f))
+                    Metric(UiText.get(R.string.ui_skorost), "↓ ${formatRate(latest?.downBps ?: 0.0)} ↑ ${formatRate(latest?.upBps ?: 0.0)}", Modifier.weight(1f))
+                    Metric(UiText.get(R.string.ui_soedineniya), "${raw.active ?: latest?.active ?: 0L} / ${raw.total ?: latest?.total ?: 0L}", Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Metric("Задержка", raw.rttMs?.let { String.format(Locale.US, "%.0f мс", it) } ?: "—", Modifier.weight(1f))
-                    Metric("Ошибки", "${raw.errors ?: latest?.errors ?: 0L}", Modifier.weight(1f))
+                    Metric(UiText.get(R.string.ui_zaderzhka), raw.rttMs?.let { String.format(Locale.US, UiText.get(R.string.ui_0f_ms), it) } ?: "—", Modifier.weight(1f))
+                    Metric(UiText.get(R.string.ui_oshibki), "${raw.errors ?: latest?.errors ?: 0L}", Modifier.weight(1f))
                 }
                 TgSpeedChart(samples = samples, modifier = Modifier.fillMaxWidth().height(64.dp))
                 val extras = buildList {
                     if (raw.domain.isNotBlank()) add("edge ${raw.domain}")
                     val ready = raw.warmReady
                     val target = raw.warmTarget
-                    if (ready != null && target != null && target > 0) add("пул $ready/$target")
-                    raw.successPct?.let { add(String.format(Locale.US, "успех %.0f%%", it)) }
+                    if (ready != null && target != null && target > 0) add(UiText.get(R.string.ui_pul, ready, target))
+                    raw.successPct?.let { add(String.format(Locale.US, UiText.get(R.string.ui_uspeh_0f), it)) }
                 }
                 if (extras.isNotEmpty()) {
                     Text(
@@ -139,7 +141,7 @@ private fun TgSpeedChart(samples: List<TgStatsPoint>, modifier: Modifier = Modif
 }
 
 private fun formatRate(bytesPerSecond: Double): String = when {
-    bytesPerSecond >= 1024.0 * 1024.0 -> String.format(Locale.US, "%.1f МБ/с", bytesPerSecond / (1024.0 * 1024.0))
-    bytesPerSecond >= 1024.0 -> String.format(Locale.US, "%.1f КБ/с", bytesPerSecond / 1024.0)
-    else -> String.format(Locale.US, "%.0f Б/с", bytesPerSecond)
+    bytesPerSecond >= 1024.0 * 1024.0 -> String.format(Locale.US, UiText.get(R.string.ui_1f_mb_s), bytesPerSecond / (1024.0 * 1024.0))
+    bytesPerSecond >= 1024.0 -> String.format(Locale.US, UiText.get(R.string.ui_1f_kb_s), bytesPerSecond / 1024.0)
+    else -> String.format(Locale.US, UiText.get(R.string.ui_0f_b_s), bytesPerSecond)
 }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import org.json.JSONArray
@@ -289,7 +291,7 @@ object BaseStrategies {
                 .mapIndexed { i, line ->
                     BaseStrategy(
                         id = "legacy-${i + 1}",
-                        name = "Стратегия ${i + 1}",
+                        name = UiText.get(R.string.ui_strategiya_9ad975, i + 1),
                         args = splitArgs(line),
                     )
                 }
@@ -367,7 +369,7 @@ object BaseStrategies {
         return out
     }
 
-    fun custom(args: String) = BaseStrategy(id = "cmd", name = "Своя команда", args = splitArgs(args))
+    fun custom(args: String) = BaseStrategy(id = "cmd", name = UiText.get(R.string.ui_svoya_komanda), args = splitArgs(args))
 
     private fun expand(context: Context, command: String, sni: String): String {
         ensureAssets(context)

@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -75,7 +77,7 @@ class DohFailover(
 
     fun resolve(host: String): Result<DohAnswer> {
         val name = host.trim()
-        if (name.isEmpty()) return Result.failure(IllegalArgumentException("пустой host"))
+        if (name.isEmpty()) return Result.failure(IllegalArgumentException(UiText.get(R.string.ui_pustoy_host_7d56f8)))
         var last: Throwable? = null
         for (p in providers) {
             if (!breaker.available(p.id)) continue
@@ -91,12 +93,12 @@ class DohFailover(
             }
             breaker.failure(p.id)
         }
-        return Result.failure(last ?: IOException("ни один DoH-провайдер не ответил"))
+        return Result.failure(last ?: IOException(UiText.get(R.string.ui_ni_odin_doh_provayder_ne_otvetil)))
     }
 
     fun resolveAll(host: String): Result<List<DohAnswer>> {
         val name = host.trim()
-        if (name.isEmpty()) return Result.failure(IllegalArgumentException("пустой host"))
+        if (name.isEmpty()) return Result.failure(IllegalArgumentException(UiText.get(R.string.ui_pustoy_host_7d56f8)))
         var last: Throwable? = null
         for (p in providers) {
             if (!breaker.available(p.id)) continue
@@ -111,7 +113,7 @@ class DohFailover(
             }
             breaker.failure(p.id)
         }
-        return Result.failure(last ?: IOException("ни один DoH-провайдер не ответил"))
+        return Result.failure(last ?: IOException(UiText.get(R.string.ui_ni_odin_doh_provayder_ne_otvetil)))
     }
 
     fun healthy(): List<String> = providers.filter { breaker.available(it.id) }.map { it.id }
@@ -131,7 +133,7 @@ object DefaultDohSender : (DohProvider, String) -> List<String> {
             .build()
         client.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("DoH ${provider.id}: HTTP ${resp.code}")
-            val body = resp.body?.string() ?: throw IOException("DoH ${provider.id}: пустой ответ")
+            val body = resp.body?.string() ?: throw IOException(UiText.get(R.string.ui_doh_pustoy_otvet, provider.id))
             return DohJson.parse(body)
         }
     }

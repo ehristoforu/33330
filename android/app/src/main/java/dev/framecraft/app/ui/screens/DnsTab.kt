@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,10 +64,10 @@ fun DnsTab(
         if (auto) {
             val cache = cfg.autoDns
             val skipped = if (cache.skippedLocked > 0) {
-                if (SlipnetCrypto.isConfigured()) " · slipnet-enc не расшифровано: ${cache.skippedLocked}"
-                else " · slipnet-enc пропущено (нет ключа): ${cache.skippedLocked}"
+                if (SlipnetCrypto.isConfigured()) UiText.get(R.string.ui_slipnet_enc_ne_rasshifrovano, cache.skippedLocked)
+                else UiText.get(R.string.ui_slipnet_enc_propuscheno_net_klyucha, cache.skippedLocked)
             } else ""
-            CoreController.log("[dns] авто-режим: ключей ${cache.keys.size}$skipped")
+            CoreController.log(UiText.get(R.string.ui_dns_avto_rezhim_klyuchey, cache.keys.size, skipped))
             vm.setNetMode("dns")
             onConnect()
             return
@@ -73,11 +75,11 @@ fun DnsTab(
         val profile = selectedProfile
         val resolver = selectedResolver
         if (profile == null) {
-            vm.notify("Добавьте DNS-ключ во вкладке «Профили»")
+            vm.notify(UiText.get(R.string.ui_dobavte_dns_klyuch_vo_vkladke_profili))
             return
         }
         if (resolver == null || resolver.servers.isEmpty()) {
-            vm.notify("Выберите пресет резолверов в профилях")
+            vm.notify(UiText.get(R.string.ui_vyberite_preset_rezolverov_v_profilyah))
             return
         }
         val updatedCfg = runCatching {
@@ -88,7 +90,7 @@ fun DnsTab(
         }.getOrDefault(profile.carrierConfig)
         val prepared = profile.copy(dns = resolver.servers, carrierConfig = updatedCfg)
         DnsCatalog.select(ctx, profile.id, resolver.id)
-        CoreController.log("[dns] профиль «${profile.name}» (${profile.protocol}), резолверов: ${resolver.servers.size}")
+        CoreController.log(UiText.get(R.string.ui_dns_profil_rezolverov, profile.name, profile.protocol, resolver.servers.size))
         vm.saveProfile(prepared)
         vm.setActive(prepared.id)
         vm.setNetMode("dns")
@@ -97,12 +99,12 @@ fun DnsTab(
 
     val autoSubtitle = when {
         auto && cfg.autoDns.keys.isNotEmpty() -> {
-            "Авто · ${cfg.autoDns.keys.size} ключей"
+            UiText.get(R.string.ui_avto_klyuchey, cfg.autoDns.keys.size)
         }
-        auto -> "Авто · ключи загружаются"
+        auto -> UiText.get(R.string.ui_avto_klyuchi_zagruzhayutsya)
         else -> selectedProfile?.let { profile ->
-            "${profile.name.ifBlank { profile.protocol }} · ${selectedResolver?.name ?: "резолвер не выбран"}"
-        } ?: "DNS-профиль не выбран"
+            "${profile.name.ifBlank { profile.protocol }} · ${selectedResolver?.name ?: UiText.get(R.string.ui_rezolver_ne_vybran)}"
+        } ?: UiText.get(R.string.ui_dns_profil_ne_vybran)
     }
     val cooldown = rememberConnectCooldown()
 
@@ -116,12 +118,12 @@ fun DnsTab(
         AppScreenHeader(
             showTitle = false,
             title = "DNS",
-            subtitle = if (tab == "scan") "Проверка резолверов" else autoSubtitle,
+            subtitle = if (tab == "scan") UiText.get(R.string.ui_proverka_rezolverov) else autoSubtitle,
         )
         SegmentedModeSwitch(
             options = listOf(
-                SwitchOption("connect", "Туннель"),
-                SwitchOption("scan", "Сканер"),
+                SwitchOption("connect", UiText.get(R.string.ui_soedinenie)),
+                SwitchOption("scan", UiText.get(R.string.ui_skaner)),
             ),
             selected = tab,
             onSelect = { tab = it },
@@ -141,7 +143,7 @@ fun DnsTab(
             )
             else -> {
                 DnsHeroCard(
-                    coreTitle = "DNS-туннель",
+                    coreTitle = UiText.get(R.string.ui_dns_soedinenie_6900bf),
                     subtitle = autoSubtitle,
                     coreRunning = core.running,
                     coreConnected = core.connected,
@@ -177,7 +179,7 @@ fun DnsTab(
                     speedMode = cfg.settings.dnsSpeedMode,
                     onSpeedMode = { mode ->
                         vm.updateSettings { it.copy(dnsSpeedMode = mode) }
-                        CoreController.log("[speed] DNS-туннель: $mode")
+                        CoreController.log(UiText.get(R.string.ui_speed_dns_soedinenie, mode))
                     },
                 )
             }

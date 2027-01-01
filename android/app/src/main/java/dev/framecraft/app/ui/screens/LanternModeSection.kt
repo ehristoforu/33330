@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,14 +44,14 @@ internal fun LanternModeSection(
 
     fun refresh(measure: Boolean) {
         if (ui.starting || ui.pinging) return
-        onStatus("Lantern: загрузка серверов…")
+        onStatus(UiText.get(R.string.ui_lantern_zagruzka_serverov))
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 if (measure) LanternService.ping(ctx) else LanternService.refresh(ctx)
             }
             val message = result.fold(
-                onSuccess = { "Lantern: серверов ${it.servers.size}" },
-                onFailure = { "Lantern: ${it.message ?: "ошибка"}" },
+                onSuccess = { UiText.get(R.string.ui_lantern_serverov, it.servers.size) },
+                onFailure = { "Lantern: ${it.message ?: UiText.get(R.string.ui_oshibka_de6012)}" },
             )
             onStatus(message)
             vm.notify(message)
@@ -61,12 +63,12 @@ internal fun LanternModeSection(
         val selectedTag = settings.lanternServerTag.trim()
         val selectedServer = snapshot?.servers?.firstOrNull { it.tag == selectedTag }
         val serverText = when {
-            selectedTag.isBlank() && snapshot?.current?.isNotBlank() == true -> "Авто · ${snapshot?.current.orEmpty()}"
-            selectedTag.isBlank() -> "Авто · лучший сервер"
+            selectedTag.isBlank() && snapshot?.current?.isNotBlank() == true -> UiText.get(R.string.ui_avto_497383, snapshot?.current.orEmpty())
+            selectedTag.isBlank() -> UiText.get(R.string.ui_avto_luchshiy_server)
             selectedServer != null -> selectedServer.let { LanternCatalog.serverLabel(it) }
-            else -> "Сервер: $selectedTag"
+            else -> UiText.get(R.string.ui_server_6aec67, selectedTag)
         }
-        val dnsLabel = LanternCatalog.dnsRegions.firstOrNull { it.key == LanternCatalog.normalizeDnsRegion(settings.lanternDnsRegion) }?.label ?: "Россия"
+        val dnsLabel = LanternCatalog.dnsRegions.firstOrNull { it.key == LanternCatalog.normalizeDnsRegion(settings.lanternDnsRegion) }?.label ?: UiText.get(R.string.ui_rossiya)
         Text(
             serverText,
             style = MaterialTheme.typography.titleSmall,
@@ -75,7 +77,7 @@ internal fun LanternModeSection(
         )
         Text(
             (if (settings.lanternViaWarp) "WARP MASQUE · " else "") +
-                "DNS: $dnsLabel" + (if (snapshot != null) " · серверов ${snapshot.servers.size}" else ""),
+                "DNS: $dnsLabel" + (if (snapshot != null) UiText.get(R.string.ui_serverov_374d64, snapshot.servers.size) else ""),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
@@ -90,13 +92,13 @@ internal fun LanternModeSection(
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppPrimaryButton(
-                text = if (ui.starting) "Загрузка…" else "Обновить",
+                text = if (ui.starting) UiText.get(R.string.ui_zagruzka) else UiText.get(R.string.ui_obnovit),
                 onClick = { refresh(false) },
                 enabled = !running && !ui.starting && !ui.pinging,
                 modifier = Modifier.weight(1f),
             )
             AppSecondaryButton(
-                text = "Серверы",
+                text = UiText.get(R.string.ui_servery),
                 onClick = {
                     picker = true
                     if (ui.snapshot == null && !ui.starting) refresh(false)
@@ -121,8 +123,8 @@ internal fun LanternModeSection(
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { LanternService.select("") }
                     val message = result.fold(
-                        onSuccess = { "Lantern: авто-выбор сервера" },
-                        onFailure = { "Lantern: ${it.message ?: "выбор не применён"}" },
+                        onSuccess = { UiText.get(R.string.ui_lantern_avto_vybor_servera) },
+                        onFailure = { "Lantern: ${it.message ?: UiText.get(R.string.ui_vybor_ne_primenen)}" },
                     )
                     onStatus(message)
                 }
@@ -134,7 +136,7 @@ internal fun LanternModeSection(
                     val result = withContext(Dispatchers.IO) { LanternService.select(server.tag) }
                     val message = result.fold(
                         onSuccess = { "Lantern: ${LanternCatalog.serverLabel(server)}" },
-                        onFailure = { "Lantern: ${it.message ?: "выбор не применён"}" },
+                        onFailure = { "Lantern: ${it.message ?: UiText.get(R.string.ui_vybor_ne_primenen)}" },
                     )
                     onStatus(message)
                 }
@@ -154,20 +156,20 @@ internal fun LanternModeSettings(
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SwitchRow(
-            title = "Через WARP (MASQUE)",
+            title = UiText.get(R.string.ui_cherez_warp_masque),
             checked = settings.lanternViaWarp,
             enabled = enabled,
             onChange = { value -> vm.updateSettings { it.copy(lanternViaWarp = value) } },
         )
         if (settings.lanternViaWarp) {
             Text(
-                "Lantern подключается через WARP MASQUE.",
+                UiText.get(R.string.ui_lantern_podklyuchaetsya_cherez_warp_masque),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
             )
         }
-        ModeSectionLabel("DNS движка")
+        ModeSectionLabel(UiText.get(R.string.ui_dns_dvizhka))
         ChipRowPresets(
             options = LanternCatalog.dnsRegions,
             selected = LanternCatalog.normalizeDnsRegion(settings.lanternDnsRegion),
@@ -178,13 +180,13 @@ internal fun LanternModeSettings(
                 value = settings.lanternLocale,
                 onValueChange = { value -> vm.updateSettings { it.copy(lanternLocale = value.trim().take(35)) } },
                 enabled = enabled,
-                label = { Text("Локаль для DNS (например ru-RU)") },
+                label = { Text(UiText.get(R.string.ui_lokal_dlya_dns_naprimer_ru_ru)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         Text(
-            "Россия → Yandex DNS, Международный → Quad9. Авто определяет регион по SIM и часовому поясу.",
+            UiText.get(R.string.ui_lokalnyy_yandex_dns_globalnyy_quad9_avto_vybirae),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3,
@@ -192,13 +194,13 @@ internal fun LanternModeSettings(
         if (settings.lanternServerTag.isNotBlank()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Выбран сервер: ${settings.lanternServerTag}",
+                    UiText.get(R.string.ui_vybran_server, settings.lanternServerTag),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                     maxLines = 2,
                 )
-                ProtocolChip("Авто", false, enabled = enabled) {
+                ProtocolChip(UiText.get(R.string.ui_avto), false, enabled = enabled) {
                     vm.updateSettings { it.copy(lanternServerTag = "") }
                     scope.launch { withContext(Dispatchers.IO) { LanternService.select("") } }
                 }

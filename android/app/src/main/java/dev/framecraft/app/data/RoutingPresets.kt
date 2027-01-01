@@ -1,4 +1,6 @@
 package dev.framecraft.app.data
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.net.IDN
 
@@ -45,52 +47,52 @@ object RoutingPresets {
     val presets = listOf(
         RoutingPreset(
             id = "banks",
-            name = "Приложения РФ",
-            description = "Банки, Госуслуги, маркетплейсы и сервисы РФ идут напрямую.",
+            name = UiText.get(R.string.ui_prilozheniya_rf),
+            description = UiText.get(R.string.ui_banki_gosuslugi_marketpleysy_i_servisy_rf_idut_n),
             packages = bankPackages,
         ),
         RoutingPreset(
             id = "domains",
-            name = "Домены РФ",
-            description = "Российские домены и сервисы идут напрямую.",
+            name = UiText.get(R.string.ui_domeny_rf),
+            description = UiText.get(R.string.ui_rossiyskie_domeny_i_servisy_idut_napryamuyu),
             domains = ruDomains,
         ),
         RoutingPreset(
             id = "cidrs",
-            name = "IP РФ",
-            description = "Подсети российских провайдеров и сервисов идут напрямую.",
+            name = UiText.get(R.string.ui_ip_rf),
+            description = UiText.get(R.string.ui_podseti_rossiyskih_provayderov_i_servisov_idut_n),
             cidrs = ruCidrs,
         ),
         RoutingPreset(
             id = "full",
-            name = "Всё РФ",
-            description = "Приложения, домены и IP-подсети РФ напрямую; остальное — через туннель.",
+            name = UiText.get(R.string.ui_vse_rf),
+            description = UiText.get(R.string.ui_prilozheniya_domeny_i_ip_podseti_rf_napryamuyu_o),
             packages = bankPackages,
             domains = ruDomains,
             cidrs = ruCidrs,
         ),
         RoutingPreset(
             id = "forums",
-            name = "Форумы",
-            description = "Выбранные площадки исключаются из туннеля при разрешении имён.",
+            name = UiText.get(R.string.ui_forumy),
+            description = UiText.get(R.string.ui_vybrannye_ploschadki_razreshayutsya_napryamuyu),
             domains = forumsDomains,
         ),
         RoutingPreset(
             id = "social",
-            name = "Соцсети",
-            description = "Социальные платформы исключаются из туннеля при разрешении имён.",
+            name = UiText.get(R.string.ui_sotsseti),
+            description = UiText.get(R.string.ui_sotsialnye_platformy_razreshayutsya_napryamuyu),
             domains = socialDomains,
         ),
         RoutingPreset(
             id = "ai",
-            name = "ИИ-сервисы",
-            description = "Сервисы ИИ и связанные домены исключаются из туннеля.",
+            name = UiText.get(R.string.ui_ii_servisy),
+            description = UiText.get(R.string.ui_servisy_ii_i_svyazannye_domeny_idut_napryamuyu),
             domains = aiDomains,
         ),
         RoutingPreset(
             id = "media",
-            name = "Медиа и разработка",
-            description = "Медиаплатформы и площадки для разработки исключаются из туннеля.",
+            name = UiText.get(R.string.ui_media_i_razrabotka),
+            description = UiText.get(R.string.ui_mediaplatformy_i_ploschadki_dlya_razrabotki_idut),
             domains = mediaDomains,
         ),
     )

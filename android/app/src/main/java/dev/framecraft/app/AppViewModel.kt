@@ -1,4 +1,5 @@
 package dev.framecraft.app
+import dev.framecraft.app.ui.UiText
 
 import android.app.Application
 import android.content.Context
@@ -77,7 +78,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching {
             val f = java.io.File(app.filesDir, "crash.log")
             if (f.exists() && f.length() > 0) {
-                CoreController.log("[CRASH] прошлый вылет:\n" + f.readText().takeLast(4000))
+                CoreController.log(UiText.get(R.string.ui_crash_proshlyy_vylet) + f.readText().takeLast(4000))
                 f.renameTo(java.io.File(app.filesDir, "crash.log.read"))
             }
         }
@@ -171,10 +172,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val p = active() ?: return
         val eff = effectiveProfile(p)
         if (eff.vkAccessToken.isBlank()) {
-            _message.value = "Ядро просит TURN VK, но токен аккаунта пуст — войдите в VK"
+            _message.value = UiText.get(R.string.ui_yadro_prosit_turn_vk_no_token_akkaunta_pust_voyd)
             return
         }
-        _message.value = "Обновление TURN-кредов VK…"
+        _message.value = UiText.get(R.string.ui_obnovlenie_turn_kredov_vk)
         authFetchJob = viewModelScope.launch {
             val prepared = withContext(Dispatchers.IO) {
                 dev.framecraft.app.carrier.VkTokenRefresh.prepare(getApplication(), eff)
@@ -185,12 +186,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             res.onSuccess { creds ->
                 CoreController.feedLine(creds.toTurnCredsLine(hash.ifBlank { eff.invite }))
-                _message.value = "TURN-креды VK обновлены"
+                _message.value = UiText.get(R.string.ui_turn_kredy_vk_obnovleny)
             }.onFailure { e ->
                 val msg = e.message.orEmpty()
                 if (msg.contains("authorization failed", true) || msg.contains(": 5 ")) {
                     clearAuthToken("vk")
-                    _message.value = "VK-токен недействителен — войдите в VK заново"
+                    _message.value = UiText.get(R.string.ui_vk_token_nedeystvitelen_voydite_v_vk_zanovo)
                 } else {
                     _message.value = "TURN VK: ${e.message}"
                 }
@@ -252,13 +253,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } else null
             _cfg.value = if (pick != null) store.setActive(pick.id) else loaded
             _message.value = if (prepared.size == 1) {
-                "Профиль «${prepared.first().name.ifBlank { prepared.first().server.host }}» добавлен"
+                UiText.get(R.string.ui_profil_dobavlen_ebee49, prepared.first().name.ifBlank { prepared.first().server.host })
             } else {
-                "Добавлено профилей: ${prepared.size}"
+                UiText.get(R.string.ui_dobavleno_profiley, prepared.size)
             }
             true
         }.getOrElse {
-            _message.value = "Ссылка не распознана: ${it.message}"
+            _message.value = UiText.get(R.string.ui_ssylka_ne_raspoznana, it.message)
             false
         }
     }
@@ -285,7 +286,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val ok = addFromLink(body, passphrase)
                 onDone(ok)
             }.onFailure {
-                _message.value = "Ошибка загрузки: ${it.message}"
+                _message.value = UiText.get(R.string.ui_oshibka_zagruzki, it.message)
                 onDone(false)
             }
         }
@@ -299,10 +300,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             res.onSuccess { fetched ->
                 val sub = fetched.source.copy(autoUpdate = true, lastError = "")
                 _cfg.value = store.saveSubscription(sub, fetched.profiles)
-                notify("Подписка добавлена: ${fetched.profiles.size} профилей")
+                notify(UiText.get(R.string.ui_podpiska_dobavlena_profiley, fetched.profiles.size))
                 onDone(true)
             }.onFailure { error ->
-                notify(error.message ?: "Не удалось загрузить подписку")
+                notify(error.message ?: UiText.get(R.string.ui_ne_udalos_zagruzit_podpisku))
                 onDone(false)
             }
         }
@@ -334,13 +335,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     )
                     _cfg.value = store.saveSubscription(updated, fetched.profiles)
                     subscriptionFailedAt.remove(id)
-                    notify("Подписка обновлена: ${fetched.profiles.size} профилей")
+                    notify(UiText.get(R.string.ui_podpiska_obnovlena_profiley, fetched.profiles.size))
                     onDone(true)
                 }.onFailure { error ->
-                    val text = error.message ?: "ошибка загрузки"
+                    val text = error.message ?: UiText.get(R.string.ui_oshibka_zagruzki_e09a5d)
                     _cfg.value = store.saveSubscription(current.copy(lastError = text))
                     subscriptionFailedAt[id] = System.currentTimeMillis()
-                    notify("Подписка: $text")
+                    notify(UiText.get(R.string.ui_podpiska_2cc19e, text))
                     onDone(false)
                 }
             } else {
@@ -402,7 +403,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addBridgeGroup(name: String, lines: List<String>) {
         val cfg = _cfg.value
-        val group = name.trim().ifBlank { "Мои мосты" }
+        val group = name.trim().ifBlank { UiText.get(R.string.ui_moi_mosty) }
         val seen = cfg.profiles.map { it.torBridgeGroup to it.torBridges }.toMutableSet()
         val added = lines.map { it.trim() }
             .filter { it.isNotBlank() && !it.startsWith("#") && seen.add(group to it) }
@@ -419,13 +420,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         if (added.isEmpty()) {
-            notify("Нет новых мостов")
+            notify(UiText.get(R.string.ui_net_novyh_mostov))
             return
         }
         val next = cfg.copy(profiles = cfg.profiles + added)
         store.save(next)
         _cfg.value = next
-        notify("Добавлено мостов: ${added.size}")
+        notify(UiText.get(R.string.ui_dobavleno_mostov, added.size))
     }
 
     fun removeBridgeGroup(group: String) {
@@ -447,7 +448,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun rerunProbes() {
         val c = _cfg.value
         if (!c.settings.probeEnabled) {
-            notify("Проверка отключена в настройках")
+            notify(UiText.get(R.string.ui_proverka_otklyuchena_v_nastroykah))
             return
         }
         if (dev.framecraft.app.tunnel.ProbeRunner.rerun()) return
@@ -509,7 +510,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             p.compatibleWithMode(mode) && (p.server.host.isNotBlank() || NativeCarrierRegistry.isDnsProtocol(p.protocol))
         }
         if (list.isEmpty()) {
-            notify("Нет профилей для проверки")
+            notify(UiText.get(R.string.ui_net_profiley_dlya_proverki))
             return
         }
         viewModelScope.launch {
@@ -519,13 +520,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             _pings.value = _pings.value + results.associate { (p, r) ->
                 p.id to r.fold(
-                    onSuccess = { "$it мс" },
-                    onFailure = { "Ошибка: ${it.message?.take(32) ?: "нет ответа"}" },
+                    onSuccess = { UiText.get(R.string.ui_ms, it) },
+                    onFailure = { UiText.get(R.string.ui_oshibka_523167, it.message?.take(32) ?: UiText.get(R.string.ui_net_otveta)) },
                 )
             }
             _pinging.value = _pinging.value - list.map { it.id }.toSet()
             val ok = results.count { it.second.isSuccess }
-            notify("Проверено ${list.size}: отвечают $ok")
+            notify(UiText.get(R.string.ui_provereno_otvechayut, list.size, ok))
         }
     }
 
@@ -533,25 +534,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val c = _cfg.value
         val list = c.profiles.filter { it.compatibleWithMode(c.settings.netMode) && it.server.host.isNotBlank() }
         if (list.isEmpty()) {
-            notify("Нет профилей с сервером для пинга")
+            notify(UiText.get(R.string.ui_net_profiley_s_serverom_dlya_pinga))
             return
         }
         viewModelScope.launch {
             val results = list.map { p -> p to pingOne(p) }
             _pings.value = _pings.value + results.associate { (p, r) ->
                 p.id to r.fold(
-                    onSuccess = { "$it мс" },
-                    onFailure = { "Ошибка: ${it.message?.take(32) ?: "нет ответа"}" },
+                    onSuccess = { UiText.get(R.string.ui_ms, it) },
+                    onFailure = { UiText.get(R.string.ui_oshibka_523167, it.message?.take(32) ?: UiText.get(R.string.ui_net_otveta)) },
                 )
             }
             val best = results.filter { it.second.isSuccess }
                 .minByOrNull { it.second.getOrDefault(Long.MAX_VALUE) }
             if (best == null) {
-                notify("Пинг не удался ни для одного профиля")
+                notify(UiText.get(R.string.ui_ping_ne_udalsya_ni_dlya_odnogo_profilya))
                 return@launch
             }
             setActive(best.first.id)
-            notify("Лучший профиль: ${best.first.name.ifBlank { best.first.server.host }} · ${best.second.getOrDefault(0L)} мс")
+            notify(UiText.get(R.string.ui_luchshiy_profil_ms, best.first.name.ifBlank { best.first.server.host }, best.second.getOrDefault(0L)))
         }
     }
 
@@ -566,8 +567,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val results = list.map { p -> p to pingOne(p) }
             _pings.value = _pings.value + results.associate { (p, r) ->
                 p.id to r.fold(
-                    onSuccess = { "$it мс" },
-                    onFailure = { "Ошибка: ${it.message?.take(32) ?: "нет ответа"}" },
+                    onSuccess = { UiText.get(R.string.ui_ms, it) },
+                    onFailure = { UiText.get(R.string.ui_oshibka_523167, it.message?.take(32) ?: UiText.get(R.string.ui_net_otveta)) },
                 )
             }
             val best = results.filter { it.second.isSuccess }
@@ -592,8 +593,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val res = pingOne(p)
             _pings.value = _pings.value + (p.id to res.fold(
-                onSuccess = { "${it} мс" },
-                onFailure = { "Ошибка: ${it.message?.take(32) ?: "нет ответа"}" },
+                onSuccess = { UiText.get(R.string.ui_ms, it) },
+                onFailure = { UiText.get(R.string.ui_oshibka_523167, it.message?.take(32) ?: UiText.get(R.string.ui_net_otveta)) },
             ))
             _pinging.value = _pinging.value - p.id
         }
@@ -608,9 +609,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { dev.framecraft.app.tor.TorBridges.test(listOf(line), 3000).firstOrNull() }.getOrNull()
             }
             _pings.value = _pings.value + (p.id to when {
-                ping == null -> "Ошибка: нет ответа"
-                ping.ms == null -> "Ошибка: ${ping.detail.take(32)}"
-                else -> "${ping.ms} мс"
+                ping == null -> UiText.get(R.string.ui_oshibka_net_otveta)
+                ping.ms == null -> UiText.get(R.string.ui_oshibka_523167, ping.detail.take(32))
+                else -> UiText.get(R.string.ui_ms, ping.ms)
             })
             _pinging.value = _pinging.value - p.id
         }
@@ -633,7 +634,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 saveProfile(updated)
             }
-            _message.value = "Токен MAX сохранён"
+            _message.value = UiText.get(R.string.ui_token_max_sohranen)
         } else {
             _cfg.value = store.updateSettings { it.copy(vkAccountToken = token) }
             active()?.let { profile ->
@@ -661,7 +662,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 saveProfile(updated)
             }
-            _message.value = "Токен VK сохранён"
+            _message.value = UiText.get(R.string.ui_token_vk_sohranen)
         }
     }
 
@@ -679,7 +680,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     saveProfile(updated)
                 }
             }
-            _message.value = "Токен MAX удалён"
+            _message.value = UiText.get(R.string.ui_token_max_udalen)
         } else {
             dev.framecraft.app.carrier.VkTokenRefresh.clear(getApplication())
             _cfg.value = store.updateSettings { it.copy(vkAccountToken = "") }
@@ -696,7 +697,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     saveProfile(updated)
                 }
             }
-            _message.value = "Токен VK удалён"
+            _message.value = UiText.get(R.string.ui_token_vk_udalen)
         }
     }
 
@@ -704,7 +705,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val p = active() ?: return
         val eff = effectiveProfile(p)
         if (eff.vkAccessToken.isBlank()) {
-            _message.value = "Сначала войдите в аккаунт VK"
+            _message.value = UiText.get(R.string.ui_snachala_voydite_v_akkaunt_vk)
             onResult(null)
             return
         }
@@ -736,7 +737,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     else -> p.copy(invite = link)
                 }
                 saveProfile(updated)
-                _message.value = "Звонок VK создан и сохранён"
+                _message.value = UiText.get(R.string.ui_zvonok_vk_sozdan_i_sohranen)
                 onResult(link)
             }.onFailure { e ->
                 _message.value = "VK: ${e.message}"
@@ -809,7 +810,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 app,
                 Intent(app, FrameCraftVpnService::class.java).setAction(FrameCraftVpnService.ACTION_START),
             )
-        }.onFailure { _message.value = "Перезапуск: ${it.message ?: it.javaClass.simpleName}" }
+        }.onFailure { _message.value = UiText.get(R.string.ui_perezapusk_003e39, it.message ?: it.javaClass.simpleName) }
     }
 
     fun exportSettingsBackup(): String =
@@ -822,12 +823,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 store.save(cfg)
                 _cfg.value = cfg
                 if (summary.source == "framecraft") {
-                    "Импортировано: профилей ${summary.profiles}, узлов ${summary.managedHosts}, мостов ${summary.bridgeSets}"
+                    UiText.get(R.string.ui_importirovano_profiley_uzlov_mostov, summary.profiles, summary.managedHosts, summary.bridgeSets)
                 } else {
-                    "Импортированы настройки из совместимого формата: режим ${summary.netMode}"
+                    UiText.get(R.string.ui_importirovany_nastroyki_iz_sovmestimogo_formata, summary.netMode)
                 }
             },
-            onFailure = { error -> "Ошибка импорта: ${error.message ?: error.javaClass.simpleName}" },
+            onFailure = { error -> UiText.get(R.string.ui_oshibka_importa, error.message ?: error.javaClass.simpleName) },
         )
     }
 
@@ -843,7 +844,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (previous.tgProxyEnabled || previous.tgProxyAutoStart) TgProxyService.stop(app)
         TgProxyRemote.cancel()
         DnsScanner.stop()
-        _message.value = "Настройки сброшены до значений по умолчанию"
+        _message.value = UiText.get(R.string.ui_nastroyki_sbrosheny_do_znacheniy_po_umolchaniyu)
     }
 
     fun autoRefreshTgRemote(ctx: Context) {
@@ -933,12 +934,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun importRayLibrary(raw: String): Boolean {
         val obj = runCatching { org.json.JSONObject(raw.trim()) }.getOrNull()
         if (obj == null || (!obj.has("subscriptions") && !obj.has("keys"))) {
-            _message.value = "Некорректный JSON библиотеки Ray"
+            _message.value = UiText.get(R.string.ui_nekorrektnyy_json_biblioteki_ray)
             return false
         }
         val incoming = RayLibrary.fromJson(obj)
         if (incoming.subscriptions.isEmpty() && incoming.keys.isEmpty()) {
-            _message.value = "В библиотеке нет подписок или ключей"
+            _message.value = UiText.get(R.string.ui_v_biblioteke_net_podpisok_ili_klyuchey)
             return false
         }
         val store = XrayStore(getApplication())
@@ -947,7 +948,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val subs = current.subscriptions.filterNot { it.url in subUrls || incoming.subscriptions.any { inc -> inc.id == it.id } } + incoming.subscriptions
         val keys = current.keys.filterNot { k -> incoming.keys.any { it.id == k.id } } + incoming.keys
         persistRayLibrary(current.copy(subscriptions = subs, keys = keys))
-        _message.value = "Импортировано: подписок ${incoming.subscriptions.size}, ключей ${incoming.keys.size}"
+        _message.value = UiText.get(R.string.ui_importirovano_podpisok_klyuchey, incoming.subscriptions.size, incoming.keys.size)
         return true
     }
 
@@ -968,7 +969,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         val trimmed = RayConfig.normalizeFullUrl(url)
         if (trimmed.isEmpty() || !RaySubscription.validUrl(trimmed)) {
-            _message.value = "Некорректная ссылка на подписку"
+            _message.value = UiText.get(R.string.ui_nekorrektnaya_ssylka_na_podpisku)
             onDone(false)
             return
         }
@@ -977,17 +978,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val host = RayConfig.hostOf(trimmed)
         val sub = RaySubscription(
             id = java.util.UUID.randomUUID().toString(),
-            name = name.trim().ifBlank { host.ifBlank { "Подписка" } }.take(80),
+            name = name.trim().ifBlank { host.ifBlank { UiText.get(R.string.ui_podpiska) } }.take(80),
             url = trimmed,
             group = RayConfig.normalizeSubscriptionGroup(group),
             autoName = name.trim().isEmpty(),
         )
         val library = store.loadLibrary().upsertSubscription(sub)
         persistRayLibrary(library)
-        _message.value = "Подписка добавлена"
+        _message.value = UiText.get(R.string.ui_podpiska_dobavlena)
         refreshRaySubscription(sub.id) { ok ->
             reloadRayLibrary()
-            _message.value = if (ok) "Подписка обновлена" else "Источник не отвечает"
+            _message.value = if (ok) UiText.get(R.string.ui_podpiska_obnovlena) else UiText.get(R.string.ui_istochnik_ne_otvechaet)
             onDone(ok)
         }
     }
@@ -1025,25 +1026,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addRayKeys(raw: String, name: String = ""): Boolean {
         val text = raw.trim()
         if (text.isEmpty()) {
-            _message.value = "Пустой ключ"
+            _message.value = UiText.get(R.string.ui_pustoy_klyuch)
             return false
         }
         val parsed = runCatching { XrayLinks.parseSubscription(text) }.getOrNull().orEmpty()
         if (parsed.isEmpty()) {
-            _message.value = "Ключ не распознан"
+            _message.value = UiText.get(R.string.ui_klyuch_ne_raspoznan)
             return false
         }
         val library = XrayStore(getApplication()).loadLibrary()
         val existing = library.keys.size + 1
         val key = RayKey(
             id = java.util.UUID.randomUUID().toString(),
-            name = name.trim().ifBlank { parsed.first().name.ifBlank { "Ключ $existing" } }.take(80),
+            name = name.trim().ifBlank { parsed.first().name.ifBlank { UiText.get(R.string.ui_klyuch_d11b32, existing) } }.take(80),
             raw = text,
             nodeCount = parsed.size,
             addedAtMs = System.currentTimeMillis(),
         )
         persistRayLibrary(library.upsertKey(key))
-        _message.value = if (parsed.size == 1) "Ключ добавлен" else "Добавлено узлов: ${parsed.size}"
+        _message.value = if (parsed.size == 1) UiText.get(R.string.ui_klyuch_dobavlen) else UiText.get(R.string.ui_dobavleno_uzlov, parsed.size)
         return true
     }
 
@@ -1149,13 +1150,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val cache = DnsAutoKeys.cacheFrom(fetched)
                 saveDnsAutoCache(cache)
                 val extra = if (cache.skippedLocked > 0) {
-                    if (SlipnetCrypto.isConfigured()) " · slipnet-enc не расшифровано: ${cache.skippedLocked}"
-                    else " · slipnet-enc пропущено (нет ключа): ${cache.skippedLocked}"
+                    if (SlipnetCrypto.isConfigured()) UiText.get(R.string.ui_slipnet_enc_ne_rasshifrovano, cache.skippedLocked)
+                    else UiText.get(R.string.ui_slipnet_enc_propuscheno_net_klyucha, cache.skippedLocked)
                 } else ""
-                notify("DNS-авто: ${cache.keys.size} ключей$extra")
+                notify(UiText.get(R.string.ui_dns_avto_klyuchey, cache.keys.size, extra))
                 onDone(true)
             }.onFailure {
-                notify("DNS-авто: ${it.message ?: "ошибка"}")
+                notify(UiText.get(R.string.ui_dns_avto, it.message ?: UiText.get(R.string.ui_oshibka_de6012)))
                 onDone(false)
             }
         }
@@ -1177,10 +1178,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         lastAliveCount = fetched.bridges.size,
                     ),
                 )
-                notify("Авто: ${fetched.bridges.size} мостов")
+                notify(UiText.get(R.string.ui_avto_mostov_6f0563, fetched.bridges.size))
                 onDone(true)
             }.onFailure {
-                notify("Авто не вышло: ${it.message}")
+                notify(UiText.get(R.string.ui_avto_ne_vyshlo, it.message))
                 onDone(false)
             }
         }
@@ -1251,7 +1252,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             created += module
             saveHost(module)
         }
-        if (created.isNotEmpty()) _message.value = "Сервер добавлен: протоколов ${created.size}"
+        if (created.isNotEmpty()) _message.value = UiText.get(R.string.ui_server_dobavlen_protokolov, created.size)
         return groupId
     }
 
@@ -1265,7 +1266,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val module = DeployBundle.createModule(template, kind, members)
         saveHost(module)
-        _message.value = "Добавлен протокол ${DeployKinds.title(kind)}"
+        _message.value = UiText.get(R.string.ui_dobavlen_protokol, DeployKinds.title(kind))
         return module.id
     }
 
@@ -1287,16 +1288,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (outcome.ok) {
                     val link = outcome.config.ifBlank { outcome.host.profileLink }
                     if (uninstall) {
-                        _message.value = outcome.message.ifBlank { "Сервер удалён" }
+                        _message.value = outcome.message.ifBlank { UiText.get(R.string.ui_server_udalen) }
                     } else if (link.isNotBlank()) {
                         val added = addFromLink(link)
-                        _message.value = if (added) "${outcome.message.ifBlank { "Сервер установлен" }}. Профиль добавлен"
-                        else outcome.message.ifBlank { "Сервер установлен" }
+                        _message.value = if (added) UiText.get(R.string.ui_profil_dobavlen_2e4a47, outcome.message.ifBlank { UiText.get(R.string.ui_server_ustanovlen) })
+                        else outcome.message.ifBlank { UiText.get(R.string.ui_server_ustanovlen) }
                     } else {
-                        _message.value = outcome.message.ifBlank { "Сервер установлен" }
+                        _message.value = outcome.message.ifBlank { UiText.get(R.string.ui_server_ustanovlen) }
                     }
                 } else {
-                    _message.value = "Деплой не удался: ${outcome.message}"
+                    _message.value = UiText.get(R.string.ui_deploy_ne_udalsya, outcome.message)
                 }
                 onDone(outcome)
             }
@@ -1311,7 +1312,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _adminError.value = null
             val res = withContext(Dispatchers.IO) { DeployAdmin.list(host) }
             res.onSuccess { _adminClients.value = it }
-                .onFailure { _adminError.value = it.message ?: "Ошибка получения списка клиентов" }
+                .onFailure { _adminError.value = it.message ?: UiText.get(R.string.ui_oshibka_polucheniya_spiska_klientov) }
             _adminBusy.value = false
         }
     }
@@ -1333,7 +1334,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 DeployAdmin.create(host, label, hashes, days, maxDevices, password, docUrl)
             }
             res.onSuccess { link ->
-                _message.value = if (link.isNotBlank()) "Клиент создан. Ссылка готова" else "Клиент создан"
+                _message.value = if (link.isNotBlank()) UiText.get(R.string.ui_klient_sozdan_ssylka_gotova) else UiText.get(R.string.ui_klient_sozdan)
                 refreshServerClients(host)
                 if (link.isNotBlank()) addFromLink(link)
                 onDone(true)
@@ -1377,7 +1378,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _adminError.value = null
             val res = withContext(Dispatchers.IO) { DeployAdmin.delete(host, client) }
             res.onSuccess {
-                _message.value = "Клиент удалён"
+                _message.value = UiText.get(R.string.ui_klient_udalen)
                 refreshServerClients(host)
             }.onFailure {
                 _adminError.value = it.message
@@ -1410,7 +1411,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun runDiagnostics(ctx: Context) {
         val p = active()
         if (p == null || p.server.host.isBlank()) {
-            _message.value = "Сначала выберите профиль с сервером"
+            _message.value = UiText.get(R.string.ui_snachala_vyberite_profil_s_serverom)
             return
         }
         CoreController.runDiagnostics(ctx, p)
@@ -1419,6 +1420,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun disconnect() {
         dev.framecraft.app.tunnel.ConnectionCooldown.arm()
         CoreController.stop(preserveError = false)
-        _message.value = "Отключено"
+        _message.value = UiText.get(R.string.ui_otklyucheno)
     }
 }

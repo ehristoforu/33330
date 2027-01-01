@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.data.ManagedHost
 import org.json.JSONObject
@@ -23,14 +25,14 @@ object DeployKinds {
     const val OLCRTC = "olcrtc"
 
     val all = listOf(
-        DeployKindInfo(QWDTT, "qWDTT", "TURN-релей VK через собственный VPS", "qW"),
-        DeployKindInfo(CSQTT, "CSQTT", "TURN-релей с веб-панелью и ключами", "CS"),
-        DeployKindInfo(WDTT_PLUS, "WDTT Plus", "Клиенты, ключи WireGuard, admin API", "W+"),
-        DeployKindInfo(MRTT, "MRTT", "Мульти-протокольный TURN и MDTT", "MR"),
-        DeployKindInfo(FREETURN, "FreeTurn", "TURN и WebRTC-релей с клиентами", "FT"),
-        DeployKindInfo(OPENFLUX, "OpenFlux", "Controlplane, панель и exit-нода", "OF"),
-        DeployKindInfo(OPENFLUX_KEY, "OpenFlux Key", "OpenFlux с ключами openflux://import", "OK"),
-        DeployKindInfo(OLCRTC, "olRTC", "Звонки Jitsi или VK Teams через olcRTC", "ol"),
+        DeployKindInfo(QWDTT, "qWDTT", UiText.get(R.string.ui_turn_reley_vk_cherez_sobstvennyy_vps), "qW"),
+        DeployKindInfo(CSQTT, "CSQTT", UiText.get(R.string.ui_turn_reley_s_veb_panelyu_i_klyuchami), "CS"),
+        DeployKindInfo(WDTT_PLUS, "WDTT Plus", UiText.get(R.string.ui_klienty_klyuchi_wireguard_admin_api), "W+"),
+        DeployKindInfo(MRTT, "MRTT", UiText.get(R.string.ui_multi_protokolnyy_turn_i_mdtt), "MR"),
+        DeployKindInfo(FREETURN, "FreeTurn", UiText.get(R.string.ui_turn_i_webrtc_reley_s_klientami), "FT"),
+        DeployKindInfo(OPENFLUX, "OpenFlux", UiText.get(R.string.ui_controlplane_panel_i_exit_noda), "OF"),
+        DeployKindInfo(OPENFLUX_KEY, "OpenFlux Key", UiText.get(R.string.ui_openflux_s_klyuchami_openflux_import), "OK"),
+        DeployKindInfo(OLCRTC, "olRTC", UiText.get(R.string.ui_zvonki_jitsi_ili_vk_teams_cherez_olcrtc), "ol"),
     )
 
     fun info(kind: String): DeployKindInfo = all.firstOrNull { it.id == kind } ?: all.first()
@@ -169,57 +171,57 @@ object DeployKinds {
     }
 
     fun validate(h: ManagedHost, install: Boolean): String? {
-        if (h.host.isBlank() || !Regex("[A-Za-z0-9.:_-]+").matches(h.host)) return "Укажите IP или домен без схемы и порта"
-        if (h.sshUser.isBlank() || !Regex("[A-Za-z0-9_.-]+").matches(h.sshUser)) return "Укажите логин SSH"
-        if (h.sshKey.isBlank() && h.sshPassword.isBlank()) return "Укажите пароль или ключ SSH"
+        if (h.host.isBlank() || !Regex("[A-Za-z0-9.:_-]+").matches(h.host)) return UiText.get(R.string.ui_ukazhite_ip_ili_domen_bez_shemy_i_porta)
+        if (h.sshUser.isBlank() || !Regex("[A-Za-z0-9_.-]+").matches(h.sshUser)) return UiText.get(R.string.ui_ukazhite_login_ssh)
+        if (h.sshKey.isBlank() && h.sshPassword.isBlank()) return UiText.get(R.string.ui_ukazhite_parol_ili_klyuch_ssh)
         if (!install) return null
         when (h.kind) {
             QWDTT -> {
-                if (h.password.isBlank() || h.password.contains('|')) return "Задайте пароль туннеля без символа |"
+                if (h.password.isBlank() || h.password.contains('|')) return UiText.get(R.string.ui_zadayte_parol_bez_simvola)
                 val dns1 = extraString(h, "dns1", "1.1.1.1")
                 val dns2 = extraString(h, "dns2", "1.0.0.1")
-                if (!isIpv4(dns1) || !isIpv4(dns2)) return "DNS должен быть IPv4-адресом"
-                if (deployPorts(h).any { it !in 1..65535 }) return "Порты должны быть в диапазоне 1..65535"
+                if (!isIpv4(dns1) || !isIpv4(dns2)) return UiText.get(R.string.ui_dns_dolzhen_byt_ipv4_adresom)
+                if (deployPorts(h).any { it !in 1..65535 }) return UiText.get(R.string.ui_porty_dolzhny_byt_v_diapazone_1_65535)
             }
             CSQTT -> {
-                if (!Regex("[A-Za-z0-9]{16}").matches(h.password)) return "Пароль туннеля: ровно 16 латинских букв и цифр"
-                if (!Regex("[A-Za-z0-9]+").matches(extraString(h, "webUser", "admin"))) return "Логин панели: латиница и цифры"
-                if (!Regex("[A-Za-z0-9]+").matches(extraString(h, "webSecret"))) return "Пароль панели: латиница и цифры"
-                if (!Regex("[A-Za-z0-9_-]{16,128}").matches(extraString(h, "secretPath"))) return "Секретный путь панели: 16–128 символов"
+                if (!Regex("[A-Za-z0-9]{16}").matches(h.password)) return UiText.get(R.string.ui_parol_rovno_16_latinskih_bukv_i_tsifr)
+                if (!Regex("[A-Za-z0-9]+").matches(extraString(h, "webUser", "admin"))) return UiText.get(R.string.ui_login_paneli_latinitsa_i_tsifry)
+                if (!Regex("[A-Za-z0-9]+").matches(extraString(h, "webSecret"))) return UiText.get(R.string.ui_parol_paneli_latinitsa_i_tsifry)
+                if (!Regex("[A-Za-z0-9_-]{16,128}").matches(extraString(h, "secretPath"))) return UiText.get(R.string.ui_sekretnyy_put_paneli_16_128_simvolov)
                 val ports = listOf(h.dtlsPort, DeployKinds.port(h, "webPort"), h.sshPort)
-                if (ports.distinct().size != 3) return "Порты туннеля, панели и SSH должны различаться"
-                if (h.dtlsPort == 80) return "Порт туннеля не может быть 80"
+                if (ports.distinct().size != 3) return UiText.get(R.string.ui_porty_dolzhny_razlichatsya)
+                if (h.dtlsPort == 80) return UiText.get(R.string.ui_port_ne_mozhet_byt_80)
             }
             WDTT_PLUS -> {
-                if (h.password.length !in 8..256) return "Главный пароль: от 8 до 256 символов"
+                if (h.password.length !in 8..256) return UiText.get(R.string.ui_glavnyy_parol_ot_8_do_256_simvolov)
             }
             MRTT -> {
-                if (h.password.isBlank() || h.password.any { it.isWhitespace() || it == '|' } || h.password.toByteArray().size > 128) return "Пароль владельца: без пробелов и |"
-                if (h.adminToken.length < 32) return "Нет токена API: создайте сервер заново"
-                if (listOf(h.dtlsPort, h.adminPort, h.sshPort).distinct().size != 3) return "Порты MRTT, API и SSH должны различаться"
+                if (h.password.isBlank() || h.password.any { it.isWhitespace() || it == '|' } || h.password.toByteArray().size > 128) return UiText.get(R.string.ui_parol_vladeltsa_bez_probelov_i)
+                if (h.adminToken.length < 32) return UiText.get(R.string.ui_net_tokena_api_sozdayte_server_zanovo)
+                if (listOf(h.dtlsPort, h.adminPort, h.sshPort).distinct().size != 3) return UiText.get(R.string.ui_porty_mrtt_api_i_ssh_dolzhny_razlichatsya)
             }
             FREETURN -> {
-                if (extraString(h, "ftBackend") == "external" && !Regex("[A-Za-z0-9.:\\[\\]-]+:[0-9]{1,5}").matches(extraString(h, "ftConnect"))) return "Укажите адрес VPN хост:порт"
-                if (extraString(h, "ftBackend", "new") != "external" && h.dtlsPort == DeployKinds.port(h, "wgPort")) return "Порт WireGuard должен отличаться от порта FreeTurn"
+                if (extraString(h, "ftBackend") == "external" && !Regex("[A-Za-z0-9.:\\[\\]-]+:[0-9]{1,5}").matches(extraString(h, "ftConnect"))) return UiText.get(R.string.ui_ukazhite_adres_host_port)
+                if (extraString(h, "ftBackend", "new") != "external" && h.dtlsPort == DeployKinds.port(h, "wgPort")) return UiText.get(R.string.ui_port_wireguard_dolzhen_otlichatsya_ot_porta_free)
             }
             OPENFLUX, OPENFLUX_KEY -> {
                 val tls = extraString(h, "tlsMode", "ip")
-                if (tls == "domain" && extraString(h, "domain").isBlank()) return "Укажите домен для TLS"
-                if (tls == "domain" && extraString(h, "leEmail").isBlank()) return "Укажите email для Let's Encrypt"
-                if (h.adminToken.length < 8) return "Задайте admin token"
-                if (h.kind == OPENFLUX_KEY && extraString(h, "docUrl").isBlank()) return "Укажите ссылку на документ для ключа"
+                if (tls == "domain" && extraString(h, "domain").isBlank()) return UiText.get(R.string.ui_ukazhite_domen_dlya_tls)
+                if (tls == "domain" && extraString(h, "leEmail").isBlank()) return UiText.get(R.string.ui_ukazhite_email_dlya_let_s_encrypt)
+                if (h.adminToken.length < 8) return UiText.get(R.string.ui_zadayte_admin_token)
+                if (h.kind == OPENFLUX_KEY && extraString(h, "docUrl").isBlank()) return UiText.get(R.string.ui_ukazhite_ssylku_na_dokument_dlya_klyucha)
             }
             OLCRTC -> {
                 val service = extraString(h, "olService", "jitsi")
                 val room = extraString(h, "olRoom").trim()
                 if (service == "vkteams") {
-                    if (room.isNotEmpty() && !Regex("^https://calls\\.myteam\\.mail\\.ru/join/[a-zA-Z0-9_-]+$").matches(room)) return "Укажите ссылку на звонок VK Teams или оставьте поле пустым"
+                    if (room.isNotEmpty() && !Regex("^https://calls\\.myteam\\.mail\\.ru/join/[a-zA-Z0-9_-]+$").matches(room)) return UiText.get(R.string.ui_ukazhite_ssylku_na_zvonok_vk_teams_ili_ostavte_p)
                 } else if (!Regex("^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/[a-zA-Z0-9._/-]+$").matches(room)) {
-                    return "Укажите ссылку на комнату Jitsi"
+                    return UiText.get(R.string.ui_ukazhite_ssylku_na_komnatu_jitsi)
                 }
             }
             else -> {
-                if (h.password.isBlank()) return "Задайте пароль соединения"
+                if (h.password.isBlank()) return UiText.get(R.string.ui_zadayte_parol_soedineniya)
             }
         }
         return null

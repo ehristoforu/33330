@@ -1,4 +1,6 @@
 package dev.framecraft.app.carrier
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.Profile
@@ -24,16 +26,16 @@ internal class CarrierLaunch(
 internal object CarrierLauncher {
     fun createLaunch(context: Context, profile: Profile, dns: List<String>): CarrierLaunch {
         val kind = NativeCarrierRegistry.kindForProfile(profile)
-            ?: error("Native carrier для протокола «${profile.protocol}» не поддерживается")
-        require(kind != CarrierKind.TOTS) { "ToTS запускается через системный TUN-сервис" }
+            ?: error(UiText.get(R.string.ui_native_carrier_dlya_protokola_ne_podderzhivaetsy, profile.protocol))
+        require(kind != CarrierKind.TOTS) { UiText.get(R.string.ui_tots_zapuskaetsya_cherez_sistemnyy_tun_servis) }
         val binary = NativeCarrierRegistry.executable(context, kind)
-            ?: error("Библиотека ${kind.executable} не найдена (протокол ${kind.protocol})")
+            ?: error(UiText.get(R.string.ui_biblioteka_ne_naydena_protokol, kind.executable, kind.protocol))
         val tcpPort = ServerSocket(0).use { it.localPort }
         val udpPort = DatagramSocket(0).use { it.localPort }
         val creds = if (kind == CarrierKind.JOREY) CarrierBridgeCredentials("", "") else CarrierBridgeCredentials.fresh()
         val launchProfile = VkTokenRefresh.prepare(context, profile)
         val dir = File(context.noBackupFilesDir, "carriers/${kind.protocol}-${System.nanoTime()}")
-        if (!dir.mkdirs() && !dir.isDirectory) error("Не удалось создать каталог carrier")
+        if (!dir.mkdirs() && !dir.isDirectory) error(UiText.get(R.string.ui_ne_udalos_sozdat_katalog_carrier))
         try {
             val stateDir = File(dir, "state").apply { mkdirs() }
             val freeturnState = if (kind == CarrierKind.FREETURN || kind == CarrierKind.FREETURN_TCP) {
@@ -56,7 +58,7 @@ internal object CarrierLauncher {
                 speedMode = speedMode,
             )
             val isDns = NativeCarrierRegistry.isDnsProtocol(profile.protocol)
-            if (isDns) CoreController.log("[speed] ${kind.protocol}: режим $speedMode")
+            if (isDns) CoreController.log(UiText.get(R.string.ui_speed_rezhim, kind.protocol, speedMode))
             val onLog: (String) -> Unit = { line ->
                 if (line.isNotBlank()) {
                     if (isDns) dev.framecraft.app.dns.DnsTelemetry.onLine(line)

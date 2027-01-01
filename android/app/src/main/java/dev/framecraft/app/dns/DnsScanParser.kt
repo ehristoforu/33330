@@ -1,4 +1,6 @@
 package dev.framecraft.app.dns
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 internal object DnsScanParser {
     private val fieldRegex = Regex("(\\w+)=([^\\s]+)")
@@ -16,7 +18,7 @@ internal object DnsScanParser {
                 total = total.coerceAtLeast(0),
                 valid = valid.coerceAtLeast(0),
                 rejected = rejected.coerceAtLeast(0),
-                message = "Проверка резолверов…",
+                message = UiText.get(R.string.ui_proverka_rezolverov_917987),
             )
         }
         val marker = line.indexOf("WD_SCAN")
@@ -25,7 +27,7 @@ internal object DnsScanParser {
         return when (fields["event"]) {
             "started" -> {
                 val total = fields["total"]?.toIntOrNull()?.takeIf { it > 0 } ?: current.total
-                current.copy(total = total, message = "Проверка резолверов…")
+                current.copy(total = total, message = UiText.get(R.string.ui_proverka_rezolverov_917987))
             }
             "testing" -> {
                 val resolver = fields["resolver"].orEmpty()
@@ -57,7 +59,7 @@ internal object DnsScanParser {
                         valid = maxOf(current.valid, validList.size),
                         rejected = rejectedList.size,
                         completed = minOf(current.total.coerceAtLeast(validList.size + rejectedList.size), maxOf(current.completed, validList.size + rejectedList.size)),
-                        message = "Найдено рабочих: ${validList.size}",
+                        message = UiText.get(R.string.ui_naydeno_rabochih, validList.size),
                     )
                 }
             }
@@ -84,7 +86,7 @@ internal object DnsScanParser {
                     valid = valid,
                     rejected = rejected,
                     testingPaths = emptyList(),
-                    message = "Готово: $valid из $total",
+                    message = UiText.get(R.string.ui_gotovo_iz, valid, total),
                 )
             }
             else -> current

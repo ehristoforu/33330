@@ -1,4 +1,6 @@
 package dev.framecraft.app.update
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.content.Intent
@@ -119,12 +121,12 @@ object AppUpdate {
 
     fun fetchLatest(timeoutMs: Int = 15_000): Result<ReleaseInfo> = runCatching {
         val body = readText(API, timeoutMs)
-        parseRelease(body) ?: throw IllegalStateException("в релизе нет APK")
+        parseRelease(body) ?: throw IllegalStateException(UiText.get(R.string.ui_v_relize_net_apk))
     }
 
     fun fetchReleases(timeoutMs: Int = 15_000): Result<List<ReleaseInfo>> = runCatching {
         val body = readText(RELEASES_API, timeoutMs)
-        parseReleases(body).ifEmpty { throw IllegalStateException("в релизах нет APK") }
+        parseReleases(body).ifEmpty { throw IllegalStateException(UiText.get(R.string.ui_v_relizah_net_apk)) }
     }
 
     fun fetchChecksum(info: ReleaseInfo, timeoutMs: Int = 8_000): String? {
@@ -145,11 +147,11 @@ object AppUpdate {
     private fun verifySignature(ctx: Context, apk: File) {
         val pm = ctx.packageManager
         val archive = pm.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
-            ?: throw IllegalStateException("APK не читается")
+            ?: throw IllegalStateException(UiText.get(R.string.ui_apk_ne_chitaetsya))
         val self = pm.getPackageInfo(ctx.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         val a = archive.signingInfo?.apkContentsSigners?.map { it.toCharsString() }.orEmpty()
         val b = self.signingInfo?.apkContentsSigners?.map { it.toCharsString() }.orEmpty()
-        if (a.isEmpty() || a != b) throw IllegalStateException("Подпись APK не совпадает с установленной")
+        if (a.isEmpty() || a != b) throw IllegalStateException(UiText.get(R.string.ui_podpis_apk_ne_sovpadaet_s_ustanovlennoy))
     }
 
     internal fun readText(url: String, timeoutMs: Int): String {

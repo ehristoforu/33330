@@ -1,4 +1,6 @@
 package dev.framecraft.app.tunnel
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -34,7 +36,7 @@ internal object Socks5Wire {
     ): HttpResult {
         val uri = URI(url)
         val scheme = uri.scheme.lowercase()
-        val host = uri.host ?: throw IOException("Некорректный URL")
+        val host = uri.host ?: throw IOException(UiText.get(R.string.ui_nekorrektnyy_url))
         val port = if (uri.port > 0) uri.port else if (scheme == "https") 443 else 80
         val path = buildString {
             append(uri.rawPath?.takeIf { it.isNotBlank() } ?: "/")
@@ -63,9 +65,9 @@ internal object Socks5Wire {
             out.write(req.toByteArray(Charsets.US_ASCII))
             out.flush()
             val input = BufferedInputStream(socket.getInputStream())
-            val status = readLine(input) ?: throw IOException("HTTP: пустой ответ")
+            val status = readLine(input) ?: throw IOException(UiText.get(R.string.ui_http_pustoy_otvet))
             val code = status.split(' ').getOrNull(1)?.toIntOrNull()
-                ?: throw IOException("HTTP: некорректный ответ")
+                ?: throw IOException(UiText.get(R.string.ui_http_nekorrektnyy_otvet))
             val headers = HashMap<String, String>()
             while (true) {
                 val line = readLine(input) ?: break
@@ -116,14 +118,14 @@ internal object Socks5Wire {
             out.write(greeting)
             out.flush()
             val sel = readExact(inp, 2)
-            if ((sel[0].toInt() and 0xff) != VER) throw IOException("SOCKS5: неверный ответ сервера")
+            if ((sel[0].toInt() and 0xff) != VER) throw IOException(UiText.get(R.string.ui_socks5_nevernyy_otvet_servera))
             when (sel[1].toInt() and 0xff) {
                 NO_AUTH -> Unit
                 USER_PASS -> {
                     val ub = user.toByteArray(Charsets.UTF_8)
                     val pb = pass.toByteArray(Charsets.UTF_8)
                     if (ub.isEmpty() || ub.size > 255 || pb.isEmpty() || pb.size > 255) {
-                        throw IOException("SOCKS5: требуется авторизация")
+                        throw IOException(UiText.get(R.string.ui_socks5_trebuetsya_avtorizatsiya))
                     }
                     val auth = ByteArray(3 + ub.size + pb.size)
                     auth[0] = 0x01
@@ -135,14 +137,14 @@ internal object Socks5Wire {
                     out.flush()
                     val ar = readExact(inp, 2)
                     if ((ar[0].toInt() and 0xff) != 0x01 || (ar[1].toInt() and 0xff) != 0x00) {
-                        throw IOException("SOCKS5: авторизация отклонена")
+                        throw IOException(UiText.get(R.string.ui_socks5_avtorizatsiya_otklonena))
                     }
                 }
-                NO_METHOD -> throw IOException("SOCKS5: нет подходящего метода авторизации")
-                else -> throw IOException("SOCKS5: неподдерживаемый метод авторизации")
+                NO_METHOD -> throw IOException(UiText.get(R.string.ui_socks5_net_podhodyaschego_metoda_avtorizatsii))
+                else -> throw IOException(UiText.get(R.string.ui_socks5_nepodderzhivaemyy_metod_avtorizatsii))
             }
             val hostBytes = targetHost.toByteArray(Charsets.UTF_8)
-            if (hostBytes.isEmpty() || hostBytes.size > 255) throw IOException("SOCKS5: некорректный адрес")
+            if (hostBytes.isEmpty() || hostBytes.size > 255) throw IOException(UiText.get(R.string.ui_socks5_nekorrektnyy_adres))
             val req = ByteArray(7 + hostBytes.size)
             req[0] = VER.toByte()
             req[1] = CMD_CONNECT.toByte()
@@ -155,7 +157,7 @@ internal object Socks5Wire {
             out.write(req)
             out.flush()
             val head = readExact(inp, 4)
-            if ((head[0].toInt() and 0xff) != VER) throw IOException("SOCKS5: неверный ответ CONNECT")
+            if ((head[0].toInt() and 0xff) != VER) throw IOException(UiText.get(R.string.ui_socks5_nevernyy_otvet_connect))
             val rep = head[1].toInt() and 0xff
             if (rep != 0x00) throw IOException("SOCKS5: ${replyText(rep)}")
             when (head[3].toInt() and 0xff) {
@@ -165,7 +167,7 @@ internal object Socks5Wire {
                     val len = readExact(inp, 1)[0].toInt() and 0xff
                     readExact(inp, len + 2)
                 }
-                else -> throw IOException("SOCKS5: неизвестный тип адреса")
+                else -> throw IOException(UiText.get(R.string.ui_socks5_neizvestnyy_tip_adresa))
             }
             return raw
         } catch (e: Throwable) {
@@ -176,15 +178,15 @@ internal object Socks5Wire {
     }
 
     private fun replyText(rep: Int): String = when (rep) {
-        1 -> "общая ошибка сервера"
-        2 -> "соединение отклонено"
-        3 -> "сеть не работает"
-        4 -> "хост не отвечает"
-        5 -> "соединение отклонено"
-        6 -> "истекло время ожидания"
-        7 -> "команда не поддерживается"
-        8 -> "тип адреса не поддерживается"
-        else -> "ошибка CONNECT ($rep)"
+        1 -> UiText.get(R.string.ui_obschaya_oshibka_servera)
+        2 -> UiText.get(R.string.ui_soedinenie_otkloneno)
+        3 -> UiText.get(R.string.ui_set_ne_rabotaet)
+        4 -> UiText.get(R.string.ui_host_ne_otvechaet)
+        5 -> UiText.get(R.string.ui_soedinenie_otkloneno)
+        6 -> UiText.get(R.string.ui_isteklo_vremya_ozhidaniya)
+        7 -> UiText.get(R.string.ui_komanda_ne_podderzhivaetsya)
+        8 -> UiText.get(R.string.ui_tip_adresa_ne_podderzhivaetsya)
+        else -> UiText.get(R.string.ui_oshibka_connect, rep)
     }
 
     private fun readExact(input: InputStream, count: Int): ByteArray {
@@ -192,7 +194,7 @@ internal object Socks5Wire {
         var off = 0
         while (off < count) {
             val n = input.read(buf, off, count - off)
-            if (n <= 0) throw IOException("SOCKS5: соединение закрыто")
+            if (n <= 0) throw IOException(UiText.get(R.string.ui_socks5_soedinenie_zakryto))
             off += n
         }
         return buf
@@ -210,7 +212,7 @@ internal object Socks5Wire {
             }
             out.write(b)
         }
-        throw IOException("HTTP: слишком длинная строка")
+        throw IOException(UiText.get(R.string.ui_http_slishkom_dlinnaya_stroka))
     }
 
     private fun readLimited(input: InputStream, limit: Int, deadline: Long): ByteArray {

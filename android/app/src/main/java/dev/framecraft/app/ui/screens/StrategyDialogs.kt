@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.ui.components.tactileClick
 
@@ -68,12 +70,12 @@ fun StrategyCreateDialog(
 
     fun candidate(): BaseStrategy? {
         if (!validation.ok) {
-            error = validation.errors.firstOrNull() ?: "Проверьте аргументы"
+            error = validation.errors.firstOrNull() ?: UiText.get(R.string.ui_proverte_argumenty)
             return null
         }
-        val resolvedName = name.trim().ifBlank { id.trim() }.ifBlank { "Своя стратегия" }
+        val resolvedName = name.trim().ifBlank { id.trim() }.ifBlank { UiText.get(R.string.ui_svoya_strategiya) }
         val resolvedId = id.trim().ifBlank {
-            resolvedName.lowercase().replace(Regex("[^a-z0-9а-яё]+"), "-").trim('-')
+            resolvedName.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-')
         }.ifBlank { "custom" }
         return BaseStrategy(
             id = resolvedId,
@@ -90,9 +92,9 @@ fun StrategyCreateDialog(
 
     fun candidateForTest(): BaseStrategy? {
         if (argTokens.isEmpty()) return null
-        val resolvedName = name.trim().ifBlank { id.trim() }.ifBlank { "Своя стратегия" }
+        val resolvedName = name.trim().ifBlank { id.trim() }.ifBlank { UiText.get(R.string.ui_svoya_strategiya) }
         val resolvedId = id.trim().ifBlank {
-            resolvedName.lowercase().replace(Regex("[^a-z0-9а-яё]+"), "-").trim('-')
+            resolvedName.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-')
         }.ifBlank { "custom-test" }
         return BaseStrategy(
             id = resolvedId,
@@ -118,26 +120,26 @@ fun StrategyCreateDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Создать стратегию") },
+        title = { Text(UiText.get(R.string.ui_sozdat_strategiyu)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    ProtocolChip("Конструктор", mode == "constructor", modifier = Modifier.weight(1f)) { mode = "constructor" }
+                    ProtocolChip(UiText.get(R.string.ui_konstruktor), mode == "constructor", modifier = Modifier.weight(1f)) { mode = "constructor" }
                     ProtocolChip("TOML", mode == "paste", modifier = Modifier.weight(1f)) { mode = "paste" }
                 }
                 if (mode == "constructor") {
                     Text(
-                        "Сохранено: $existingCount/${BaseStrategies.MAX_USER_STRATEGIES}",
+                        UiText.get(R.string.ui_sohraneno, existingCount, BaseStrategies.MAX_USER_STRATEGIES),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedTextField(id, { id = it }, label = { Text("id") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(name, { name = it }, label = { Text("Название") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(description, { description = it }, label = { Text("Описание") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(tags, { tags = it }, label = { Text("Теги через запятую") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(name, { name = it }, label = { Text(UiText.get(R.string.ui_nazvanie)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(description, { description = it }, label = { Text(UiText.get(R.string.ui_opisanie)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(tags, { tags = it }, label = { Text(UiText.get(R.string.ui_tegi_cherez_zapyatuyu)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf("tls", "quic", "any").forEach { p ->
                             ProtocolChip(p, protocol == p, modifier = Modifier.weight(1f)) { protocol = p }
@@ -147,7 +149,7 @@ fun StrategyCreateDialog(
                     OutlinedTextField(
                         args,
                         { args = it; error = "" },
-                        label = { Text("Аргументы") },
+                        label = { Text(UiText.get(R.string.ui_argumenty)) },
                         placeholder = { Text("-s1+s -d3+s --autottl 2:3-12") },
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 4,
@@ -157,10 +159,10 @@ fun StrategyCreateDialog(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(onClick = { showTemplates = !showTemplates }, modifier = Modifier.weight(1f)) {
-                            Text("Шаблоны")
+                            Text(UiText.get(R.string.ui_shablony))
                         }
                         OutlinedButton(onClick = { showHelp = !showHelp }, modifier = Modifier.weight(1f)) {
-                            Text("Справка")
+                            Text(UiText.get(R.string.ui_spravka))
                         }
                     }
                     if (showTemplates) {
@@ -185,11 +187,11 @@ fun StrategyCreateDialog(
                     }
                     if (showHelp) {
                         Text(
-                            "Split/Disorder: -s -d -o -q -r (якоря +h +sd +sl +nm +se +he)\n" +
-                                "Имитация: -f -t -Q -O -l -n --chameleon --autottl --disorder-ttl\n" +
-                                "Разделение хоста: --hostfakesplit midsld,disorder; HTTP: -M --methodeol\n" +
-                                "Окно/16KB: -W --wssize --anti-16kb -Y --rcvbuf --mss; --circular\n" +
-                                "Параметры: -K -H -V -A -L -T -N --new",
+                            UiText.get(R.string.ui_split_disorder_s_d_o_q_r_yakorya_h_sd_sl_nm_se_h) +
+                                UiText.get(R.string.ui_imitatsiya_f_t_q_o_l_n_chameleon_autottl_disorde) +
+                                UiText.get(R.string.ui_razdelenie_hosta_hostfakesplit_midsld_disorder_h) +
+                                UiText.get(R.string.ui_okno_16kb_w_wssize_anti_16kb_y_rcvbuf_mss_circul) +
+                                UiText.get(R.string.ui_parametry_k_h_v_a_l_t_n_new),
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -218,12 +220,12 @@ fun StrategyCreateDialog(
                         OutlinedTextField(
                             weight,
                             { weight = it.filter { c -> c.isDigit() || c == '-' } },
-                            label = { Text("Вес") },
+                            label = { Text(UiText.get(R.string.ui_ves)) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
                         Checkbox(checked = enabled, onCheckedChange = { enabled = it })
-                        Text("Вкл", style = MaterialTheme.typography.bodySmall)
+                        Text(UiText.get(R.string.ui_vkl_574f7b), style = MaterialTheme.typography.bodySmall)
                     }
                     BaseStrategyTestControl(
                         vm = vm,
@@ -239,7 +241,7 @@ fun StrategyCreateDialog(
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         maxLines = 8,
                     )
-                    OutlinedButton(onClick = onPickFile, modifier = Modifier.fillMaxWidth()) { Text("Выбрать файл") }
+                    OutlinedButton(onClick = onPickFile, modifier = Modifier.fillMaxWidth()) { Text(UiText.get(R.string.ui_vybrat_fayl)) }
                 }
                 if (error.isNotBlank()) {
                     Text(error, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
@@ -251,20 +253,20 @@ fun StrategyCreateDialog(
                 val text = if (mode == "paste") {
                     val entries = BaseToml.parse(tomlText)["strategy"] as? List<*>
                     if (entries.isNullOrEmpty()) {
-                        error = "В тексте нет [[strategy]] с id"
+                        error = UiText.get(R.string.ui_v_tekste_net_strategy_s_id)
                         null
                     } else tomlText
                 } else {
                     if (!validation.ok) {
-                        error = validation.errors.firstOrNull() ?: "Проверьте аргументы"
+                        error = validation.errors.firstOrNull() ?: UiText.get(R.string.ui_proverte_argumenty)
                         null
                     } else candidate()?.let { BaseStrategies.formatToml(it) }
                 }
                 if (text != null) {
-                    if (save(text)) onDismiss() else error = "Не удалось сохранить стратегию"
+                    if (save(text)) onDismiss() else error = UiText.get(R.string.ui_ne_udalos_sohranit_strategiyu)
                 }
-            }) { Text("Сохранить") }
+            }) { Text(UiText.get(R.string.ui_sohranit)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }

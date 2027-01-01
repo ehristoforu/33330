@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,7 +45,7 @@ fun rememberStrategyImportAction(ctx: Context, onResult: (String, Int) -> Unit):
                 runCatching { ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
             }
             if (text.isNullOrBlank()) {
-                onResult("Файл не прочитан", 0)
+                onResult(UiText.get(R.string.ui_fayl_ne_prochitan), 0)
                 return@launch
             }
             val n = withContext(Dispatchers.IO) {
@@ -56,7 +58,7 @@ fun rememberStrategyImportAction(ctx: Context, onResult: (String, Int) -> Unit):
                     }
                 }.getOrDefault(0)
             }
-            onResult(if (n > 0) "Импортировано: $n" else "Неверный формат TOML/JSON", n)
+            onResult(if (n > 0) UiText.get(R.string.ui_importirovano, n) else UiText.get(R.string.ui_nevernyy_format_toml_json), n)
         }
     }
     return { launcher.launch(arrayOf("text/*", "application/toml", "application/octet-stream")) }
@@ -79,13 +81,13 @@ fun BaseTabTestCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppSecondaryButton(
-                text = "Тест сети",
+                text = UiText.get(R.string.ui_proverka_seti),
                 onClick = onTest,
                 enabled = !engineBusy,
                 modifier = Modifier.weight(1f),
             )
             AppSecondaryButton(
-                text = "Импорт TOML/JSON",
+                text = UiText.get(R.string.ui_import_toml_json),
                 onClick = onImport,
                 enabled = !engineBusy,
                 modifier = Modifier.weight(1f),
@@ -99,7 +101,7 @@ fun BaseTabTestCard(
         )
         if (lastResult != null) {
             Text(
-                "Последний тест: ${lastResult.passed}/${lastResult.total} (${lastResult.percent}%) · ${lastResult.avgMs} мс",
+                UiText.get(R.string.ui_poslednyaya_proverka_ms, lastResult.passed, lastResult.total, lastResult.percent, lastResult.avgMs),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -159,7 +161,7 @@ fun BaseDiagnosticsOverlay(report: String, onDismiss: () -> Unit) {
     if (report.isBlank()) return
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Диагностика Base") },
+        title = { Text(UiText.get(R.string.ui_diagnostika_base)) },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Text(
@@ -169,6 +171,6 @@ fun BaseDiagnosticsOverlay(report: String, onDismiss: () -> Unit) {
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) } },
     )
 }

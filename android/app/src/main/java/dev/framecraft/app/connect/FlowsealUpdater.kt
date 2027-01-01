@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 data class FlowsealList(
     val domains: List<String>,
@@ -48,7 +50,7 @@ object FlowsealUpdater {
         return runCatching {
             val text = fetch(FlowsealList.SOURCE_URL)
             val parsed = FlowsealList.parse(text)
-            require(parsed.domains.isNotEmpty()) { "список доменов пуст" }
+            require(parsed.domains.isNotEmpty()) { UiText.get(R.string.ui_spisok_domenov_pust) }
             parsed.copy(updatedAtMs = nowMs)
         }
     }

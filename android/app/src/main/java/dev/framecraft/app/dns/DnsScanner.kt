@@ -1,4 +1,6 @@
 package dev.framecraft.app.dns
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.carrier.NativeCarrierRegistry
@@ -28,10 +30,10 @@ object DnsScanner {
     fun start(context: Context, profile: Profile?, resolvers: List<String>) {
         val cleaned = resolvers.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         dev.framecraft.app.tunnel.CoreController.log(
-            "[scan] старт · ${profile?.protocol ?: "udp"} · резолверов ${cleaned.size}",
+            UiText.get(R.string.ui_scan_start_rezolverov, profile?.protocol ?: "udp", cleaned.size),
         )
         if (cleaned.isEmpty()) {
-            _state.value = DnsScanState(phase = "failed", error = "Добавьте хотя бы один резолвер", message = "Нет резолверов")
+            _state.value = DnsScanState(phase = "failed", error = UiText.get(R.string.ui_dobavte_hotya_by_odin_rezolver), message = UiText.get(R.string.ui_net_rezolverov))
             return
         }
         stop()
@@ -43,10 +45,10 @@ object DnsScanner {
         } else null
         val binary = engineKind?.let { NativeCarrierRegistry.executable(app, it) }
         if (profile != null && engineKind != null && binary != null) {
-            dev.framecraft.app.tunnel.CoreController.log("[scan] движок ${profile.protocol}")
+            dev.framecraft.app.tunnel.CoreController.log(UiText.get(R.string.ui_scan_dvizhok, profile.protocol))
             startEngineScan(app, profile, binary, engineKind.executable, cleaned)
         } else {
-            dev.framecraft.app.tunnel.CoreController.log("[scan] движок UDP")
+            dev.framecraft.app.tunnel.CoreController.log(UiText.get(R.string.ui_scan_dvizhok_udp))
             startUdpScan(cleaned)
         }
     }
@@ -61,7 +63,7 @@ object DnsScanner {
         }
         val current = _state.value
         if (current.running) {
-            _state.value = current.copy(running = false, phase = "cancelled", message = "Скан остановлен", finishedAtMs = System.currentTimeMillis())
+            _state.value = current.copy(running = false, phase = "cancelled", message = UiText.get(R.string.ui_skan_ostanovlen), finishedAtMs = System.currentTimeMillis())
         }
         synchronized(lock) {
             process = null
@@ -76,13 +78,13 @@ object DnsScanner {
             phase = "running",
             engine = profile.protocol,
             total = resolvers.size,
-            message = "Запуск проверки через ${profile.protocol}…",
+            message = UiText.get(R.string.ui_zapusk_proverki_cherez, profile.protocol),
             startedAtMs = started,
         )
         val thread = thread(name = "framecraft-dns-scan-engine", isDaemon = true, start = false) {
             val dir = File(context.noBackupFilesDir, "dns-scan/${System.currentTimeMillis()}")
             try {
-                if (!dir.mkdirs() && !dir.isDirectory) error("Не удалось создать каталог сканера")
+                if (!dir.mkdirs() && !dir.isDirectory) error(UiText.get(R.string.ui_ne_udalos_sozdat_katalog_skanera))
                 val config = NativeCarrierRegistry.buildScanConfig(profile, resolvers)
                 val configFile = File(dir, "scan.json")
                 configFile.writeText(config, Charsets.UTF_8)
@@ -106,22 +108,22 @@ object DnsScanner {
                 }
                 val exit = runCatching { proc.waitFor() }.getOrDefault(-1)
                 if (cancelled.get()) {
-                    finish("cancelled", "Скан остановлен")
+                    finish("cancelled", UiText.get(R.string.ui_skan_ostanovlen))
                     return@thread
                 }
                 val current = _state.value
                 if (current.phase == "completed" || exit == 0) {
-                    finish("completed", if (current.valid > 0) "Готово: ${current.valid} рабочих резолверов" else "Готово: рабочих резолверов не найдено")
+                    finish("completed", if (current.valid > 0) UiText.get(R.string.ui_gotovo_rabochih_rezolverov, current.valid) else UiText.get(R.string.ui_gotovo_rabochih_rezolverov_ne_naydeno))
                 } else {
-                    val reason = lastLine.take(220).ifBlank { "движок завершился с кодом $exit" }
-                    finish("failed", "Ошибка сканера: $reason", reason)
+                    val reason = lastLine.take(220).ifBlank { UiText.get(R.string.ui_dvizhok_zavershilsya_s_kodom, exit) }
+                    finish("failed", UiText.get(R.string.ui_oshibka_skanera, reason), reason)
                 }
             } catch (error: Throwable) {
                 if (cancelled.get()) {
-                    finish("cancelled", "Скан остановлен")
+                    finish("cancelled", UiText.get(R.string.ui_skan_ostanovlen))
                 } else {
                     val message = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
-                    finish("failed", "Ошибка сканера: $message", message)
+                    finish("failed", UiText.get(R.string.ui_oshibka_skanera, message), message)
                 }
             } finally {
                 runCatching { dir.deleteRecursively() }
@@ -145,12 +147,12 @@ object DnsScanner {
             phase = "running",
             engine = "udp",
             total = resolvers.size,
-            message = "DNS-проверка резолверов…",
+            message = UiText.get(R.string.ui_dns_proverka_rezolverov),
             startedAtMs = started,
         )
         val endpoints = resolvers.mapNotNull { resolverEndpoint(it) }
         if (endpoints.isEmpty()) {
-            _state.value = _state.value.copy(running = false, phase = "failed", error = "Некорректные адреса резолверов", message = "Нет валидных адресов")
+            _state.value = _state.value.copy(running = false, phase = "failed", error = UiText.get(R.string.ui_nekorrektnye_adresa_rezolverov), message = UiText.get(R.string.ui_net_validnyh_adresov))
             return
         }
         val thread = thread(name = "framecraft-dns-scan-udp", isDaemon = true, start = false) {
@@ -174,7 +176,7 @@ object DnsScanner {
                                 rejectedResolvers = rejectedList,
                                 valid = validList.size,
                                 rejected = rejectedList.size,
-                                message = "Проверено $completed из ${current.total}",
+                                message = UiText.get(R.string.ui_provereno_iz, completed, current.total),
                             )
                         }
                     }
@@ -183,10 +185,10 @@ object DnsScanner {
             threads.forEach { it.start() }
             threads.forEach { runCatching { it.join() } }
             if (cancelled.get()) {
-                finish("cancelled", "Скан остановлен")
+                finish("cancelled", UiText.get(R.string.ui_skan_ostanovlen))
             } else {
                 val current = _state.value
-                finish("completed", "Готово: ${current.validResolvers.size} из ${endpoints.size}")
+                finish("completed", UiText.get(R.string.ui_gotovo_iz, current.validResolvers.size, endpoints.size))
             }
         }
         synchronized(lock) { workThread = thread }
@@ -261,7 +263,7 @@ object DnsScanner {
         runCatching {
             val cur = _state.value
             dev.framecraft.app.tunnel.CoreController.log(
-                "[scan] $phase · рабочих ${cur.valid} · отклонено ${cur.rejected} · ${message.take(80)}" +
+                UiText.get(R.string.ui_scan_rabochih_otkloneno, phase, cur.valid, cur.rejected, message.take(80)) +
                     if (error.isNotBlank()) " · ${error.take(80)}" else "",
             )
         }

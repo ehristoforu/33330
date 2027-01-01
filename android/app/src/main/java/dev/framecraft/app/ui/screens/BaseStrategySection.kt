@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,14 +63,14 @@ fun BaseStrategySection(
         onDiagnostics = {
             val target = currentStrategy ?: if (customActive) BaseStrategies.custom(currentId.removePrefix("cmd:")) else null
             diagBusy = true
-            diagReport = "Проверка…"
+            diagReport = UiText.get(R.string.ui_proverka)
             scope.launch {
                 diagReport = try {
                     withContext(Dispatchers.IO) {
                         BaseDiagnostics.run(ctx, target, host, 3500)
                     }.text()
                 } catch (t: Throwable) {
-                    "Ошибка диагностики: ${t.message ?: t.javaClass.simpleName}"
+                    UiText.get(R.string.ui_oshibka_diagnostiki, t.message ?: t.javaClass.simpleName)
                 } finally {
                     diagBusy = false
                 }

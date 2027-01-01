@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,7 +45,7 @@ fun DnsAutoModeCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "Режим DNS",
+            UiText.get(R.string.ui_rezhim_dns),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
         )
@@ -51,8 +53,8 @@ fun DnsAutoModeCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ProtocolChip("Вручную", !auto, modifier = Modifier.weight(1f)) { onSelect(false) }
-            ProtocolChip("Авто", auto, modifier = Modifier.weight(1f)) { onSelect(true) }
+            ProtocolChip(UiText.get(R.string.ui_vruchnuyu), !auto, modifier = Modifier.weight(1f)) { onSelect(false) }
+            ProtocolChip(UiText.get(R.string.ui_avto), auto, modifier = Modifier.weight(1f)) { onSelect(true) }
         }
     }
 }
@@ -78,7 +80,7 @@ fun DnsAutoCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Авто-ключи",
+                UiText.get(R.string.ui_avto_klyuchi),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
@@ -91,16 +93,16 @@ fun DnsAutoCard(
         }
         Text(
             if (cache.keys.isEmpty()) {
-                "Ключи ещё не получены"
+                UiText.get(R.string.ui_klyuchi_esche_ne_polucheny)
             } else {
-                "${cache.keys.size} ключей · $age"
+                UiText.get(R.string.ui_klyuchey, cache.keys.size, age)
             },
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
         if (router.message.isNotBlank()) {
             val failed = router.phase == DnsRouter.Phase.FAILED
-            val text = if (failed && router.lastError.isNotBlank()) "Ошибка: ${router.lastError}" else router.message
+            val text = if (failed && router.lastError.isNotBlank()) UiText.get(R.string.ui_oshibka_523167, router.lastError) else router.message
             Text(
                 text,
                 style = MaterialTheme.typography.labelSmall,
@@ -108,13 +110,13 @@ fun DnsAutoCard(
             )
         }
         AppPrimaryButton(
-            text = if (cache.keys.isEmpty()) "Получить" else "Обновить",
+            text = if (cache.keys.isEmpty()) UiText.get(R.string.ui_poluchit) else UiText.get(R.string.ui_obnovit),
             onClick = {
                 busy = true
-                status = "Загрузка DNS-ключей…"
+                status = UiText.get(R.string.ui_zagruzka_dns_klyuchey)
                 vm.refreshAutoDns(ctx) { ok ->
                     busy = false
-                    status = if (ok) "" else "Не удалось получить ключи"
+                    status = if (ok) "" else UiText.get(R.string.ui_ne_udalos_poluchit_klyuchi)
                 }
             },
             enabled = !busy,
@@ -125,7 +127,7 @@ fun DnsAutoCard(
             Text(status, style = MaterialTheme.typography.labelSmall, color = colors.primary)
         }
         Text(
-            "Свои репозитории",
+            UiText.get(R.string.ui_svoi_repozitorii),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.fillMaxWidth(),
@@ -146,7 +148,7 @@ fun DnsAutoCard(
                 IconButton(onClick = {
                     vm.updateSettings { st -> st.copy(dnsAutoRepos = st.dnsAutoRepos.filterNot { it == repo }) }
                 }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Удалить репозиторий", tint = colors.onSurfaceVariant)
+                    Icon(Icons.Filled.Delete, contentDescription = UiText.get(R.string.ui_udalit_repozitoriy), tint = colors.onSurfaceVariant)
                 }
             }
         }
@@ -158,7 +160,7 @@ fun DnsAutoCard(
             OutlinedTextField(
                 value = repoInput,
                 onValueChange = { repoInput = it.trim() },
-                label = { Text("Ссылка на репозиторий ключей") },
+                label = { Text(UiText.get(R.string.ui_ssylka_na_repozitoriy_klyuchey)) },
                 placeholder = { Text("https://…") },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
@@ -169,25 +171,25 @@ fun DnsAutoCard(
                     if ((url.startsWith("http://") || url.startsWith("https://")) && url.length <= 512) {
                         vm.updateSettings { st -> st.copy(dnsAutoRepos = (st.dnsAutoRepos + url).distinct()) }
                         repoInput = ""
-                        status = "Репозиторий добавлен"
+                        status = UiText.get(R.string.ui_repozitoriy_dobavlen)
                     } else {
-                        status = "Нужна ссылка http:// или https://"
+                        status = UiText.get(R.string.ui_nuzhna_ssylka_http_ili_https)
                     }
                 },
                 enabled = repoInput.isNotBlank(),
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Добавить репозиторий", tint = colors.primary)
+                Icon(Icons.Filled.Add, contentDescription = UiText.get(R.string.ui_dobavit_repozitoriy), tint = colors.primary)
             }
         }
     }
 }
 
 private fun ageLabel(ms: Long): String {
-    if (ms <= 0) return "ещё не получали"
+    if (ms <= 0) return UiText.get(R.string.ui_esche_ne_poluchali)
     val sec = (System.currentTimeMillis() - ms) / 1000
     return when {
-        sec < 3600 -> "${sec / 60} мин назад"
-        sec < 86_400 -> "${sec / 3600} ч назад"
-        else -> "${sec / 86_400} дн назад"
+        sec < 3600 -> UiText.get(R.string.ui_min_nazad, sec / 60)
+        sec < 86_400 -> UiText.get(R.string.ui_ch_nazad, sec / 3600)
+        else -> UiText.get(R.string.ui_dn_nazad, sec / 86_400)
     }
 }

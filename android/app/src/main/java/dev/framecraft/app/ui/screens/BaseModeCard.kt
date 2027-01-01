@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -79,13 +81,13 @@ fun BaseModeCard(
         if (mode == key) return
         val opt = BaseModeCatalog.option(key)
         save { it.copy(baseMode = key) }
-        onStatus("Режим: ${opt.label}")
+        onStatus(UiText.get(R.string.ui_rezhim, opt.label))
     }
 
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Режим",
+                UiText.get(R.string.ui_rezhim_7bff28),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
@@ -147,9 +149,9 @@ fun BaseModeCard(
                 val profile = awgProfile
                 Text(
                     when {
-                        profile != null -> "Профиль: ${profile.label} · ${profile.endpoint}"
-                        warpReady -> "Ключ WARP готов · $warpAddress"
-                        else -> "Ключ WARP создаётся при подключении"
+                        profile != null -> UiText.get(R.string.ui_profil, profile.label, profile.endpoint)
+                        warpReady -> UiText.get(R.string.ui_klyuch_warp_gotov, warpAddress)
+                        else -> UiText.get(R.string.ui_klyuch_warp_sozdaetsya_pri_podklyuchenii)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (profile != null || warpReady) colors.primary else colors.onSurfaceVariant,
@@ -157,15 +159,15 @@ fun BaseModeCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 AppPrimaryButton(
-                    text = if (warpReady) "Обновить ключ WARP" else "Получить ключ WARP",
+                    text = if (warpReady) UiText.get(R.string.ui_obnovit_klyuch_warp) else UiText.get(R.string.ui_poluchit_klyuch_warp),
                     onClick = onEnrollWarp,
                     enabled = !running,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val scanLine = when {
-                    scannedCount > 0 && scannedBest.isNotBlank() -> "Лучшая точка: $scannedBest"
-                    settings.warpBackgroundScan -> "Фоновый подбор точек включён"
-                    else -> "Точки WARP: стандартные"
+                    scannedCount > 0 && scannedBest.isNotBlank() -> UiText.get(R.string.ui_luchshaya_tochka, scannedBest)
+                    settings.warpBackgroundScan -> UiText.get(R.string.ui_fonovyy_podbor_tochek_vklyuchen)
+                    else -> UiText.get(R.string.ui_tochki_warp_standartnye)
                 }
                 Text(
                     scanLine,
@@ -204,13 +206,13 @@ fun BaseModeCard(
                 val libOk = remember { runCatching { MasqueNativeEngine.ensureLoaded() }.getOrDefault(false) }
                 val ready = !masqueIdentity.isNullOrBlank()
                 Text(
-                    "MASQUE: ${if (libOk) "готов" else "не работает"} · профиль: ${if (ready) "готов" else "создаётся при подключении"}",
+                    UiText.get(R.string.ui_masque_profil, if (libOk) UiText.get(R.string.ui_gotov) else UiText.get(R.string.ui_ne_rabotaet), if (ready) UiText.get(R.string.ui_gotov) else UiText.get(R.string.ui_sozdaetsya_pri_podklyuchenii)),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (libOk) colors.primary else colors.error,
                     maxLines = 2,
                 )
                 AppPrimaryButton(
-                    text = if (ready) "Профиль готов" else "Подготовить профиль",
+                    text = if (ready) UiText.get(R.string.ui_profil_gotov) else UiText.get(R.string.ui_podgotovit_profil),
                     onClick = onPrepareMasque,
                     enabled = !running && libOk,
                     modifier = Modifier.fillMaxWidth(),
@@ -218,9 +220,9 @@ fun BaseModeCard(
             }
             BaseModeCatalog.HYBRID -> {
                 Text(
-                    "WARP в фоне · сервисы: ${if (settings.hybridWarpSplit) "вкл" else "выкл"} · " +
-                        "YouTube: ${if (settings.hybridYoutubeWarp) "вкл" else "выкл"} · " +
-                        "резерв: ${if (settings.hybridWarpFallback) "вкл" else "выкл"}",
+                    UiText.get(R.string.ui_warp_v_fone_servisy, if (settings.hybridWarpSplit) UiText.get(R.string.ui_vkl) else UiText.get(R.string.ui_vykl)) +
+                        "YouTube: ${if (settings.hybridYoutubeWarp) UiText.get(R.string.ui_vkl) else UiText.get(R.string.ui_vykl)} · " +
+                        UiText.get(R.string.ui_rezerv, if (settings.hybridWarpFallback) UiText.get(R.string.ui_vkl) else UiText.get(R.string.ui_vykl)),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 2,
@@ -229,7 +231,7 @@ fun BaseModeCard(
             BaseModeCatalog.AUTO -> {
                 val last = settings.modeAutoResult.takeIf { it.isNotBlank() }
                 Text(
-                    if (last != null) "Прошлый выбор: ${BaseModeCatalog.label(last)}" else "Режим выбирается по проверке каналов",
+                    if (last != null) UiText.get(R.string.ui_proshlyy_vybor, BaseModeCatalog.label(last)) else UiText.get(R.string.ui_rezhim_vybiraetsya_po_proverke_kanalov),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 2,
@@ -246,7 +248,7 @@ fun BaseModeCard(
                     )
                 }
                 AppPrimaryButton(
-                    text = "Проверить и выбрать",
+                    text = UiText.get(R.string.ui_proverit_i_vybrat),
                     onClick = onRunTest,
                     enabled = !running,
                     modifier = Modifier.fillMaxWidth(),
@@ -254,7 +256,7 @@ fun BaseModeCard(
             }
             BaseModeCatalog.BASE -> {
                 Text(
-                    "Движок Base: стратегии, DNS и автоподбор",
+                    UiText.get(R.string.ui_dvizhok_base_strategii_dns_i_avtopodbor),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 2,
@@ -263,7 +265,7 @@ fun BaseModeCard(
         }
 
         AppSecondaryButton(
-            text = if (expanded) "Свернуть настройки" else "Настройки",
+            text = if (expanded) UiText.get(R.string.ui_svernut_nastroyki) else UiText.get(R.string.ui_nastroyki),
             onClick = { expanded = !expanded },
             enabled = !running,
             modifier = Modifier.fillMaxWidth(),
@@ -288,7 +290,7 @@ fun BaseModeCard(
                     onClearAwg = {
                         ModeSecrets.clearAwgConfig(ctx)
                         awgProfile = null
-                        onStatus("AWG-профиль сброшен")
+                        onStatus(UiText.get(R.string.ui_awg_profil_sbroshen))
                     },
                 )
             }

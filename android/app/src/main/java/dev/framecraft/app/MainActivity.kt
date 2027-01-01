@@ -1,4 +1,5 @@
 package dev.framecraft.app
+import dev.framecraft.app.ui.UiText
 
 import android.Manifest
 import android.app.Activity
@@ -36,7 +37,7 @@ class MainActivity : ComponentActivity() {
         if (result.resultCode == Activity.RESULT_OK) {
             val wait = ConnectionCooldown.remainingSeconds()
             if (wait > 0) {
-                vm.notify("Подождите $wait с после отключения")
+                vm.notify(UiText.get(R.string.ui_podozhdite_s_posle_otklyucheniya, wait))
             } else {
                 ContextCompat.startForegroundService(
                     this,
@@ -44,7 +45,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
         } else {
-            vm.notify("Разрешение не выдано")
+            vm.notify(UiText.get(R.string.ui_razreshenie_ne_vydano))
         }
     }
 
@@ -121,7 +122,7 @@ class MainActivity : ComponentActivity() {
     private fun startSessionNow() {
         val wait = ConnectionCooldown.remainingSeconds()
         if (wait > 0) {
-            vm.notify("Подождите $wait с после отключения")
+            vm.notify(UiText.get(R.string.ui_podozhdite_s_posle_otklyucheniya, wait))
             return
         }
         val mode = vm.cfg.value.settings.netMode
@@ -140,7 +141,7 @@ class MainActivity : ComponentActivity() {
         }
         val p = vm.active()
         if (p == null) {
-            vm.notify("Нет профиля. Добавьте ссылку или создайте профиль.")
+            vm.notify(UiText.get(R.string.ui_net_profilya_dobavte_ssylku_ili_sozdayte_profil))
             return
         }
         if (p.carrier == "tor") {
@@ -156,12 +157,12 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (p.server.host.isBlank()) {
-            vm.notify("Укажите IP / домен сервера в профиле.")
+            vm.notify(UiText.get(R.string.ui_ukazhite_ip_domen_servera_v_profile))
             return
         }
         val missing = dev.framecraft.app.data.ProfileCompat.blockers(vm.effectiveProfile(p))
         if (missing.isNotEmpty()) {
-            vm.notify("Профиль: " + missing.joinToString(", "))
+            vm.notify(UiText.get(R.string.ui_profil_1cb503) + missing.joinToString(", "))
             return
         }
         val prep = VpnService.prepare(this)
@@ -182,7 +183,7 @@ class MainActivity : ComponentActivity() {
         }.isSuccess
         if (!sent) {
             CoreController.stop(preserveError = false)
-            vm.notify("Отключено")
+            vm.notify(UiText.get(R.string.ui_otklyucheno))
         }
     }
 }

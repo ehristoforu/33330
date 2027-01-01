@@ -1,4 +1,6 @@
 package dev.framecraft.app.carrier
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
@@ -11,7 +13,7 @@ class TurnAccountHelper private constructor(
 ) : AutoCloseable {
     fun isAlive(): Boolean = process.isAlive
 
-    fun lostReason(): String? = if (process.isAlive) null else "Помощник TURN завершился"
+    fun lostReason(): String? = if (process.isAlive) null else UiText.get(R.string.ui_pomoschnik_turn_zavershilsya)
 
     fun applyEnvironment(env: MutableMap<String, String>) {
         env["RAWLINE_TURN_ACCOUNT_URL"] = url
@@ -41,8 +43,8 @@ class TurnAccountHelper private constructor(
             timeoutMs: Long = 30_000L,
             onLog: (String) -> Unit = {},
         ): Result<TurnAccountHelper> = runCatching {
-            require(binary.isFile && binary.canExecute()) { "Помощник TURN libqwdtt.so не найден" }
-            require(configFile.isFile) { "Не найден конфиг для помощника TURN" }
+            require(binary.isFile && binary.canExecute()) { UiText.get(R.string.ui_pomoschnik_turn_libqwdtt_so_ne_nayden) }
+            require(configFile.isFile) { UiText.get(R.string.ui_ne_nayden_konfig_dlya_pomoschnika_turn) }
             val builder = ProcessBuilder(binary.absolutePath, "-turn-account-config", configFile.absolutePath)
                 .directory(binary.parentFile)
                 .redirectErrorStream(true)
@@ -66,8 +68,8 @@ class TurnAccountHelper private constructor(
                     }
                 }
                 if (outcome.isEmpty()) {
-                    val reason = lastLine.ifBlank { "Помощник TURN завершился" }
-                    outcome.offer(Result.failure<Pair<String, String>>(IllegalStateException("Аккаунт VK не выдал TURN: $reason")))
+                    val reason = lastLine.ifBlank { UiText.get(R.string.ui_pomoschnik_turn_zavershilsya) }
+                    outcome.offer(Result.failure<Pair<String, String>>(IllegalStateException(UiText.get(R.string.ui_akkaunt_vk_ne_vydal_turn, reason))))
                 }
             }, "framecraft-turn-account").apply {
                 isDaemon = true
@@ -76,7 +78,7 @@ class TurnAccountHelper private constructor(
             val found = try {
                 outcome.poll(timeoutMs.coerceAtLeast(1L), TimeUnit.MILLISECONDS)
                     ?.getOrThrow()
-                    ?: error("Аккаунт VK не выдал TURN вовремя")
+                    ?: error(UiText.get(R.string.ui_akkaunt_vk_ne_vydal_turn_vovremya))
             } catch (error: Throwable) {
                 runCatching { process.destroyForcibly() }
                 throw error

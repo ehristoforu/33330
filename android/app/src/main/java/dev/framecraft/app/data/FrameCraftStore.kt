@@ -1,4 +1,6 @@
 package dev.framecraft.app.data
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import org.json.JSONObject
@@ -65,7 +67,7 @@ class FrameCraftStore(context: Context) {
         cfg.copy(
             profiles = cfg.profiles.filterNot { it.id in ids },
             activeId = if (cfg.activeId in ids) cfg.profiles.firstOrNull { it.id !in ids }?.id.orEmpty() else cfg.activeId,
-            bridgeSets = cfg.bridgeSets.filterNot { it.source != "profile" && it.name.trim().ifBlank { "Мои мосты" } == group },
+            bridgeSets = cfg.bridgeSets.filterNot { it.source != "profile" && it.name.trim().ifBlank { UiText.get(R.string.ui_moi_mosty) } == group },
         )
     }
 
@@ -79,7 +81,7 @@ class FrameCraftStore(context: Context) {
                     else p.copy(torBridgeGroup = name, name = p.name.replaceFirst("$old · ", "$name · "))
                 },
                 bridgeSets = cfg.bridgeSets.map { s ->
-                    if (s.source != "profile" && s.name.trim().ifBlank { "Мои мосты" } == old) s.copy(name = name) else s
+                    if (s.source != "profile" && s.name.trim().ifBlank { UiText.get(R.string.ui_moi_mosty) } == old) s.copy(name = name) else s
                 },
             )
         }

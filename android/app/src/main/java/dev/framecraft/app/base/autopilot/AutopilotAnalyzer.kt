@@ -1,4 +1,6 @@
 package dev.framecraft.app.base.autopilot
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -153,31 +155,31 @@ object AutopilotAnalyzer {
     }
 
     fun blockLabel(tag: String): String = when (tag) {
-        "clean" -> "чистая сеть"
-        "sni_rst" -> "сброс соединения"
-        "zero_eof" -> "пустой ответ"
-        "sni_blackhole" -> "чёрная дыра"
-        "tls_alert" -> "TLS-ошибка"
-        "http_redirect" -> "переадресация"
-        "16kb_shaper" -> "срез 16 КБ"
-        "hard_block" -> "жёсткое ограничение"
-        "offline" -> "нет сети"
+        "clean" -> UiText.get(R.string.ui_chistaya_set_48a4df)
+        "sni_rst" -> UiText.get(R.string.ui_sbros_soedineniya)
+        "zero_eof" -> UiText.get(R.string.ui_pustoy_otvet)
+        "sni_blackhole" -> UiText.get(R.string.ui_chernaya_dyra)
+        "tls_alert" -> UiText.get(R.string.ui_tls_oshibka)
+        "http_redirect" -> UiText.get(R.string.ui_pereadresatsiya)
+        "16kb_shaper" -> UiText.get(R.string.ui_srez_16_kb)
+        "hard_block" -> UiText.get(R.string.ui_zhestkiy_limit)
+        "offline" -> UiText.get(R.string.ui_net_seti_4e3fe8)
         else -> tag
     }
 
     fun profileLabel(raw: String): String = raw.split("|").mapNotNull { token ->
         when {
             token.isBlank() || token == "clean" -> null
-            token == "pq_ok" -> "видео OK"
+            token == "pq_ok" -> UiText.get(R.string.ui_video_ok)
             token.startsWith("ttl") -> "TTL ${token.removePrefix("ttl")}"
             token == "wifi" -> "Wi-Fi"
-            token == "mobile" -> "мобильная"
+            token == "mobile" -> UiText.get(R.string.ui_mobilnaya_2bdff1)
             token == "ethernet" -> "Ethernet"
-            token == "clean_split" -> "чистый разрез"
+            token == "clean_split" -> UiText.get(R.string.ui_chistyy_razrez)
             token == "disorder" -> "disorder"
-            token == "chameleon" -> "клон ClientHello"
-            token == "disoob" -> "срочный байт"
-            token == "fallback" -> "резерв"
+            token == "chameleon" -> UiText.get(R.string.ui_klon_clienthello)
+            token == "disoob" -> UiText.get(R.string.ui_srochnyy_bayt)
+            token == "fallback" -> UiText.get(R.string.ui_rezerv_2215bd)
             token.startsWith("op_") -> StrategyOperatorCatalog.profile(token.removePrefix("op_"))?.label
                 ?: token.removePrefix("op_")
             else -> blockLabel(token)
@@ -191,26 +193,26 @@ object AutopilotAnalyzer {
         } else {
             add(
                 when (profile.networkKind) {
-                    "mobile" -> "мобильная"
+                    "mobile" -> UiText.get(R.string.ui_mobilnaya_2bdff1)
                     "wifi" -> "Wi-Fi"
                     "ethernet" -> "Ethernet"
-                    else -> "сеть"
+                    else -> UiText.get(R.string.ui_set_1fd530)
                 },
             )
         }
-        if (profile.shaper16kbDetected) add("16 КБ")
+        if (profile.shaper16kbDetected) add(UiText.get(R.string.ui_16_kb))
         if (profile.blockKind != TspuBlockKind.NONE) add(blockLabel(profile.blockKind.tag))
     }.joinToString(" · ")
 
     fun errorLabel(kind: String): String = when {
-        kind == "timeout" -> "таймаут"
-        kind == "reset" -> "сброс соединения"
-        kind == "tls" -> "TLS-ошибка"
-        kind == "eof" || kind == "empty_body" -> "пустой ответ"
-        kind == "short_body" -> "ответ меньше 24 КБ"
-        kind == "timeout_body_16kb" -> "срез после 16 КБ"
-        kind == "connect" -> "нет соединения"
-        kind == "dns" -> "DNS не ответил"
+        kind == "timeout" -> UiText.get(R.string.ui_taymaut)
+        kind == "reset" -> UiText.get(R.string.ui_sbros_soedineniya)
+        kind == "tls" -> UiText.get(R.string.ui_tls_oshibka)
+        kind == "eof" || kind == "empty_body" -> UiText.get(R.string.ui_pustoy_otvet)
+        kind == "short_body" -> UiText.get(R.string.ui_otvet_menshe_24_kb)
+        kind == "timeout_body_16kb" -> UiText.get(R.string.ui_srez_posle_16_kb)
+        kind == "connect" -> UiText.get(R.string.ui_net_soedineniya)
+        kind == "dns" -> UiText.get(R.string.ui_dns_ne_otvetil)
         kind.startsWith("http_") -> "HTTP ${kind.removePrefix("http_")}"
         kind.isBlank() -> "OK"
         else -> kind

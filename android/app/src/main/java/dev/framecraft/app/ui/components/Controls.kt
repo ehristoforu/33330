@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.components
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
@@ -244,8 +246,8 @@ fun QrCodeDialog(
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onCopy) { Text("Копировать") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onCopy) { Text(UiText.get(R.string.ui_kopirovat)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) } },
     )
 }
 

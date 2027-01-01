@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,12 +46,12 @@ internal fun MozillaAccountsDialog(
     var removeTarget by remember { mutableStateOf<MozillaAccount?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Аккаунты Guardian", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_akkaunty_guardian), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (accounts.isEmpty()) {
                     Text(
-                        "Аккаунтов пока нет. Добавьте аккаунт Guardian, чтобы получать ProxyPass и следить за квотой.",
+                        UiText.get(R.string.ui_akkauntov_poka_net_dobavte_akkaunt_guardian_dlya),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -79,22 +81,22 @@ internal fun MozillaAccountsDialog(
                     }
                 }
                 AppPrimaryButton(
-                    text = "Добавить аккаунт",
+                    text = UiText.get(R.string.ui_dobavit_akkaunt),
                     onClick = onAdd,
                     enabled = enabled,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) } },
     )
     removeTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { removeTarget = null },
-            title = { Text("Удалить аккаунт?", fontWeight = FontWeight.Medium) },
+            title = { Text(UiText.get(R.string.ui_udalit_akkaunt), fontWeight = FontWeight.Medium) },
             text = {
                 Text(
-                    "Аккаунт ${target.displayName} и его токены будут удалены с устройства.",
+                    UiText.get(R.string.ui_akkaunt_i_ego_tokeny_budut_udaleny_s_ustroystva, target.displayName),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -102,10 +104,10 @@ internal fun MozillaAccountsDialog(
                 TextButton(onClick = {
                     removeTarget = null
                     onRemove(target.id)
-                }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+                }) { Text(UiText.get(R.string.ui_udalit), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { removeTarget = null }) { Text("Отмена") }
+                TextButton(onClick = { removeTarget = null }) { Text(UiText.get(R.string.ui_otmena)) }
             },
         )
     }
@@ -144,7 +146,7 @@ private fun AccountRow(
                 }
                 val status = statusLabel(account)
                 Text(
-                    if (account.retryAt.isNotBlank()) "$status · до ${account.retryAt.take(10)}" else status,
+                    if (account.retryAt.isNotBlank()) UiText.get(R.string.ui_do_3f2a7f, status, account.retryAt.take(10)) else status,
                     style = MaterialTheme.typography.labelSmall,
                     color = if (account.status == "ready") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -161,12 +163,12 @@ private fun AccountRow(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ProtocolChip("Активен", active, enabled = enabled && !active) { onActivate() }
-            ProtocolChip(if (account.enabled) "Вкл" else "Выкл", account.enabled, enabled = enabled) { onToggle() }
+            ProtocolChip(UiText.get(R.string.ui_aktiven_318150), active, enabled = enabled && !active) { onActivate() }
+            ProtocolChip(if (account.enabled) UiText.get(R.string.ui_vkl_574f7b) else UiText.get(R.string.ui_vykl_d04c64), account.enabled, enabled = enabled) { onToggle() }
             ProtocolChip("↑", false, enabled = enabled && canMoveUp) { onMoveUp() }
             ProtocolChip("↓", false, enabled = enabled && canMoveDown) { onMoveDown() }
-            ProtocolChip("Квота", false, enabled = enabled) { onRefreshQuota() }
-            ProtocolChip("Удалить", false, enabled = enabled, isError = true) { onRemove() }
+            ProtocolChip(UiText.get(R.string.ui_kvota), false, enabled = enabled) { onRefreshQuota() }
+            ProtocolChip(UiText.get(R.string.ui_udalit), false, enabled = enabled, isError = true) { onRemove() }
         }
     }
 }
@@ -181,22 +183,22 @@ private fun moveAccount(accounts: List<MozillaAccount>, index: Int, delta: Int):
 }
 
 private fun statusLabel(account: MozillaAccount): String = when (account.status) {
-    "ready" -> "Готов"
-    "reserved" -> "Резерв по квоте"
-    "reauth_required" -> "Нужен повторный вход"
-    "unavailable" -> "Недоступен"
-    "" -> "Неизвестно"
+    "ready" -> UiText.get(R.string.ui_gotov_a4377d)
+    "reserved" -> UiText.get(R.string.ui_rezerv_po_kvote)
+    "reauth_required" -> UiText.get(R.string.ui_nuzhen_povtornyy_vhod)
+    "unavailable" -> UiText.get(R.string.ui_nedostupen)
+    "" -> UiText.get(R.string.ui_neizvestno)
     else -> account.status
 }
 
 private fun quotaLabel(usage: MozillaUsage?): String {
-    if (usage == null) return "Квота: нет данных"
-    if (usage.unlimited) return "Квота: без лимита"
-    val used = String.format(Locale.ROOT, "%.2f ГБ", usage.usedBytes / GIB)
-    val limit = String.format(Locale.ROOT, "%.2f ГБ", usage.limitBytes / GIB)
+    if (usage == null) return UiText.get(R.string.ui_kvota_net_dannyh)
+    if (usage.unlimited) return UiText.get(R.string.ui_kvota_bez_limita)
+    val used = String.format(Locale.ROOT, UiText.get(R.string.ui_2f_gb), usage.usedBytes / GIB)
+    val limit = String.format(Locale.ROOT, UiText.get(R.string.ui_2f_gb), usage.limitBytes / GIB)
     val percent = String.format(Locale.ROOT, "%.0f%%", usage.usedPercent)
-    val reset = usage.resetAt.takeIf { it.isNotBlank() }?.let { " · сброс ${it.take(10)}" }.orEmpty()
-    return "Квота: $used из $limit ($percent)$reset"
+    val reset = usage.resetAt.takeIf { it.isNotBlank() }?.let { UiText.get(R.string.ui_sbros, it.take(10)) }.orEmpty()
+    return UiText.get(R.string.ui_kvota_iz, used, limit, percent, reset)
 }
 
 internal const val GIB = 1073741824.0

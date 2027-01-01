@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.AppSettings
@@ -19,7 +21,7 @@ object WarpBackgroundScan {
                 if (!current.warpBackgroundScan) return@thread
                 val identity = ModeSecrets.loadWarpIdentity(app)?.takeIf { it.isValid() } ?: return@thread
                 WarpScanner.scan(app, identity).exceptionOrNull()?.let { error ->
-                    CoreController.log("[warp] фоновый скан: ${error.message ?: "ошибка"}")
+                    CoreController.log(UiText.get(R.string.ui_warp_fonovyy_skan, error.message ?: UiText.get(R.string.ui_oshibka_de6012)))
                 }
             } finally {
                 running.set(false)

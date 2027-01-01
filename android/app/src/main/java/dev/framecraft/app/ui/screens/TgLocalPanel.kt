@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -67,9 +69,9 @@ fun TgLocalPanel(vm: AppViewModel) {
     val secret = s.tgProxySecret
     val link = if (TgProxySecret.valid(secret)) TgProxyLinks.link(displayPort, secret, TgProxy.effectiveTls(s)) else ""
     val statusMessage = statusLine.ifBlank {
-        if (status.error.isNotBlank()) "Ошибка: ${status.error}" else status.message
+        if (status.error.isNotBlank()) UiText.get(R.string.ui_oshibka_523167, status.error) else status.message
     }
-    val statusIsError = statusMessage.contains("Ошибка", true) || statusMessage.contains("не работает", true)
+    val statusIsError = statusMessage.contains(UiText.get(R.string.ui_oshibka), true) || statusMessage.contains(UiText.get(R.string.ui_ne_rabotaet), true)
 
     LaunchedEffect(Unit) {
         val current = vm.cfg.value.settings
@@ -111,20 +113,20 @@ fun TgLocalPanel(vm: AppViewModel) {
         }
         val effective = current.copy(tgProxySecret = sec)
         haptics.tick()
-        statusLine = if (restart) "Перезапуск…" else "Запуск…"
+        statusLine = if (restart) UiText.get(R.string.ui_perezapusk_139ec3) else UiText.get(R.string.ui_zapusk)
         scope.launch {
-            CoreController.log("[tg] локальный: " + (if (restart) "перезапуск" else "запуск") + " · порт ${effective.tgProxyPort}")
+            CoreController.log(UiText.get(R.string.ui_tg_lokalnyy) + (if (restart) UiText.get(R.string.ui_perezapusk_d182a3) else UiText.get(R.string.ui_zapusk_2607e7)) + UiText.get(R.string.ui_port_90fd1d, effective.tgProxyPort))
             val rc = withContext(Dispatchers.IO) {
                 if (restart) TgProxy.restart(ctx, effective, sec) else TgProxy.start(ctx, effective, sec)
             }
             if (rc == 0) {
                 runCatching { TgProxyService.start(ctx) }
-                CoreController.log("[tg] локальный: запущен · 127.0.0.1:${TgProxy.activePort}")
-                statusLine = (if (restart) "Перезапущен" else "Запущен") + " · 127.0.0.1:${TgProxy.activePort}"
+                CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_zapuschen_127_0_0_1, TgProxy.activePort))
+                statusLine = (if (restart) UiText.get(R.string.ui_perezapuschen) else UiText.get(R.string.ui_zapuschen)) + " · 127.0.0.1:${TgProxy.activePort}"
             } else {
-                val err = TgProxy.status.value.error.ifBlank { "код $rc" }
-                CoreController.log("[tg] локальный: ошибка запуска: $err")
-                statusLine = "Ошибка запуска: $err"
+                val err = TgProxy.status.value.error.ifBlank { UiText.get(R.string.ui_kod, rc) }
+                CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_oshibka_zapuska, err))
+                statusLine = UiText.get(R.string.ui_oshibka_zapuska, err)
             }
         }
     }
@@ -135,20 +137,20 @@ fun TgLocalPanel(vm: AppViewModel) {
             vm.updateSettings { it.copy(tgProxySecret = value) }
         }
         haptics.tick()
-        CoreController.log("[tg] локальный: секрет обновлён")
+        CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_sekret_obnovlen))
         if (!current.tgProxyEnabled) {
-            statusLine = "Секрет обновлён"
+            statusLine = UiText.get(R.string.ui_sekret_obnovlen)
             return
         }
-        statusLine = "Применение нового секрета…"
+        statusLine = UiText.get(R.string.ui_primenenie_novogo_sekreta)
         scope.launch {
             val effective = current.copy(tgProxySecret = next)
             val rc = withContext(Dispatchers.IO) { TgProxy.restart(ctx, effective, next) }
             if (rc == 0) {
                 runCatching { TgProxyService.sync(ctx) }
-                statusLine = "Секрет обновлён · ${TgProxy.activePort}"
+                statusLine = UiText.get(R.string.ui_sekret_obnovlen_e8e90a, TgProxy.activePort)
             } else {
-                statusLine = "Ошибка применения: ${TgProxy.status.value.error.ifBlank { "код $rc" }}"
+                statusLine = UiText.get(R.string.ui_oshibka_primeneniya, TgProxy.status.value.error.ifBlank { UiText.get(R.string.ui_kod, rc) })
             }
         }
     }
@@ -156,12 +158,12 @@ fun TgLocalPanel(vm: AppViewModel) {
     fun stopProxy() {
         applyJob?.cancel()
         haptics.tick()
-        statusLine = "Остановка…"
+        statusLine = UiText.get(R.string.ui_ostanovka)
         scope.launch {
             val rc = withContext(Dispatchers.IO) { TgProxy.stop() }
             runCatching { TgProxyService.stop(ctx) }
-            CoreController.log("[tg] локальный: остановлен")
-            statusLine = if (rc == 0 || rc == -1) "Остановлен" else "Остановлен (код $rc)"
+            CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_ostanovlen))
+            statusLine = if (rc == 0 || rc == -1) UiText.get(R.string.ui_ostanovlen) else UiText.get(R.string.ui_ostanovlen_kod, rc)
         }
     }
 
@@ -177,16 +179,16 @@ fun TgLocalPanel(vm: AppViewModel) {
                 vm.updateSettings { it.copy(tgProxySecret = value) }
             }
             val effective = current.copy(tgProxySecret = sec)
-            statusLine = "Применение настроек…"
+            statusLine = UiText.get(R.string.ui_primenenie_nastroek)
             val rc = withContext(Dispatchers.IO) { TgProxy.restart(ctx, effective, sec) }
             if (rc == 0) {
                 runCatching { TgProxyService.sync(ctx) }
-                CoreController.log("[tg] локальный: настройки применены · 127.0.0.1:${TgProxy.activePort}")
-                statusLine = "Настройки применены · 127.0.0.1:${TgProxy.activePort}"
+                CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_nastroyki_primeneny_127_0_0_1, TgProxy.activePort))
+                statusLine = UiText.get(R.string.ui_nastroyki_primeneny_127_0_0_1, TgProxy.activePort)
             } else {
-                val err = TgProxy.status.value.error.ifBlank { "код $rc" }
-                CoreController.log("[tg] локальный: ошибка применения настроек: $err")
-                statusLine = "Ошибка применения: $err"
+                val err = TgProxy.status.value.error.ifBlank { UiText.get(R.string.ui_kod, rc) }
+                CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_oshibka_primeneniya_nastroek, err))
+                statusLine = UiText.get(R.string.ui_oshibka_primeneniya, err)
             }
         }
     }
@@ -195,15 +197,15 @@ fun TgLocalPanel(vm: AppViewModel) {
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Локальный Telegram-сервис", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text(UiText.get(R.string.ui_lokalnyy_telegram_servis), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text(
                         "$displayHost:$displayPort · " +
                             when {
-                                !s.tgProxyEnabled -> "выключен"
-                                status.starting -> "запуск…"
-                                running -> "работает в фоне"
-                                status.error.isNotBlank() -> "ошибка"
-                                else -> "остановлен"
+                                !s.tgProxyEnabled -> UiText.get(R.string.ui_vyklyuchen_345843)
+                                status.starting -> UiText.get(R.string.ui_zapusk_d7061b)
+                                running -> UiText.get(R.string.ui_rabotaet_v_fone)
+                                status.error.isNotBlank() -> UiText.get(R.string.ui_oshibka_de6012)
+                                else -> UiText.get(R.string.ui_ostanovlen_dea969)
                             },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -220,7 +222,7 @@ fun TgLocalPanel(vm: AppViewModel) {
             }
             if (!available) {
                 Text(
-                    "Движок не работает: ${MirrlyEngine.loadError.ifBlank { "библиотека не загружена" }}",
+                    UiText.get(R.string.ui_dvizhok_ne_rabotaet, MirrlyEngine.loadError.ifBlank { UiText.get(R.string.ui_biblioteka_ne_zagruzhena) }),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -234,7 +236,7 @@ fun TgLocalPanel(vm: AppViewModel) {
                 onCopy = {
                     copyToClipboard(ctx, "FrameCraft TG", link)
                     haptics.confirm()
-                    Toast.makeText(ctx, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, UiText.get(R.string.ui_ssylka_skopirovana), Toast.LENGTH_SHORT).show()
                 },
                 onRestart = {
                     applyJob?.cancel()
@@ -269,7 +271,7 @@ fun TgLocalPanel(vm: AppViewModel) {
             }
             if (status.restarts > 0) {
                 Text(
-                    "Перезапусков: ${status.restarts}",
+                    UiText.get(R.string.ui_perezapuskov, status.restarts),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -292,7 +294,7 @@ fun TgLocalPanel(vm: AppViewModel) {
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppSecondaryButton(
-                    text = "Настройки фона",
+                    text = UiText.get(R.string.ui_nastroyki_fona),
                     onClick = { TgProxyBackground.openAutostartSettings(ctx) },
                     modifier = Modifier.weight(1f),
                 )

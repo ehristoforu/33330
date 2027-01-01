@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,29 +41,29 @@ fun UptimeBadge(connectedSinceMs: Long, modifier: Modifier = Modifier) {
 }
 
 fun providerLabel(p: String): String = when (p) {
-    "vk" -> "VK (аккаунт)"
-    "vk-anon" -> "VK (хэши, legacy)"
-    "vk-teams" -> "VK Teams (гость)"
-    "ok" -> "OK (гость)"
-    "max" -> "MAX (аккаунт)"
-    "jitsi" -> "Jitsi (комната)"
-    "manual" -> "Свой TURN"
+    "vk" -> UiText.get(R.string.ui_vk_akkaunt)
+    "vk-anon" -> UiText.get(R.string.ui_vk_heshi_legacy)
+    "vk-teams" -> UiText.get(R.string.ui_vk_teams_gost)
+    "ok" -> UiText.get(R.string.ui_ok_gost)
+    "max" -> UiText.get(R.string.ui_max_akkaunt)
+    "jitsi" -> UiText.get(R.string.ui_jitsi_komnata)
+    "manual" -> UiText.get(R.string.ui_svoy_turn)
     else -> p
 }
 
 fun carrierLabel(c: String): String = when (c) {
-    "tor" -> "Tor (мосты)"
+    "tor" -> UiText.get(R.string.ui_tor_mosty)
     "turn" -> "TURN"
     "direct" -> "Direct UDP/TCP"
     "webrtc" -> "WebRTC DataChannel"
     "s3" -> "S3 Storage"
-    "room-yadocs" -> "Яндекс Документы"
-    "room-volga" -> "Яндекс Волга"
-    "room-boards" -> "Яндекс Доски"
-    "room-mailru" -> "Mail.ru Документы"
+    "room-yadocs" -> UiText.get(R.string.ui_yandeks_dokumenty)
+    "room-volga" -> UiText.get(R.string.ui_yandeks_volga)
+    "room-boards" -> UiText.get(R.string.ui_yandeks_doski)
+    "room-mailru" -> UiText.get(R.string.ui_mail_ru_dokumenty)
     "room-cups" -> "Cups.online"
     "room-avito" -> "Avito"
-    "telemost" -> "Яндекс Телемост"
+    "telemost" -> UiText.get(R.string.ui_yandeks_telemost)
     "oneme" -> "MAX WebRTC (oneme)"
     else -> c
 }
@@ -83,17 +85,17 @@ fun formatUptime(ms: Long): String {
 }
 
 fun formatBytes(bytes: Long): String {
-    if (bytes < 1024L) return "$bytes Б"
+    if (bytes < 1024L) return UiText.get(R.string.ui_b, bytes)
     val kb = bytes / 1024.0
-    if (kb < 1024.0) return "%.1f КБ".format(kb)
+    if (kb < 1024.0) return UiText.get(R.string.ui_1f_kb).format(kb)
     val mb = kb / 1024.0
-    if (mb < 1024.0) return "%.1f МБ".format(mb)
-    return "%.2f ГБ".format(mb / 1024.0)
+    if (mb < 1024.0) return UiText.get(R.string.ui_1f_mb).format(mb)
+    return UiText.get(R.string.ui_2f_gb).format(mb / 1024.0)
 }
 
 fun expiryLabel(expiresAt: Long): String {
-    if (expiresAt <= 0) return "Срок: бессрочно"
+    if (expiresAt <= 0) return UiText.get(R.string.ui_srok_bessrochno)
     val expired = expiresAt * 1000L < System.currentTimeMillis()
     val fmt = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
-    return (if (expired) "Истёк: " else "До: ") + fmt.format(Date(expiresAt * 1000L))
+    return (if (expired) UiText.get(R.string.ui_istek) else UiText.get(R.string.ui_do)) + fmt.format(Date(expiresAt * 1000L))
 }

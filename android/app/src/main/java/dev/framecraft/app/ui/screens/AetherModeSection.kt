@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,9 +25,9 @@ internal fun AetherModeSection(settings: AppSettings) {
         }
         add(BaseModeCatalog.aetherScanLabel(settings.aetherScan))
     }
-    val location = BaseExitPolicy.spec(settings.baseExitCountries, settings.baseExitCountriesExclude).ifBlank { "Авто" }
+    val location = BaseExitPolicy.spec(settings.baseExitCountries, settings.baseExitCountriesExclude).ifBlank { UiText.get(R.string.ui_avto) }
     Text(
-        "Aether: ${if (ready) "готов" else "не установлен"} · ${parts.joinToString(" · ")} · выход: $location",
+        UiText.get(R.string.ui_aether_vyhod, if (ready) UiText.get(R.string.ui_gotov) else UiText.get(R.string.ui_ne_ustanovlen), parts.joinToString(" · "), location),
         style = MaterialTheme.typography.labelSmall,
         color = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
         maxLines = 2,

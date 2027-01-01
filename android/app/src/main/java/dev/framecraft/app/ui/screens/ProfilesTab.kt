@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -95,10 +97,10 @@ fun ProfilesTab(
     val torProfiles = cfg.profiles.filter { it.compatibleWithMode("tor") }
     val torGroupCount = torProfiles.map { it.torBridgeGroup }.filter { it.isNotBlank() }.distinct().size
     val subtitle = when {
-        dnsMode && section == "resolvers" -> "Пресеты резолверов · ${catalog.resolvers.size}"
-        bridgesMode -> "${torProfiles.size} мостов · $torGroupCount групп"
-        dnsMode -> "${visibleProfiles.size} DNS-профилей"
-        else -> "${visibleProfiles.size} профилей"
+        dnsMode && section == "resolvers" -> UiText.get(R.string.ui_presety_rezolverov_417769, catalog.resolvers.size)
+        bridgesMode -> UiText.get(R.string.ui_mostov_grupp, torProfiles.size, torGroupCount)
+        dnsMode -> UiText.get(R.string.ui_dns_profiley, visibleProfiles.size)
+        else -> UiText.get(R.string.ui_profiley, visibleProfiles.size)
     }
     val shownActiveId = cfg.activeId.takeIf { id -> visibleProfiles.any { it.id == id } }
         ?: visibleProfiles.firstOrNull()?.id.orEmpty()
@@ -110,44 +112,44 @@ fun ProfilesTab(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AppScreenHeader(title = "Профили", subtitle = subtitle, showTitle = false) {
+            AppScreenHeader(title = UiText.get(R.string.ui_profili), subtitle = subtitle, showTitle = false) {
                 androidx.compose.material3.TextButton(onClick = { vm.pingAllProfiles() }) {
-                    Text("Тест", fontWeight = FontWeight.SemiBold)
+                    Text(UiText.get(R.string.ui_proverit), fontWeight = FontWeight.SemiBold)
                 }
                 IconButton(onClick = {
                     if (bridgesMode) vm.refreshAutoBridges(ctx) else vm.autoPickBestProfile()
                 }) {
                     Icon(
                         Icons.Rounded.NetworkCheck,
-                        contentDescription = "Выбрать лучший по пингу",
+                        contentDescription = UiText.get(R.string.ui_vybrat_luchshiy_po_pingu),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
                 IconButton(onClick = { if (bridgesMode) showGroupDialog = true else onAddLink() }) {
-                    Icon(Icons.Filled.Add, contentDescription = "Добавить профиль", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Filled.Add, contentDescription = UiText.get(R.string.ui_dobavit_profil), tint = MaterialTheme.colorScheme.primary)
                 }
                 Box {
                     IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Действия", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Filled.MoreVert, contentDescription = UiText.get(R.string.ui_deystviya), tint = MaterialTheme.colorScheme.primary)
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text(if (dnsMode) "Импорт DNS-ключа" else "Импорт ссылки") },
+                            text = { Text(if (dnsMode) UiText.get(R.string.ui_import_dns_klyucha) else UiText.get(R.string.ui_import_ssylki)) },
                             onClick = { showMenu = false; onAddLink() },
                         )
                         DropdownMenuItem(
-                            text = { Text("Проверить все пингом") },
+                            text = { Text(UiText.get(R.string.ui_proverit_vse_pingom)) },
                             onClick = { showMenu = false; vm.pingAllProfiles() },
                         )
                         if (tunnelMode) {
                             DropdownMenuItem(
-                                text = { Text("Создать профиль вручную") },
+                                text = { Text(UiText.get(R.string.ui_sozdat_profil_vruchnuyu)) },
                                 onClick = { showMenu = false; onCreateNew() },
                             )
                         }
                         if (bridgesMode) {
                             DropdownMenuItem(
-                                text = { Text("Создать группу мостов") },
+                                text = { Text(UiText.get(R.string.ui_sozdat_gruppu_mostov)) },
                                 onClick = { showMenu = false; showGroupDialog = true },
                             )
                         }
@@ -158,8 +160,8 @@ fun ProfilesTab(
             if (dnsMode) {
                 dev.framecraft.app.ui.components.SegmentedModeSwitch(
                     options = listOf(
-                        dev.framecraft.app.ui.components.SwitchOption("keys", "DNS-ключи"),
-                        dev.framecraft.app.ui.components.SwitchOption("resolvers", "Пресеты резолверов"),
+                        dev.framecraft.app.ui.components.SwitchOption("keys", UiText.get(R.string.ui_dns_klyuchi)),
+                        dev.framecraft.app.ui.components.SwitchOption("resolvers", UiText.get(R.string.ui_presety_rezolverov)),
                     ),
                     selected = section,
                     onSelect = { onSectionChange(it) },
@@ -187,24 +189,24 @@ fun ProfilesTab(
             } else if (visibleProfiles.isEmpty()) {
                 AppSectionCard {
                     Text(
-                        if (dnsMode) "DNS-профилей пока нет" else "Профилей пока нет",
+                        if (dnsMode) UiText.get(R.string.ui_dns_profiley_poka_net) else UiText.get(R.string.ui_profiley_poka_net),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        if (dnsMode) "Импортируйте DNS-ключ" else "Импортируйте ссылку или создайте профиль",
+                        if (dnsMode) UiText.get(R.string.ui_importiruyte_dns_klyuch) else UiText.get(R.string.ui_importiruyte_ssylku_ili_sozdayte_profil),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         AppSecondaryButton(
-                            text = "Импорт",
+                            text = UiText.get(R.string.ui_import),
                             onClick = onAddLink,
                             modifier = Modifier.weight(1f),
                         )
                         if (tunnelMode) {
                             AppSecondaryButton(
-                                text = "Создать",
+                                text = UiText.get(R.string.ui_sozdat),
                                 onClick = onCreateNew,
                                 modifier = Modifier.weight(1f),
                             )
@@ -218,7 +220,7 @@ fun ProfilesTab(
                     contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
                     item(key = "vpn-header") {
-                        SectionHeader(if (dnsMode) "DNS-профили" else "Профили", visibleProfiles.size)
+                        SectionHeader(if (dnsMode) UiText.get(R.string.ui_dns_profili) else UiText.get(R.string.ui_profili), visibleProfiles.size)
                     }
                     items(visibleProfiles, key = { it.id }) { p ->
                         ProfileCard(
@@ -231,7 +233,7 @@ fun ProfilesTab(
                             onEdit = { onEdit(p) },
                             onExport = { onExport(p) },
                             onDuplicate = {
-                                vm.saveProfile(p.copy(id = java.util.UUID.randomUUID().toString(), name = "${p.name.ifBlank { p.server.host }} (копия)"))
+                                vm.saveProfile(p.copy(id = java.util.UUID.randomUUID().toString(), name = UiText.get(R.string.ui_kopiya, p.name.ifBlank { p.server.host })))
                             },
                             onDelete = { pendingDelete = p },
                         )
@@ -254,6 +256,6 @@ private fun isActive(activeId: String, all: List<Profile>, p: Profile): Boolean 
 
 private fun select(vm: AppViewModel, p: Profile, onApplied: () -> Unit) {
     vm.setActive(p.id)
-    vm.notify("Выбран профиль «${p.name.ifBlank { p.server.host }}»")
+    vm.notify(UiText.get(R.string.ui_vybran_profil, p.name.ifBlank { p.server.host }))
     onApplied()
 }

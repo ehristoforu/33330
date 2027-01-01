@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,34 +37,34 @@ fun DnsSubscriptionDialog(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Новая DNS-подписка", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_novaya_dns_podpiska), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = url,
                     onValueChange = { value -> url = value; error = "" },
-                    label = { Text("https://… ссылка на подписку") },
+                    label = { Text(UiText.get(R.string.ui_https_ssylka_na_podpisku)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = allowHttp, onCheckedChange = { allowHttp = it; error = "" })
                     Text(
-                        "Разрешить HTTP без шифрования",
+                        UiText.get(R.string.ui_razreshit_http_bez_shifrovaniya),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 if (url.trim().startsWith("http://", ignoreCase = true) || allowHttp) {
                     Text(
-                        if (allowHttp) "HTTP-подписка передаётся открыто: ссылка и профили видны в сети. Используйте только доверенный источник."
-                        else "HTTP не шифруется. Включите подтверждение, чтобы использовать HTTP-подписку.",
+                        if (allowHttp) UiText.get(R.string.ui_http_podpiska_peredaetsya_otkryto_ispolzuyte_dov)
+                        else UiText.get(R.string.ui_http_ne_shifruetsya_podtverdite_ispolzovanie_htt),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
                 Text(
-                    "Списки ссылок или base64: от 1 до 128 DNS-профилей, до 1 МиБ. HTTPS-подписка не может вести на HTTP.",
+                    UiText.get(R.string.ui_ssylki_ili_base64_1_128_dns_profiley_do_1_mib_ht),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -78,24 +80,24 @@ fun DnsSubscriptionDialog(
                     val raw = url.trim()
                     val validation = runCatching { DnsSubscriptions.canonicalUrl(raw, allowHttp) }
                     validation.onFailure { err ->
-                        error = err.message ?: "Некорректный адрес подписки"
+                        error = err.message ?: UiText.get(R.string.ui_nekorrektnyy_adres_podpiski)
                         return@TextButton
                     }
                     busy = true
                     error = ""
                     onImport(validation.getOrThrow(), allowHttp) { ok ->
                         busy = false
-                        if (ok) onDismiss() else error = "Не удалось загрузить подписку. Проверьте адрес, формат и соединение."
+                        if (ok) onDismiss() else error = UiText.get(R.string.ui_ne_udalos_zagruzit_podpisku_proverte_adres_forma)
                     }
                 },
             ) {
                 if (busy) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Добавить", fontWeight = FontWeight.Medium)
+                    Text(UiText.get(R.string.ui_dobavit), fontWeight = FontWeight.Medium)
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }

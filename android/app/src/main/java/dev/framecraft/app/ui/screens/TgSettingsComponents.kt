@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.ui.components.tactileClick
 
@@ -53,7 +55,7 @@ internal fun TgAccordionHeader(
     ) {
         Icon(
             if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-            contentDescription = if (expanded) "Свернуть" else "Развернуть",
+            contentDescription = if (expanded) UiText.get(R.string.ui_svernut) else UiText.get(R.string.ui_razvernut),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )

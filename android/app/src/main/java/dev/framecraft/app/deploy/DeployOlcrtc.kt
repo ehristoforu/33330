@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.net.Uri
 import android.util.Base64
@@ -21,7 +23,7 @@ object DeployOlcrtc {
         env.withSession(host) { h, ssh -> execute(env, h, ssh, uninstall) }
 
     private suspend fun execute(env: DeployEnv, h: ManagedHost, ssh: Session, uninstall: Boolean): DeployOutcome {
-        env.step(10, "Подготовка установщика olcRTC")
+        env.step(10, UiText.get(R.string.ui_podgotovka_ustanovschika_olcrtc))
         val script = assetText(env, "olcrtc_install.sh").toByteArray(StandardCharsets.UTF_8)
         DeploySsh.upload(ssh, SCRIPT_PATH, script, 448)
         val action = if (uninstall) "remove" else "install"
@@ -39,34 +41,34 @@ object DeployOlcrtc {
                 args.append(' ').append(DeployKinds.quote(assetBase64(env, "olcrtc/vkteams_engine.go.txt")))
             }
         }
-        env.step(20, if (uninstall) "Удаление olcRTC" else "Сборка и запуск olcRTC на VPS")
+        env.step(20, if (uninstall) UiText.get(R.string.ui_udalenie_olcrtc) else UiText.get(R.string.ui_sborka_i_zapusk_olcrtc_na_vps))
         val result = env.exec(h, ssh, args.toString(), 25 * 60_000L, quiet = true)
         if (result.first != 0) {
             val tail = result.second.lines().filter { it.isNotBlank() }.takeLast(6).joinToString("\n")
-            throw IllegalStateException("Установка или удаление olcRTC завершилось с кодом ${result.first}${if (tail.isBlank()) "" else ":\n$tail"}")
+            throw IllegalStateException(UiText.get(R.string.ui_ustanovka_ili_udalenie_olcrtc_zavershilos_s_kodo, result.first, if (tail.isBlank()) "" else ":\n$tail"))
         }
         if (uninstall) {
             return DeployOutcome(
                 host = h.copy(installed = false, profileLink = ""),
                 ok = true,
-                message = "olcRTC удалён",
+                message = UiText.get(R.string.ui_olcrtc_udalen),
                 log = env.state.value.logs,
             )
         }
         val output = result.second
         val key = Regex("(?m)^OLCRTC_KEY=([a-f0-9]{64})\\r?$").find(output)?.groupValues?.get(1)
-            ?: throw IllegalStateException("Установщик olcRTC не вернул ключ подключения")
+            ?: throw IllegalStateException(UiText.get(R.string.ui_ustanovschik_olcrtc_ne_vernul_klyuch_podklyuchen))
         val joined = Regex("(?m)^OLCRTC_ROOM=(https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/[a-zA-Z0-9._/-]+)\\r?$")
             .find(output)?.groupValues?.get(1) ?: room
-        if (joined.isBlank()) throw IllegalStateException("Установщик olcRTC не вернул ссылку на звонок")
+        if (joined.isBlank()) throw IllegalStateException(UiText.get(R.string.ui_ustanovschik_olcrtc_ne_vernul_ssylku_na_zvonok))
         val transport = if (provider == "vkteams") "vp8channel" else "datachannel"
         val name = h.name.ifBlank { "olcRTC" }
         val link = "olcrtc://$provider?$transport@$joined#$key" + "$" + Uri.encode(name)
-        env.log("olcRTC установлен: $provider, $joined")
+        env.log(UiText.get(R.string.ui_olcrtc_ustanovlen_9bbec6, provider, joined))
         return DeployOutcome(
             host = h.copy(installed = true, profileLink = link),
             ok = true,
-            message = "olcRTC установлен",
+            message = UiText.get(R.string.ui_olcrtc_ustanovlen),
             config = link,
             log = env.state.value.logs,
         )

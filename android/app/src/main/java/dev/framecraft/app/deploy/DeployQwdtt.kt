@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import com.jcraft.jsch.Session
 import dev.framecraft.app.data.ManagedHost
@@ -20,25 +22,25 @@ object DeployQwdtt {
 
     private suspend fun runQwdtt(env: DeployEnv, h: ManagedHost, ssh: Session, uninstall: Boolean): DeployOutcome {
         val machine = env.exec(h, ssh, "uname -m", 30_000, root = false, quiet = true).second.trim()
-        if (!uninstall && machine != "x86_64") throw IllegalStateException("Официальный qWDTT установщик содержит сервер только для x86_64")
+        if (!uninstall && machine != "x86_64") throw IllegalStateException(UiText.get(R.string.ui_ofitsialnyy_qwdtt_ustanovschik_soderzhit_server))
         val probe = env.exec(h, ssh, DeployProtocol.qwdttForeignProbe(), 30_000, root = true, quiet = true)
         val foreign = DeployProtocol.qwdttForeign(probe.second).takeIf { probe.first == 0 }
-            ?: throw IllegalStateException("Не удалось проверить, чья установка WDTT на сервере")
+            ?: throw IllegalStateException(UiText.get(R.string.ui_ne_udalos_proverit_chya_ustanovka_wdtt_na_server))
         if (foreign) throw IllegalStateException(
-            "На сервере установлен WDTT Plus или хранятся его ключи. Выберите другой VPS или сначала удалите WDTT Plus",
+            UiText.get(R.string.ui_na_servere_ustanovlen_wdtt_plus_ili_hranyatsya_e),
         )
         val apk = env.download(QWDTT_URL, QWDTT_SHA)
         val script = DeployArtifacts.unzipEntry(apk, "assets/deploy.sh")
         DeploySsh.upload(ssh, "/tmp/deploy.sh", script)
         if (uninstall) {
-            env.step(30, "Удаление qWDTT")
+            env.step(30, UiText.get(R.string.ui_udalenie_qwdtt))
             val result = env.exec(h, ssh, "bash /tmp/deploy.sh uninstall", 15 * 60_000L)
             if (result.first != 0) throw IllegalStateException(DeployProtocol.qwdttFailure(result.first, result.second))
-            return DeployOutcome(h.copy(installed = false, profileLink = ""), true, "qWDTT удалён", log = env.state.value.logs)
+            return DeployOutcome(h.copy(installed = false, profileLink = ""), true, UiText.get(R.string.ui_qwdtt_udalen), log = env.state.value.logs)
         }
         val binary = DeployArtifacts.unzipEntry(apk, "assets/server")
-        if (!DeployProtocol.safeQwdttServer(binary)) throw IllegalStateException("Устаревший сервер qWDTT в установщике")
-        env.step(30, "Передача файлов на VPS")
+        if (!DeployProtocol.safeQwdttServer(binary)) throw IllegalStateException(UiText.get(R.string.ui_ustarevshiy_server_qwdtt_v_ustanovschike))
+        env.step(30, UiText.get(R.string.ui_peredacha_faylov_na_vps))
         DeploySsh.upload(ssh, "/tmp/wdtt-server", binary, 448)
         DeploySsh.upload(ssh, "/tmp/wdtt-main.password", h.password.toByteArray())
         DeploySsh.upload(ssh, "/tmp/wdtt-admin.token", h.adminToken.toByteArray())
@@ -49,15 +51,15 @@ object DeployQwdtt {
             "WDTT_ADMIN_PORT=${h.adminPort} WDTT_SSH_PORT=${h.sshPort} " +
             "WDTT_ADMIN_ID=${DeployKinds.quote(DeployKinds.extraString(h, "adminId", "1"))} " +
             "WDTT_DNS_SERVERS=${DeployKinds.quote(dns)} bash /tmp/deploy.sh install"
-        env.step(45, "Установка и запуск qWDTT")
+        env.step(45, UiText.get(R.string.ui_ustanovka_i_zapusk_qwdtt))
         val result = env.exec(h, ssh, DeployProtocol.qwdttGuardedInstall(install), 30 * 60_000L)
         if (result.first != 0) throw IllegalStateException(DeployProtocol.qwdttFailure(result.first, result.second))
-        if (!DeployProtocol.successful(DeployKinds.QWDTT, result.first, result.second)) throw IllegalStateException("Установщик не подтвердил запуск qWDTT")
+        if (!DeployProtocol.successful(DeployKinds.QWDTT, result.first, result.second)) throw IllegalStateException(UiText.get(R.string.ui_ustanovschik_ne_podtverdil_zapusk_qwdtt))
         val pin = Regex("WDTT_ADMIN_PIN\\|(sha256/[A-Za-z0-9+/=]+)").find(result.second)?.groupValues?.get(1).orEmpty()
-        if (pin.isBlank()) throw IllegalStateException("Не получен TLS-отпечаток панели qWDTT")
+        if (pin.isBlank()) throw IllegalStateException(UiText.get(R.string.ui_ne_poluchen_tls_otpechatok_paneli_qwdtt))
         val link = DeployKinds.qwdttLink(h.copy(adminPin = pin))
         val updated = h.copy(adminPin = pin, installed = true, profileLink = link, version = "1.5.1")
-        return DeployOutcome(updated, true, "qWDTT установлен", config = link, log = env.state.value.logs)
+        return DeployOutcome(updated, true, UiText.get(R.string.ui_qwdtt_ustanovlen), config = link, log = env.state.value.logs)
     }
 
     private fun csqttEnvValue(value: String, docker: Boolean): String {
@@ -71,7 +73,7 @@ object DeployQwdtt {
             "x86_64", "amd64" -> "assets/csqtt-linux-amd64"
             "aarch64", "arm64" -> "assets/csqtt-linux-arm64"
             "armv7l", "armv7" -> "assets/csqtt-linux-armv7"
-            else -> if (uninstall) "assets/csqtt-linux-amd64" else throw IllegalStateException("Архитектура VPS не поддерживается: $machine")
+            else -> if (uninstall) "assets/csqtt-linux-amd64" else throw IllegalStateException(UiText.get(R.string.ui_arhitektura_vps_ne_podderzhivaetsya, machine))
         }
         val apk = env.download(CSQTT_URL, CSQTT_SHA)
         val script = DeployArtifacts.unzipEntry(apk, "assets/deploy.sh")
@@ -82,15 +84,15 @@ object DeployQwdtt {
             "CSQTT_SSH_PORT=${h.sshPort} CSQTT_DEPLOY_MODE=${if (docker) "docker" else "systemd"} " +
             "CSQTT_PUBLIC_IP=${DeployKinds.quote(h.host)} CSQTT_WEB_SECRET_PATH=${DeployKinds.quote(secretPath)}"
         if (uninstall) {
-            env.step(30, "Удаление CSQTT")
+            env.step(30, UiText.get(R.string.ui_udalenie_csqtt))
             val result = env.exec(h, ssh, "$envLine bash /tmp/deploy.sh uninstall", 15 * 60_000L)
             if (result.first != 0 && !result.second.contains("CSQTT_DEPLOY_OK")) {
                 throw IllegalStateException(DeployProtocol.csqttFailure(result.first, result.second))
             }
-            return DeployOutcome(h.copy(installed = false, profileLink = ""), true, "CSQTT удалён", log = env.state.value.logs)
+            return DeployOutcome(h.copy(installed = false, profileLink = ""), true, UiText.get(R.string.ui_csqtt_udalen), log = env.state.value.logs)
         }
         val binary = DeployArtifacts.unzipEntry(apk, binaryName)
-        env.step(30, "Передача файлов на VPS")
+        env.step(30, UiText.get(R.string.ui_peredacha_faylov_na_vps))
         DeploySsh.upload(ssh, "/tmp/.csqtt-upload-server", binary, 448)
         val webUser = DeployKinds.extraString(h, "webUser", "admin")
         val webPass = DeployKinds.extraString(h, "webSecret")
@@ -102,12 +104,12 @@ object DeployQwdtt {
         ).joinToString("\n", postfix = "\n") { "${it.first}=${csqttEnvValue(it.second, docker)}" }
         DeploySsh.upload(ssh, "/tmp/.csqtt-upload-web.env", webEnv.toByteArray())
         DeploySsh.upload(ssh, "/tmp/.csqtt-upload-overrides.json", JSONObject().put("main_password", h.password).toString().toByteArray())
-        env.step(45, "Установка и запуск CSQTT")
+        env.step(45, UiText.get(R.string.ui_ustanovka_i_zapusk_csqtt))
         val result = env.exec(h, ssh, "$envLine bash /tmp/deploy.sh install", 30 * 60_000L)
         if (result.first != 0) throw IllegalStateException(DeployProtocol.csqttFailure(result.first, result.second))
-        if (!DeployProtocol.successful(DeployKinds.CSQTT, result.first, result.second)) throw IllegalStateException("Установщик не подтвердил запуск CSQTT")
+        if (!DeployProtocol.successful(DeployKinds.CSQTT, result.first, result.second)) throw IllegalStateException(UiText.get(R.string.ui_ustanovschik_ne_podtverdil_zapusk_csqtt))
         val link = DeployKinds.csqttLink(h)
         val updated = h.copy(installed = true, profileLink = link, version = "2.5.0")
-        return DeployOutcome(updated, true, "CSQTT установлен", config = link, log = env.state.value.logs)
+        return DeployOutcome(updated, true, UiText.get(R.string.ui_csqtt_ustanovlen), config = link, log = env.state.value.logs)
     }
 }

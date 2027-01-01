@@ -1,4 +1,6 @@
 package dev.framecraft.app.carrier
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import org.json.JSONObject
 import java.io.DataInputStream
@@ -43,8 +45,8 @@ class CarrierProcess private constructor(
             onLog: (String) -> Unit = {},
             launch: (ProcessBuilder) -> Process = { it.start() },
         ): Result<CarrierProcess> = runCatching {
-            require(configJson.toByteArray(Charsets.UTF_8).size <= 65_536) { "Конфиг carrier больше 64 КБ" }
-            require(sessionDir.mkdirs() || sessionDir.isDirectory) { "Не удалось создать каталог конфигурации" }
+            require(configJson.toByteArray(Charsets.UTF_8).size <= 65_536) { UiText.get(R.string.ui_konfig_carrier_bolshe_64_kb) }
+            require(sessionDir.mkdirs() || sessionDir.isDirectory) { UiText.get(R.string.ui_ne_udalos_sozdat_katalog_konfiguratsii) }
             val configFile = File(sessionDir, "config.json")
             configFile.writeText(configJson, Charsets.UTF_8)
             runCatching {
@@ -61,7 +63,7 @@ class CarrierProcess private constructor(
                 val command = when {
                     kind == CarrierKind.JOREY -> {
                         val link = configObject.optString("link")
-                        require(link.startsWith("jorey://")) { "Jorey: некорректная ссылка" }
+                        require(link.startsWith("jorey://")) { UiText.get(R.string.ui_jorey_nekorrektnaya_ssylka) }
                         val linkFile = File(sessionDir, "jorey.link")
                         linkFile.writeText(link.trim() + "\n", Charsets.UTF_8)
                         runCatching {

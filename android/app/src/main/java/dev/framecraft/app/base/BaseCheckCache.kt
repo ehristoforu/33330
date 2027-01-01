@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import org.json.JSONArray
@@ -89,6 +91,6 @@ object BaseCheckCache {
             record.errorKind.isBlank() -> "PQ FAIL"
             else -> "PQ ${BaseDiagnostics.errorLabel(record.errorKind)}"
         }
-        return "${record.id} · ${record.bytes} Б · $pq · ${record.ms} мс"
+        return UiText.get(R.string.ui_b_ms, record.id, record.bytes, pq, record.ms)
     }
 }

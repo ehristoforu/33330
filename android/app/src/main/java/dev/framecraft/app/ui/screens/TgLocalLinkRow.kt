@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,7 +27,7 @@ internal fun TgLocalLinkRow(
     onToggleStats: () -> Unit,
 ) {
     Text(
-        link.ifBlank { "Ссылка создаётся…" },
+        link.ifBlank { UiText.get(R.string.ui_ssylka_sozdaetsya) },
         style = MaterialTheme.typography.labelSmall,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -33,14 +35,14 @@ internal fun TgLocalLinkRow(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppPrimaryButton(
-                text = "В Телеграм",
+                text = UiText.get(R.string.ui_v_telegram),
                 onClick = onOpen,
                 enabled = link.isNotBlank(),
                 icon = Icons.Filled.Send,
                 modifier = Modifier.weight(1f),
             )
             AppSecondaryButton(
-                text = "Ссылка",
+                text = UiText.get(R.string.ui_ssylka),
                 onClick = onCopy,
                 enabled = link.isNotBlank(),
                 modifier = Modifier.weight(1f),
@@ -48,12 +50,12 @@ internal fun TgLocalLinkRow(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppSecondaryButton(
-                text = "Перезапуск",
+                text = UiText.get(R.string.ui_perezapusk),
                 onClick = onRestart,
                 modifier = Modifier.weight(1f),
             )
             AppSecondaryButton(
-                text = if (statsOpen) "Свернуть" else "Статистика",
+                text = if (statsOpen) UiText.get(R.string.ui_svernut) else UiText.get(R.string.ui_statistika),
                 onClick = onToggleStats,
                 modifier = Modifier.weight(1f),
             )

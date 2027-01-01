@@ -1,4 +1,6 @@
 package dev.framecraft.app.tor
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.tunnel.CoreController
 import org.torproject.jni.TorService
@@ -28,7 +30,7 @@ object TorBoot {
             }
             Thread.sleep(100)
         }
-        throw IllegalStateException("Tor не открыл SocksPort" + logTail())
+        throw IllegalStateException(UiText.get(R.string.ui_tor_ne_otkryl_socksport) + logTail())
     }
 
     fun listenerAddr(raw: String): String? {
@@ -60,7 +62,7 @@ object TorBoot {
             if (circuit != null && circuit != "1") {
                 if (now - lastLog >= 20_000) {
                     lastLog = now
-                    CoreController.log("[tor] ждём выходную цепочку Tor · ${(now - started) / 1000}с")
+                    CoreController.log(UiText.get(R.string.ui_tor_zhdem_vyhodnuyu_tsepochku_tor_s, (now - started) / 1000))
                 }
                 Thread.sleep(300)
                 continue
@@ -68,17 +70,17 @@ object TorBoot {
             attempt++
             val err = probe(port, 5000)
             if (err == null) {
-                val suffix = if (attempt > 1) " · проверок $attempt" else ""
-                CoreController.log("[tor] SOCKS готов · 127.0.0.1:$port$suffix")
+                val suffix = if (attempt > 1) UiText.get(R.string.ui_proverok, attempt) else ""
+                CoreController.log(UiText.get(R.string.ui_tor_socks_gotov_127_0_0_1, port, suffix))
                 return
             }
             if (attempt == 1 || now - lastLog >= 15_000) {
                 lastLog = now
-                CoreController.log("[tor] SOCKS ещё не готов · ${(now - started) / 1000}с · $err")
+                CoreController.log(UiText.get(R.string.ui_tor_socks_esche_ne_gotov_s, (now - started) / 1000, err))
             }
             Thread.sleep(350)
         }
-        throw IllegalStateException("Tor не принимает SOCKS через 120 с" + logTail())
+        throw IllegalStateException(UiText.get(R.string.ui_tor_ne_prinimaet_socks_cherez_120_s) + logTail())
     }
 
     fun probe(port: Int = TorEngine.socksPort, timeoutMs: Int = 20_000): String? {
@@ -92,19 +94,19 @@ object TorBoot {
             out.write(byteArrayOf(5, 1, 0))
             out.flush()
             val g = ByteArray(2)
-            if (inp.read(g) != 2 || g[0] != 5.toByte() || g[1] != 0.toByte()) return "нет приветствия"
+            if (inp.read(g) != 2 || g[0] != 5.toByte() || g[1] != 0.toByte()) return UiText.get(R.string.ui_net_privetstviya)
             out.write(byteArrayOf(5, 1, 0, 1, 1, 1, 1, 1, 0, 80))
             out.flush()
             val rep = ByteArray(10)
             var got = 0
             while (got < 10) {
                 val n = inp.read(rep, got, 10 - got)
-                if (n <= 0) return "нет ответа"
+                if (n <= 0) return UiText.get(R.string.ui_net_otveta)
                 got += n
             }
             if (rep[1] != 0.toByte()) "CONNECT rep=${rep[1]}" else null
         } catch (e: Exception) {
-            e.message ?: "ошибка"
+            e.message ?: UiText.get(R.string.ui_oshibka_de6012)
         } finally {
             runCatching { s?.close() }
         }
@@ -144,15 +146,15 @@ object TorBoot {
             if (pct >= 100) return
             val stalledSec = (now - lastChange) / 1000
             if (stallTimeoutSec > 0 && stalledSec >= stallTimeoutSec) {
-                val where = if (lastPct >= 0) " на $lastPct%" else ""
+                val where = if (lastPct >= 0) UiText.get(R.string.ui_na, lastPct) else ""
                 throw TorEngine.TorStalled(
-                    "застой bootstrap$where дольше $stallTimeoutSec с" +
+                    UiText.get(R.string.ui_zastoy_bootstrap_dolshe_s, where, stallTimeoutSec) +
                         if (lastPhase.isNotBlank()) " · ${lastPhase.take(120)}" else "",
                 )
             }
             Thread.sleep(300)
         }
-        throw IllegalStateException("Tor не загрузился (bootstrap $lastPct%)" + logTail())
+        throw IllegalStateException(UiText.get(R.string.ui_tor_ne_zagruzilsya_bootstrap, lastPct) + logTail())
     }
 
     fun logTail(): String = runCatching {

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -53,7 +55,7 @@ fun SettingsDialog(
         ?: cfg.profiles.firstOrNull { it.compatibleWithMode(cfg.settings.netMode) }
     val vkOk = s.vkAccountToken.isNotBlank() || active?.vkAccessToken?.isNotBlank() == true
     val maxOk = s.maxAccountToken.isNotBlank() || active?.maxToken?.isNotBlank() == true
-    val categories = listOf("Общие", "Сеть", "TG", "Аккаунты", "Обновления", "Инфо")
+    val categories = listOf(UiText.get(R.string.ui_obschie), UiText.get(R.string.ui_set), "TG", UiText.get(R.string.ui_akkaunty), UiText.get(R.string.ui_obnovleniya), UiText.get(R.string.ui_info))
     val effectiveTheme = if (s.theme == "system") {
         if (isSystemInDarkTheme()) "dark" else "light"
     } else {
@@ -85,14 +87,14 @@ fun SettingsDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        "Настройки",
+                        UiText.get(R.string.ui_nastroyki),
                         style = MaterialTheme.typography.titleLarge,
                         color = colors.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     RoundIconButton(
                         icon = Icons.Filled.Close,
-                        contentDescription = "Закрыть",
+                        contentDescription = UiText.get(R.string.ui_zakryt),
                         onClick = onDismiss,
                     )
                 }
@@ -145,7 +147,7 @@ fun SettingsDialog(
                 }
                 Spacer(Modifier.height(12.dp))
                 AppPrimaryButton(
-                    text = "Готово",
+                    text = UiText.get(R.string.ui_gotovo),
                     onClick = onDismiss,
                     height = 48.dp,
                     modifier = Modifier.fillMaxWidth(),

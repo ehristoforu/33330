@@ -1,4 +1,6 @@
 package dev.framecraft.app.tor
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.util.Log
@@ -32,7 +34,7 @@ object HevTunnel {
         for (name in names) {
             val file = File(dir, "lib$name.so")
             if (!file.exists()) {
-                errors += "${file.name}: отсутствует в $dir"
+                errors += UiText.get(R.string.ui_otsutstvuet_v, file.name, dir)
                 continue
             }
             runCatching { System.load(file.absolutePath) }

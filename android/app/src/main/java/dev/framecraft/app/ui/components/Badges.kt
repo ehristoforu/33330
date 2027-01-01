@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.components
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -44,7 +46,7 @@ fun Pill(
 @Composable
 fun PingBadge(text: String, modifier: Modifier = Modifier) {
     val tone = when {
-        text.startsWith("Ошибка") -> MaterialTheme.colorScheme.error
+        text.startsWith(UiText.get(R.string.ui_oshibka)) -> MaterialTheme.colorScheme.error
         else -> FrameCraftColors.connected
     }
     Pill(text, modifier, tone)

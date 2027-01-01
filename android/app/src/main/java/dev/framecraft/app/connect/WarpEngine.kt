@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import com.mirrly.tgproxy.service.masque.MasqueNativeEngine
@@ -25,7 +27,7 @@ object WarpEngine {
     fun enroll(context: Context, deviceName: String = android.os.Build.MODEL ?: "Android", timeoutMs: Long = 90000L): Result<WarpIdentity> =
         runCatching {
             val bin = binary(context)
-            if (!bin.isFile) error("модуль режимов не установлен")
+            if (!bin.isFile) error(UiText.get(R.string.ui_modul_rezhimov_ne_ustanovlen))
             val proc = ProcessBuilder(bin.absolutePath, "-action", "enroll-warp")
                 .redirectErrorStream(false)
                 .start()
@@ -40,7 +42,7 @@ object WarpEngine {
             if (!proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
                 proc.destroyForcibly()
                 proc.waitFor(1000, TimeUnit.MILLISECONDS)
-                error("истекло время ожидания")
+                error(UiText.get(R.string.ui_isteklo_vremya_ozhidaniya))
             }
             outReader.join(1500)
             errReader.join(1500)
@@ -50,7 +52,7 @@ object WarpEngine {
             val identity = WarpIdentity.fromJson(text)
             if (proc.exitValue() != 0 || identity == null || !identity.isValid()) {
                 val msg = runCatching { JSONObject(err.trim().lines().last()).optString("error") }.getOrNull()
-                error(msg?.takeIf { it.isNotBlank() } ?: "не удалось получить ключ WARP")
+                error(msg?.takeIf { it.isNotBlank() } ?: UiText.get(R.string.ui_ne_udalos_poluchit_klyuch_warp))
             }
             identity
         }
@@ -58,7 +60,7 @@ object WarpEngine {
     fun startDirect(context: Context, configJson: String, tunSock: String, onLine: (String) -> Unit): Result<Unit> =
         runCatching {
             val bin = binary(context)
-            if (!bin.isFile) error("модуль режимов не установлен")
+            if (!bin.isFile) error(UiText.get(R.string.ui_modul_rezhimov_ne_ustanovlen))
             stop()
             val dir = File(context.noBackupFilesDir, "modes").apply { mkdirs() }
             val cfg = File(dir, "direct-${System.currentTimeMillis()}.json")
@@ -88,7 +90,7 @@ object WarpEngine {
 
     fun probeAwg(context: Context, configJson: String, timeoutMs: Long = 4200L): Result<Long> = runCatching {
         val bin = binary(context)
-        if (!bin.isFile) error("модуль режимов не установлен")
+        if (!bin.isFile) error(UiText.get(R.string.ui_modul_rezhimov_ne_ustanovlen))
         val dir = File(context.noBackupFilesDir, "modes").apply { mkdirs() }
         val cfg = File(dir, "probe-${System.currentTimeMillis()}-${System.nanoTime()}.json")
         cfg.writeText(configJson, Charsets.UTF_8)
@@ -113,7 +115,7 @@ object WarpEngine {
             if (!proc.waitFor(timeoutMs + 3000L, TimeUnit.MILLISECONDS)) {
                 proc.destroyForcibly()
                 proc.waitFor(1000, TimeUnit.MILLISECONDS)
-                error("истекло время ожидания")
+                error(UiText.get(R.string.ui_isteklo_vremya_ozhidaniya))
             }
             outReader.join(1000)
             errReader.join(1000)
@@ -124,7 +126,7 @@ object WarpEngine {
             if (proc.exitValue() != 0 || obj == null || !obj.optBoolean("ok", false)) {
                 val msg = runCatching { JSONObject(err.trim().lines().last()).optString("error") }.getOrNull()
                     ?: obj?.optString("error").orEmpty()
-                error(msg.ifBlank { "AWG не ответил" })
+                error(msg.ifBlank { UiText.get(R.string.ui_awg_ne_otvetil) })
             }
             obj.optLong("rttMs", 0L)
         } finally {
@@ -138,20 +140,20 @@ object WarpEngine {
         context: Context,
         deviceName: String = android.os.Build.MODEL ?: "Android",
     ): Result<String> = runCatching {
-        if (!MasqueNativeEngine.ensureLoaded()) error("библиотека MASQUE не загружена")
+        if (!MasqueNativeEngine.ensureLoaded()) error(UiText.get(R.string.ui_biblioteka_masque_ne_zagruzhena))
         val saved = ModeSecrets.loadMasqueIdentity(context)
         if (!saved.isNullOrBlank()) {
             val inspected = runCatching { MasqueNativeEngine.nativeInspectIdentity(saved) }.getOrNull()
             if (isInspectOk(inspected)) return@runCatching saved
         }
         val reply = runCatching { MasqueNativeEngine.nativeRegisterFree(deviceName) }.getOrNull()
-            ?: error("регистрация MASQUE не ответила")
-        val obj = runCatching { JSONObject(reply) }.getOrNull() ?: error("некорректный ответ регистрации")
+            ?: error(UiText.get(R.string.ui_registratsiya_masque_ne_otvetila))
+        val obj = runCatching { JSONObject(reply) }.getOrNull() ?: error(UiText.get(R.string.ui_nekorrektnyy_otvet_registratsii))
         if (!obj.optBoolean("ok", false)) {
-            error(str(obj, "error").ifBlank { "регистрация MASQUE отклонена" })
+            error(str(obj, "error").ifBlank { UiText.get(R.string.ui_registratsiya_masque_otklonena) })
         }
         val identity = str(obj, "identityJson")
-        if (identity.isBlank()) error("сервер не вернул профиль MASQUE")
+        if (identity.isBlank()) error(UiText.get(R.string.ui_server_ne_vernul_profil_masque))
         ModeSecrets.saveMasqueIdentity(context, identity)
         identity
     }
@@ -258,7 +260,7 @@ object WarpEngine {
             if (rc != MasqueNativeEngine.START_OK) {
                 val status = runCatching { JSONObject(MasqueNativeEngine.nativeGetStatusJson()) }.getOrNull()
                 val startMsg = status?.optString("errorMessage").orEmpty().let { if (it == "null") "" else it }
-                lastError = "MASQUE $transport не запустился (код $rc" + startMsg.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty() + ")"
+                lastError = UiText.get(R.string.ui_masque_ne_zapustilsya_kod, transport, rc) + startMsg.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty() + ")"
                 continue
             }
             val deadline = System.currentTimeMillis() + timeoutMs
@@ -270,15 +272,15 @@ object WarpEngine {
                 val err = status?.optString("errorMessage").orEmpty().let { if (it == "null") "" else it }
                 val code = status?.optString("errorCode").orEmpty().let { if (it == "null") "" else it }
                 if (phase == "error" || err.isNotBlank() || code.isNotBlank()) {
-                    transportError = listOf(code, err, "ошибка MASQUE").filter { it.isNotBlank() }.joinToString(" · ")
+                    transportError = listOf(code, err, UiText.get(R.string.ui_oshibka_masque)).filter { it.isNotBlank() }.joinToString(" · ")
                     break
                 }
                 Thread.sleep(250)
             }
             runCatching { MasqueNativeEngine.nativeStopSession() }
-            lastError = "$transport: " + transportError.ifBlank { "MASQUE не ответил вовремя" }
+            lastError = "$transport: " + transportError.ifBlank { UiText.get(R.string.ui_masque_ne_otvetil_vovremya) }
         }
-        error(lastError.ifBlank { "MASQUE не запустился" })
+        error(lastError.ifBlank { UiText.get(R.string.ui_masque_ne_zapustilsya) })
     }
 
     fun stopMasque() {

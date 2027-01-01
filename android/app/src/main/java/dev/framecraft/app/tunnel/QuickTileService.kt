@@ -1,4 +1,5 @@
 package dev.framecraft.app.tunnel
+import dev.framecraft.app.ui.UiText
 
 import android.app.PendingIntent
 import android.content.ComponentName
@@ -182,8 +183,8 @@ class QuickTileService : TileService() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when (value.phase) {
-                Phase.CONNECTING -> "Подключение…"
-                Phase.STOPPING -> "Отключение…"
+                Phase.CONNECTING -> UiText.get(R.string.ui_podklyuchenie)
+                Phase.STOPPING -> UiText.get(R.string.ui_otklyuchenie)
                 Phase.ERROR -> value.detail.take(40)
                 else -> ""
             }

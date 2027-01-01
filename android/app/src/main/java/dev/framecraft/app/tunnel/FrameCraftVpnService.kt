@@ -1,4 +1,5 @@
 package dev.framecraft.app.tunnel
+import dev.framecraft.app.ui.UiText
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -76,6 +77,7 @@ import dev.framecraft.app.xray.XrayRuntime
 import dev.framecraft.app.xray.XraySession
 import dev.framecraft.app.xray.XrayStore
 import dev.framecraft.app.dns.DnsRouter
+import dev.framecraft.app.network.SystemDnsPolicy
 import dev.framecraft.app.proxy.LocalHttpProxy
 import java.io.File
 import java.net.HttpURLConnection
@@ -187,7 +189,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         setDesiredRunning(this, true)
         cancelReconnect()
         val gen = lifecycleSeq.incrementAndGet()
-        val notif = notification("Подключение…")
+        val notif = notification(UiText.get(R.string.ui_podklyuchenie))
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -225,7 +227,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (cfg.settings.netMode == "tor") {
             val tp = torProfileFor(cfg)
             if (tp == null) {
-                fatal("нет Tor-профиля")
+                fatal(UiText.get(R.string.ui_net_tor_profilya))
                 return
             }
             startTor(tp, cfg)
@@ -243,7 +245,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             return
         }
         if (p == null) {
-            fatal("нет активного профиля")
+            fatal(UiText.get(R.string.ui_net_aktivnogo_profilya_40fe53))
             return
         }
         if (p.carrier == "tor") {
@@ -273,7 +275,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         thread(name = "framecraft-core-watch", isDaemon = true) {
             while (!stopping && CoreController.isRunning()) { if (!sleepQuietly(1000)) return@thread }
             if (!stopping) {
-                val err = CoreController.state.value.error.ifBlank { "ядро остановилось" }
+                val err = CoreController.state.value.error.ifBlank { UiText.get(R.string.ui_yadro_ostanovilos) }
                 fatal(err)
             }
         }
@@ -326,11 +328,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     )
                     val cached = s.modeAutoResult.takeIf { it in known }
                     if (cached != null) {
-                        CoreController.log("[mode] авто: прошлый выбор ${BaseModeCatalog.label(cached)}")
+                        CoreController.log(UiText.get(R.string.ui_mode_avto_proshlyy_vybor, BaseModeCatalog.label(cached)))
                         mode = cached
                     } else {
-                        CoreController.markConnecting("Авто", "base", "probe")
-                        CoreController.log("[mode] авто: проверка каналов")
+                        CoreController.markConnecting(UiText.get(R.string.ui_avto), "base", "probe")
+                        CoreController.log(UiText.get(R.string.ui_mode_avto_proverka_kanalov))
                         val wifi = BaseSmartPicker.isWifi(this)
                         val stored = BaseSmartPicker.storedId(s, wifi)
                         val strategy = resolveBaseStrategy(stored)
@@ -343,12 +345,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         val picked = report?.modeRecommendation
                             ?.takeIf { it.isNotBlank() && it != BaseModeCatalog.AUTO }
                             ?: BaseModeCatalog.PSIPHON
-                        val reason = report?.modeReason?.takeIf { it.isNotBlank() } ?: "базовый режим по умолчанию"
+                        val reason = report?.modeReason?.takeIf { it.isNotBlank() } ?: UiText.get(R.string.ui_bazovyy_rezhim_po_umolchaniyu)
                         FrameCraftStore(this).updateSettings { it.copy(modeAutoResult = picked, modeAutoReason = reason) }
                         report?.channels?.forEach { ch ->
-                            CoreController.log("[mode] авто · ${ch.title}: ${if (ch.ok) "OK ${ch.rttMs} мс" else "FAIL"} ${ch.detail}")
+                            CoreController.log(UiText.get(R.string.ui_mode_avto, ch.title, if (ch.ok) UiText.get(R.string.ui_ok_ms, ch.rttMs) else "FAIL", ch.detail))
                         }
-                        CoreController.log("[mode] авто выбрал: ${BaseModeCatalog.label(picked)} · $reason")
+                        CoreController.log(UiText.get(R.string.ui_mode_avto_vybral, BaseModeCatalog.label(picked), reason))
                         mode = picked
                     }
                 }
@@ -365,7 +367,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     else -> startBase(cfg)
                 }
             } catch (t: Throwable) {
-                if (!stopping && !userStopped) fatal("режим: ${t.message ?: t.javaClass.simpleName}")
+                if (!stopping && !userStopped) fatal(UiText.get(R.string.ui_rezhim_ec1afb, t.message ?: t.javaClass.simpleName))
             }
         }
     }
@@ -387,7 +389,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (activeMode(s) != BaseModeCatalog.HYBRID || !s.hybridWarpFallback) return false
         if (hybridFallbackUsed || stopping || userStopped) return false
         hybridFallbackUsed = true
-        CoreController.log("[mode] гибрид: Base не сработал ($reason) → Авто WARP")
+        CoreController.log(UiText.get(R.string.ui_mode_gibrid_base_ne_srabotal_avto_warp, reason))
         synchronized(this) {
             baseSession += 1
             baseWatchSession = baseSession
@@ -412,7 +414,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             else -> return false
         }
         chainFallbackUsed = true
-        CoreController.log("[mode] ${BaseModeCatalog.label(from)} не сработал ($reason) → ${BaseModeCatalog.label(target)}")
+        CoreController.log(UiText.get(R.string.ui_mode_ne_srabotal, BaseModeCatalog.label(from), reason, BaseModeCatalog.label(target)))
         synchronized(this) {
             baseSession += 1
             baseWatchSession = baseSession
@@ -510,7 +512,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             baseWatchSession = baseSession
             baseSession
         }
-        val label = ModeSecrets.loadAwgConfig(this)?.label?.takeIf { it.isNotBlank() } ?: "Авто WARP"
+        val label = ModeSecrets.loadAwgConfig(this)?.label?.takeIf { it.isNotBlank() } ?: UiText.get(R.string.ui_avto_warp)
         thread(name = "framecraft-$mode", isDaemon = true) {
             try {
                 CoreController.markConnecting(label, mode, "warp")
@@ -528,9 +530,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     ?: if (custom != null) {
                         WarpIdentity(addressV4 = custom.addressV4, addressV6 = custom.addressV6)
                     } else {
-                        CoreController.log("[mode] получение ключа WARP")
+                        CoreController.log(UiText.get(R.string.ui_mode_poluchenie_klyucha_warp))
                         val enrolled = WarpEngine.enroll(this, android.os.Build.MODEL ?: "Android")
-                            .getOrElse { error("Авто WARP: ${it.message ?: "регистрация не удалась"}") }
+                            .getOrElse { error(UiText.get(R.string.ui_avto_warp_982192, it.message ?: UiText.get(R.string.ui_registratsiya_ne_udalas))) }
                         ModeSecrets.saveWarpIdentity(this, enrolled)
                         enrolled
                     }
@@ -559,7 +561,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val dns = customDns ?: BaseModeCatalog.dnsServersFor(s.warpDnsPreset)
                 val fd = openModeTun("FrameCraft $label", address, v6, dns, mtu, cfg, allowSelf = true, ipv6 = v6 != null)
                 if (fd == null) {
-                    if (!baseStale(session)) failDirectOrHybrid(mode, "$label: TUN не поднялся")
+                    if (!baseStale(session)) failDirectOrHybrid(mode, UiText.get(R.string.ui_tun_ne_podnyalsya, label))
                     return@thread
                 }
                 tun = fd
@@ -572,7 +574,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 var lastStatAt = 0L
                 var lastLogAt = 0L
                 var handshakeOk = false
-                var phaseText = "фаза 0"
+                var phaseText = UiText.get(R.string.ui_faza_0)
                 var endpointSeen = endpoint
                 val handshakeSeen = java.util.concurrent.atomic.AtomicBoolean(false)
                 val started = WarpEngine.startDirect(this, payload.toString(), sock) { line ->
@@ -601,19 +603,19 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                             if (now - lastLogAt >= 10_000L) {
                                 lastLogAt = now
                                 CoreController.log(
-                                    "[mode] $label обработка: tx=$tx rx=$rx · ${if (handshakeOk) "handshake OK" else "handshake…"} · $phaseText · $endpointSeen",
+                                    UiText.get(R.string.ui_mode_obrabotka_tx_rx, label, tx, rx, if (handshakeOk) "handshake OK" else "handshake…", phaseText, endpointSeen),
                                 )
                             }
                         }
                         line.startsWith("HANDSHAKE|") -> {
                             handshakeOk = true
                             handshakeSeen.set(true)
-                            CoreController.log("[mode] $label: рукопожатие OK")
+                            CoreController.log(UiText.get(R.string.ui_mode_rukopozhatie_ok, label))
                             ProbeRunner.onEngineStats(true)
                         }
                         line.startsWith("PHASE|") -> {
                             val parts = line.split('|')
-                            phaseText = "фаза ${parts.getOrNull(1).orEmpty()}"
+                            phaseText = UiText.get(R.string.ui_faza, parts.getOrNull(1).orEmpty())
                             endpointSeen = parts.getOrNull(2).orEmpty().ifBlank { endpointSeen }
                             CoreController.log("[mode] $label: $phaseText · $endpointSeen")
                         }
@@ -623,14 +625,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     }
                 }
                 if (started.isFailure) {
-                    if (!baseStale(session)) failDirectOrHybrid(mode, "$label: ${started.exceptionOrNull()?.message ?: "модуль не запустился"}")
+                    if (!baseStale(session)) failDirectOrHybrid(mode, "$label: ${started.exceptionOrNull()?.message ?: UiText.get(R.string.ui_modul_ne_zapustilsya)}")
                     return@thread
                 }
                 if (!CoreController.serveTunFd(sock, fd) { !WarpEngine.isRunning() }) {
                     val detail = WarpEngine.lastDirectOutput()
                     WarpEngine.stop()
                     if (!baseStale(session)) {
-                        failDirectOrHybrid(mode, "$label: TUN-fd не дошёл до модуля" + if (detail.isNotBlank()) " · $detail" else "")
+                        failDirectOrHybrid(mode, UiText.get(R.string.ui_tun_fd_ne_doshel_do_modulya, label) + if (detail.isNotBlank()) " · $detail" else "")
                     }
                     return@thread
                 }
@@ -638,7 +640,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     WarpEngine.stop()
                     return@thread
                 }
-                CoreController.log("[mode] $label: ожидание рукопожатия · $endpoint")
+                CoreController.log(UiText.get(R.string.ui_mode_ozhidanie_rukopozhatiya, label, endpoint))
                 val handshakeDeadline = System.currentTimeMillis() + 18_000L
                 while (!handshakeSeen.get() && System.currentTimeMillis() < handshakeDeadline &&
                     !stopping && !baseStale(session) && WarpEngine.isRunning()
@@ -652,26 +654,26 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (!handshakeSeen.get()) {
                     val detail = WarpEngine.lastDirectOutput()
                     WarpEngine.stop()
-                    failDirectOrHybrid(mode, "$label: нет рукопожатия" + if (detail.isNotBlank()) " · $detail" else "")
+                    failDirectOrHybrid(mode, UiText.get(R.string.ui_net_rukopozhatiya, label) + if (detail.isNotBlank()) " · $detail" else "")
                     return@thread
                 }
                 modeOn = true
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 CoreController.setTunReady(address, dns.firstOrNull().orEmpty(), mtu)
-                updateNotification("$label подключён")
-                CoreController.log("[mode] $label подключён · $endpointSeen · $address")
+                updateNotification(UiText.get(R.string.ui_podklyuchen_4425e0, label))
+                CoreController.log(UiText.get(R.string.ui_mode_podklyuchen, label, endpointSeen, address))
                 AutoProbe.run(s)
                 watchdog = thread(name = "framecraft-mode-watch", isDaemon = true) {
                     while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
                         if (!sleepQuietly(1500)) break
                     }
                     if (!stopping && !baseStale(session) && !userStopped && modeOn && !WarpEngine.isRunning()) {
-                        fatal("$label остановился")
+                        fatal(UiText.get(R.string.ui_ostanovilsya, label))
                     }
                 }
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
-                CoreController.log("[mode] $label ошибка: $message")
+                CoreController.log(UiText.get(R.string.ui_mode_oshibka, label, message))
                 if (!baseStale(session)) failDirectOrHybrid(mode, "$label: $message")
             }
         }
@@ -695,12 +697,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 Telemetry.reset()
                 if (baseStale(session)) return@thread
                 val s = FrameCraftStore(this).load().settings
-                if (!AetherEngine.available(this)) error("Aether: модуль не установлен")
+                if (!AetherEngine.available(this)) error(UiText.get(R.string.ui_aether_modul_ne_ustanovlen))
                 val port = AetherEngine.reservePort()
                 val launch = AetherEngine.start(this, s, port) { line ->
                     val clean = line.trim().take(300)
                     if (clean.isNotEmpty()) CoreController.log("[aether] $clean")
-                }.getOrElse { error("Aether: ${it.message ?: "не запустился"}") }
+                }.getOrElse { error("Aether: ${it.message ?: UiText.get(R.string.ui_ne_zapustilsya)}") }
                 aetherLaunch = launch
                 var ready = false
                 val deadline = System.currentTimeMillis() + 90_000L
@@ -717,20 +719,20 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 if (!ready) {
                     AetherEngine.stop(launch)
-                    error("Aether: SOCKS не поднялся")
+                    error(UiText.get(R.string.ui_aether_socks_ne_podnyalsya))
                 }
                 CoreController.updatePipeline(provider = PipelineStepState.OK)
                 val opened = openAetherTun(cfg, port)
                 if (opened.isFailure) {
                     AetherEngine.stop(launch)
                     aetherLaunch = null
-                    if (!baseStale(session)) error("Aether: ${opened.exceptionOrNull()?.message ?: "TUN не поднялся"}")
+                    if (!baseStale(session)) error("Aether: ${opened.exceptionOrNull()?.message ?: UiText.get(R.string.ui_tun_ne_podnyalsya_5b1004)}")
                     return@thread
                 }
                 modeOn = true
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
-                updateNotification("Aether подключён")
-                CoreController.log("[mode] Aether подключён · SOCKS 127.0.0.1:$port")
+                updateNotification(UiText.get(R.string.ui_aether_podklyuchen))
+                CoreController.log(UiText.get(R.string.ui_mode_aether_podklyuchen_socks_127_0_0_1, port))
                 AutoProbe.run(s, port)
                 startAetherWatchdog(session)
             } catch (t: Throwable) {
@@ -745,7 +747,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun openAetherTun(cfg: AppConfig, socksPort: Int): Result<Unit> = synchronized(nativeLock) {
         if (tun != null || stopping) {
             return@synchronized Result.failure(
-                if (stopping) DnsRouter.Cancelled() else IllegalStateException("TUN уже открыт"),
+                if (stopping) DnsRouter.Cancelled() else IllegalStateException(UiText.get(R.string.ui_tun_uzhe_otkryt)),
             )
         }
         val mtu = BASE_MTU
@@ -768,7 +770,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             return@synchronized Result.failure(IllegalStateException("TUN: establish(): ${e.message ?: e.javaClass.simpleName}"))
-        } ?: return@synchronized Result.failure(IllegalStateException("TUN: establish() вернул null"))
+        } ?: return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_tun_establish_vernul_null)))
         tun = fd
         onTunUp()
         hevOn = false
@@ -788,15 +790,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             )
         }.getOrElse { e ->
             cleanupNativeTun(fd)
-            return@synchronized Result.failure(IllegalStateException("hev не запустился: ${e.message ?: e.javaClass.simpleName}"))
+            return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_hev_ne_zapustilsya, e.message ?: e.javaClass.simpleName)))
         }
         if (rc != 0) {
             cleanupNativeTun(fd)
-            return@synchronized Result.failure(IllegalStateException("hev вернул код $rc"))
+            return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_hev_vernul_kod, rc)))
         }
         hevOn = true
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
-        CoreController.log("[aether] TUN готов · MTU $mtu")
+        CoreController.log(UiText.get(R.string.ui_aether_tun_gotov_mtu, mtu))
         startTorStats()
         Result.success(Unit)
     }
@@ -808,12 +810,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (!sleepQuietly(3000)) break
                 val launch = aetherLaunch ?: break
                 if (!launch.process.isAlive) {
-                    if (!stopping && !userStopped) fatal("Aether: процесс остановился")
+                    if (!stopping && !userStopped) fatal(UiText.get(R.string.ui_aether_protsess_ostanovilsya))
                     break
                 }
                 val hevAlive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }.getOrDefault(true)
                 if (!hevAlive) {
-                    if (!stopping && !userStopped) fatal("Aether: туннель остановился")
+                    if (!stopping && !userStopped) fatal(UiText.get(R.string.ui_aether_soedinenie_ostanovilos))
                     break
                 }
             }
@@ -840,30 +842,30 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (baseStale(session)) return@thread
                 val s = FrameCraftStore(this).load().settings
                 MozillaService.ensureStarted(this).getOrElse {
-                    error("Guardian: ${it.message ?: "движок не запустился"}")
+                    error("Guardian: ${it.message ?: UiText.get(R.string.ui_dvizhok_ne_zapustilsya)}")
                 }
                 if (baseStale(session) || stopping) return@thread
                 CoreController.updatePipeline(provider = PipelineStepState.OK)
                 val state = MozillaService.connectVpn(this, s).getOrElse {
-                    error("Guardian: ${it.message ?: "подключение не удалось"}")
+                    error("Guardian: ${it.message ?: UiText.get(R.string.ui_podklyuchenie_ne_udalos)}")
                 }
                 if (baseStale(session) || stopping) {
                     MozillaService.disconnectVpn()
                     return@thread
                 }
                 val socksPort = MozillaService.socksPort()
-                if (socksPort <= 0) error("Guardian: SOCKS не запущен")
+                if (socksPort <= 0) error(UiText.get(R.string.ui_guardian_socks_ne_zapuschen))
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 val opened = openMozillaTun(cfg, socksPort)
                 if (opened.isFailure) {
                     MozillaService.disconnectVpn()
-                    if (!baseStale(session)) error("Guardian: ${opened.exceptionOrNull()?.message ?: "TUN не поднялся"}")
+                    if (!baseStale(session)) error("Guardian: ${opened.exceptionOrNull()?.message ?: UiText.get(R.string.ui_tun_ne_podnyalsya_5b1004)}")
                     return@thread
                 }
                 modeOn = true
-                updateNotification("Guardian подключён")
+                updateNotification(UiText.get(R.string.ui_guardian_podklyuchen))
                 val transport = state.engine.transport.ifBlank { state.config.transport }
-                CoreController.log("[mode] Guardian подключён · SOCKS 127.0.0.1:$socksPort · $transport")
+                CoreController.log(UiText.get(R.string.ui_mode_guardian_podklyuchen_socks_127_0_0_1, socksPort, transport))
                 AutoProbe.run(s, socksPort)
                 startMozillaWatchdog(session)
             } catch (t: Throwable) {
@@ -894,7 +896,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     ): Result<ParcelFileDescriptor> = synchronized(nativeLock) {
         if (tun != null || stopping) {
             return@synchronized Result.failure(
-                if (stopping) DnsRouter.Cancelled() else IllegalStateException("TUN уже открыт"),
+                if (stopping) DnsRouter.Cancelled() else IllegalStateException(UiText.get(R.string.ui_tun_uzhe_otkryt)),
             )
         }
         val mtu = BASE_MTU
@@ -923,7 +925,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             return@synchronized Result.failure(IllegalStateException("TUN: establish(): ${e.message ?: e.javaClass.simpleName}"))
-        } ?: return@synchronized Result.failure(IllegalStateException("TUN: establish() вернул null"))
+        } ?: return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_tun_establish_vernul_null)))
         tun = fd
         onTunUp()
         hevOn = false
@@ -942,7 +944,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             return@synchronized Result.failure(DnsRouter.Cancelled())
         }
         if (tun !== fd) {
-            return@synchronized Result.failure(IllegalStateException("TUN закрыт"))
+            return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_tun_zakryt)))
         }
         if (!sleepQuietly(DELAY_FD_LISTEN_MS)) {
             cleanupNativeTun(fd)
@@ -960,15 +962,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             )
         }.getOrElse { e ->
             cleanupNativeTun(fd)
-            return@synchronized Result.failure(IllegalStateException("hev не запустился: ${e.message ?: e.javaClass.simpleName}"))
+            return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_hev_ne_zapustilsya, e.message ?: e.javaClass.simpleName)))
         }
         if (rc != 0) {
             cleanupNativeTun(fd)
-            return@synchronized Result.failure(IllegalStateException("hev вернул код $rc"))
+            return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_hev_vernul_kod, rc)))
         }
         hevOn = true
         CoreController.setTunReady("172.19.0.1", dns = "172.19.0.2", mtu = mtu)
-        CoreController.log("[$tag] TUN готов · MTU $mtu")
+        CoreController.log(UiText.get(R.string.ui_tun_gotov_mtu, tag, mtu))
         if (startStats) startTorStats()
         Result.success(Unit)
     }
@@ -985,12 +987,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             while (!stopping && modeOn && !baseStale(session) && hevOn) {
                 if (!sleepQuietly(3000)) break
                 if (!MozillaService.processAlive()) {
-                    if (!stopping && !userStopped) fatal("Guardian: процесс остановился")
+                    if (!stopping && !userStopped) fatal(UiText.get(R.string.ui_guardian_protsess_ostanovilsya))
                     break
                 }
                 val hevAlive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }.getOrDefault(true)
                 if (!hevAlive) {
-                    if (!stopping && !userStopped) fatal("Guardian: туннель остановился")
+                    if (!stopping && !userStopped) fatal(UiText.get(R.string.ui_guardian_soedinenie_ostanovilos))
                     break
                 }
             }
@@ -1025,7 +1027,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     if (chainWarp) emptyList() else listOf("1.1.1.1", "8.8.8.8"),
                 )
                 val fd = established.getOrElse {
-                    error("Psiphon: ${it.message ?: "TUN не поднялся"}")
+                    error("Psiphon: ${it.message ?: UiText.get(R.string.ui_tun_ne_podnyalsya_5b1004)}")
                 }
                 tunFd = fd
                 if (baseStale(session) || stopping || userStopped) {
@@ -1035,33 +1037,33 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 var psiphonSettings = s
                 if (chainWarp) {
                     val warpPort = PsiphonWarpBridge.start(this, s, this).getOrElse {
-                        error("Psiphon WARP: ${it.message?.takeIf { m -> m.isNotBlank() } ?: "канал не поднялся"}")
+                        error("Psiphon WARP: ${it.message?.takeIf { m -> m.isNotBlank() } ?: UiText.get(R.string.ui_kanal_ne_podnyalsya)}")
                     }
                     psiphonWarp = true
                     psiphonSettings = s.copy(psiphonUpstreamProxy = "127.0.0.1:$warpPort")
-                    CoreController.log("[psiphon] канал WARP: MASQUE → SOCKS 127.0.0.1:$warpPort")
+                    CoreController.log(UiText.get(R.string.ui_psiphon_kanal_warp_masque_socks_127_0_0_1, warpPort))
                 }
-                CoreController.log("[psiphon] запуск туннеля")
+                CoreController.log(UiText.get(R.string.ui_psiphon_zapusk_kanala))
                 PsiphonService.connect(this, psiphonSettings) {}.getOrElse {
-                    error(it.message?.takeIf { m -> m.isNotBlank() } ?: "Psiphon: подключение не удалось")
+                    error(it.message?.takeIf { m -> m.isNotBlank() } ?: UiText.get(R.string.ui_psiphon_podklyuchenie_ne_udalos))
                 }
                 if (baseStale(session) || stopping || userStopped) {
                     PsiphonService.stop()
                     return@thread
                 }
                 val socksPort = PsiphonService.socksPort()
-                if (socksPort <= 0) error("Psiphon: SOCKS-порт не получен")
+                if (socksPort <= 0) error(UiText.get(R.string.ui_psiphon_socks_port_ne_poluchen))
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 val frontPort = PsiphonSocksFront.start(socksPort)
                 val enginePort = if (frontPort > 0) frontPort else socksPort
                 val started = startMozillaEngine(fd, enginePort, "psiphon", BASE_MTU, startStats = false)
                 if (started.isFailure) {
-                    error("Psiphon: ${started.exceptionOrNull()?.message ?: "TUN не поднялся"}")
+                    error("Psiphon: ${started.exceptionOrNull()?.message ?: UiText.get(R.string.ui_tun_ne_podnyalsya_5b1004)}")
                 }
                 active = true
                 modeOn = true
-                updateNotification("Psiphon подключён")
-                CoreController.log("[mode] Psiphon подключён · SOCKS 127.0.0.1:$socksPort")
+                updateNotification(UiText.get(R.string.ui_psiphon_podklyuchen))
+                CoreController.log(UiText.get(R.string.ui_mode_psiphon_podklyuchen_socks_127_0_0_1, socksPort))
                 AutoProbe.run(s, socksPort)
                 startPsiphonWatchdog(session)
             } catch (t: Throwable) {
@@ -1088,12 +1090,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             while (!stopping && modeOn && !baseStale(session) && hevOn) {
                 if (!sleepQuietly(3000)) break
                 if (!PsiphonService.isConnected()) {
-                    if (!stopping && !userStopped) fatal("Psiphon: туннель остановился")
+                    if (!stopping && !userStopped) fatal(UiText.get(R.string.ui_psiphon_soedinenie_ostanovilos))
                     break
                 }
                 val hevAlive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }.getOrDefault(true)
                 if (!hevAlive) {
-                    if (!stopping && !userStopped) fatal("Psiphon: туннель остановился")
+                    if (!stopping && !userStopped) fatal(UiText.get(R.string.ui_psiphon_soedinenie_ostanovilos))
                     break
                 }
                 if (psiphonWarp) {
@@ -1102,7 +1104,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     val errCode = status?.optString("errorCode").orEmpty().let { if (it == "null") "" else it }
                     val errText = status?.optString("errorMessage").orEmpty().let { if (it == "null") "" else it }
                     if (!PsiphonWarpBridge.isRunning() || status == null || phase == "error" || errCode.isNotBlank()) {
-                        val why = listOf(errCode, errText, "WARP-канал остановился")
+                        val why = listOf(errCode, errText, UiText.get(R.string.ui_warp_kanal_ostanovilsya))
                             .filter { it.isNotBlank() && it != "null" }.joinToString(" · ")
                         if (!stopping && !userStopped) fatal("Psiphon: $why")
                         break
@@ -1133,20 +1135,20 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 )
                 Telemetry.reset()
                 if (baseStale(session) || stopping || userStopped) return@thread
-                if (!LanternEngine.available(this)) error("Lantern: модуль не установлен")
+                if (!LanternEngine.available(this)) error(UiText.get(R.string.ui_lantern_modul_ne_ustanovlen))
                 val s = FrameCraftStore(this).load().settings
                 CoreController.updatePipeline(provider = PipelineStepState.OK)
                 if (s.lanternViaWarp) {
                     val warpPort = PsiphonWarpBridge.start(this, s, this).getOrElse {
-                        error("Lantern WARP: ${it.message?.takeIf { m -> m.isNotBlank() } ?: "канал не поднялся"}")
+                        error("Lantern WARP: ${it.message?.takeIf { m -> m.isNotBlank() } ?: UiText.get(R.string.ui_kanal_ne_podnyalsya)}")
                     }
                     psiphonWarp = true
                     LanternEngine.warpSocksPort = warpPort
-                    CoreController.log("[lantern] канал WARP: MASQUE → SOCKS 127.0.0.1:$warpPort")
+                    CoreController.log(UiText.get(R.string.ui_lantern_kanal_warp_masque_socks_127_0_0_1, warpPort))
                 } else {
                     LanternEngine.warpSocksPort = 0
                 }
-                CoreController.log("[lantern] запуск движка")
+                CoreController.log(UiText.get(R.string.ui_lantern_zapusk_dvizhka))
                 if (!LanternEngine.ensureSidecarForConnect(this, attempt)) {
                     if (!LanternEngine.isCurrent(attempt)) return@thread
                     error("Lantern: ${LanternEngine.errorMessage()}")
@@ -1156,15 +1158,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     if (!stopping && !userStopped && modeOn && lanternVerified && !lanternHealthRecovery) {
                         lanternHealthRecovery = true
                         thread(name = "framecraft-lantern-health", isDaemon = true) {
-                            CoreController.log("[lantern] деградация: $reason")
+                            CoreController.log(UiText.get(R.string.ui_lantern_degradatsiya, reason))
                             if (!stopping && !userStopped && modeOn) {
                                 lanternDeaths += 1
                                 if (lanternDeaths >= 3) {
-                                    CoreController.log("[lantern] деградация 3 раза подряд — автовосстановление остановлено")
+                                    CoreController.log(UiText.get(R.string.ui_lantern_degradatsiya_3_raza_podryad_avtovosstano))
                                     lanternDeaths = 0
-                                    failPermanently("Lantern: соединение деградировало")
+                                    failPermanently(UiText.get(R.string.ui_lantern_soedinenie_degradirovalo))
                                 } else {
-                                    fatal("Lantern: соединение деградировало")
+                                    fatal(UiText.get(R.string.ui_lantern_soedinenie_degradirovalo))
                                 }
                             }
                         }
@@ -1172,10 +1174,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 if (!LanternEngine.startTunHandoffService(this, ::establishLanternTun)) {
                     if (!LanternEngine.isCurrent(attempt)) return@thread
-                    error("Lantern: ${LanternTunHandoff.errorText().ifBlank { "TUN handoff не запущен" }}")
+                    error("Lantern: ${LanternTunHandoff.errorText().ifBlank { UiText.get(R.string.ui_tun_handoff_ne_zapuschen) }}")
                 }
                 if (!LanternEngine.isCurrent(attempt) || baseStale(session)) return@thread
-                CoreController.log("[lantern] подключение к публичным серверам")
+                CoreController.log(UiText.get(R.string.ui_lantern_podklyuchenie_k_publichnym_serveram))
                 if (!LanternEngine.connect(this, attempt)) {
                     if (!LanternEngine.isCurrent(attempt)) return@thread
                     error("Lantern: ${LanternEngine.errorMessage()}")
@@ -1185,17 +1187,17 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (pinned.isNotEmpty()) {
                     val selection = runCatching { LanternApi.selectServer(pinned) }.getOrNull()
                     if (!selection.isNullOrBlank()) {
-                        CoreController.log("[lantern] выбор сервера: $selection")
+                        CoreController.log(UiText.get(R.string.ui_lantern_vybor_servera, selection))
                     } else {
-                        CoreController.log("[lantern] выбор сервера $pinned не применён")
+                        CoreController.log(UiText.get(R.string.ui_lantern_vybor_servera_ne_primenen, pinned))
                     }
                 }
                 if (!LanternEngine.isCurrent(attempt) || baseStale(session)) return@thread
                 lanternDeaths = 0
                 active = true
                 modeOn = true
-                updateNotification("Lantern подключён")
-                CoreController.log("[mode] Lantern подключён · TUN движка")
+                updateNotification(UiText.get(R.string.ui_lantern_podklyuchen))
+                CoreController.log(UiText.get(R.string.ui_mode_lantern_podklyuchen_tun_dvizhka))
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 startLanternStats(session)
                 startLanternVerification(session)
@@ -1228,7 +1230,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     }
 
     private fun establishLanternTun(request: LanternTunRequest): ParcelFileDescriptor = synchronized(nativeLock) {
-        if (stopping || userStopped) error("VPN останавливается")
+        if (stopping || userStopped) error(UiText.get(R.string.ui_soedinenie_ostanavlivaetsya))
         val routing = FrameCraftStore(this).load().settings.routing
         val builder = Builder()
             .setSession("FrameCraft Lantern")
@@ -1240,7 +1242,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         for ((address, prefix) in request.inet6) runCatching { builder.addAddress(address, prefix) }
         if (request.autoRoute) {
             val dns = request.dnsServers.ifEmpty { listOf("172.19.0.2") }
-            dns.forEach { server -> runCatching { builder.addDnsServer(InetAddress.getByName(server)) } }
+            addTunDnsServers(builder, dns)
+            val systemDns = BypassRoutes.parseCidrs(SystemDnsPolicy.bypassAddresses(this))
+            val systemDns4 = systemDns.filter { it.family == 4 }
+            val systemDns6 = systemDns.filter { it.family == 6 }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 if (request.routes4.isNotEmpty()) {
                     request.routes4.forEach { (a, p) -> builder.addRoute(a, p) }
@@ -1258,16 +1263,37 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 request.excludes6.forEach { (a, p) ->
                     runCatching { builder.excludeRoute(IpPrefix(InetAddress.getByName(a), p)) }
                 }
+                systemDns.forEach { c ->
+                    runCatching { builder.excludeRoute(IpPrefix(InetAddress.getByAddress(c.bytes), c.prefix)) }
+                }
             } else {
                 if (request.routeRanges4.isNotEmpty()) {
-                    request.routeRanges4.forEach { (a, p) -> builder.addRoute(a, p) }
+                    val ranges = BypassRoutes.parseCidrs(request.routeRanges4.map { "${it.first}/${it.second}" })
+                    BypassRoutes.subtract(ranges, systemDns4).forEach { c ->
+                        builder.addRoute(c.toAddressString(), c.prefix)
+                    }
                 } else if (request.inet4.isNotEmpty()) {
-                    builder.addRoute("0.0.0.0", 0)
+                    if (systemDns4.isEmpty()) {
+                        builder.addRoute("0.0.0.0", 0)
+                    } else {
+                        BypassRoutes.allowedRoutesExcluding(systemDns4, 4).forEach { c ->
+                            builder.addRoute(c.toAddressString(), c.prefix)
+                        }
+                    }
                 }
                 if (request.routeRanges6.isNotEmpty()) {
-                    request.routeRanges6.forEach { (a, p) -> builder.addRoute(a, p) }
+                    val ranges = BypassRoutes.parseCidrs(request.routeRanges6.map { "${it.first}/${it.second}" })
+                    BypassRoutes.subtract(ranges, systemDns6).forEach { c ->
+                        builder.addRoute(c.toAddressString(), c.prefix)
+                    }
                 } else if (request.inet6.isNotEmpty()) {
-                    builder.addRoute("::", 0)
+                    if (systemDns6.isEmpty()) {
+                        builder.addRoute("::", 0)
+                    } else {
+                        BypassRoutes.allowedRoutesExcluding(systemDns6, 6).forEach { c ->
+                            builder.addRoute(c.toAddressString(), c.prefix)
+                        }
+                    }
                 }
             }
         }
@@ -1276,9 +1302,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         applyLanternPackages(builder, routing)
         applyUnderlying(builder)
-        val v4 = request.inet4.firstOrNull() ?: error("движок не передал IPv4-адрес")
+        val v4 = request.inet4.firstOrNull() ?: error(UiText.get(R.string.ui_dvizhok_ne_peredal_ipv4_adres))
         runCatching { tun?.close() }
-        val pfd = builder.establish() ?: error("Android не смог поднять VPN-интерфейс")
+        val pfd = builder.establish() ?: error(UiText.get(R.string.ui_android_ne_smog_sozdat_setevoy_interfeys))
         tun = pfd
         reconnectAttempt = 0
         hevOn = false
@@ -1287,7 +1313,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             dns = request.dnsServers.firstOrNull() ?: "172.19.0.2",
             mtu = request.mtu,
         )
-        CoreController.log("[lantern] TUN создан по плану движка · MTU ${request.mtu}")
+        CoreController.log(UiText.get(R.string.ui_lantern_tun_sozdan_po_planu_dvizhka_mtu, request.mtu))
         pfd
     }
 
@@ -1300,7 +1326,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (allowed.isNotEmpty()) {
             allowed.forEach { pkg ->
                 runCatching { builder.addAllowedApplication(pkg) }
-                    .onFailure { CoreController.log("[routing] приложение не найдено: $pkg") }
+                    .onFailure { CoreController.log(UiText.get(R.string.ui_routing_prilozhenie_ne_naydeno, pkg)) }
             }
             return
         }
@@ -1335,19 +1361,19 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     val phase = status?.optString("phase").orEmpty()
                     val errCode = status?.optString("errorCode").orEmpty().let { if (it == "null") "" else it }
                     if (!PsiphonWarpBridge.isRunning() || status == null || phase == "error" || errCode.isNotBlank()) {
-                        if (!stopping && !userStopped) fatal("Lantern: WARP-канал остановился")
+                        if (!stopping && !userStopped) fatal(UiText.get(R.string.ui_lantern_warp_kanal_ostanovilsya))
                         break
                     }
                 }
                 if (!screenInteractive()) {
                     if (!LanternEngine.isSessionActive() && !LanternEngine.isRunning) {
-                        if (!stopping && !userStopped) fatal("Lantern: туннель остановился")
+                        if (!stopping && !userStopped) fatal(UiText.get(R.string.ui_lantern_soedinenie_ostanovilos))
                         break
                     }
                     continue
                 }
                 if (!LanternEngine.isRunning || !LanternEngine.isSocksReady()) {
-                    if (!stopping && !userStopped) fatal("Lantern: туннель не отвечает")
+                    if (!stopping && !userStopped) fatal(UiText.get(R.string.ui_lantern_soedinenie_ne_otvechaet))
                     break
                 }
             }
@@ -1368,10 +1394,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             if (stopping || userStopped || !modeOn || baseStale(session)) return@thread
             if (verified) {
                 lanternVerified = true
-                CoreController.log("[lantern] проверка трафика пройдена")
+                CoreController.log(UiText.get(R.string.ui_lantern_proverka_trafika_proydena))
                 return@thread
             }
-            fatal("Lantern: туннель не пропускает трафик")
+            fatal(UiText.get(R.string.ui_lantern_soedinenie_ne_propuskaet_trafik))
         }
     }
 
@@ -1414,15 +1440,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 Telemetry.reset()
                 if (baseStale(session)) return@thread
                 val s = FrameCraftStore(this).load().settings
-                CoreController.log("[mode] Proton: сессия и серверы Free")
+                CoreController.log(UiText.get(R.string.ui_mode_proton_sessiya_i_servery_free))
                 val cache = ProtonService.ensureFresh(this)
-                    .getOrElse { error("Proton: ${it.message ?: "сессия не создана"}") }
+                    .getOrElse { error("Proton: ${it.message ?: UiText.get(R.string.ui_sessiya_ne_sozdana)}") }
                 if (baseStale(session)) return@thread
                 val candidates = ProtonService.serverCandidates(cache, s)
-                if (candidates.isEmpty()) error("Proton: нет серверов Free")
+                if (candidates.isEmpty()) error(UiText.get(R.string.ui_proton_net_serverov_free))
                 val variants = ProtonConfigBuilder.protocols(s.protonProtocol)
                 val clientKey = ProtonService.ensureClientKey(this)
-                    .getOrElse { error("Proton: ${it.message ?: "сертификат не получен"}") }
+                    .getOrElse { error("Proton: ${it.message ?: UiText.get(R.string.ui_sertifikat_ne_poluchen)}") }
                 if (baseStale(session)) return@thread
                 val probeProtocol = variants.first()
                 val probePorts = listOf(ProtonConfigBuilder.effectivePort(s), 443).distinct()
@@ -1431,7 +1457,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 var pickedProtocol: ProtonProtocol? = null
                 var pickedPort: Int? = null
                 CoreController.log(
-                    "[mode] Proton: подбор IP · ${candidates.size} серверов · порты ${probePorts.joinToString("/")} · ${probeProtocol.label}",
+                    UiText.get(R.string.ui_mode_proton_podbor_ip_serverov_porty, candidates.size, probePorts.joinToString("/"), probeProtocol.label),
                 )
                 val payloads = probeTargets.map { (candidate, port) ->
                     ProtonConfigBuilder.build(candidate, clientKey, s, probeProtocol, portOverride = port)
@@ -1447,16 +1473,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         pickedProtocol = probeProtocol
                         pickedPort = target.second
                         CoreController.log(
-                            "[mode] Proton: отклик ${target.first.cleanName} · ${target.first.exitCountry} · ${hit.rttMs} мс · ${probeProtocol.label}:${target.second}",
+                            UiText.get(R.string.ui_mode_proton_otklik_ms, target.first.cleanName, target.first.exitCountry, hit.rttMs, probeProtocol.label, target.second),
                         )
                     }
                 }
-                val server = picked ?: error("Proton: нет подходящих серверов")
+                val server = picked ?: error(UiText.get(R.string.ui_proton_net_podhodyaschih_serverov))
                 val firstProtocol = pickedProtocol ?: variants.first()
                 val selectedPort = pickedPort ?: ProtonConfigBuilder.effectivePort(s)
                 ProtonService.markServerOk(server.id)
                 CoreController.log(
-                    "[mode] Proton: ${server.cleanName} · ${server.city} · ${server.exitCountry} · нагрузка ${server.load}%",
+                    UiText.get(R.string.ui_mode_proton_nagruzka, server.cleanName, server.city, server.exitCountry, server.load),
                 )
                 val orderedVariants = listOf(firstProtocol) + variants.filter { it != firstProtocol }
                 val attempts = buildList {
@@ -1481,7 +1507,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     ipv6 = v6.isNotBlank(),
                 )
                 if (fd == null) {
-                    if (!baseStale(session)) fatal("$label: TUN не поднялся")
+                    if (!baseStale(session)) fatal(UiText.get(R.string.ui_tun_ne_podnyalsya, label))
                     return@thread
                 }
                 tun = fd
@@ -1505,7 +1531,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     var lastRx = 0L
                     var lastStatAt = 0L
                     var lastLogAt = 0L
-                    var phaseText = "фаза 0"
+                    var phaseText = UiText.get(R.string.ui_faza_0)
                     var endpointSeen = endpoint
                     val started = WarpEngine.startDirect(this, payload.toString(), sock) { line ->
                         when {
@@ -1535,7 +1561,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                                 if (now - lastLogAt >= 10_000L) {
                                     lastLogAt = now
                                     CoreController.log(
-                                        "[mode] $label обработка: tx=$tx rx=$rx · $protocolLabel · $phaseText · $endpointSeen",
+                                        UiText.get(R.string.ui_mode_obrabotka_tx_rx, label, tx, rx, protocolLabel, phaseText, endpointSeen),
                                     )
                                 }
                             }
@@ -1545,7 +1571,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                             }
                             line.startsWith("PHASE|") -> {
                                 val parts = line.split('|')
-                                phaseText = "фаза ${parts.getOrNull(1).orEmpty()}"
+                                phaseText = UiText.get(R.string.ui_faza, parts.getOrNull(1).orEmpty())
                                 endpointSeen = parts.getOrNull(2).orEmpty().ifBlank { endpointSeen }
                             }
                             line.startsWith("OK|") -> CoreController.log("[mode] $label: ${line.removePrefix("OK|")}")
@@ -1555,16 +1581,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     }
                     if (started.isFailure) {
                         lastDetail = started.exceptionOrNull()?.message.orEmpty()
-                        CoreController.log("[mode] $label: $protocolLabel не запустился · $lastDetail")
+                        CoreController.log(UiText.get(R.string.ui_mode_ne_zapustilsya, label, protocolLabel, lastDetail))
                         continue
                     }
                     if (!CoreController.serveTunFd(sock, fd) { !WarpEngine.isRunning() }) {
                         lastDetail = WarpEngine.lastDirectOutput()
                         WarpEngine.stop()
-                        CoreController.log("[mode] $label: $protocolLabel TUN-fd не дошёл")
+                        CoreController.log(UiText.get(R.string.ui_mode_tun_fd_ne_doshel, label, protocolLabel))
                         break
                     }
-                    CoreController.log("[mode] $label: $protocolLabel · ожидание рукопожатия · $endpoint")
+                    CoreController.log(UiText.get(R.string.ui_mode_ozhidanie_rukopozhatiya_c31fb9, label, protocolLabel, endpoint))
                     val waitMs = if (index == 0) 8000L else 4000L
                     val deadline = System.currentTimeMillis() + waitMs
                     while (!handshakeSeen.get() && System.currentTimeMillis() < deadline &&
@@ -1581,8 +1607,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     lastDetail = WarpEngine.lastDirectOutput()
                     WarpEngine.stop()
                     if (stopping || baseStale(session)) return@thread
-                    val next = attempts.getOrNull(index + 1)?.let { "${it.first.label}:${it.second}" } ?: "варианты закончились"
-                    CoreController.log("[mode] $label: $protocolLabel без рукопожатия · $next")
+                    val next = attempts.getOrNull(index + 1)?.let { "${it.first.label}:${it.second}" } ?: UiText.get(R.string.ui_varianty_zakonchilis)
+                    CoreController.log(UiText.get(R.string.ui_mode_bez_rukopozhatiya, label, protocolLabel, next))
                 }
                 if (stopping || baseStale(session)) {
                     WarpEngine.stop()
@@ -1591,26 +1617,26 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val connected = chosen
                 if (connected == null) {
                     ProtonService.markServerFailed(server.id)
-                    fatal("$label: нет рукопожатия" + if (lastDetail.isNotBlank()) " · $lastDetail" else "")
+                    fatal(UiText.get(R.string.ui_net_rukopozhatiya, label) + if (lastDetail.isNotBlank()) " · $lastDetail" else "")
                     return@thread
                 }
                 modeOn = true
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 CoreController.setTunReady(address, dns.first(), mtu)
-                updateNotification("$label подключён")
-                CoreController.log("[mode] $label подключён · ${connected.label}:$chosenPort · $chosenEndpoint · $address")
+                updateNotification(UiText.get(R.string.ui_podklyuchen_4425e0, label))
+                CoreController.log(UiText.get(R.string.ui_mode_podklyuchen_46d324, label, connected.label, chosenPort, chosenEndpoint, address))
                 AutoProbe.run(cfg.settings)
                 watchdog = thread(name = "framecraft-proton-watch", isDaemon = true) {
                     while (!stopping && modeOn && !baseStale(session) && WarpEngine.isRunning()) {
                         if (!sleepQuietly(1500)) break
                     }
                     if (!stopping && !baseStale(session) && !userStopped && modeOn && !WarpEngine.isRunning()) {
-                        fatal("$label остановился")
+                        fatal(UiText.get(R.string.ui_ostanovilsya, label))
                     }
                 }
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
-                CoreController.log("[mode] Proton ошибка: $message")
+                CoreController.log(UiText.get(R.string.ui_mode_proton_oshibka, message))
                 if (!baseStale(session)) fatal("Proton: $message")
             }
         }
@@ -1635,12 +1661,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (baseStale(session)) return@thread
                 val s = FrameCraftStore(this).load().settings
                 if (!MasqueNativeEngine.ensureLoaded()) {
-                    if (!baseStale(session)) failMasqueOrHybrid("MASQUE: библиотека не загружена")
+                    if (!baseStale(session)) failMasqueOrHybrid(UiText.get(R.string.ui_masque_biblioteka_ne_zagruzhena))
                     return@thread
                 }
-                CoreController.log("[mode] MASQUE: подготовка профиля")
+                CoreController.log(UiText.get(R.string.ui_mode_masque_podgotovka_profilya))
                 val identity = WarpEngine.startMasque(this, android.os.Build.MODEL ?: "Android")
-                    .getOrElse { error(it.message ?: "регистрация не удалась") }
+                    .getOrElse { error(it.message ?: UiText.get(R.string.ui_registratsiya_ne_udalas)) }
                 if (baseStale(session)) return@thread
                 val inspected = runCatching { MasqueNativeEngine.nativeInspectIdentity(identity) }.getOrNull().orEmpty()
                 val (v4Raw, v6Raw) = WarpEngine.extractIdentityAddress(inspected.ifBlank { identity })
@@ -1662,7 +1688,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 val fd = openModeTun("FrameCraft MASQUE", v4, v6, dns, 1280, cfg, virtualDns, nonBlocking = true, allowSelf = true, ipv6 = !v4Only)
                 if (fd == null) {
-                    if (!baseStale(session)) failMasqueOrHybrid("MASQUE: TUN не поднялся")
+                    if (!baseStale(session)) failMasqueOrHybrid(UiText.get(R.string.ui_masque_tun_ne_podnyalsya))
                     return@thread
                 }
                 tun = fd
@@ -1671,7 +1697,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (baseStale(session)) return@thread
                 val masqueStarted = WarpEngine.startMasqueSession(this, fd.fd, this)
                 if (masqueStarted.isFailure) {
-                    if (!baseStale(session)) failMasqueOrHybrid("MASQUE: ${masqueStarted.exceptionOrNull()?.message ?: "не запустился"}")
+                    if (!baseStale(session)) failMasqueOrHybrid("MASQUE: ${masqueStarted.exceptionOrNull()?.message ?: UiText.get(R.string.ui_ne_zapustilsya)}")
                     return@thread
                 }
                 if (stopping || baseStale(session)) {
@@ -1682,8 +1708,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 modeOn = true
                 CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
                 CoreController.setTunReady(v4, dns.first(), 1280)
-                updateNotification("MASQUE подключён")
-                CoreController.log("[mode] MASQUE · $v4 · транспорт ${s.masqueTransport}")
+                updateNotification(UiText.get(R.string.ui_masque_podklyuchen))
+                CoreController.log(UiText.get(R.string.ui_mode_masque_transport, v4, s.masqueTransport))
                 startMasqueStats(session)
                 AutoProbe.runDirectDelayed(s)
                 watchdog = thread(name = "framecraft-masque-watch", isDaemon = true) {
@@ -1695,7 +1721,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         val errCode = status.optString("errorCode").let { if (it == "null") "" else it }
                         val errText = status.optString("errorMessage").let { if (it == "null") "" else it }
                         if (phase == "error" || errCode.isNotBlank()) {
-                            val why = listOf(errCode, errText, "ошибка")
+                            val why = listOf(errCode, errText, UiText.get(R.string.ui_oshibka_de6012))
                                 .filter { it.isNotBlank() }.joinToString(" · ")
                             failMasqueOrHybrid("MASQUE: $why")
                             break
@@ -1704,7 +1730,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
-                CoreController.log("[mode] MASQUE ошибка: $message")
+                CoreController.log(UiText.get(R.string.ui_mode_masque_oshibka, message))
                 if (!baseStale(session)) failMasqueOrHybrid("MASQUE: $message")
             }
         }
@@ -1750,7 +1776,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (interactive && now - lastLogAt >= 10_000L) {
                     lastLogAt = now
                     CoreController.log(
-                        "[mode] MASQUE обработка: tx=$tx rx=$rx · фаза $phase · транспорт $transport · DNS $dns ${dnsMs} мс · reconnects=$reconnects · smartDNS=$smartDns",
+                        UiText.get(R.string.ui_mode_masque_obrabotka_tx_rx_faza_transport_dns_m, tx, rx, phase, transport, dns, dnsMs, reconnects, smartDns),
                     )
                 }
             }
@@ -1812,7 +1838,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (baseStale(session)) return@thread
                 BaseEngine.stop()
                 if (!BaseEngine.available(this)) {
-                    failBaseOrHybrid("движок Base не загружен")
+                    failBaseOrHybrid(UiText.get(R.string.ui_dvizhok_base_ne_zagruzhen))
                     return@thread
                 }
                 val s = cfg.settings
@@ -1833,15 +1859,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     ?: preferred
                     ?: BaseStrategies.candidates(this).firstOrNull { it.enabled && it.args.isNotEmpty() }
                 if (strategy == null) {
-                    failBaseOrHybrid("нет подходящих стратегий")
+                    failBaseOrHybrid(UiText.get(R.string.ui_net_podhodyaschih_strategiy))
                     return@thread
                 }
                 if (baseStale(session)) return@thread
                 if (auto) {
-                    CoreController.log("[base] авто-режим: ${strategy.label} · $netLabel")
+                    CoreController.log(UiText.get(R.string.ui_base_avto_rezhim, strategy.label, netLabel))
                     FrameCraftStore(this).updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, strategy.id) }
                 } else {
-                    CoreController.log("[base] запуск: ${strategy.label} · $netLabel · вручную")
+                    CoreController.log(UiText.get(R.string.ui_base_zapusk_vruchnuyu, strategy.label, netLabel))
                 }
                 if (baseStale(session)) {
                     BaseEngine.stop()
@@ -1858,7 +1884,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 )
                 if (s.tgProxyEnabled) {
                     TgProxyService.start(this)
-                    CoreController.log("[base] Telegram-сервис: сервис запущен")
+                    CoreController.log(UiText.get(R.string.ui_base_telegram_servis_servis_zapuschen))
                 }
                 CoreController.updatePipeline(
                     carrier = PipelineStepState.OK,
@@ -1878,7 +1904,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 openBaseTun(cfg, strategy, host, warpArgs)
             } catch (t: Throwable) {
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
-                CoreController.log("[base] ошибка запуска: $message")
+                CoreController.log(UiText.get(R.string.ui_base_oshibka_zapuska, message))
                 if (!baseStale(session) && !userStopped) {
                     BaseEngine.stop()
                     failBaseOrHybrid("Base: $message")
@@ -1902,8 +1928,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (cached != null && cached.args.isNotBlank() && AutopilotAnalyzer.hasYoutubeFilter(cached.args)) {
             return BaseStrategy(
                 id = cached.strategyId.ifBlank { AutopilotController.SYNTH_ID },
-                name = cached.label.ifBlank { "Авто" },
-                description = "Кэш авто · ${AutopilotAnalyzer.profileLabel(cached.tspuProfile)}",
+                name = cached.label.ifBlank { UiText.get(R.string.ui_avto) },
+                description = UiText.get(R.string.ui_kesh_avto, AutopilotAnalyzer.profileLabel(cached.tspuProfile)),
                 tags = listOf("auto", "cache"),
                 protocol = "any",
                 sni = "www.youtube.com",
@@ -1931,11 +1957,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (hybridEnrollStarted) return
         hybridEnrollStarted = true
         thread(name = "framecraft-hybrid-enroll", isDaemon = true) {
-            CoreController.log("[mode] Гибрид: получение ключа WARP в фоне")
+            CoreController.log(UiText.get(R.string.ui_mode_gibrid_poluchenie_klyucha_warp_v_fone))
             val enrolled = WarpEngine.enroll(this, Build.MODEL ?: "Android", 30000L).getOrNull()
             if (enrolled == null) {
                 hybridEnrollStarted = false
-                CoreController.log("[mode] Гибрид: WARP не отвечает, базовый режим без разделения")
+                CoreController.log(UiText.get(R.string.ui_mode_gibrid_warp_ne_otvechaet_bazovyy_rezhim_bez))
                 return@thread
             }
             ModeSecrets.saveWarpIdentity(this, enrolled)
@@ -1944,7 +1970,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             if (activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpSplit) {
                 val written = dev.framecraft.app.connect.HybridWarpConfig.write(this, s, enrolled)
                 if (written) {
-                    CoreController.log("[mode] Гибрид: ключ WARP получен, туннель подключается в фоне")
+                    CoreController.log(UiText.get(R.string.ui_mode_gibrid_klyuch_warp_poluchen_soedinenie_podk))
                 }
             }
         }
@@ -1970,10 +1996,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 runCatching { file.delete() }
                 return dev.framecraft.app.connect.HybridWarpConfig.args(s, file)
             }
-            CoreController.log("[mode] Гибрид: получение ключа WARP")
+            CoreController.log(UiText.get(R.string.ui_mode_gibrid_poluchenie_klyucha_warp))
             val enrolled = WarpEngine.enroll(this, Build.MODEL ?: "Android", 8000L)
                 .getOrElse { err ->
-                    CoreController.log("[mode] Гибрид: WARP не отвечает · ${err.message ?: "ошибка"}")
+                    CoreController.log(UiText.get(R.string.ui_mode_gibrid_warp_ne_otvechaet, err.message ?: UiText.get(R.string.ui_oshibka_de6012)))
                     return dev.framecraft.app.connect.HybridWarpConfig.args(s, file)
                 }
             ModeSecrets.saveWarpIdentity(this, enrolled)
@@ -1981,7 +2007,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         if (baseStale(session)) return emptyList()
         if (!dev.framecraft.app.connect.HybridWarpConfig.write(this, s, identity)) {
-            CoreController.log("[mode] Гибрид: не удалось сохранить конфиг WARP")
+            CoreController.log(UiText.get(R.string.ui_mode_gibrid_ne_udalos_sohranit_konfig_warp))
         }
         return dev.framecraft.app.connect.HybridWarpConfig.args(s, file)
     }
@@ -2051,7 +2077,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             failBaseOrHybrid("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
         } ?: run {
-            failBaseOrHybrid("TUN: establish() вернул null")
+            failBaseOrHybrid(UiText.get(R.string.ui_tun_establish_vernul_null))
             return
         }
         tun = fd
@@ -2061,27 +2087,27 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (baseStale(baseWatchSession)) return
         val engineArgs = engineFeatureArgs(cfg.settings) + warpArgs + directRoutingArgs(routing)
         if (routing.domains.isNotEmpty()) {
-            CoreController.log("[routing] Base: домены напрямую · ${routing.domains.size}")
+            CoreController.log(UiText.get(R.string.ui_routing_base_domeny_napryamuyu, routing.domains.size))
         }
         val rc = runCatching {
             BaseEngine.startWithTun(this, strategy, strategy.sni.ifBlank { host }, fd, BASE_MTU, engineArgs)
         }.getOrElse {
-            failBaseOrHybrid("движок Base не запустился: ${it.message ?: it.javaClass.simpleName}")
+            failBaseOrHybrid(UiText.get(R.string.ui_dvizhok_base_ne_zapustilsya, it.message ?: it.javaClass.simpleName))
             return
         }
         if (rc != 0) {
-            failBaseOrHybrid("движок Base вернул код $rc")
+            failBaseOrHybrid(UiText.get(R.string.ui_dvizhok_base_vernul_kod, rc))
             return
         }
         if (!BaseEngine.isRunning() || !BaseEngine.waitSocks(2500)) {
             BaseEngine.stop()
-            if (!stopping) failBaseOrHybrid("движок Base не ответил")
+            if (!stopping) failBaseOrHybrid(UiText.get(R.string.ui_dvizhok_base_ne_otvetil))
             return
         }
         baseOn = true
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = BASE_MTU)
-        updateNotification("Base подключён")
-        CoreController.log("[base] TUN готов · ${strategy.label}")
+        updateNotification(UiText.get(R.string.ui_base_podklyuchen))
+        CoreController.log(UiText.get(R.string.ui_base_tun_gotov, strategy.label))
         startBaseStats()
         startBaseWatchdog()
         AutoProbe.run(cfg.settings, dev.framecraft.app.base.BaseEngine.PORT)
@@ -2103,7 +2129,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     val o = runCatching { org.json.JSONObject(json) }.getOrNull()
                     if (o != null) {
                         CoreController.log(
-                            "[base] обработка: tx=${o.optLong("txBytes")} rx=${o.optLong("rxBytes")} · TCP ${o.optLong("activeTcp")}/${o.optLong("totalTcp")} · UDP ${o.optLong("totalUdp")} · DoH ${o.optLong("dohQueries")}/${o.optLong("dnsFallback")} · Smart-DNS ${o.optLong("smartSynths")} · AI-dead ${o.optLong("aiProxyDead")} · GGC ${o.optLong("observedGgc")} · QUIC-drop ${o.optLong("quicDropped")} · каскад-сбои ${o.optLong("cascadeFails")}",
+                            UiText.get(R.string.ui_base_obrabotka_tx_rx_tcp_udp_doh_smart_dns_ai_de, o.optLong("txBytes"), o.optLong("rxBytes"), o.optLong("activeTcp"), o.optLong("totalTcp"), o.optLong("totalUdp"), o.optLong("dohQueries"), o.optLong("dnsFallback"), o.optLong("smartSynths"), o.optLong("aiProxyDead"), o.optLong("observedGgc"), o.optLong("quicDropped"), o.optLong("cascadeFails")),
                         )
                     }
                 }
@@ -2126,16 +2152,16 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (!socksOk) {
                     socksFails++
                     if (socksFails >= 2) {
-                        CoreController.log("[base] SOCKS не отвечает")
+                        CoreController.log(UiText.get(R.string.ui_base_socks_ne_otvechaet_6e4ed3))
                         if (activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpFallback) {
-                            if (hybridFallback("SOCKS не отвечает")) break
+                            if (hybridFallback(UiText.get(R.string.ui_socks_ne_otvechaet))) break
                         }
-                        if (s.baseAuto && rotateBaseStrategy("SOCKS не отвечает")) {
+                        if (s.baseAuto && rotateBaseStrategy(UiText.get(R.string.ui_socks_ne_otvechaet))) {
                             socksFails = 0
                             lastProbe = System.currentTimeMillis()
                             continue
                         }
-                        if (!hybridFallback("SOCKS не отвечает")) reconnectBase("Base SOCKS не отвечает")
+                        if (!hybridFallback(UiText.get(R.string.ui_socks_ne_otvechaet))) reconnectBase(UiText.get(R.string.ui_base_socks_ne_otvechaet))
                         break
                     }
                     continue
@@ -2157,9 +2183,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 val why = BaseDiagnostics.errorLabel(download.errorKind)
                 ProbeRunner.onEngineStats(false, detail = why)
-                CoreController.log("[base] проверка не прошла · $why · ${download.bytes} Б")
+                CoreController.log(UiText.get(R.string.ui_base_proverka_ne_proshla_b, why, download.bytes))
                 if (activeMode(s) == BaseModeCatalog.HYBRID && s.hybridWarpFallback) {
-                    if (hybridFallback("проверка не прошла: $why")) break
+                    if (hybridFallback(UiText.get(R.string.ui_proverka_ne_proshla, why))) break
                 }
                 if (s.baseAuto) {
                     if (System.currentTimeMillis() - baseRotateFailedAt < 60_000L) {
@@ -2171,9 +2197,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         continue
                     }
                     baseRotateFailedAt = System.currentTimeMillis()
-                    if (!hybridFallback("ротация не удалась ($why)")) reconnectBase("авто: ротация не удалась ($why)")
+                    if (!hybridFallback(UiText.get(R.string.ui_rotatsiya_ne_udalas, why))) reconnectBase(UiText.get(R.string.ui_avto_rotatsiya_ne_udalas, why))
                 } else {
-                    if (!hybridFallback("проверка не прошла: $why")) reconnectBase("проверка не прошла: $why")
+                    if (!hybridFallback(UiText.get(R.string.ui_proverka_ne_proshla, why))) reconnectBase(UiText.get(R.string.ui_proverka_ne_proshla, why))
                 }
                 break
             }
@@ -2204,7 +2230,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             val reserves = BaseCatalog.reserveCandidates(this)
                 .filter { it.id != currentId && it.id !in own.map { ownStrategy -> ownStrategy.id } }
             val alternatives = own + reserves
-            CoreController.log("[base] авто: переключение ($reason)")
+            CoreController.log(UiText.get(R.string.ui_base_avto_pereklyuchenie, reason))
             BaseEngine.stop()
             val tunFd = tun
             val loadedCfg = FrameCraftStore(this).load()
@@ -2230,11 +2256,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     baseActiveId = alt.id
                     baseRotateFailedAt = 0L
                     FrameCraftStore(this).updateSettings { st -> BaseSmartPicker.withStrategy(st, wifi, alt.id) }
-                    CoreController.log("[base] авто: выбрана ${alt.label} · ${download.bytes} Б · $netLabel")
+                    CoreController.log(UiText.get(R.string.ui_base_avto_vybrana_b, alt.label, download.bytes, netLabel))
                     QuickTileService.requestSync(this)
                     return true
                 }
-                CoreController.log("[base] авто: пропуск ${alt.label} · ${BaseDiagnostics.errorLabel(download.errorKind)}")
+                CoreController.log(UiText.get(R.string.ui_base_avto_propusk, alt.label, BaseDiagnostics.errorLabel(download.errorKind)))
                 BaseEngine.stop()
             }
             val prev = if (currentId.isNotBlank()) resolveBaseStrategy(currentId) else null
@@ -2247,7 +2273,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     BaseEngine.start(this, prev, prev.sni.ifBlank { host }) == 0
                 }
                 if (started && BaseEngine.waitSocks(2500) && !baseStale(session)) {
-                    CoreController.log("[base] авто: оставлена ${prev.label}")
+                    CoreController.log(UiText.get(R.string.ui_base_avto_ostavlena, prev.label))
                     baseRotateFailedAt = System.currentTimeMillis()
                     QuickTileService.requestSync(this)
                     return true
@@ -2265,7 +2291,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun reconnectBase(reason: String) {
         if (stopping || userStopped || reconnecting) return
         reconnecting = true
-        CoreController.log("[base] переподключение: $reason")
+        CoreController.log(UiText.get(R.string.ui_base_perepodklyuchenie, reason))
         stopTunnel(preserveError = false)
         scheduleReconnect(reason, fast = true)
         reconnecting = false
@@ -2320,14 +2346,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
         } ?: run {
-            fatal("TUN: establish() вернул null")
+            fatal(UiText.get(R.string.ui_tun_establish_vernul_null))
             return
         }
         tun = fd
         onTunUp()
         hevOn = false
         if (!dev.framecraft.app.tor.HevTunnel.available) {
-            fatal("hev-tunnel: ${dev.framecraft.app.tor.HevTunnel.loadError.ifBlank { "библиотека не загружена" }}")
+            fatal("hev-tunnel: ${dev.framecraft.app.tor.HevTunnel.loadError.ifBlank { UiText.get(R.string.ui_biblioteka_ne_zagruzhena) }}")
             return
         }
         if (!sleepQuietly(DELAY_FD_LISTEN_MS)) return
@@ -2338,11 +2364,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 fd.fd,
             )
         }.getOrElse {
-            fatal("hev не запустился: ${it.message}")
+            fatal(UiText.get(R.string.ui_hev_ne_zapustilsya, it.message))
             return
         }
         if (rc != 0) {
-            fatal("hev вернул код $rc")
+            fatal(UiText.get(R.string.ui_hev_vernul_kod, rc))
             return
         }
         hevOn = true
@@ -2352,8 +2378,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             auth = PipelineStepState.OK,
         )
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = TOR_MTU)
-        updateNotification("Tor подключён")
-        CoreController.log("[tor] TUN готов · SOCKS5 127.0.0.1:${dev.framecraft.app.tor.TorEngine.socksPort}")
+        updateNotification(UiText.get(R.string.ui_tor_podklyuchen))
+        CoreController.log(UiText.get(R.string.ui_tor_tun_gotov_socks5_127_0_0_1, dev.framecraft.app.tor.TorEngine.socksPort))
         startTorWatchdog()
         startTorStats()
         AutoProbe.run(cfg.settings, dev.framecraft.app.tor.TorEngine.socksPort)
@@ -2367,7 +2393,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             if (stopping) return@thread
             val baseDir = java.io.File(noBackupFilesDir, "tots")
             val launch = runCatching { TotsRunner.launchConfig(p, baseDir) }.getOrElse { error ->
-                fatal("ToTS: ${error.message ?: "неверная конфигурация"}")
+                fatal("ToTS: ${error.message ?: UiText.get(R.string.ui_nevernaya_konfiguratsiya)}")
                 return@thread
             }
             val builder = Builder()
@@ -2383,7 +2409,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 fatal("TUN: establish(): ${error.message ?: error.javaClass.simpleName}")
                 return@thread
             } ?: run {
-                fatal("TUN: establish() вернул null")
+                fatal(UiText.get(R.string.ui_tun_establish_vernul_null))
                 return@thread
             }
             tun = fd
@@ -2394,7 +2420,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             }).getOrElse { error ->
                 runCatching { fd.close() }
                 if (tun === fd) tun = null
-                fatal("ToTS: ${error.message ?: "ядро не запустилось"}")
+                fatal("ToTS: ${error.message ?: UiText.get(R.string.ui_yadro_ne_zapustilos)}")
                 return@thread
             }
             if (stopping) {
@@ -2406,15 +2432,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             totsSession = session
             CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
             CoreController.setTunReady(launch.virtualIp, dns.firstOrNull().orEmpty(), launch.mtu)
-            updateNotification("ToTS подключён · ${launch.virtualIp}")
-            CoreController.log("[tots] подключено · IP ${launch.virtualIp}, MTU ${launch.mtu}")
+            updateNotification(UiText.get(R.string.ui_tots_podklyuchen, launch.virtualIp))
+            CoreController.log(UiText.get(R.string.ui_tots_podklyucheno_ip_mtu, launch.virtualIp, launch.mtu))
             AutoProbe.run(cfg.settings)
             thread(name = "framecraft-tots-watch", isDaemon = true) {
                 while (!stopping && TotsRunner.isRunning() && tun === fd) {
                     if (!sleepQuietly(1000)) return@thread
                 }
                 if (!stopping) {
-                    val reason = TotsRunner.currentError().ifBlank { "ядро ToTS остановилось" }
+                    val reason = TotsRunner.currentError().ifBlank { UiText.get(R.string.ui_yadro_tots_ostanovilos) }
                     TotsRunner.stop()
                     fatal(reason)
                 }
@@ -2439,7 +2465,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 onLog = { line -> CoreController.log("[ray] $line") },
                 onBalancer = { alive, total -> onXrayBalancer(alive, total) },
             ).getOrElse { error ->
-                if (!stopping && !userStopped) fatal("Ray: ${error.message ?: "не удалось запустить"}")
+                if (!stopping && !userStopped) fatal("Ray: ${error.message ?: UiText.get(R.string.ui_ne_udalos_zapustit)}")
                 return@thread
             }
             if (stopping || userStopped) {
@@ -2454,12 +2480,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 runCatching { session.launch.close() }
                 xraySession = null
                 if (stopping || userStopped) return@thread
-                fatal("Ray: ${opened.exceptionOrNull()?.message ?: "TUN не поднялся"}")
+                fatal("Ray: ${opened.exceptionOrNull()?.message ?: UiText.get(R.string.ui_tun_ne_podnyalsya_5b1004)}")
                 return@thread
             }
             CoreController.updatePipeline(carrier = PipelineStepState.OK, auth = PipelineStepState.OK)
-            CoreController.log("[ray] подключено · ${session.label}")
-            updateNotification("Ray · ${session.label} подключён")
+            CoreController.log(UiText.get(R.string.ui_ray_podklyucheno, session.label))
+            updateNotification(UiText.get(R.string.ui_ray_podklyuchen, session.label))
             AutoProbe.run(cfg.settings, session.launch.socksPort, session.launch.username, session.launch.password)
             startXrayWatchdog()
         }
@@ -2468,13 +2494,13 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun onXrayBalancer(alive: Int, total: Int) {
         if (xrayAlive == alive) return
         xrayAlive = alive
-        CoreController.log("[ray] рабочие ключи: $alive из $total")
+        CoreController.log(UiText.get(R.string.ui_ray_rabochie_klyuchi_iz, alive, total))
     }
 
     private fun openXrayTun(cfg: AppConfig, session: XraySession): Result<Unit> = synchronized(nativeLock) {
         if (tun != null || stopping) {
             return@synchronized Result.failure(
-                if (stopping) DnsRouter.Cancelled() else IllegalStateException("TUN уже открыт"),
+                if (stopping) DnsRouter.Cancelled() else IllegalStateException(UiText.get(R.string.ui_tun_uzhe_otkryt)),
             )
         }
         val mtu = BASE_MTU
@@ -2495,7 +2521,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             return@synchronized Result.failure(IllegalStateException("TUN: establish(): ${e.message ?: e.javaClass.simpleName}"))
-        } ?: return@synchronized Result.failure(IllegalStateException("TUN: establish() вернул null"))
+        } ?: return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_tun_establish_vernul_null)))
         tun = fd
         onTunUp()
         hevOn = false
@@ -2515,15 +2541,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             )
         }.getOrElse { e ->
             cleanupNativeTun(fd)
-            return@synchronized Result.failure(IllegalStateException("hev не запустился: ${e.message ?: e.javaClass.simpleName}"))
+            return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_hev_ne_zapustilsya, e.message ?: e.javaClass.simpleName)))
         }
         if (rc != 0) {
             cleanupNativeTun(fd)
-            return@synchronized Result.failure(IllegalStateException("hev вернул код $rc"))
+            return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_hev_vernul_kod, rc)))
         }
         hevOn = true
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
-        CoreController.log("[ray] TUN готов · MTU $mtu")
+        CoreController.log(UiText.get(R.string.ui_ray_tun_gotov_mtu, mtu))
         startTorStats()
         Result.success(Unit)
     }
@@ -2537,7 +2563,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 val current = xraySession ?: break
                 if (!current.launch.isAlive()) {
                     if (!stopping && !userStopped) {
-                        fatal("Ray: ${current.launch.lastError.ifBlank { "ядро остановилось" }}")
+                        fatal("Ray: ${current.launch.lastError.ifBlank { UiText.get(R.string.ui_yadro_ostanovilos) }}")
                     }
                     break
                 }
@@ -2558,26 +2584,26 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 )
                 if (working != null) {
                     XrayStore(this).saveProbeIndex(working)
-                    CoreController.log("[ray] проверка соединения: переключение")
+                    CoreController.log(UiText.get(R.string.ui_ray_proverka_soedineniya_pereklyuchenie))
                     val switched = XrayRuntime.switchProbe(
                         this, current, working,
                         onLog = { line -> CoreController.log("[ray] $line") },
                         onBalancer = { alive, total -> onXrayBalancer(alive, total) },
                     )
                     if (switched.isFailure) {
-                        fatal("Ray: ${switched.exceptionOrNull()?.message ?: "проверка соединения не выполнена"}")
+                        fatal("Ray: ${switched.exceptionOrNull()?.message ?: UiText.get(R.string.ui_proverka_soedineniya_ne_vypolnena)}")
                         break
                     }
                     xraySession = switched.getOrNull()
                     xrayProbeFailures = 0
-                    CoreController.log("[ray] проверка соединения обновлена")
+                    CoreController.log(UiText.get(R.string.ui_ray_proverka_soedineniya_obnovlena))
                     continue
                 }
                 xrayProbeFailures++
-                CoreController.log("[ray] нет ответа через узел · попытка $xrayProbeFailures")
+                CoreController.log(UiText.get(R.string.ui_ray_net_otveta_cherez_uzel_popytka, xrayProbeFailures))
                 if (xrayProbeFailures >= 2) {
                     xrayForceRefresh = true
-                    scheduleReconnect("Ray: соединения не отвечают", fast = true)
+                    scheduleReconnect(UiText.get(R.string.ui_ray_soedineniya_ne_otvechayut), fast = true)
                     break
                 }
             }
@@ -2592,7 +2618,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             if (stopping) return@thread
             dev.framecraft.app.tor.HevTunnel.ensure(this)
             if (!dev.framecraft.app.tor.HevTunnel.available) {
-                fatal("hev-tunnel: ${dev.framecraft.app.tor.HevTunnel.loadError.ifBlank { "библиотека не загружена" }}")
+                fatal("hev-tunnel: ${dev.framecraft.app.tor.HevTunnel.loadError.ifBlank { UiText.get(R.string.ui_biblioteka_ne_zagruzhena) }}")
                 return@thread
             }
             val dns = dev.framecraft.app.network.FrameCraftNetworkHelper.dnsServers(this)
@@ -2603,7 +2629,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 return@thread
             }
             res.onFailure { e ->
-                if (!stopping) fatal("${p.protocol}: ${e.message ?: "не удалось запустить carrier"}")
+                if (!stopping) fatal("${p.protocol}: ${e.message ?: UiText.get(R.string.ui_ne_udalos_zapustit_carrier)}")
                 return@thread
             }
             val socksPort = res.getOrNull() ?: return@thread
@@ -2611,7 +2637,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             if (opened.isFailure) {
                 CarrierManager.stop()
                 if (stopping || userStopped) return@thread
-                fatal(opened.exceptionOrNull()?.message ?: "TUN не поднялся")
+                fatal(opened.exceptionOrNull()?.message ?: UiText.get(R.string.ui_tun_ne_podnyalsya_5b1004))
                 return@thread
             }
             if (stopping) return@thread
@@ -2620,7 +2646,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     if (!sleepQuietly(3000)) return@thread
                 }
                 if (!stopping) {
-                    val err = CarrierManager.state.value.error.ifBlank { "carrier ${p.protocol} остановился" }
+                    val err = CarrierManager.state.value.error.ifBlank { UiText.get(R.string.ui_carrier_ostanovilsya, p.protocol) }
                     CarrierManager.markDead(err)
                     fatal(err)
                 }
@@ -2654,7 +2680,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 startDnsHealthWatch(session, connected, auto)
             }.onFailure { e ->
                 if (e !is DnsRouter.Cancelled && !dnsStale(session)) {
-                    fatal("DNS: ${e.message ?: "нет подходящих ключей"}")
+                    fatal("DNS: ${e.message ?: UiText.get(R.string.ui_net_podhodyaschih_klyuchey)}")
                 }
             }
         }
@@ -2674,17 +2700,17 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         runCatching { dev.framecraft.app.tor.HevTunnel.ensure(this) }
         if (!dev.framecraft.app.tor.HevTunnel.available) {
             return Result.failure(
-                IllegalStateException("hev-tunnel: ${dev.framecraft.app.tor.HevTunnel.loadError.ifBlank { "библиотека не загружена" }}"),
+                IllegalStateException("hev-tunnel: ${dev.framecraft.app.tor.HevTunnel.loadError.ifBlank { UiText.get(R.string.ui_biblioteka_ne_zagruzhena) }}"),
             )
         }
         if (dnsStale(session)) return Result.failure(DnsRouter.Cancelled())
         if (!CarrierManager.isRunning()) {
-            val err = CarrierManager.state.value.error.ifBlank { "carrier ${p.protocol} не запустился" }
+            val err = CarrierManager.state.value.error.ifBlank { UiText.get(R.string.ui_carrier_ne_zapustilsya, p.protocol) }
             return Result.failure(IllegalStateException(err))
         }
         val socksPort = CarrierManager.currentSocksPort()
         if (socksPort !in 1..65535) {
-            return Result.failure(IllegalStateException("carrier ${p.protocol}: порт SOCKS5 не открыт"))
+            return Result.failure(IllegalStateException(UiText.get(R.string.ui_carrier_port_socks5_ne_otkryt, p.protocol)))
         }
         val opened = openNativeTunResult(p, cfg, socksPort)
         if (opened.isFailure) {
@@ -2722,9 +2748,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (!sleepQuietly(if (interactive) 3_000L else 10_000L)) return@thread
                 if (dnsStale(session) || !hevOn) return@thread
                 if (!CarrierManager.isRunning()) {
-                    val err = CarrierManager.state.value.error.ifBlank { "carrier ${profile.protocol} остановился" }
+                    val err = CarrierManager.state.value.error.ifBlank { UiText.get(R.string.ui_carrier_ostanovilsya, profile.protocol) }
                     if (auto) {
-                        CoreController.log("[dns] роутер: $err")
+                        CoreController.log(UiText.get(R.string.ui_dns_router_507d13, err))
                         rotateDns(err)
                     } else {
                         CarrierManager.markDead(err)
@@ -2734,7 +2760,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 val hevAlive = runCatching { dev.framecraft.app.tor.HevTunnel.nativeIsRunning() }.getOrDefault(true)
                 if (!hevAlive) {
-                    val err = "туннель остановлен"
+                    val err = UiText.get(R.string.ui_soedinenie_ostanovleno)
                     if (auto) rotateDns(err) else fatal(err)
                     return@thread
                 }
@@ -2749,9 +2775,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 }
                 fails++
                 val label = profile.name.ifBlank { profile.protocol }
-                CoreController.log("[dns] проверка не прошла ($fails/2) · $label")
+                CoreController.log(UiText.get(R.string.ui_dns_proverka_ne_proshla_2, fails, label))
                 if (fails >= 2) {
-                    if (auto) rotateDns("ключ не отвечает") else fatal("DNS не отвечает")
+                    if (auto) rotateDns(UiText.get(R.string.ui_klyuch_ne_otvechaet)) else fatal(UiText.get(R.string.ui_dns_ne_otvechaet))
                     return@thread
                 }
             }
@@ -2762,12 +2788,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (stopping || userStopped || dnsRotating) return
         val cfg = FrameCraftStore(this).load()
         if (!cfg.settings.dnsAuto) {
-            fatal("DNS не отвечает")
+            fatal(UiText.get(R.string.ui_dns_ne_otvechaet))
             return
         }
         val failedId = dnsActiveId
         dnsRotating = true
-        CoreController.log("[dns] роутер: переключение · $reason")
+        CoreController.log(UiText.get(R.string.ui_dns_router_pereklyuchenie, reason))
         thread(name = "framecraft-dns-rotate", isDaemon = true) {
             try {
                 if (stopping || userStopped) return@thread
@@ -2796,7 +2822,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                     startDnsHealthWatch(session, connected, auto = true)
                 }.onFailure { e ->
                     if (e !is DnsRouter.Cancelled && !dnsStale(session)) {
-                        fatal("DNS: ${e.message ?: "нет подходящих ключей"}")
+                        fatal("DNS: ${e.message ?: UiText.get(R.string.ui_net_podhodyaschih_klyuchey)}")
                     }
                 }
             } finally {
@@ -2855,7 +2881,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun openNativeTunResult(p: Profile, cfg: AppConfig, socksPort: Int): Result<Unit> = synchronized(nativeLock) {
         if (tun != null || stopping) {
             return@synchronized Result.failure(
-                if (stopping) DnsRouter.Cancelled() else IllegalStateException("TUN уже открыт"),
+                if (stopping) DnsRouter.Cancelled() else IllegalStateException(UiText.get(R.string.ui_tun_uzhe_otkryt)),
             )
         }
         val mtu = p.mtu.takeIf { it in 1281..1500 } ?: 1500
@@ -2876,7 +2902,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         applyUnderlying(builder)
         val fd = runCatching { builder.establish() }.getOrElse { e ->
             return@synchronized Result.failure(IllegalStateException("TUN: establish(): ${e.message ?: e.javaClass.simpleName}"))
-        } ?: return@synchronized Result.failure(IllegalStateException("TUN: establish() вернул null"))
+        } ?: return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_tun_establish_vernul_null)))
         tun = fd
         onTunUp()
         hevOn = false
@@ -2896,11 +2922,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             )
         }.getOrElse { e ->
             cleanupNativeTun(fd)
-            return@synchronized Result.failure(IllegalStateException("hev не запустился: ${e.message ?: e.javaClass.simpleName}"))
+            return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_hev_ne_zapustilsya, e.message ?: e.javaClass.simpleName)))
         }
         if (rc != 0) {
             cleanupNativeTun(fd)
-            return@synchronized Result.failure(IllegalStateException("hev вернул код $rc"))
+            return@synchronized Result.failure(IllegalStateException(UiText.get(R.string.ui_hev_vernul_kod, rc)))
         }
         hevOn = true
         val isDns = NativeCarrierRegistry.isDnsProtocol(p.protocol)
@@ -2909,9 +2935,9 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         val tag = if (isDns) "dns" else "carrier"
         CoreController.setTunReady("198.18.0.1", dns = "198.18.0.2", mtu = mtu)
-        CoreController.log("[$tag] ${p.protocol}: hev-socks5-tunnel запущен на SOCKS 127.0.0.1:$socksPort")
-        updateNotification("${p.protocol} подключён")
-        CoreController.log("[$tag] ${p.protocol}: TUN готов · MTU $mtu")
+        CoreController.log(UiText.get(R.string.ui_hev_socks5_tunnel_zapuschen_na_socks_127_0_0_1, tag, p.protocol, socksPort))
+        updateNotification(UiText.get(R.string.ui_podklyuchen_4425e0, p.protocol))
+        CoreController.log(UiText.get(R.string.ui_tun_gotov_mtu_a2c5aa, tag, p.protocol, mtu))
         startTorStats()
         AutoProbe.run(cfg.settings, socksPort, creds?.username.orEmpty(), creds?.password.orEmpty())
         Result.success(Unit)
@@ -2922,14 +2948,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             CoreController.log("[gateway] $message")
         }
         if (started) {
-            CoreController.log("[gateway] HTTP-шлюз 127.0.0.1:$listenPort → SOCKS5 127.0.0.1:$socksPort")
+            CoreController.log(UiText.get(R.string.ui_gateway_http_shlyuz_127_0_0_1_socks5_127_0_0_1, listenPort, socksPort))
         }
     }
 
     private fun stopDnsHttpProxy() {
         if (!LocalHttpProxy.isRunning()) return
         runCatching { LocalHttpProxy.stop() }
-        CoreController.log("[gateway] HTTP-шлюз остановлен")
+        CoreController.log(UiText.get(R.string.ui_gateway_http_shlyuz_ostanovlen))
     }
 
     private fun startTorStats() {
@@ -2959,7 +2985,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                         false
                     }
                 if (!alive) {
-                    reconnectTor("туннель остановлен")
+                    reconnectTor(UiText.get(R.string.ui_soedinenie_ostanovleno))
                     break
                 }
                 if (networkDown) continue
@@ -2967,7 +2993,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (now - lastProbe > if (screenInteractive()) 45_000L else 90_000L) {
                     lastProbe = now
                     if (dev.framecraft.app.tor.TorEngine.probe(8000) != null) {
-                        reconnectTor("Tor не отвечает")
+                        reconnectTor(UiText.get(R.string.ui_tor_ne_otvechaet))
                         break
                     }
                 }
@@ -2978,7 +3004,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun reconnectTor(reason: String) {
         if (stopping || reconnecting) return
         reconnecting = true
-        CoreController.log("[tor] переподключение: $reason")
+        CoreController.log(UiText.get(R.string.ui_tor_perepodklyuchenie, reason))
         hevOn = false
         runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
         runCatching { dev.framecraft.app.tor.TorRouter.stop() }
@@ -3082,7 +3108,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             lastLinkKey = ""
             if (!networkDown) {
                 networkDown = true
-                CoreController.log("[net] сеть пропала — жду восстановления")
+                CoreController.log(UiText.get(R.string.ui_net_set_propala_zhdu_vosstanovleniya))
                 runCatching { TgProxy.onNetworkChanged() }
                 if (activeModeKey == BaseModeCatalog.MOZILLA) notifyMozillaNetwork(false)
             }
@@ -3106,10 +3132,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         if (prev.isNotEmpty() && prev == key && !wasDown && !linkChanged) return
         if (prev.isEmpty() && !wasDown) return
         val reason = when {
-            prev.isEmpty() || wasDown -> "сеть вернулась"
-            prev.substringAfter(':') != key.substringAfter(':') -> "смена сети Wi-Fi/мобильная"
-            linkChanged -> "сеть: параметры подключения"
-            else -> "сеть изменилась"
+            prev.isEmpty() || wasDown -> UiText.get(R.string.ui_set_vernulas)
+            prev.substringAfter(':') != key.substringAfter(':') -> UiText.get(R.string.ui_smena_seti_wi_fi_mobilnaya)
+            linkChanged -> UiText.get(R.string.ui_set_parametry_podklyucheniya)
+            else -> UiText.get(R.string.ui_set_izmenilas)
         }
         underlyingGen += 1
         if (masqueActive()) {
@@ -3148,42 +3174,42 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         val torMode = s.netMode == "tor" || torProfile?.carrier == "tor"
         if (torMode) {
             if (hevOn) {
-                if (dev.framecraft.app.tor.TorEngine.probe() != null) reconnectTor("сеть: $reason")
+                if (dev.framecraft.app.tor.TorEngine.probe() != null) reconnectTor(UiText.get(R.string.ui_set_3857fe, reason))
             } else if (!reconnecting && reconnectThread?.isAlive != true) {
-                scheduleReconnect("сеть: $reason", fast = true)
+                scheduleReconnect(UiText.get(R.string.ui_set_3857fe, reason), fast = true)
             }
             return
         }
         if (rayMode) {
             if (hevOn || xraySession != null) {
-                scheduleReconnect("сеть: $reason", fast = true)
+                scheduleReconnect(UiText.get(R.string.ui_set_3857fe, reason), fast = true)
             } else if (!reconnecting && reconnectThread?.isAlive != true) {
-                scheduleReconnect("сеть: $reason", fast = true)
+                scheduleReconnect(UiText.get(R.string.ui_set_3857fe, reason), fast = true)
             }
             return
         }
         if (s.netMode == "base") {
             if (baseOn || BaseEngine.isRunning()) {
-                reconnectBase("сеть: $reason")
+                reconnectBase(UiText.get(R.string.ui_set_3857fe, reason))
             } else if (modeOn && masqueSession) {
                 runCatching { MasqueNativeEngine.nativeNotifyNetworkChanged(underlyingGen) }
                 runCatching { MasqueNativeEngine.nativeRequestRecovery() }
             } else if (modeOn && WarpEngine.isRunning()) {
                 WarpEngine.stop()
-                scheduleReconnect("сеть: $reason", fast = true)
+                scheduleReconnect(UiText.get(R.string.ui_set_3857fe, reason), fast = true)
             } else if (activeMode(s) == BaseModeCatalog.AETHER && (hevOn || aetherLaunch?.process?.isAlive == true)) {
-                scheduleReconnect("сеть: $reason", fast = true)
+                scheduleReconnect(UiText.get(R.string.ui_set_3857fe, reason), fast = true)
             } else if (activeMode(s) == BaseModeCatalog.MOZILLA && (hevOn || modeOn)) {
                 notifyMozillaNetwork(true)
             } else if (activeMode(s) == BaseModeCatalog.PSIPHON && (hevOn || modeOn)) {
-                scheduleReconnect("сеть: $reason", fast = true)
+                scheduleReconnect(UiText.get(R.string.ui_set_3857fe, reason), fast = true)
             } else if (activeMode(s) == BaseModeCatalog.LANTERN && modeOn && !LanternEngine.isRunning) {
-                scheduleReconnect("сеть: $reason", fast = true)
+                scheduleReconnect(UiText.get(R.string.ui_set_3857fe, reason), fast = true)
             }
             return
         }
         if (CoreController.isRunning() || CarrierManager.isRunning() || TotsRunner.isRunning() || hevOn || tun != null) {
-            scheduleReconnect("сеть: $reason", fast = true)
+            scheduleReconnect(UiText.get(R.string.ui_set_3857fe, reason), fast = true)
         }
     }
 
@@ -3192,7 +3218,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         servers: List<String>,
         addRoutes: Boolean = false,
     ) {
-        servers.filter { it.isNotBlank() }.forEach { server ->
+        val effective = SystemDnsPolicy.vpnDnsServers(this, servers.filter { it.isNotBlank() })
+        effective.forEach { server ->
             runCatching { builder.addDnsServer(server) }
             if (addRoutes) {
                 when {
@@ -3209,7 +3236,8 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         tunnelIpv6: Boolean = false,
     ) {
         val resolved = runCatching { DomainRouteResolver.resolve(this, split.domains) }.getOrDefault(emptyList())
-        val all = BypassRoutes.parseCidrs(split.cidrs + resolved)
+        val systemDns = SystemDnsPolicy.bypassAddresses(this)
+        val all = BypassRoutes.parseCidrs(split.cidrs + resolved + systemDns)
         val v4 = all.filter { it.family == 4 }
         val v6 = all.filter { it.family == 6 }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -3245,7 +3273,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             }
         }
         if (split.domains.isNotEmpty()) {
-            CoreController.log("[routing] домены: ${split.domains.size} · IP: ${resolved.size}")
+            CoreController.log(UiText.get(R.string.ui_routing_domeny_ip, split.domains.size, resolved.size))
         }
         if (split.cidrs.isNotEmpty()) {
             CoreController.log("[routing] CIDR: ${split.cidrs.size} · IPv4 ${v4.size} · IPv6 ${v6.size}")
@@ -3265,7 +3293,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 } else {
                     targets.forEach { pkg ->
                         runCatching { builder.addAllowedApplication(pkg) }
-                            .onFailure { CoreController.log("[routing] приложение не найдено: $pkg") }
+                            .onFailure { CoreController.log(UiText.get(R.string.ui_routing_prilozhenie_ne_naydeno, pkg)) }
                     }
                     if (allowSelf) runCatching { builder.addAllowedApplication(packageName) }
                 }
@@ -3317,14 +3345,14 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
         } ?: run {
-            fatal("TUN: establish() вернул null")
+            fatal(UiText.get(R.string.ui_tun_establish_vernul_null))
             return
         }
         tun = fd
         onTunUp()
         bridge = TunBridge(fd, 9000).also { it.start() }
         CoreController.setTunReady(ip)
-        updateNotification("Подключено · $ip")
+        updateNotification(UiText.get(R.string.ui_podklyucheno_70db59, ip))
     }
 
     private fun openWgTun(p: Profile, b64: String) {
@@ -3332,12 +3360,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         val ini = runCatching {
             String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), Charsets.UTF_8)
         }.getOrElse {
-            fatal("WGCONF не декодируется")
+            fatal(UiText.get(R.string.ui_wgconf_ne_dekodiruetsya))
             return
         }
         val wg = WgConfig.parse(ini)
         if (wg.address.isBlank()) {
-            fatal("WGCONF без адреса")
+            fatal(UiText.get(R.string.ui_wgconf_bez_adresa))
             return
         }
         val blockIPv6 = FrameCraftStore(this).load().settings.blockIPv6
@@ -3369,18 +3397,18 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             fatal("TUN: establish(): ${e.message ?: e.javaClass.simpleName}")
             return
         } ?: run {
-            fatal("TUN: establish() вернул null")
+            fatal(UiText.get(R.string.ui_tun_establish_vernul_null))
             return
         }
         tun = fd
         onTunUp()
         if (!CoreController.serveTunFd(CoreController.tunSockPath(this), fd)) {
-            fatal("TUN-fd не дошёл до ядра")
+            fatal(UiText.get(R.string.ui_tun_fd_ne_doshel_do_yadra))
             return
         }
         CoreController.setTunReady(wg.address)
-        CoreController.log("[OK] WireGuard поднят · ${wg.address}")
-        updateNotification("Подключено · ${wg.address}")
+        CoreController.log(UiText.get(R.string.ui_ok_wireguard_podnyat, wg.address))
+        updateNotification(UiText.get(R.string.ui_podklyucheno_70db59, wg.address))
     }
 
     @Synchronized
@@ -3493,7 +3521,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             @Suppress("DEPRECATION")
             startForeground(NOTIF_ID, notif)
         }
-        CoreController.log("[killswitch] интернет приостановлен без соединения")
+        CoreController.log(UiText.get(R.string.ui_killswitch_internet_priostanovlen_bez_soedineniy))
         return true
     }
 
@@ -3514,11 +3542,11 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         )
         return Notification.Builder(this, CHANNEL)
             .setContentTitle("FrameCraft")
-            .setContentText("Защита приостановлена: соединение выключено")
+            .setContentText(UiText.get(R.string.ui_zaschita_priostanovlena_soedinenie_vyklyucheno))
             .setSmallIcon(R.drawable.ic_framecraft_notify)
             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, R.drawable.ic_framecraft_large))
             .setContentIntent(pi)
-            .addAction(Notification.Action.Builder(null, "Возобновить защиту", unlock).build())
+            .addAction(Notification.Action.Builder(null, UiText.get(R.string.ui_vozobnovit_zaschitu), unlock).build())
             .setOngoing(true)
             .build()
     }
@@ -3603,7 +3631,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         }
         CoreController.failPipeline()
         CoreController.log("FATAL: $msg")
-        updateNotification("Ошибка: $msg")
+        updateNotification(UiText.get(R.string.ui_oshibka_523167, msg))
         stopTunnel(preserveError = true)
         scheduleReconnect(msg)
     }
@@ -3611,7 +3639,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     private fun failPermanently(msg: String) {
         CoreController.failPipeline()
         CoreController.log("FATAL: $msg")
-        updateNotification("Ошибка: $msg")
+        updateNotification(UiText.get(R.string.ui_oshibka_523167, msg))
         setDesiredRunning(this, false)
         stopTunnel(preserveError = true)
         if (currentSettings().killSwitch && startBlocker()) return
@@ -3645,10 +3673,10 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             reconnectAttempt++
         }
         reconnectThread = thread(name = "framecraft-reconnect", isDaemon = true) {
-            updateNotification("Переподключение через ${delay / 1000} с")
+            updateNotification(UiText.get(R.string.ui_perepodklyuchenie_cherez_s, delay / 1000))
             if (!sleepQuietly(delay)) return@thread
             if (userStopped || gen != reconnectGen.get()) return@thread
-            CoreController.log("[lifecycle] переподключение: $reason")
+            CoreController.log(UiText.get(R.string.ui_lifecycle_perepodklyuchenie, reason))
             stopping = false
             if (reconnectThread === Thread.currentThread()) reconnectThread = null
             runCatching {
@@ -3756,15 +3784,15 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
         val alive = tunnelAlive()
         if (!alive) return
         acquireLocks(s)
-        CoreController.log("[lifecycle] пробуждение после сна: обновление сети")
+        CoreController.log(UiText.get(R.string.ui_lifecycle_probuzhdenie_posle_sna_obnovlenie_seti))
         runCatching { refreshNetwork() }
         if (!networkDown) runCatching { TgProxy.onNetworkChanged() }
         if (activeModeKey == BaseModeCatalog.MOZILLA && modeOn) {
             notifyMozillaNetwork(true)
         } else if (activeModeKey == BaseModeCatalog.PSIPHON && modeOn) {
-            scheduleReconnect("пробуждение после сна", fast = true)
+            scheduleReconnect(UiText.get(R.string.ui_probuzhdenie_posle_sna), fast = true)
         } else if (activeModeKey == BaseModeCatalog.LANTERN && modeOn && !LanternEngine.isSessionActive()) {
-            scheduleReconnect("пробуждение после сна", fast = true)
+            scheduleReconnect(UiText.get(R.string.ui_probuzhdenie_posle_sna), fast = true)
         }
         if (modeOn && masqueSession) {
             underlyingGen += 1
@@ -3772,12 +3800,12 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             runCatching { MasqueNativeEngine.nativeRequestRecovery() }
         } else if (modeOn && WarpEngine.isRunning()) {
             WarpEngine.stop()
-            scheduleReconnect("пробуждение после сна", fast = true)
+            scheduleReconnect(UiText.get(R.string.ui_probuzhdenie_posle_sna), fast = true)
         }
         if (hevOn && (s.netMode == "tor" || torProfile?.carrier == "tor")) {
             thread(name = "framecraft-wake-tor", isDaemon = true) {
                 if (!stopping && hevOn && dev.framecraft.app.tor.TorEngine.probe(6000) == null) {
-                    reconnectTor("пробуждение после сна")
+                    reconnectTor(UiText.get(R.string.ui_probuzhdenie_posle_sna))
                 }
             }
         }
@@ -3823,7 +3851,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
                 if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_DATE_CHANGED ||
                     action == Intent.ACTION_TIMEZONE_CHANGED
                 ) {
-                    CoreController.log("[lifecycle] изменилось время: обновление сети")
+                    CoreController.log(UiText.get(R.string.ui_lifecycle_izmenilos_vremya_obnovlenie_seti))
                     runCatching { refreshNetwork() }
                     if (activeModeKey == BaseModeCatalog.MOZILLA && modeOn) notifyMozillaNetwork(true)
                     if (masqueActive()) runCatching { MasqueNativeEngine.nativeRequestRecovery() }
@@ -3898,7 +3926,7 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, R.drawable.ic_framecraft_large))
             .setContentIntent(pi)
             .setDeleteIntent(KeepAliveReceiver.buildVpnRevivePendingIntent(this))
-            .addAction(Notification.Action.Builder(null, "Стоп", stop).build())
+            .addAction(Notification.Action.Builder(null, UiText.get(R.string.ui_stop), stop).build())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setAutoCancel(false)

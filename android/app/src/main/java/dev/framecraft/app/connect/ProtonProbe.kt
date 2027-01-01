@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import org.json.JSONArray
@@ -19,7 +21,7 @@ object ProtonProbe {
     ): Result<Hit?> = runCatching {
         if (payloads.isEmpty()) return@runCatching null
         val bin = WarpEngine.binary(context)
-        if (!bin.isFile) error("модуль режимов не установлен")
+        if (!bin.isFile) error(UiText.get(R.string.ui_modul_rezhimov_ne_ustanovlen))
         val dir = File(context.noBackupFilesDir, "modes").apply { mkdirs() }
         val cfg = File(dir, "probe-many-${System.currentTimeMillis()}-${System.nanoTime()}.json")
         val arr = JSONArray()

@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 object RayTuning {
     const val MUX_OFF = "off"
@@ -21,7 +23,7 @@ object RayTuning {
         MUX_SMUX -> "smux"
         MUX_YAMUX -> "yamux"
         MUX_H2MUX -> "h2mux"
-        else -> "Выкл"
+        else -> UiText.get(R.string.ui_vykl_d04c64)
     }
 
     fun normalizeMuxCount(raw: Int): Int = raw.coerceIn(4, 64)
@@ -30,7 +32,7 @@ object RayTuning {
         if (raw.trim().lowercase() == STRATEGY_PRIORITY) STRATEGY_PRIORITY else STRATEGY_LATENCY
 
     fun autoStrategyLabel(raw: String): String =
-        if (normalizeAutoStrategy(raw) == STRATEGY_PRIORITY) "Приоритет" else "Задержка"
+        if (normalizeAutoStrategy(raw) == STRATEGY_PRIORITY) UiText.get(R.string.ui_prioritet) else UiText.get(R.string.ui_zaderzhka)
 
     fun normalizeAutoBalanceMode(raw: String): String =
         if (raw.trim().lowercase() == BALANCE_CONNECTION) BALANCE_CONNECTION else BALANCE_ROTATE

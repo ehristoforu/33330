@@ -1,4 +1,6 @@
 package dev.framecraft.app.dns
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,18 +29,18 @@ data class DnsRuntimeState(
     val hasTraffic: Boolean get() = downloadBytes > 0L || uploadBytes > 0L || downloadSpeedBps > 0L || uploadSpeedBps > 0L
 
     val phaseLabel: String get() = when (phase.lowercase()) {
-        "preparing" -> "Подготовка"
-        "autotune" -> "Подбор параметров"
-        "starting" -> "Запуск"
-        "mtu" -> if (total > 0) "Сканирование $completed/$total" else "Сканирование резолверов"
-        "selecting" -> "Выбор резолвера"
-        "authenticating" -> "Проверка туннеля"
-        "verifying" -> "Проверка передачи"
-        "session" -> "Запуск сессии"
-        "runtime" -> "Запуск движка"
-        "retry" -> "Повтор"
-        "connected" -> "Подключено"
-        else -> "Подготовка"
+        "preparing" -> UiText.get(R.string.ui_podgotovka)
+        "autotune" -> UiText.get(R.string.ui_podbor_parametrov)
+        "starting" -> UiText.get(R.string.ui_zapusk_74e701)
+        "mtu" -> if (total > 0) UiText.get(R.string.ui_proverka_53ce24, completed, total) else UiText.get(R.string.ui_proverka_rezolverov)
+        "selecting" -> UiText.get(R.string.ui_vybor_rezolvera)
+        "authenticating" -> UiText.get(R.string.ui_proverka_soedineniya_40e49e)
+        "verifying" -> UiText.get(R.string.ui_proverka_peredachi)
+        "session" -> UiText.get(R.string.ui_zapusk_sessii)
+        "runtime" -> UiText.get(R.string.ui_zapusk_dvizhka_62511f)
+        "retry" -> UiText.get(R.string.ui_povtor)
+        "connected" -> UiText.get(R.string.ui_podklyucheno)
+        else -> UiText.get(R.string.ui_podgotovka)
     }
 
     fun speedText(): String = "↓ ${formatSpeed(downloadSpeedBps)} · ↑ ${formatSpeed(uploadSpeedBps)}"
@@ -171,7 +173,7 @@ object DnsTelemetry {
 }
 
 fun formatSpeed(bytesPerSecond: Long): String {
-    val units = listOf("B/s", "КБ/с", "МБ/с", "ГБ/с")
+    val units = listOf("B/s", UiText.get(R.string.ui_kb_s), UiText.get(R.string.ui_mb_s), UiText.get(R.string.ui_gb_s))
     var value = bytesPerSecond.coerceAtLeast(0L).toDouble()
     var index = 0
     while (value >= 1024.0 && index < units.lastIndex) {
@@ -183,12 +185,12 @@ fun formatSpeed(bytesPerSecond: Long): String {
 }
 
 fun formatBytes(bytes: Long): String {
-    val units = listOf("Б", "КБ", "МБ", "ГБ", "ТБ")
+    val units = listOf(UiText.get(R.string.ui_b_3b677e), UiText.get(R.string.ui_kb), UiText.get(R.string.ui_mb), UiText.get(R.string.ui_gb), UiText.get(R.string.ui_tb))
     var value = bytes.coerceAtLeast(0L).toDouble()
     var index = 0
     while (value >= 1024.0 && index < units.lastIndex) {
         value /= 1024.0
         index++
     }
-    return if (index == 0) "${bytes.coerceAtLeast(0L)} Б" else String.format(Locale.US, "%.1f %s", value, units[index])
+    return if (index == 0) UiText.get(R.string.ui_b, bytes.coerceAtLeast(0L)) else String.format(Locale.US, "%.1f %s", value, units[index])
 }

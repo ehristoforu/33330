@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,15 +40,15 @@ internal fun DnsScanResultCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "Результат сканирования",
+                    UiText.get(R.string.ui_rezultat_skanirovaniya),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                 )
                 val phaseLabel = when (scan.phase) {
-                    "completed" -> "Готово"
-                    "failed" -> "Ошибка"
-                    "cancelled" -> "Остановлено"
-                    else -> "Выполняется…"
+                    "completed" -> UiText.get(R.string.ui_gotovo)
+                    "failed" -> UiText.get(R.string.ui_oshibka)
+                    "cancelled" -> UiText.get(R.string.ui_ostanovleno)
+                    else -> UiText.get(R.string.ui_vypolnyaetsya)
                 }
                 val engineSuffix = if (scan.engine.isNotBlank()) " · ${scan.engine}" else ""
                 Text(
@@ -71,7 +73,7 @@ internal fun DnsScanResultCard(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(5.dp))
         }
         Text(
-            "Рабочих: ${scan.valid} · отклонено: ${scan.rejected}",
+            UiText.get(R.string.ui_rabochih_otkloneno, scan.valid, scan.rejected),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = if (scan.valid > 0) colors.primary else colors.onSurfaceVariant,
@@ -85,7 +87,7 @@ internal fun DnsScanResultCard(
         }
         if (scan.testingPaths.isNotEmpty() && scan.running) {
             Text(
-                "Проверяются: ${scan.testingPaths.takeLast(4).joinToString(", ")}",
+                UiText.get(R.string.ui_proveryayutsya, scan.testingPaths.takeLast(4).joinToString(", ")),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant,
                 maxLines = 2,
@@ -93,29 +95,29 @@ internal fun DnsScanResultCard(
             )
         }
         if (scan.workingPaths.isNotEmpty()) {
-            ResultList("Рабочие пути", scan.workingPaths, colors.primary)
+            ResultList(UiText.get(R.string.ui_rabochie_puti), scan.workingPaths, colors.primary)
         }
         if (scan.validResolvers.isNotEmpty()) {
-            ResultList("Рабочие резолверы", scan.validResolvers, colors.primary)
+            ResultList(UiText.get(R.string.ui_rabochie_rezolvery_2e08d4), scan.validResolvers, colors.primary)
         }
         if (scan.rejectedResolvers.isNotEmpty()) {
-            ResultList("Отклонённые", scan.rejectedResolvers.take(30), colors.error)
+            ResultList(UiText.get(R.string.ui_otklonennye), scan.rejectedResolvers.take(30), colors.error)
         }
         if (!scan.running && scan.validResolvers.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppSecondaryButton(
-                    text = "Сохранить список",
+                    text = UiText.get(R.string.ui_sohranit_spisok),
                     onClick = onSave,
                     modifier = Modifier.weight(1f),
                 )
                 AppPrimaryButton(
-                    text = if (selectedProfile == null) "Выберите профиль" else "Применить",
+                    text = if (selectedProfile == null) UiText.get(R.string.ui_vyberite_profil) else UiText.get(R.string.ui_primenit),
                     onClick = { onApply(scan.validResolvers) },
                     enabled = selectedProfile != null,
                     modifier = Modifier.weight(1f),
                 )
             }
-            val profileName = selectedProfile?.let { it.name.ifBlank { it.protocol } } ?: "не выбран"
+            val profileName = selectedProfile?.let { it.name.ifBlank { it.protocol } } ?: UiText.get(R.string.ui_ne_vybran)
         }
     }
 }

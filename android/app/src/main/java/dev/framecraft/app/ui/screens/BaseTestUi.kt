@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -60,7 +62,7 @@ fun BaseTestProfileSelector(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ProtocolChip(
-                "Свой (до ${BaseTestProfiles.MAX_CUSTOM})",
+                UiText.get(R.string.ui_svoy_do, BaseTestProfiles.MAX_CUSTOM),
                 selected == BaseTestProfiles.ID_CUSTOM,
                 enabled = enabled,
                 modifier = Modifier.weight(1f),
@@ -71,12 +73,12 @@ fun BaseTestProfileSelector(
                 value = customText,
                 onValueChange = { customText = it },
                 enabled = enabled,
-                label = { Text("Домены (по одному в строке)") },
+                label = { Text(UiText.get(R.string.ui_domeny_po_odnomu_v_stroke)) },
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 4,
             )
             AppSecondaryButton(
-                text = "Сохранить домены",
+                text = UiText.get(R.string.ui_sohranit_domeny),
                 onClick = {
                     val hosts = customText.split('\n', ',', ' ', ';')
                         .mapNotNull { BaseTestProfiles.normalizeHost(it) }
@@ -84,7 +86,7 @@ fun BaseTestProfileSelector(
                         .take(BaseTestProfiles.MAX_CUSTOM)
                     customText = hosts.joinToString("\n")
                     vm.updateSettings { it.copy(baseTestProfile = BaseTestProfiles.ID_CUSTOM, baseTestDomains = hosts) }
-                    vm.notify("Сохранено доменов: ${hosts.size}")
+                    vm.notify(UiText.get(R.string.ui_sohraneno_domenov, hosts.size))
                 },
                 enabled = enabled && customText.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
@@ -114,13 +116,13 @@ fun BaseTestResultView(
                     maxLines = 1,
                 )
                 Text(
-                    "${result.passed}/${result.total} (${result.percent}%) · ${result.avgMs} мс",
+                    UiText.get(R.string.ui_ms_b486b3, result.passed, result.total, result.percent, result.avgMs),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (result.ok) colors.primary else colors.onSurfaceVariant,
                 )
             }
             ProtocolChip(
-                if (expanded) "Свернуть" else "Детали (${result.passed}/${result.total})",
+                if (expanded) UiText.get(R.string.ui_svernut) else UiText.get(R.string.ui_detali, result.passed, result.total),
                 expanded,
             ) { expanded = !expanded }
         }
@@ -131,16 +133,16 @@ fun BaseTestResultView(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppSecondaryButton(
-                        text = "Копировать отчёт",
+                        text = UiText.get(R.string.ui_kopirovat_otchet),
                         onClick = {
                             copyToClipboard(ctx, "FrameCraft Base Test", BaseStrategyTester.report(result))
-                            Toast.makeText(ctx, "Отчёт скопирован", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, UiText.get(R.string.ui_otchet_skopirovan), Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier.weight(1f),
                     )
                     if (onSelect != null) {
                         AppPrimaryButton(
-                            text = "Выбрать",
+                            text = UiText.get(R.string.ui_vybrat),
                             onClick = onSelect,
                             modifier = Modifier.weight(1f),
                         )
@@ -186,18 +188,18 @@ fun BaseStrategyTestControl(
         BaseTestProfiles.resolve(cfg.settings.baseTestProfile, cfg.settings.baseTestDomains)
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Проверка по доменам", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(UiText.get(R.string.ui_proverka_po_domenam), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         BaseTestProfileSelector(vm, enabled = !running && !engineBusy)
         AppPrimaryButton(
-            text = if (running) "Проверка…" else "Проверить · ${profile.label}",
+            text = if (running) UiText.get(R.string.ui_proverka) else UiText.get(R.string.ui_proverit_17ab4b, profile.label),
             onClick = {
                 val strategy = strategyProvider()
                 if (strategy == null) {
-                    vm.notify(if (skipBuildCheck) "Некорректная стратегия" else "Проверьте аргументы стратегии")
+                    vm.notify(if (skipBuildCheck) UiText.get(R.string.ui_nekorrektnaya_strategiya) else UiText.get(R.string.ui_proverte_argumenty_strategii))
                     return@AppPrimaryButton
                 }
                 running = true
-                progress = "Проверка ${profile.hosts.size} доменов параллельно…"
+                progress = UiText.get(R.string.ui_proverka_domenov, profile.hosts.size)
                 scope.launch {
                     try {
                         val res = withContext(Dispatchers.IO) {
@@ -208,7 +210,7 @@ fun BaseStrategyTestControl(
                         onResult?.invoke(res)
                         progress = ""
                     } catch (t: Throwable) {
-                        progress = "Ошибка проверки: ${t.message ?: t.javaClass.simpleName}"
+                        progress = UiText.get(R.string.ui_oshibka_proverki, t.message ?: t.javaClass.simpleName)
                     } finally {
                         running = false
                     }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,14 +47,14 @@ internal fun LanternServerDialog(
     val filtered = remember(servers, country) { snapshot?.serversFor(country).orEmpty() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Серверы Lantern", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_servery_lantern), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ProtocolChip("Все", country.isBlank()) { country = "" }
+                    ProtocolChip(UiText.get(R.string.ui_vse), country.isBlank()) { country = "" }
                     countries.forEach { code ->
                         ProtocolChip(CountryLabels.label(code), country == code) { country = code }
                     }
@@ -60,10 +62,10 @@ internal fun LanternServerDialog(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         when {
-                            loading && servers.isEmpty() -> "Загрузка списка…"
-                            pinging -> "Проверка задержки…"
-                            servers.isEmpty() -> "Список серверов пока недоступен"
-                            else -> "Серверов: ${filtered.size}"
+                            loading && servers.isEmpty() -> UiText.get(R.string.ui_zagruzka_spiska)
+                            pinging -> UiText.get(R.string.ui_proverka_zaderzhki)
+                            servers.isEmpty() -> UiText.get(R.string.ui_spisok_serverov_poka_nedostupen)
+                            else -> UiText.get(R.string.ui_serverov_a9854f, filtered.size)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -71,7 +73,7 @@ internal fun LanternServerDialog(
                         maxLines = 2,
                     )
                     TextButton(onClick = onPing, enabled = !loading && !pinging) {
-                        Text(if (pinging) "Проверка…" else "Задержка")
+                        Text(if (pinging) UiText.get(R.string.ui_proverka) else UiText.get(R.string.ui_zaderzhka))
                     }
                 }
                 if (error.isNotBlank()) {
@@ -88,7 +90,7 @@ internal fun LanternServerDialog(
                 ) {
                     item {
                         ProtocolChip(
-                            "Авто · лучший сервер",
+                            UiText.get(R.string.ui_avto_luchshiy_server),
                             selectedTag.isBlank(),
                             modifier = Modifier.fillMaxWidth(),
                             onClick = onAuto,
@@ -97,7 +99,7 @@ internal fun LanternServerDialog(
                     items(filtered, key = { it.tag }) { server ->
                         val place = CountryLabels.label(server.countryCode).ifBlank { server.country }
                         val city = server.city.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-                        val ping = if (server.probed && server.pingMs > 0) " · ${server.pingMs} мс" else ""
+                        val ping = if (server.probed && server.pingMs > 0) UiText.get(R.string.ui_ms_d6d74a, server.pingMs) else ""
                         ProtocolChip(
                             "$place$city$ping",
                             selectedTag == server.tag,
@@ -108,6 +110,6 @@ internal fun LanternServerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) } },
     )
 }

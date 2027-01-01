@@ -1,4 +1,6 @@
 package dev.framecraft.app.tunnel
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.data.AppSettings
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,7 +85,7 @@ object ProbeRunner {
             reset()
             _state.value = ProbeState(
                 running = false,
-                error = "Туннель ещё не подключён",
+                error = UiText.get(R.string.ui_soedinenie_esche_ne_ustanovleno),
                 updatedAtMs = System.currentTimeMillis(),
             )
             return
@@ -151,7 +153,7 @@ object ProbeRunner {
                 if (t is InterruptedException) return@Thread
                 if (!isCurrent(myAttempt, currentRoute)) return@Thread
                 val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
-                CoreController.log("[probe] ошибка: $message")
+                CoreController.log(UiText.get(R.string.ui_probe_oshibka, message))
                 Telemetry.onProbeResult(null, false)
                 _state.value = _state.value.copy(
                     running = false,
@@ -241,7 +243,7 @@ object ProbeRunner {
                     error = if (changed || cur.exitIp.isBlank()) "" else cur.error,
                 )
                 if (changed && cur.exitIp.isNotBlank()) {
-                    CoreController.log("[probe] IP изменился: ${cur.exitIp} → $ip · ${country.ifBlank { "-" }}")
+                    CoreController.log(UiText.get(R.string.ui_probe_ip_izmenilsya, cur.exitIp, ip, country.ifBlank { "-" }))
                 } else if (cur.exitIp.isBlank()) {
                     CoreController.log("[probe] IP $ip · ${country.ifBlank { "-" }}")
                 }

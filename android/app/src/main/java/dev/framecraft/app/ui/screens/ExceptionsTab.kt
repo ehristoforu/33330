@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -135,7 +137,7 @@ fun ExceptionsTab(vm: AppViewModel) {
             RoutingPresets.apply(current, preset)
         }
         persist(next)
-        vm.notify(if (RoutingPresets.contains(next, preset)) "Пресет «${preset.name}» добавлен" else "Пресет «${preset.name}» убран")
+        vm.notify(if (RoutingPresets.contains(next, preset)) UiText.get(R.string.ui_preset_dobavlen, preset.name) else UiText.get(R.string.ui_preset_ubran, preset.name))
     }
 
     Column(
@@ -144,25 +146,25 @@ fun ExceptionsTab(vm: AppViewModel) {
     ) {
         AppScreenHeader(
             showTitle = false,
-            title = "Маршрутизация",
+            title = UiText.get(R.string.ui_marshrutizatsiya),
             subtitle = "",
         ) {
             TextButton(onClick = {
                 exportSplitToClipboard(ctx, routing)
-                vm.notify("Правила скопированы")
-            }) { Text("Экспорт") }
+                vm.notify(UiText.get(R.string.ui_pravila_skopirovany))
+            }) { Text(UiText.get(R.string.ui_eksport)) }
             TextButton(onClick = {
                 importSplitFromClipboard(ctx)?.let { st ->
                     persist(st)
-                    vm.notify("Правила импортированы")
-                } ?: vm.notify("В буфере нет JSON правил")
-            }) { Text("Импорт") }
+                    vm.notify(UiText.get(R.string.ui_pravila_importirovany))
+                } ?: vm.notify(UiText.get(R.string.ui_v_bufere_net_json_pravil))
+            }) { Text(UiText.get(R.string.ui_import)) }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            ProtocolChip("Весь трафик", mode == "off", modifier = Modifier.weight(1f)) { updateMode("off") }
-            ProtocolChip("Только выбранные", mode == "include", modifier = Modifier.weight(1f)) { updateMode("include") }
-            ProtocolChip("Кроме выбранных", mode == "exclude", modifier = Modifier.weight(1f)) { updateMode("exclude") }
+            ProtocolChip(UiText.get(R.string.ui_ves_trafik), mode == "off", modifier = Modifier.weight(1f)) { updateMode("off") }
+            ProtocolChip(UiText.get(R.string.ui_tolko_vybrannye), mode == "include", modifier = Modifier.weight(1f)) { updateMode("include") }
+            ProtocolChip(UiText.get(R.string.ui_krome_vybrannyh), mode == "exclude", modifier = Modifier.weight(1f)) { updateMode("exclude") }
         }
 
         Row(
@@ -170,16 +172,16 @@ fun ExceptionsTab(vm: AppViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Пресеты", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(UiText.get(R.string.ui_presety), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             RoutingPresets.presets.forEach { preset ->
                 ProtocolChip(preset.name, RoutingPresets.contains(routing, preset)) { togglePreset(preset) }
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            ProtocolChip("Приложения (${selectedApps.size})", pane == "apps", modifier = Modifier.weight(1f)) { pane = "apps" }
+            ProtocolChip(UiText.get(R.string.ui_prilozheniya, selectedApps.size), pane == "apps", modifier = Modifier.weight(1f)) { pane = "apps" }
             ProtocolChip("IP (${cidrs.size})", pane == "ip", modifier = Modifier.weight(1f)) { pane = "ip" }
-            ProtocolChip("Домены (${domains.size})", pane == "domains", modifier = Modifier.weight(1f)) { pane = "domains" }
+            ProtocolChip(UiText.get(R.string.ui_domeny, domains.size), pane == "domains", modifier = Modifier.weight(1f)) { pane = "domains" }
         }
 
 
@@ -198,7 +200,7 @@ fun ExceptionsTab(vm: AppViewModel) {
                 InputRow(
                     value = newDomain,
                     onValue = { newDomain = it },
-                    placeholder = "example.ru или .ru",
+                    placeholder = UiText.get(R.string.ui_example_ru_ili_ru),
                     onAdd = {
                         val outcome = RoutingPresets.addDomain(domains, newDomain)
                         val added = outcome.domain
@@ -221,11 +223,11 @@ fun ExceptionsTab(vm: AppViewModel) {
                 InputRow(
                     value = newCidr,
                     onValue = { newCidr = it },
-                    placeholder = "10.0.0.0/8 или 2a00::/32",
+                    placeholder = UiText.get(R.string.ui_10_0_0_0_8_ili_2a00_32),
                     onAdd = {
                         val clean = newCidr.trim()
                         if (BypassRoutes.parseOne(clean) == null) {
-                            vm.notify("Некорректный IP/CIDR")
+                            vm.notify(UiText.get(R.string.ui_nekorrektnyy_ip_cidr))
                         } else if (clean !in cidrs) {
                             persist(routing.copy(cidrs = cidrs + clean))
                         }
@@ -243,9 +245,9 @@ fun ExceptionsTab(vm: AppViewModel) {
 }
 
 private fun domainRuleMessage(outcome: DomainRuleOutcome): String = when (outcome.error) {
-    DomainRuleError.INVALID -> "Некорректный домен"
-    DomainRuleError.DUPLICATE -> "Домен уже добавлен"
-    DomainRuleError.CONFLICT -> "Домен уже охвачен правилом: ${outcome.existing.orEmpty()}"
-    DomainRuleError.LIMIT -> "Лимит доменов: ${RoutingPresets.MAX_DOMAIN_RULES}"
-    null -> "Домен не добавлен"
+    DomainRuleError.INVALID -> UiText.get(R.string.ui_nekorrektnyy_domen)
+    DomainRuleError.DUPLICATE -> UiText.get(R.string.ui_domen_uzhe_dobavlen)
+    DomainRuleError.CONFLICT -> UiText.get(R.string.ui_domen_uzhe_ohvachen_pravilom, outcome.existing.orEmpty())
+    DomainRuleError.LIMIT -> UiText.get(R.string.ui_limit_domenov, RoutingPresets.MAX_DOMAIN_RULES)
+    null -> UiText.get(R.string.ui_domen_ne_dobavlen)
 }

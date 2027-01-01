@@ -1,4 +1,6 @@
 package dev.framecraft.app.base.autopilot
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 data class GenomeDecision(
     val dslArgs: String? = null,
@@ -51,7 +53,7 @@ class AutopilotGenomeLearner {
             healthyTicks++
             if (warpHint && healthyTicks >= 2) {
                 warpHint = false
-                return GenomeDecision(generation = generation, reason = "восстановлено", warpHint = false, changed = true)
+                return GenomeDecision(generation = generation, reason = UiText.get(R.string.ui_vosstanovleno), warpHint = false, changed = true)
             }
             return GenomeDecision(generation = generation, warpHint = warpHint)
         }
@@ -63,7 +65,7 @@ class AutopilotGenomeLearner {
             val changed = !warpHint
             warpHint = true
             lastMutationAtMs = nowMs
-            return GenomeDecision(generation = generation, reason = "смена канала", warpHint = true, changed = changed)
+            return GenomeDecision(generation = generation, reason = UiText.get(R.string.ui_smena_kanala), warpHint = true, changed = changed)
         }
         generation++
         lastMutationAtMs = nowMs
@@ -80,24 +82,24 @@ class AutopilotGenomeLearner {
 
     private fun mutate(step: Int): String = when {
         fakePrimary || operatorKey == "tele2" -> when (step) {
-            1 -> replaceOrAdd(CHAMELEON_RNDSNI_GROUP, "-f-", "клон с rndsni")
-            2 -> if (hasDisorder()) "disorder уже есть" else appendGroup(DISORDER_GROUP, "добавлен disorder")
-            else -> if (hasOob()) "срочный байт уже есть" else appendGroup(DISOOB_GROUP, "добавлен срочный байт")
+            1 -> replaceOrAdd(CHAMELEON_RNDSNI_GROUP, "-f-", UiText.get(R.string.ui_klon_s_rndsni))
+            2 -> if (hasDisorder()) UiText.get(R.string.ui_disorder_uzhe_est) else appendGroup(DISORDER_GROUP, UiText.get(R.string.ui_dobavlen_disorder))
+            else -> if (hasOob()) UiText.get(R.string.ui_srochnyy_bayt_uzhe_est) else appendGroup(DISOOB_GROUP, UiText.get(R.string.ui_dobavlen_srochnyy_bayt))
         }
         operatorKey == "rostelecom" -> when (step) {
-            1 -> ensureGroup(ROSTELECOM_HOSTFAKE_GROUP, "--hostfakesplit", "разбиение хоста")
-            2 -> ensureGroup(CHAMELEON_RNDSNI_GROUP, "-f-", "клон с rndsni")
-            else -> ensureGroup(DISOOB_GROUP, "-q1", "добавлен срочный байт")
+            1 -> ensureGroup(ROSTELECOM_HOSTFAKE_GROUP, "--hostfakesplit", UiText.get(R.string.ui_razbienie_hosta))
+            2 -> ensureGroup(CHAMELEON_RNDSNI_GROUP, "-f-", UiText.get(R.string.ui_klon_s_rndsni))
+            else -> ensureGroup(DISOOB_GROUP, "-q1", UiText.get(R.string.ui_dobavlen_srochnyy_bayt))
         }
         operatorKey == "mts" || operatorKey == "megafon" -> when (step) {
-            1 -> ensureGroup(ANTI_16KB_MSS_GROUP, "--wssize", "окно 16 КБ и MultiRec")
-            2 -> ensureGroup(CHAMELEON_RNDSNI_GROUP, "-f-", "клон с rndsni")
-            else -> ensureGroup(DISOOB_GROUP, "-q1", "добавлен срочный байт")
+            1 -> ensureGroup(ANTI_16KB_MSS_GROUP, "--wssize", UiText.get(R.string.ui_okno_16_kb_i_multirec))
+            2 -> ensureGroup(CHAMELEON_RNDSNI_GROUP, "-f-", UiText.get(R.string.ui_klon_s_rndsni))
+            else -> ensureGroup(DISOOB_GROUP, "-q1", UiText.get(R.string.ui_dobavlen_srochnyy_bayt))
         }
         else -> when (step) {
-            1 -> ensureGroup(ANTI_16KB_GROUP, "--wssize", "окно 16 КБ")
-            2 -> ensureGroup(CHAMELEON_GROUP, "-f-", "клон ClientHello")
-            else -> ensureGroup(DISOOB_GROUP, "-q", "добавлен срочный байт")
+            1 -> ensureGroup(ANTI_16KB_GROUP, "--wssize", UiText.get(R.string.ui_okno_16_kb_e67627))
+            2 -> ensureGroup(CHAMELEON_GROUP, "-f-", UiText.get(R.string.ui_klon_clienthello))
+            else -> ensureGroup(DISOOB_GROUP, "-q", UiText.get(R.string.ui_dobavlen_srochnyy_bayt))
         }
     }
 
@@ -107,7 +109,7 @@ class AutopilotGenomeLearner {
             val prefix = selectionPrefix(groups[index])
             val body = if (prefix.isNotBlank() && group.startsWith(TLS_HEAD)) group.removePrefix(TLS_HEAD) else group
             val replacement = listOf(prefix, body).filter { it.isNotBlank() }.joinToString(" ")
-            if (groups[index] == replacement) return "$reason уже есть"
+            if (groups[index] == replacement) return UiText.get(R.string.ui_uzhe_est, reason)
             groups[index] = replacement
             return reason
         }
@@ -117,7 +119,7 @@ class AutopilotGenomeLearner {
     private fun appendGroup(group: String, reason: String): String {
         val limit = maxOf(MAX_GROUPS, baseCount + 1)
         if (groups.size >= limit) {
-            if (groups.lastIndex < baseCount) return "$reason: лимит групп"
+            if (groups.lastIndex < baseCount) return UiText.get(R.string.ui_limit_grupp, reason)
             groups.removeAt(groups.lastIndex)
         }
         groups += group
@@ -170,10 +172,10 @@ class AutopilotGenomeLearner {
     }
 
     private fun ensureGroup(group: String, marker: String, reason: String): String {
-        if (groups.any { it.contains(marker) }) return "$reason уже есть"
+        if (groups.any { it.contains(marker) }) return UiText.get(R.string.ui_uzhe_est, reason)
         val limit = maxOf(MAX_GROUPS, baseCount + 1)
         if (groups.size >= limit) {
-            if (groups.lastIndex < baseCount) return "$reason: лимит групп"
+            if (groups.lastIndex < baseCount) return UiText.get(R.string.ui_limit_grupp, reason)
             groups.removeAt(groups.lastIndex)
         }
         groups += group

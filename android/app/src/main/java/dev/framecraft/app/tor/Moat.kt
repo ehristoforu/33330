@@ -1,4 +1,6 @@
 package dev.framecraft.app.tor
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import IPtProxy.IPtProxy
 import android.content.Context
@@ -25,7 +27,7 @@ object Moat {
     fun fetch(ctx: Context, allowMeek: Boolean = true, timeoutMs: Int = 20_000): Result<List<String>> =
         fetchSettings(ctx, allowMeek, timeoutMs).map { groups ->
             val lines = PREFERENCE.firstNotNullOfOrNull { key -> groups[key]?.takeIf { it.isNotEmpty() } }
-                ?: throw IllegalStateException("Moat не вернул мостов")
+                ?: throw IllegalStateException(UiText.get(R.string.ui_moat_ne_vernul_mostov))
             lines
         }
 
@@ -43,7 +45,7 @@ object Moat {
             if (parse(settings).isEmpty()) request(client, BASE + "defaults", body) else settings
         }
         val groups = parse(text)
-        if (groups.values.all { it.isEmpty() }) throw IllegalStateException("Moat не вернул мостов")
+        if (groups.values.all { it.isEmpty() }) throw IllegalStateException(UiText.get(R.string.ui_moat_ne_vernul_mostov))
         groups
     }
 
@@ -63,13 +65,13 @@ object Moat {
     ): T {
         val direct = runCatching { block(directClient(timeoutMs)) }
         if (direct.isSuccess) return direct.getOrThrow()
-        val directError = direct.exceptionOrNull() ?: IllegalStateException("Moat не отвечает")
+        val directError = direct.exceptionOrNull() ?: IllegalStateException(UiText.get(R.string.ui_moat_ne_otvechaet))
         if (!allowMeek) {
-            throw IllegalStateException("Moat не отвечает: ${directError.message ?: directError.javaClass.simpleName}")
+            throw IllegalStateException(UiText.get(R.string.ui_moat_ne_otvechaet_56e480, directError.message ?: directError.javaClass.simpleName))
         }
         return runCatching { withMeek(ctx, timeoutMs, block) }.getOrElse { meekError ->
             throw IllegalStateException(
-                "Moat не отвечает: ${directError.message ?: directError.javaClass.simpleName}; " +
+                UiText.get(R.string.ui_moat_ne_otvechaet_0a5435, directError.message ?: directError.javaClass.simpleName) +
                     "meek: ${meekError.message ?: meekError.javaClass.simpleName}",
             )
         }
@@ -87,11 +89,11 @@ object Moat {
 
     private fun <T> withMeek(ctx: Context, timeoutMs: Int, block: (OkHttpClient) -> T): T {
         val controller = TorEngine.sharedController(ctx)
-            ?: throw IllegalStateException("IPtProxy не запустился")
+            ?: throw IllegalStateException(UiText.get(R.string.ui_iptproxy_ne_zapustilsya))
         runCatching { controller.stop(IPtProxy.MeekLite) }
         controller.start(IPtProxy.MeekLite, null)
         val port = waitPort(controller, IPtProxy.MeekLite, timeoutMs)
-        if (port <= 0) throw IllegalStateException("meek не открыл порт")
+        if (port <= 0) throw IllegalStateException(UiText.get(R.string.ui_meek_ne_otkryl_port))
 
         val config = meekConfig(ctx)
         Authenticator.setDefault(object : Authenticator() {

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +47,7 @@ internal fun MozillaServerDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Серверы Guardian", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_servery_guardian), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -55,13 +57,13 @@ internal fun MozillaServerDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            if (list.servers.isEmpty()) "Список не загружен" else "Серверов: ${list.servers.size}",
+                            if (list.servers.isEmpty()) UiText.get(R.string.ui_spisok_ne_zagruzhen) else UiText.get(R.string.ui_serverov_a9854f, list.servers.size),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (list.updatedAt.isNotBlank()) {
                             Text(
-                                "Обновлён: ${list.updatedAt.take(16).replace('T', ' ')}",
+                                UiText.get(R.string.ui_obnovlen, list.updatedAt.take(16).replace('T', ' ')),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -69,7 +71,7 @@ internal fun MozillaServerDialog(
                         }
                     }
                     AppSecondaryButton(
-                        text = if (refreshing) "Обновление…" else "Обновить",
+                        text = if (refreshing) UiText.get(R.string.ui_obnovlenie) else UiText.get(R.string.ui_obnovit),
                         onClick = onRefresh,
                         enabled = enabled && !refreshing,
                     )
@@ -78,7 +80,7 @@ internal fun MozillaServerDialog(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ProtocolChip("Все", country.isEmpty()) { onCountry("") }
+                    ProtocolChip(UiText.get(R.string.ui_vse), country.isEmpty()) { onCountry("") }
                     countries.forEach { item ->
                         val title = CountryLabels.label(item.code, item.name)
                         ProtocolChip("$title (${item.count})", country == item.code) {
@@ -92,7 +94,7 @@ internal fun MozillaServerDialog(
                 ) {
                     item {
                         ProtocolChip(
-                            label = "Авто · лучший сервер",
+                            label = UiText.get(R.string.ui_avto_luchshiy_server),
                             selected = selectedAddr.isBlank() && country.isEmpty(),
                             enabled = enabled,
                             modifier = Modifier.fillMaxWidth(),
@@ -111,7 +113,7 @@ internal fun MozillaServerDialog(
                     if (servers.isEmpty()) {
                         item {
                             Text(
-                                if (list.servers.isEmpty()) "Нажмите «Обновить», чтобы загрузить список серверов." else "В этой стране нет серверов.",
+                                if (list.servers.isEmpty()) UiText.get(R.string.ui_nazhmite_obnovit_chtoby_zagruzit_spisok_serverov) else UiText.get(R.string.ui_v_etoy_strane_net_serverov),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -120,6 +122,6 @@ internal fun MozillaServerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) } },
     )
 }

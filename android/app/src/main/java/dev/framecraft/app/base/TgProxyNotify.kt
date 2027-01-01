@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -17,8 +19,8 @@ object TgProxyNotify {
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
-            val ch = NotificationChannel(CHANNEL, "Telegram-сервис", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Постоянная работа локального Telegram-сервиса"
+            val ch = NotificationChannel(CHANNEL, UiText.get(R.string.ui_telegram_servis), NotificationManager.IMPORTANCE_LOW).apply {
+                description = UiText.get(R.string.ui_postoyannaya_rabota_lokalnogo_telegram_servisa)
                 setShowBadge(false)
             }
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
@@ -39,7 +41,7 @@ object TgProxyNotify {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(context, CHANNEL)
-            .setContentTitle("FrameCraft · Telegram-сервис")
+            .setContentTitle(UiText.get(R.string.ui_framecraft_telegram_servis))
             .setContentText(text)
             .setSmallIcon(dev.framecraft.app.R.drawable.ic_framecraft_notify)
             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, dev.framecraft.app.R.drawable.ic_framecraft_large))
@@ -54,8 +56,8 @@ object TgProxyNotify {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(0, "Стоп", stop)
-            .addAction(0, "Перезапуск", restart)
+            .addAction(0, UiText.get(R.string.ui_stop), stop)
+            .addAction(0, UiText.get(R.string.ui_perezapusk), restart)
             .build()
     }
 

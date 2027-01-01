@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.data.AppSettings
 import org.json.JSONArray
@@ -73,7 +75,7 @@ object PsiphonConfig {
 
     private fun directRung(pool: Int, tacticsOff: Boolean) = PsiphonRung(
         name = "D",
-        label = "Все протоколы",
+        label = UiText.get(R.string.ui_vse_protokoly),
         timeoutSeconds = 45,
         workerPool = maxOf(pool, 16).coerceIn(4, 32),
         disableTactics = tacticsOff,

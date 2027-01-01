@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import com.jcraft.jsch.Session
@@ -47,7 +49,7 @@ class DeployEnv(
     fun redact(host: ManagedHost, text: String): String {
         var result = text
         for (secret in listOf(host.sshPassword, host.password, host.adminToken, host.sudoPassword, host.keyPassword)) {
-            if (secret.length >= 3) result = result.replace(secret, "[скрыто]")
+            if (secret.length >= 3) result = result.replace(secret, UiText.get(R.string.ui_skryto))
         }
         return result.replace(Regex("\\u001B\\[[0-9;]*[A-Za-z]"), "")
     }
@@ -84,13 +86,13 @@ class DeployEnv(
     }
 
     fun download(url: String, sha: String): ByteArray {
-        step(5, "Загрузка установщика")
+        step(5, UiText.get(R.string.ui_zagruzka_ustanovschika))
         return DeployArtifacts.download(ctx, url, sha) { p, s -> step(p, s) }.bytes
     }
 
     suspend fun withSession(host: ManagedHost, block: suspend (ManagedHost, Session) -> DeployOutcome): DeployOutcome {
         currentCoroutineContext().ensureActive()
-        step(2, "Подключение по SSH")
+        step(2, UiText.get(R.string.ui_podklyuchenie_po_ssh))
         val ssh = DeploySsh.connect(host)
         try {
             val pin = host.hostPin.ifBlank { DeploySsh.currentFingerprint(ssh) }
@@ -113,7 +115,7 @@ object DeployEngine {
     fun cancel() {
         val current = state.value
         if (!current.running) return
-        state.update { it.copy(step = "Остановка…") }
+        state.update { it.copy(step = UiText.get(R.string.ui_ostanovka)) }
         job?.cancel()
         scope.launch { runCatching { active?.disconnect() } }
     }
@@ -127,7 +129,7 @@ object DeployEngine {
         onDone: (DeployOutcome) -> Unit,
     ) {
         if (state.value.running) return
-        state.value = DeployState(serverId = server.id, running = true, step = if (uninstall) "Удаление" else "Подключение")
+        state.value = DeployState(serverId = server.id, running = true, step = if (uninstall) UiText.get(R.string.ui_udalenie) else UiText.get(R.string.ui_podklyuchenie_ffa9d5))
         val env = DeployEnv(ctx.applicationContext, state)
         job = scope.launch {
             var outcome: DeployOutcome? = null
@@ -136,8 +138,8 @@ object DeployEngine {
                     ?: if (uninstall) null else DeployBundle.portConflict(server, siblings)
                 if (invalid != null) {
                     outcome = DeployOutcome(server, false, invalid)
-                    env.log("Ошибка: $invalid")
-                    env.step(0, "Ошибка проверки")
+                    env.log(UiText.get(R.string.ui_oshibka_523167, invalid))
+                    env.step(0, UiText.get(R.string.ui_oshibka_proverki_2ab0af))
                 } else {
                     outcome = when (server.kind) {
                         DeployKinds.QWDTT, DeployKinds.CSQTT -> DeployQwdtt.run(env, server, uninstall)
@@ -145,24 +147,24 @@ object DeployEngine {
                         DeployKinds.WDTT_PLUS -> DeployWdttPlus.run(env, server, uninstall, removeData)
                         DeployKinds.OPENFLUX, DeployKinds.OPENFLUX_KEY -> DeployOpenFlux.run(env, server, uninstall)
                         DeployKinds.OLCRTC -> DeployOlcrtc.run(env, server, uninstall)
-                        else -> DeployOutcome(server, false, "Неизвестный тип сервера")
+                        else -> DeployOutcome(server, false, UiText.get(R.string.ui_neizvestnyy_tip_servera))
                     }
                 }
             } catch (e: CancellationException) {
-                val text = "Операция остановлена. Уже выполненные шаги на VPS не откатываются"
+                val text = UiText.get(R.string.ui_operatsiya_ostanovlena_uzhe_vypolnennye_shagi_na)
                 env.log(text)
-                env.step(state.value.percent, "Остановлено")
+                env.step(state.value.percent, UiText.get(R.string.ui_ostanovleno))
                 outcome = DeployOutcome(server, false, text, log = state.value.logs)
             } catch (e: Exception) {
                 val text = env.redact(server, e.message ?: e.javaClass.simpleName)
-                env.log("Ошибка: $text")
-                env.step(state.value.percent, "Ошибка")
+                env.log(UiText.get(R.string.ui_oshibka_523167, text))
+                env.step(state.value.percent, UiText.get(R.string.ui_oshibka))
                 outcome = DeployOutcome(server, false, text, log = state.value.logs)
             } finally {
                 active = null
-                val finalOutcome = outcome ?: DeployOutcome(server, false, "Нет результата")
+                val finalOutcome = outcome ?: DeployOutcome(server, false, UiText.get(R.string.ui_net_rezultata_51a21c))
                 if (finalOutcome.ok) {
-                    env.step(100, if (uninstall) "Удаление завершено" else "Установка завершена")
+                    env.step(100, if (uninstall) UiText.get(R.string.ui_udalenie_zaversheno) else UiText.get(R.string.ui_ustanovka_zavershena))
                     state.update { it.copy(config = finalOutcome.config) }
                 }
                 state.update { it.copy(running = false, error = if (finalOutcome.ok) "" else finalOutcome.message) }

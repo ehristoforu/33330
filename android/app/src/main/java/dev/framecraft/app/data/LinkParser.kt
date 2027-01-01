@@ -1,4 +1,6 @@
 package dev.framecraft.app.data
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -131,29 +133,29 @@ object LinkParser {
     }
 
     private fun fromTots(raw: String): Profile {
-        require(raw.length <= 131072) { "ToTS: ссылка слишком длинная" }
+        require(raw.length <= 131072) { UiText.get(R.string.ui_tots_ssylka_slishkom_dlinnaya) }
         val body = raw.substringAfter("://").trim()
-        require(body.isNotEmpty()) { "ToTS: пустая ссылка" }
+        require(body.isNotEmpty()) { UiText.get(R.string.ui_tots_pustaya_ssylka) }
         val obj = runCatching { JSONObject(String(decodeLinkBase64(body), Charsets.UTF_8)) }
-            .getOrElse { throw IllegalArgumentException("ToTS: неверный JSON") }
-        require(obj.optInt("version", 0) == 1) { "ToTS: неподдерживаемая версия конфигурации" }
+            .getOrElse { throw IllegalArgumentException(UiText.get(R.string.ui_tots_nevernyy_json)) }
+        require(obj.optInt("version", 0) == 1) { UiText.get(R.string.ui_tots_nepodderzhivaemaya_versiya_konfiguratsii) }
         val peer = obj.optString("peer").trim()
-        require(peer.isNotEmpty()) { "ToTS: не задан сервер" }
+        require(peer.isNotEmpty()) { UiText.get(R.string.ui_tots_ne_zadan_server) }
         val webrtcPort = obj.optInt("webrtc_port", 0)
         val turnPort = obj.optInt("turn_port", 0)
-        require(webrtcPort in 1..65535 && turnPort in 1..65535) { "ToTS: неверные порты" }
+        require(webrtcPort in 1..65535 && turnPort in 1..65535) { UiText.get(R.string.ui_tots_nevernye_porty) }
         val password = obj.optString("password")
-        require(password.length >= 8) { "ToTS: пароль короче 8 символов" }
+        require(password.length >= 8) { UiText.get(R.string.ui_tots_parol_koroche_8_simvolov) }
         require(runCatching { java.util.UUID.fromString(obj.optString("device_id").trim()) }.isSuccess) {
-            "ToTS: неверный ID устройства"
+            UiText.get(R.string.ui_tots_nevernyy_id_ustroystva)
         }
         val provider = obj.optString("provider", "vk").trim().lowercase()
         require(provider in setOf(
             "vk", "jazz", "ya-docs", "mail-docs", "cups", "max", "telemost",
             "wb-chat", "vk-workspace", "mine-turns", "dion",
-        )) { "ToTS: неизвестный провайдер" }
+        )) { UiText.get(R.string.ui_tots_neizvestnyy_provayder) }
         val providerData = obj.optJSONObject("provider_data")
-            ?: throw IllegalArgumentException("ToTS: данные провайдеров должны быть JSON-объектом")
+            ?: throw IllegalArgumentException(UiText.get(R.string.ui_tots_dannye_provayderov_dolzhny_byt_json_obektom))
         obj.put("provider", provider)
         obj.put("provider_data", providerData)
         val mtu = obj.optInt("mtu", 1200).coerceIn(576, 1400)
@@ -180,24 +182,24 @@ object LinkParser {
 
     private fun fromJorey(raw: String): Profile {
         val body = raw.substringAfter("://").trim()
-        require(body.length in 1..32768) { "Jorey: неверный размер ссылки" }
+        require(body.length in 1..32768) { UiText.get(R.string.ui_jorey_nevernyy_razmer_ssylki) }
         val obj = runCatching { JSONObject(String(decodeLinkBase64(body), Charsets.UTF_8)) }
-            .getOrElse { throw IllegalArgumentException("Jorey: неверный JSON") }
-        require(obj.optInt("version", 0) == 1) { "Jorey: неподдерживаемая версия конфигурации" }
+            .getOrElse { throw IllegalArgumentException(UiText.get(R.string.ui_jorey_nevernyy_json)) }
+        require(obj.optInt("version", 0) == 1) { UiText.get(R.string.ui_jorey_nepodderzhivaemaya_versiya_konfiguratsii) }
         for (key in listOf("wss", "https", "tlsName", "seed", "caPem", "psk")) {
-            require(obj.optString(key).isNotBlank()) { "Jorey: отсутствует поле $key" }
+            require(obj.optString(key).isNotBlank()) { UiText.get(R.string.ui_jorey_otsutstvuet_pole, key) }
         }
         require(obj.optString("psk").trim().matches(Regex("[0-9a-fA-F]{64}"))) {
-            "Jorey: PSK должен быть 64 hex-символа"
+            UiText.get(R.string.ui_jorey_psk_dolzhen_byt_64_hex_simvola)
         }
         require(obj.optString("caPem").contains("BEGIN CERTIFICATE")) {
-            "Jorey: неверный сертификат CA"
+            UiText.get(R.string.ui_jorey_nevernyy_sertifikat_ca)
         }
         val wrapper = JSONObject().put("type", "jorey").put("config", obj)
         val wss = obj.optString("wss").trim()
         val host = wss.substringBeforeLast(':', wss).trim('[', ']')
         return Profile(
-            name = "Jorey · ${host.ifBlank { "профиль" }}",
+            name = "Jorey · ${host.ifBlank { UiText.get(R.string.ui_profil_9f0878) }}",
             server = Server(host, 443, 56003, ""),
             carrier = "turn",
             provider = "manual",
@@ -239,34 +241,34 @@ object LinkParser {
 
     private fun fromOpenFlux(raw: String): Profile {
         val prefix = "openflux://v1/"
-        require(raw.length <= 65536) { "OpenFlux: ссылка слишком长" }
+        require(raw.length <= 65536) { UiText.get(R.string.ui_openflux_ssylka_slishkom_dlinnaya) }
         val text = raw.substring(prefix.length)
         val fragment = text.indexOf('#').takeIf { it >= 0 }
         val bodyRaw = if (fragment != null) text.substring(0, fragment) else text
         val label = if (fragment != null) runCatching { decodeComponent(text.substring(fragment + 1)) }.getOrDefault("") else ""
         val body = normalizeOpenFluxBody(bodyRaw)
-        val packed = b64dSafe(body) ?: throw IllegalArgumentException("OpenFlux: некорректный base64")
-        val plain = inflateAny(packed) ?: throw IllegalArgumentException("OpenFlux: не удалось распаковать конфигурацию")
+        val packed = b64dSafe(body) ?: throw IllegalArgumentException(UiText.get(R.string.ui_openflux_nekorrektnyy_base64))
+        val plain = inflateAny(packed) ?: throw IllegalArgumentException(UiText.get(R.string.ui_openflux_ne_udalos_raspakovat_konfiguratsiyu))
         val o = JSONObject(String(plain, Charsets.UTF_8))
-        val transports = o.optJSONArray("transports") ?: throw IllegalArgumentException("OpenFlux: нет transports")
-        require(transports.length() in 1..16) { "OpenFlux: недопустимое число транспортов" }
+        val transports = o.optJSONArray("transports") ?: throw IllegalArgumentException(UiText.get(R.string.ui_openflux_net_transports))
+        require(transports.length() in 1..16) { UiText.get(R.string.ui_openflux_nedopustimoe_chislo_transportov) }
         val secret = o.optString("secret")
         val negotiate = o.optBoolean("negotiate", false)
         val mode = o.optString("mode")
         if (mode.isNotEmpty()) {
-            require(mode == "stream" && transports.length() == 1 && !negotiate && secret.isEmpty()) { "OpenFlux: неверный stream-профиль" }
+            require(mode == "stream" && transports.length() == 1 && !negotiate && secret.isEmpty()) { UiText.get(R.string.ui_openflux_nevernyy_stream_profil) }
         }
-        if (transports.length() > 1) require(negotiate) { "OpenFlux: несколько транспортов требуют negotiate" }
-        if (negotiate || secret.isNotEmpty()) require(secret.length >= 16) { "OpenFlux: secret короче 16 символов" }
+        if (transports.length() > 1) require(negotiate) { UiText.get(R.string.ui_openflux_neskolko_transportov_trebuyut_negotiate) }
+        if (negotiate || secret.isNotEmpty()) require(secret.length >= 16) { UiText.get(R.string.ui_openflux_secret_koroche_16_simvolov) }
         val allowed = setOf("yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "direct")
         for (i in 0 until transports.length()) {
-            val t = transports.optJSONObject(i) ?: throw IllegalArgumentException("OpenFlux: неверный транспорт")
+            val t = transports.optJSONObject(i) ?: throw IllegalArgumentException(UiText.get(R.string.ui_openflux_nevernyy_transport))
             val type = t.optString("type")
-            require(type in allowed) { "OpenFlux: неизвестный транспорт $type" }
+            require(type in allowed) { UiText.get(R.string.ui_openflux_neizvestnyy_transport, type) }
             if (type == "direct") {
-                require(t.optString("dial").isNotBlank() && negotiate) { "OpenFlux: direct требует dial и negotiate" }
+                require(t.optString("dial").isNotBlank() && negotiate) { UiText.get(R.string.ui_openflux_direct_trebuet_dial_i_negotiate) }
             } else if (type != "telemost") {
-                require(t.optString("url").isNotBlank()) { "OpenFlux: нет url транспорта $type" }
+                require(t.optString("url").isNotBlank()) { UiText.get(R.string.ui_openflux_net_url_transporta, type) }
             }
         }
         val cfg = JSONObject(o.toString()).apply {
@@ -305,9 +307,9 @@ object LinkParser {
 
     private fun fromOpenFluxKey(raw: String): Profile {
         val query = parseQuery(raw.substringAfter('?', "")).mapValues { decodeComponent(it.value) }
-        val encoded = query["data"] ?: throw IllegalArgumentException("OpenFlux Key: нет data")
+        val encoded = query["data"] ?: throw IllegalArgumentException(UiText.get(R.string.ui_openflux_key_net_data))
         val body = normalizeOpenFluxBody(decodeComponent(encoded))
-        val packed = b64dSafe(body) ?: throw IllegalArgumentException("OpenFlux Key: некорректный base64")
+        val packed = b64dSafe(body) ?: throw IllegalArgumentException(UiText.get(R.string.ui_openflux_key_nekorrektnyy_base64))
         val o = JSONObject(String(packed, Charsets.UTF_8))
         val name = o.optString("name").ifBlank { o.optString("tag") }.ifBlank { "OpenFlux Key" }
         val keys = listOf("transport", "doc_url", "doc_urls", "key_token", "control_url", "e2e_encryption", "max_token", "max_uid", "mtu")
@@ -317,7 +319,7 @@ object LinkParser {
         cfg.put("type", "openfluxkey")
         val transport = cfg.optString("transport").lowercase()
         require(transport in setOf("yandex", "volga", "max", "boards", "mailru", "mts", "telemost", "cupsonline", "avito", "yandex_multistream")) {
-            "OpenFlux Key: неизвестный транспорт"
+            UiText.get(R.string.ui_openflux_key_neizvestnyy_transport)
         }
         val doc = cfg.optString("doc_url").ifBlank { cfg.optJSONArray("doc_urls")?.optString(0).orEmpty() }
         val host = runCatching { URI(doc).host }.getOrNull().orEmpty()
@@ -335,7 +337,7 @@ object LinkParser {
         if (low.startsWith("wdtt://connect?")) {
             val q = parseQuery(raw.substringAfter('?', "")).mapValues { decodeComponent(it.value) }
             val host = q["host"].orEmpty().trim()
-            require(host.isNotEmpty()) { "wdtt: нет host" }
+            require(host.isNotEmpty()) { UiText.get(R.string.ui_wdtt_net_host) }
             val dtls = q["dtls"]?.toIntOrNull() ?: q["peer"]?.toIntOrNull() ?: 56000
             val wg = q["wg"]?.toIntOrNull() ?: 56001
             val local = q["local"]?.toIntOrNull() ?: 9000
@@ -370,11 +372,11 @@ object LinkParser {
             val main = value.substringBefore('#')
             val label = if (value.contains('#')) decodeComponent(value.substringAfter('#')) else ""
             if (':' !in main) {
-                val bytes = b64dSafe(main) ?: throw IllegalArgumentException("wdtt: некорректная ссылка")
+                val bytes = b64dSafe(main) ?: throw IllegalArgumentException(UiText.get(R.string.ui_wdtt_nekorrektnaya_ssylka))
                 val json = JSONObject(String(bytes, Charsets.UTF_8))
                 fun text(vararg keys: String) = keys.map { json.optString(it).trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
                 val dtls = if (json.has("dtls")) json.optInt("dtls") else 56000
-                require(text("ip", "add").isNotEmpty() && dtls in 1..65535) { "wdtt: нет адреса" }
+                require(text("ip", "add").isNotEmpty() && dtls in 1..65535) { UiText.get(R.string.ui_wdtt_net_adresa) }
                 val peer = text("ip", "add")
                 val cfg = JSONObject().apply {
                     put("type", "qwdtt"); put("legacy", true)
@@ -392,10 +394,10 @@ object LinkParser {
                 )
             }
             val parts = main.split(':')
-            require(parts.size in 5..6) { "wdtt: ожидается host:port:wg:local:password:hashes" }
-            val dtls = parts[1].toIntOrNull() ?: throw IllegalArgumentException("wdtt: неверный порт")
-            val wg = parts[2].toIntOrNull() ?: throw IllegalArgumentException("wdtt: неверный WG-порт")
-            val local = parts[3].toIntOrNull() ?: throw IllegalArgumentException("wdtt: неверный локальный порт")
+            require(parts.size in 5..6) { UiText.get(R.string.ui_wdtt_ozhidaetsya_host_port_wg_local_password_has) }
+            val dtls = parts[1].toIntOrNull() ?: throw IllegalArgumentException(UiText.get(R.string.ui_wdtt_nevernyy_port))
+            val wg = parts[2].toIntOrNull() ?: throw IllegalArgumentException(UiText.get(R.string.ui_wdtt_nevernyy_wg_port))
+            val local = parts[3].toIntOrNull() ?: throw IllegalArgumentException(UiText.get(R.string.ui_wdtt_nevernyy_lokalnyy_port))
             val password = decodeComponent(parts[4])
             val hashes = if (parts.size == 6) decodeComponent(parts[5]) else ""
             val cfg = JSONObject().apply {
@@ -416,7 +418,7 @@ object LinkParser {
         }
         val normalized = raw.replaceFirst(Regex("(?i)^qwdtt:config"), "qwdtt://config")
         val query = parseQuery(normalized.substringAfter('?', "")).mapValues { decodeComponent(it.value) }
-        val peer = query["peer"] ?: throw IllegalArgumentException("qwdtt: нет peer")
+        val peer = query["peer"] ?: throw IllegalArgumentException(UiText.get(R.string.ui_qwdtt_net_peer))
         val (host, port) = splitHostPort(peer, 56000)
         val rawPort = query["raw"]?.toIntOrNull() ?: query["raw_port"]?.toIntOrNull() ?: 56003
         val hashes = query["hashes"] ?: query["vkHashes"] ?: ""
@@ -471,7 +473,7 @@ object LinkParser {
         val rest = if (body.contains('@')) body.substringAfterLast('@') else body
         val secret = if (body.contains('@')) body.substringBeforeLast('@') else ""
         val (host, port) = splitHostPort(rest, 46000)
-        require(host.isNotBlank()) { "csqtt: некорректная ссылка" }
+        require(host.isNotBlank()) { UiText.get(R.string.ui_csqtt_nekorrektnaya_ssylka) }
         return Profile(
             name = "CSQTT $host",
             server = Server(host, port, 56003, secret),
@@ -484,15 +486,15 @@ object LinkParser {
     private fun csqttFromQuery(q: Map<String, String>): Profile {
         fun v(k: String) = decodeComponent(q[k] ?: "").trim()
         val version = v("v").ifBlank { "2" }
-        require(version == "2") { "csqtt: неподдерживаемая версия ссылки $version" }
+        require(version == "2") { UiText.get(R.string.ui_csqtt_nepodderzhivaemaya_versiya_ssylki, version) }
         val host = v("host")
-        require(host.isNotBlank()) { "csqtt: нет host" }
-        val port = v("peer").toIntOrNull()?.takeIf { it in 1..65535 } ?: throw IllegalArgumentException("csqtt: нет peer")
+        require(host.isNotBlank()) { UiText.get(R.string.ui_csqtt_net_host) }
+        val port = v("peer").toIntOrNull()?.takeIf { it in 1..65535 } ?: throw IllegalArgumentException(UiText.get(R.string.ui_csqtt_net_peer))
         val password = v("password")
         val hashes = parseHashes(q["hashes"]).take(6)
         val token = v("token")
-        require(!(hashes.isNotEmpty() && token.isNotEmpty())) { "csqtt: token и hashes взаимоисключающие" }
-        require(token.isEmpty() || token.none(Char::isWhitespace)) { "csqtt: неверный токен" }
+        require(!(hashes.isNotEmpty() && token.isNotEmpty())) { UiText.get(R.string.ui_csqtt_token_i_hashes_vzaimoisklyuchayuschie) }
+        require(token.isEmpty() || token.none(Char::isWhitespace)) { UiText.get(R.string.ui_csqtt_nevernyy_token) }
         val name = v("name").ifBlank { v("remark") }.ifBlank { "CSQTT $host" }
         val csqttVersion = v("csqtt_version").ifBlank { "2.5.0" }
         val preferTeams = v("prefer_teams").let { it == "1" || it.equals("true", true) || it.equals("teams", true) } ||
@@ -528,15 +530,15 @@ object LinkParser {
 
     private fun fromMrtt(raw: String): Profile {
         val body = raw.substring(7).trim()
-        val plain = decryptCipherBody(body, "mrtt-chiper-key") ?: throw IllegalArgumentException("mrtt: не удалось расшифровать ссылку")
-        if (plain.contains("://") || (!plain.contains("host=") && !plain.contains("connect?"))) throw IllegalArgumentException("mrtt: неверный формат")
+        val plain = decryptCipherBody(body, "mrtt-chiper-key") ?: throw IllegalArgumentException(UiText.get(R.string.ui_mrtt_ne_udalos_rasshifrovat_ssylku))
+        if (plain.contains("://") || (!plain.contains("host=") && !plain.contains("connect?"))) throw IllegalArgumentException(UiText.get(R.string.ui_mrtt_nevernyy_format))
         val q = parseQuery(if (plain.startsWith("connect?", true)) plain.substringAfter('?', "") else plain)
             .mapValues { decodeComponent(it.value) }
-        val version = q["v"] ?: throw IllegalArgumentException("mrtt: нет версии")
-        require(version == "2" || version == "3") { "mrtt: неподдерживаемая версия $version" }
+        val version = q["v"] ?: throw IllegalArgumentException(UiText.get(R.string.ui_mrtt_net_versii))
+        require(version == "2" || version == "3") { UiText.get(R.string.ui_mrtt_nepodderzhivaemaya_versiya, version) }
         val host = q["host"]?.trim()?.trimStart('[')?.trimEnd(']').orEmpty()
-        require(host.isNotBlank() && host !in setOf("0.0.0.0", "127.0.0.1", "::1", "localhost")) { "mrtt: неверный host" }
-        val port = q["peer"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: throw IllegalArgumentException("mrtt: нет peer")
+        require(host.isNotBlank() && host !in setOf("0.0.0.0", "127.0.0.1", "::1", "localhost")) { UiText.get(R.string.ui_mrtt_nevernyy_host) }
+        val port = q["peer"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: throw IllegalArgumentException(UiText.get(R.string.ui_mrtt_net_peer))
         val secret = q["password"].orEmpty()
         val name = (q["name"] ?: "MRTT $host").take(100)
         val cfg = JSONObject().apply {
@@ -576,11 +578,11 @@ object LinkParser {
     private fun providerOf(cfg: JSONObject): String = cfg.optString("provider", "vk")
 
     private fun fromFreeturn(raw: String): Profile {
-        val packed = b64dSafe(raw.substring(11).trim()) ?: throw IllegalArgumentException("freeturn: некорректный base64")
+        val packed = b64dSafe(raw.substring(11).trim()) ?: throw IllegalArgumentException(UiText.get(R.string.ui_freeturn_nekorrektnyy_base64))
         val o = JSONObject(String(packed, Charsets.UTF_8))
-        if (o.has("v") && o.optInt("v") != 1) throw IllegalArgumentException("freeturn: неподдерживаемая версия")
+        if (o.has("v") && o.optInt("v") != 1) throw IllegalArgumentException(UiText.get(R.string.ui_freeturn_nepodderzhivaemaya_versiya))
         val (host, port) = splitHostPort(o.optString("peer"), 56000)
-        require(host.isNotBlank()) { "freeturn: нет peer" }
+        require(host.isNotBlank()) { UiText.get(R.string.ui_freeturn_net_peer) }
         val provider = o.optString("provider").ifBlank { "vk" }
         val links = o.optString("vk").ifBlank { o.optString("links") }
         val preferTeams = o.optBoolean("prefer_teams") || o.optBoolean("teams") ||
@@ -627,8 +629,8 @@ object LinkParser {
     private val DNS_BACKENDS = setOf("socks", "ssh", "shadowsocks")
 
     private fun dnsProfile(protocol: String, type: String, name: String, domain: String, cfg: JSONObject): Profile {
-        require(type in DNS_TYPES) { "DNS-туннель: неизвестный тип $type" }
-        require(domain.isNotBlank() && domain.length <= 253 && domain.none { it.isWhitespace() || it == '/' }) { "DNS-туннель: неверный домен" }
+        require(type in DNS_TYPES) { UiText.get(R.string.ui_dns_profil_neizvestnyy_tip, type) }
+        require(domain.isNotBlank() && domain.length <= 253 && domain.none { it.isWhitespace() || it == '/' }) { UiText.get(R.string.ui_dns_profil_nevernyy_domen) }
         cfg.put("type", type)
         if (!cfg.has("domain")) cfg.put("domain", domain)
         val host = if (domain.contains(',')) domain.substringBefore(',') else domain
@@ -649,7 +651,7 @@ object LinkParser {
         val decoded = runCatching { JSONObject(String(b64dSafe(content.trim()) ?: error("no base64"), Charsets.UTF_8)) }.getOrNull()
         if (decoded != null && (decoded.has("transport") || decoded.optString("schema") == "whitedns.profile")) {
             if (decoded.optString("schema") == "whitedns.profile") return parseWhiteDnsJson(decoded, "")
-            val transport = decoded.optJSONObject("transport") ?: throw IllegalArgumentException("dnst: нет transport")
+            val transport = decoded.optJSONObject("transport") ?: throw IllegalArgumentException(UiText.get(R.string.ui_dnst_net_transport))
             val type = transport.optString("type").lowercase()
             val cfg = JSONObject()
             for (key in transport.keys()) if (key != "type") cfg.put(key, transport.get(key))
@@ -661,16 +663,16 @@ object LinkParser {
             val address = cfg.optString("domain").trim().trimEnd('.')
             return dnsProfile(schemeToProtocol(scheme, type), type, name.ifBlank { tag }, address, cfg)
         }
-        if (!content.contains('/')) throw IllegalArgumentException("dnst: некорректная ссылка")
+        if (!content.contains('/')) throw IllegalArgumentException(UiText.get(R.string.ui_dnst_nekorrektnaya_ssylka))
         val slash = content.indexOf('/')
         val domain = content.substring(0, slash).trim().trimEnd('.')
         val tail = content.substring(slash + 1)
         val path = tail.substringBefore('?').trim('/')
         val parts = path.split('/')
-        require(parts.size >= 2) { "dnst: неверный путь" }
+        require(parts.size >= 2) { UiText.get(R.string.ui_dnst_nevernyy_put) }
         val type = parts[0].lowercase()
         val backendType = parts[1].lowercase()
-        require(backendType in DNS_BACKENDS) { "dnst: неизвестный backend" }
+        require(backendType in DNS_BACKENDS) { UiText.get(R.string.ui_dnst_neizvestnyy_backend) }
         val q = parseQuery(tail.substringAfter('?', "")).mapValues { decodeComponent(it.value) }
         val cfg = JSONObject().put("type", type).put("domain", domain)
         q["pubkey"]?.takeIf { it.isNotBlank() }?.let { cfg.put("pubkey", it.trim()) }
@@ -685,7 +687,7 @@ object LinkParser {
         val backend = JSONObject().put("type", backendType)
         for (key in listOf("user", "password", "pk", "method")) q[key]?.takeIf { it.isNotBlank() }?.let { backend.put(key, it) }
         cfg.put("backend", backend)
-        if (type == "dnstt" || type == "vaydns") require(cfg.optString("pubkey").matches(Regex("[0-9a-fA-F]{64}"))) { "dnst: некорректный pubkey" }
+        if (type == "dnstt" || type == "vaydns") require(cfg.optString("pubkey").matches(Regex("[0-9a-fA-F]{64}"))) { UiText.get(R.string.ui_dnst_nekorrektnyy_pubkey) }
         return dnsProfile(schemeToProtocol(scheme, type), type, name, domain, cfg)
     }
 
@@ -737,7 +739,7 @@ object LinkParser {
     }
 
     private fun fromSlipnet(raw: String): Profile {
-        val bytes = b64dSafe(raw.substring("slipnet://".length)) ?: throw IllegalArgumentException("slipnet: некорректный base64")
+        val bytes = b64dSafe(raw.substring("slipnet://".length)) ?: throw IllegalArgumentException(UiText.get(R.string.ui_slipnet_nekorrektnyy_base64))
         return fromSlipnetFields(String(bytes, Charsets.UTF_8))
     }
 
@@ -746,7 +748,7 @@ object LinkParser {
 
     private fun fromSlipnetFields(plain: String): Profile {
         val f = plain.split('|')
-        require(f.size >= 11) { "slipnet: короткая ссылка" }
+        require(f.size >= 11) { UiText.get(R.string.ui_slipnet_korotkaya_ssylka) }
         fun field(i: Int) = f.getOrNull(i).orEmpty()
         fun b64(i: Int) = field(i).takeIf { it.isNotEmpty() }?.let { b64dSafe(it)?.toString(Charsets.UTF_8) }.orEmpty()
         fun resolversFrom(text: String): JSONArray {
@@ -767,7 +769,7 @@ object LinkParser {
             "dnstt" to ("dnstt" to "socks"), "dnstt_ssh" to ("dnstt" to "ssh"),
             "vaydns" to ("vaydns" to "socks"), "vaydns_ssh" to ("vaydns" to "ssh"),
             "ss" to ("slipstream" to "socks"), "slipstream_ssh" to ("slipstream" to "ssh"),
-        )[field(1).lowercase()] ?: throw IllegalArgumentException("slipnet: неизвестный тип")
+        )[field(1).lowercase()] ?: throw IllegalArgumentException(UiText.get(R.string.ui_slipnet_neizvestnyy_tip))
         val (type, backendType) = pair
         val cfg = JSONObject().put("type", type).put("domain", field(3))
         if (field(22) == "doh" && field(21).startsWith("https://")) {
@@ -804,28 +806,28 @@ object LinkParser {
         val payload = body.substringBefore('#').substringBefore('?').trim()
         val json = runCatching { JSONObject(String(b64dSafe(payload) ?: error("no base64"), Charsets.UTF_8)) }.getOrNull()
             ?: runCatching { JSONObject(payload) }.getOrNull()
-            ?: throw IllegalArgumentException("whitedns: некорректный ключ")
+            ?: throw IllegalArgumentException(UiText.get(R.string.ui_whitedns_nekorrektnyy_klyuch))
         return parseWhiteDnsJson(json, schemeHint.ifBlank { raw.substringBefore("://").lowercase() })
     }
 
     private fun parseWhiteDnsJson(json: JSONObject, schemeHint: String): Profile {
-        require(json.optString("schema") == "whitedns.profile") { "whitedns: неверная схема" }
+        require(json.optString("schema") == "whitedns.profile") { UiText.get(R.string.ui_whitedns_nevernaya_shema) }
         val importType = json.optString("import_type").lowercase()
         val scheme = schemeHint.ifBlank { importType }
-        val profile = json.optJSONObject("profile") ?: throw IllegalArgumentException("whitedns: нет profile")
-        val server = profile.optJSONObject("server") ?: throw IllegalArgumentException("whitedns: нет server")
+        val profile = json.optJSONObject("profile") ?: throw IllegalArgumentException(UiText.get(R.string.ui_whitedns_net_profile))
+        val server = profile.optJSONObject("server") ?: throw IllegalArgumentException(UiText.get(R.string.ui_whitedns_net_server))
         val domains = mutableListOf<String>()
         server.optJSONArray("domains")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { domains.add(it) } }
         if (domains.isEmpty()) server.optString("domain").trim().takeIf { it.isNotEmpty() }?.let { domains.add(it) }
         if (domains.isEmpty()) profile.optString("domain").trim().takeIf { it.isNotEmpty() }?.let { domains.add(it) }
-        require(domains.isNotEmpty()) { "whitedns: нет домена" }
+        require(domains.isNotEmpty()) { UiText.get(R.string.ui_whitedns_net_domena) }
         val name = profile.optString("name").ifBlank { profile.optString("tag") }.trim()
         if (scheme == "soar" || importType == "soar") {
             val zone = dev.framecraft.app.carrier.SoarConfig.normalizeZone(domains.first())
-            require(dev.framecraft.app.carrier.SoarConfig.isValidZone(zone)) { "soar: неверный домен туннеля" }
+            require(dev.framecraft.app.carrier.SoarConfig.isValidZone(zone)) { UiText.get(R.string.ui_soar_nevernyy_domen_f6a988) }
             val keyText = server.optString("public_key").ifBlank { server.optString("pubkey") }.trim()
             val key = dev.framecraft.app.carrier.SoarConfig.publicKey(keyText)
-                ?: throw IllegalArgumentException("soar: некорректный публичный ключ")
+                ?: throw IllegalArgumentException(UiText.get(R.string.ui_soar_nekorrektnyy_publichnyy_klyuch_2d841e))
             val rawResolvers = profile.optJSONArray("resolvers") ?: server.optJSONArray("resolvers")
             val resolvers = JSONArray()
             if (rawResolvers != null) {
@@ -833,7 +835,7 @@ object LinkParser {
                     val value = rawResolvers.optString(i).trim()
                     if (value.isEmpty()) continue
                     val normalized = dev.framecraft.app.carrier.SoarConfig.normalizeResolver(value)
-                        ?: throw IllegalArgumentException("soar: неверный резолвер")
+                        ?: throw IllegalArgumentException(UiText.get(R.string.ui_soar_nevernyy_rezolver))
                     if (resolvers.length() == 0 || (0 until resolvers.length()).none { resolvers.optString(it) == normalized }) {
                         resolvers.put(normalized)
                     }
@@ -866,14 +868,14 @@ object LinkParser {
     }
 
     private fun fromSstp(raw: String): Profile {
-        val uri = runCatching { URI(raw) }.getOrElse { throw IllegalArgumentException("sstp: неверная ссылка") }
-        val host = uri.host?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("sstp: нет сервера")
+        val uri = runCatching { URI(raw) }.getOrElse { throw IllegalArgumentException(UiText.get(R.string.ui_sstp_nevernaya_ssylka)) }
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException(UiText.get(R.string.ui_sstp_net_servera))
         val port = if (uri.port == -1) 443 else uri.port
-        require(port in 1..65535) { "sstp: неверный порт" }
+        require(port in 1..65535) { UiText.get(R.string.ui_sstp_nevernyy_port) }
         val userInfo = uri.rawUserInfo.orEmpty().substringBefore('?')
         val username = decodeComponent(userInfo.substringBefore(':')).trim()
         val password = decodeComponent(userInfo.substringAfter(':', ""))
-        require(username.isNotEmpty() && password.isNotEmpty()) { "sstp: нужны логин и пароль" }
+        require(username.isNotEmpty() && password.isNotEmpty()) { UiText.get(R.string.ui_sstp_nuzhny_login_i_parol_7fa7cb) }
         val q = parseQuery(uri.rawQuery.orEmpty()).mapValues { decodeComponent(it.value) }
         val sni = q["sni"]?.trim().orEmpty()
         val insecure = q["insecure"]?.let { it == "1" || it.equals("true", true) } ?: false
@@ -893,16 +895,16 @@ object LinkParser {
 
     private fun fromAivpn(raw: String): Profile {
         val key = raw.trim()
-        val bytes = b64dSafe(key.substring("aivpn://".length)) ?: throw IllegalArgumentException("aivpn: некорректный base64")
+        val bytes = b64dSafe(key.substring("aivpn://".length)) ?: throw IllegalArgumentException(UiText.get(R.string.ui_ai_profil_nekorrektnyy_base64))
         val payload = JSONObject(String(bytes, Charsets.UTF_8))
         val address = payload.optString("s").trim()
-        require(payload.optString("k").isNotBlank() && address.isNotBlank()) { "aivpn: неверный ключ" }
+        require(payload.optString("k").isNotBlank() && address.isNotBlank()) { UiText.get(R.string.ui_ai_profil_nevernyy_klyuch) }
         val (host, port) = splitHostPort(address, 443)
-        require(host.isNotBlank() && port in 1..65535) { "aivpn: неверный адрес сервера" }
+        require(host.isNotBlank() && port in 1..65535) { UiText.get(R.string.ui_ai_profil_nevernyy_adres_servera) }
         val cfg = JSONObject().put("type", "aivpn").put("key", key).put("mask", "auto")
             .put("polymorphic", false).put("adaptive_level", 0)
         return Profile(
-            name = "AI-профиль $host",
+            name = UiText.get(R.string.ui_ai_profil_7b113d, host),
             server = Server(host = host, port = port),
             protocol = "aivpn", method = "raw",
             invite = key,
@@ -911,26 +913,26 @@ object LinkParser {
     }
 
     private fun fromOlcrtc(raw: String): Profile {
-        require(raw.length <= 16384) { "olcRTC: ссылка слишком длинная" }
+        require(raw.length <= 16384) { UiText.get(R.string.ui_olcrtc_ssylka_slishkom_dlinnaya) }
         val text = raw.substring(9)
         val question = text.indexOf('?')
         val at = text.indexOf('@', question + 1)
-        require(question >= 1 && at > question) { "olcRTC: неверный формат" }
+        require(question >= 1 && at > question) { UiText.get(R.string.ui_olcrtc_nevernyy_format) }
         val hash = olcrtcKeyStart(text, at)
-        require(hash > at) { "olcRTC: нет ключа" }
+        require(hash > at) { UiText.get(R.string.ui_olcrtc_net_klyucha) }
         val provider = text.substring(0, question).trim().lowercase()
         val tail = text.substring(hash + 1)
         val dollar = tail.indexOf('$')
         val keyEnd = if (dollar < 0) tail.length else dollar
         val percent = tail.substring(0, keyEnd).indexOf('%')
         val key = tail.substring(0, if (percent < 0) keyEnd else percent).trim()
-        require(key.matches(Regex("[0-9a-fA-F]{64}"))) { "olcRTC: ключ должен быть 64 hex-символа" }
+        require(key.matches(Regex("[0-9a-fA-F]{64}"))) { UiText.get(R.string.ui_olcrtc_klyuch_dolzhen_byt_64_hex_simvola) }
         val room = decodeComponent(text.substring(at + 1, hash).trim())
         var spec = text.substring(question + 1, at).trim()
         val bracket = spec.indexOf('<')
         val opts = JSONObject()
         if (bracket >= 0) {
-            require(spec.endsWith(">")) { "olcRTC: неверные options" }
+            require(spec.endsWith(">")) { UiText.get(R.string.ui_olcrtc_nevernye_options) }
             val query = spec.substring(bracket + 1, spec.length - 1)
             for ((k, v) in parseQuery(query)) {
                 val option = decodeComponent(k).trim().lowercase()
@@ -939,8 +941,8 @@ object LinkParser {
             spec = spec.substring(0, bracket).trim()
         }
         val transport = mapOf("dc" to "datachannel", "data" to "datachannel", "vp8" to "vp8channel", "sei" to "seichannel", "video" to "videochannel")[spec.lowercase()] ?: spec.lowercase()
-        require(provider in setOf("jitsi", "telemost", "wbstream", "vkcalls", "vkteams", "mtslink", "dion", "salutejazz", "max", "ktalk")) { "olcRTC: неизвестный провайдер" }
-        require(transport in setOf("datachannel", "vp8channel", "seichannel", "videochannel")) { "olcRTC: неизвестный транспорт" }
+        require(provider in setOf("jitsi", "telemost", "wbstream", "vkcalls", "vkteams", "mtslink", "dion", "salutejazz", "max", "ktalk")) { UiText.get(R.string.ui_olcrtc_neizvestnyy_provayder) }
+        require(transport in setOf("datachannel", "vp8channel", "seichannel", "videochannel")) { UiText.get(R.string.ui_olcrtc_neizvestnyy_transport) }
         val name = if (dollar < 0) "" else decodeComponent(tail.substring(dollar + 1).trim())
         val cfg = JSONObject().apply {
             put("type", "olcrtc"); put("provider", provider); put("transport", transport)

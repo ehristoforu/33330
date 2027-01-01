@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 object BaseBuiltins {
     internal const val TUNING_WIFI = "-T2:16384 -W2:2:16384"
@@ -38,8 +40,8 @@ object BaseBuiltins {
     fun presets(): List<BaseStrategy> = listOf(
         BaseStrategy(
             id = "preset-balanced",
-            name = "Сбалансированная",
-            description = "Каскад: YouTube-профиль, чистый MultiRec, разделение имени хоста, окно 16 КБ и клон ClientHello",
+            name = UiText.get(R.string.ui_sbalansirovannaya),
+            description = UiText.get(R.string.ui_kaskad_youtube_profil_chistyy_multirec_razdeleni),
             tags = listOf("preset", "tls", "youtube", "universal", "wifi"),
             protocol = "any",
             sni = "www.youtube.com",
@@ -50,8 +52,8 @@ object BaseBuiltins {
         ),
         BaseStrategy(
             id = "preset-mobile",
-            name = "Мобильная",
-            description = "Мобильный каскад: YouTube-профиль, разделение хоста, disorder с TTL 1, клон и срочный байт",
+            name = UiText.get(R.string.ui_mobilnaya),
+            description = UiText.get(R.string.ui_mobilnyy_kaskad_youtube_profil_razdelenie_hosta),
             tags = listOf("preset", "tls", "youtube", "universal", "mobile"),
             protocol = "any",
             sni = "www.youtube.com",
@@ -66,8 +68,8 @@ object BaseBuiltins {
         ),
         BaseStrategy(
             id = "preset-home",
-            name = "Домашняя",
-            description = "Домашний каскад: YouTube-профиль, MultiRec, окно 16 КБ, разделение хоста mail.ru и анти-16 КБ",
+            name = UiText.get(R.string.ui_domashnyaya),
+            description = UiText.get(R.string.ui_domashniy_kaskad_youtube_profil_multirec_okno_16),
             tags = listOf("preset", "tls", "youtube", "universal", "wifi"),
             protocol = "any",
             sni = "www.youtube.com",
@@ -82,8 +84,8 @@ object BaseBuiltins {
         ),
         BaseStrategy(
             id = "preset-hardened",
-            name = "Усиленная",
-            description = "Жёсткие ограничения: YouTube-профиль, окно 16 КБ, disorder TTL 1-2, клон ClientHello и срочный байт",
+            name = UiText.get(R.string.ui_usilennaya),
+            description = UiText.get(R.string.ui_zhestkie_usloviya_profil_youtube_okno_16_kb_diso),
             tags = listOf("preset", "tls", "youtube", "universal"),
             protocol = "any",
             sni = "www.youtube.com",
@@ -99,7 +101,7 @@ object BaseBuiltins {
         BaseStrategy(
             id = "preset-youtube",
             name = "YouTube",
-            description = "Только видеодомены: чистый MultiRec, disorder и клон с окном 16 КБ",
+            description = UiText.get(R.string.ui_tolko_videodomeny_chistyy_multirec_disorder_i_kl),
             tags = listOf("preset", "tls", "youtube"),
             protocol = "any",
             sni = "www.youtube.com",
@@ -109,7 +111,7 @@ object BaseBuiltins {
         BaseStrategy(
             id = "preset-pqtls",
             name = "PQ-TLS",
-            description = "Большой пост-квантовый ClientHello: YouTube-профиль, поздний SNI, disorder TTL 1 и клон",
+            description = UiText.get(R.string.ui_bolshoy_post_kvantovyy_clienthello_youtube_profi),
             tags = listOf("preset", "tls", "youtube", "universal"),
             protocol = "any",
             sni = "www.youtube.com",
@@ -123,7 +125,7 @@ object BaseBuiltins {
         BaseStrategy(
             id = "preset-quic",
             name = "QUIC + TLS",
-            description = "Отключение QUIC с имитацией, UDP-правила, YouTube-профиль и чистый TLS-резерв",
+            description = UiText.get(R.string.ui_otklyuchenie_quic_s_imitatsiey_udp_pravila_youtu),
             tags = listOf("preset", "quic", "udp", "universal"),
             protocol = "any",
             sni = "www.youtube.com",
@@ -141,8 +143,8 @@ object BaseBuiltins {
         ),
         BaseStrategy(
             id = "preset-circular",
-            name = "Круговая",
-            description = "Ротация групп с кэшем хостов, YouTube-профилем и предпочтением удачной группы",
+            name = UiText.get(R.string.ui_krugovaya),
+            description = UiText.get(R.string.ui_rotatsiya_grupp_s_keshem_hostov_youtube_profilem),
             tags = listOf("preset", "tls", "youtube", "universal"),
             protocol = "any",
             sni = "www.youtube.com",

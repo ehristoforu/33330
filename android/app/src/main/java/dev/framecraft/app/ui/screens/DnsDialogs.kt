@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,14 +34,14 @@ fun DnsResolverDialog(
     var error by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Новый список DNS" else "Изменить DNS-резолверы") },
+        title = { Text(if (initial == null) UiText.get(R.string.ui_novyy_spisok_dns) else UiText.get(R.string.ui_izmenit_dns_rezolvery)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Название пресета") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, label = { Text(UiText.get(R.string.ui_nazvanie_preseta)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     servers,
                     { servers = it },
-                    label = { Text("IP или IP:порт, по одному в строке") },
+                    label = { Text(UiText.get(R.string.ui_ip_ili_ip_port_po_odnomu_v_stroke)) },
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     minLines = 5,
                     maxLines = 10,
@@ -52,12 +54,12 @@ fun DnsResolverDialog(
             TextButton(onClick = {
                 val list = DnsCatalog.parseServers(servers)
                 if (name.isBlank() || list.isEmpty()) {
-                    error = "Укажите название и хотя бы один сервер"
+                    error = UiText.get(R.string.ui_ukazhite_nazvanie_i_hotya_by_odin_server)
                     return@TextButton
                 }
                 onSave(DnsResolverPreset(initial?.id ?: UUID.randomUUID().toString(), name.trim(), list))
-            }) { Text("Сохранить", fontWeight = FontWeight.Medium) }
+            }) { Text(UiText.get(R.string.ui_sohranit), fontWeight = FontWeight.Medium) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }

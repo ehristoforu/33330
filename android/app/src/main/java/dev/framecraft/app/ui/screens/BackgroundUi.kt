@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,18 +29,18 @@ fun BackgroundAccessBanner(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "Система ограничивает фоновую работу — сервис может остановиться после сворачивания.",
+            UiText.get(R.string.ui_fon_kontroliruetsya_sistemoy_servis_mozhet_ostan),
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppPrimaryButton(
-                text = "Разрешить фон",
+                text = UiText.get(R.string.ui_razreshit_fon),
                 onClick = { TgProxyBackground.requestBackgroundAccess(ctx) },
                 modifier = Modifier.weight(1f),
             )
             AppSecondaryButton(
-                text = "Автозапуск",
+                text = UiText.get(R.string.ui_avtozapusk),
                 onClick = { TgProxyBackground.openAutostartSettings(ctx) },
                 modifier = Modifier.weight(1f),
             )
@@ -53,21 +55,21 @@ fun BackgroundAccessSection(modifier: Modifier = Modifier) {
     val exempt = TgProxyBackground.isBatteryExempt(ctx)
     val restricted = !exempt
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Фоновая работа", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = colors.primary)
+        Text(UiText.get(R.string.ui_fonovaya_rabota), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = colors.primary)
         Text(
-            if (restricted) "Ограничена системой (${TgProxyBackground.currentOem().label}): разрешите автозапуск и работу в фоне, чтобы сервис не останавливался."
-            else "Ограничений батареи нет (${TgProxyBackground.currentOem().label}). Дополнительно можно включить автозапуск в прошивке.",
+            if (restricted) UiText.get(R.string.ui_fon_pod_kontrolem_sistemy_razreshite_avtozapusk, TgProxyBackground.currentOem().label)
+            else UiText.get(R.string.ui_limitov_batarei_net_dopolnitelno_mozhno_vklyuchi, TgProxyBackground.currentOem().label),
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppPrimaryButton(
-                text = "Разрешить фон",
+                text = UiText.get(R.string.ui_razreshit_fon),
                 onClick = { TgProxyBackground.requestBackgroundAccess(ctx) },
                 modifier = Modifier.weight(1f),
             )
             AppSecondaryButton(
-                text = "Автозапуск в прошивке",
+                text = UiText.get(R.string.ui_avtozapusk_v_proshivke),
                 onClick = { TgProxyBackground.openAutostartSettings(ctx) },
                 modifier = Modifier.weight(1f),
             )
@@ -75,7 +77,7 @@ fun BackgroundAccessSection(modifier: Modifier = Modifier) {
         if (!TgProxyBackground.isNotificationPermissionGranted(ctx)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppSecondaryButton(
-                    text = "Разрешить уведомления",
+                    text = UiText.get(R.string.ui_razreshit_uvedomleniya),
                     onClick = { TgProxyBackground.openNotificationSettings(ctx) },
                     modifier = Modifier.weight(1f),
                 )
@@ -95,16 +97,16 @@ fun BackgroundOnboardingDialog(onDismiss: () -> Unit) {
             TgProxyBackground.markOnboardingCompleted(ctx)
             onDismiss()
         },
-        title = { Text("Фоновая работа сервиса", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_fonovaya_rabota_servisa), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Чтобы Telegram-сервис и соединение стабильно работали в фоне, разрешите уведомления, работу без ограничений батареи и автозапуск.",
+                    UiText.get(R.string.ui_chtoby_telegram_servis_i_soedinenie_rabotali_v_f),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 AppSecondaryButton(
-                    text = if (notifications) "Уведомления разрешены" else "Разрешить уведомления",
+                    text = if (notifications) UiText.get(R.string.ui_uvedomleniya_razresheny) else UiText.get(R.string.ui_razreshit_uvedomleniya),
                     onClick = {
                         TgProxyBackground.openNotificationSettings(ctx)
                         TgProxyBackground.markOnboardingCompleted(ctx)
@@ -113,7 +115,7 @@ fun BackgroundOnboardingDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 AppSecondaryButton(
-                    text = if (exempt) "Батарея без ограничений" else "Снять ограничения батареи",
+                    text = if (exempt) UiText.get(R.string.ui_batareya_bez_limitov) else UiText.get(R.string.ui_ubrat_limity_batarei),
                     onClick = {
                         TgProxyBackground.requestBackgroundAccess(ctx)
                         TgProxyBackground.markOnboardingCompleted(ctx)
@@ -122,7 +124,7 @@ fun BackgroundOnboardingDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 AppSecondaryButton(
-                    text = if (autostart) "Автозапуск отмечен" else "Настроить автозапуск",
+                    text = if (autostart) UiText.get(R.string.ui_avtozapusk_otmechen) else UiText.get(R.string.ui_nastroit_avtozapusk),
                     onClick = {
                         TgProxyBackground.openAutostartSettings(ctx)
                         TgProxyBackground.markAutostartConfirmed(ctx)
@@ -137,7 +139,7 @@ fun BackgroundOnboardingDialog(onDismiss: () -> Unit) {
             TextButton(onClick = {
                 TgProxyBackground.markOnboardingCompleted(ctx)
                 onDismiss()
-            }) { Text("Позже") }
+            }) { Text(UiText.get(R.string.ui_pozzhe)) }
         },
     )
 }

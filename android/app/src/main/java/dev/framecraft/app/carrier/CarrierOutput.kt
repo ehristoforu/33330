@@ -1,4 +1,6 @@
 package dev.framecraft.app.carrier
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 internal object CarrierOutput {
     private val ansi = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
@@ -40,6 +42,6 @@ internal object CarrierOutput {
 
     fun timeoutReason(timeoutMs: Long): String {
         val seconds = ((timeoutMs + 999L) / 1000L).coerceAtLeast(1L)
-        return "туннель не ответил за $seconds с"
+        return UiText.get(R.string.ui_kanal_ne_otvetil_za_s, seconds)
     }
 }

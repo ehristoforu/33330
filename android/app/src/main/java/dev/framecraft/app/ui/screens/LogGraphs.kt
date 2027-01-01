@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,10 +38,10 @@ import java.util.Locale
 import kotlin.math.max
 
 fun formatRate(bps: Long): String = when {
-    bps >= 1_000_000 -> String.format(Locale.US, "%.1f МБ/с", bps / 1_000_000.0)
-    bps >= 10_000 -> String.format(Locale.US, "%.0f КБ/с", bps / 1000.0)
-    bps >= 1000 -> String.format(Locale.US, "%.1f КБ/с", bps / 1000.0)
-    else -> "$bps Б/с"
+    bps >= 1_000_000 -> String.format(Locale.US, UiText.get(R.string.ui_1f_mb_s), bps / 1_000_000.0)
+    bps >= 10_000 -> String.format(Locale.US, UiText.get(R.string.ui_0f_kb_s), bps / 1000.0)
+    bps >= 1000 -> String.format(Locale.US, UiText.get(R.string.ui_1f_kb_s), bps / 1000.0)
+    else -> UiText.get(R.string.ui_b_s, bps)
 }
 
 @Composable
@@ -62,7 +64,7 @@ fun LogGraphsCard(
     val chartMax = max(p90, currentMax * 1.2f).coerceAtLeast(1f)
     val pings = telemetry.pingHistory.mapNotNull { it.pingMs }
     val lastPing = pingMsLabel(probe.pingMs ?: pings.lastOrNull())
-    val avgPing = if (pings.isEmpty()) "—" else "${pings.average().toLong()} мс"
+    val avgPing = if (pings.isEmpty()) "—" else UiText.get(R.string.ui_ms, pings.average().toLong())
     val bootstrap = telemetry.bootstrap
     val bootstrapLabel = bootstrap.lastOrNull()?.let { "$it%" } ?: "—"
     val totalRx = max(telemetry.base?.rxBytes ?: 0L, telemetry.sessionRxBytes)
@@ -78,7 +80,7 @@ fun LogGraphsCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Графики", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(UiText.get(R.string.ui_grafiki), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
@@ -89,7 +91,7 @@ fun LogGraphsCard(
                         ),
                 )
                 Text(
-                    if (connected) "Live" else "Ожидание",
+                    if (connected) "Live" else UiText.get(R.string.ui_ozhidanie),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = colors.onSurfaceVariant,
@@ -116,7 +118,7 @@ fun LogGraphsCard(
         ) {
             MetricReadout("↓", formatRate(telemetry.downBps), Modifier.weight(1f))
             MetricReadout("↑", formatRate(telemetry.upBps), Modifier.weight(1f))
-            MetricReadout("пинг", lastPing, Modifier.weight(1f))
+            MetricReadout(UiText.get(R.string.ui_ping), lastPing, Modifier.weight(1f))
         }
 
         Surface(
@@ -131,19 +133,19 @@ fun LogGraphsCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        "Скорость",
+                        UiText.get(R.string.ui_skorost),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant,
                     )
                     Text(
-                        "макс ${formatRate(peak)}",
+                        UiText.get(R.string.ui_maks, formatRate(peak)),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant,
                     )
                 }
                 if (down.isEmpty()) {
                     Box(modifier = Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.Center) {
-                        Text("Нет данных", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        Text(UiText.get(R.string.ui_net_dannyh), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     }
                 } else {
                     SpeedAreaChart(
@@ -163,21 +165,21 @@ fun LogGraphsCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             DetailTile(
-                label = "Задержка",
+                label = UiText.get(R.string.ui_zaderzhka),
                 value = lastPing,
-                detail = "среднее $avgPing",
+                detail = UiText.get(R.string.ui_srednee, avgPing),
                 modifier = Modifier.weight(1f),
             )
             if (bootstrap.isNotEmpty()) {
                 DetailTile(
                     label = "Tor",
                     value = bootstrapLabel,
-                    detail = "прогресс подключения",
+                    detail = UiText.get(R.string.ui_progress_podklyucheniya),
                     modifier = Modifier.weight(1f),
                 )
             } else {
                 DetailTile(
-                    label = "Трафик",
+                    label = UiText.get(R.string.ui_trafik),
                     value = "↓ ${formatBaseBytes(totalRx)}",
                     detail = "↑ ${formatBaseBytes(totalTx)}",
                     modifier = Modifier.weight(1f),
@@ -296,5 +298,5 @@ private fun SpeedAreaChart(
 
 private fun pingMsLabel(ms: Long?): String = when {
     ms == null || ms <= 0 -> "—"
-    else -> "$ms мс"
+    else -> UiText.get(R.string.ui_ms, ms)
 }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -153,7 +155,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
     val lastTime = if (lastLogMs > 0) timeFormat.format(Date(lastLogMs)) else "—"
     val colors = MaterialTheme.colorScheme
     val fatalText = lastFatalError?.takeIf { it.isNotBlank() }
-    val commandText = fatalText ?: lastLog?.message ?: "Команд пока не было"
+    val commandText = fatalText ?: lastLog?.message ?: UiText.get(R.string.ui_komand_poka_ne_bylo)
     val commandTone = when {
         fatalText != null -> colors.error
         lastLog == null -> colors.onSurfaceVariant
@@ -163,16 +165,16 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
         else -> colors.primary
     }
     val commandLabel = when {
-        fatalText != null -> "Ошибка"
-        lastLog == null -> "Ожидание"
-        lastLog.severity == LogSeverity.ERROR -> "Ошибка"
-        lastLog.severity == LogSeverity.WARN -> "Внимание"
-        lastLog.severity == LogSeverity.OK -> "Готово"
-        else -> "Инфо"
+        fatalText != null -> UiText.get(R.string.ui_oshibka)
+        lastLog == null -> UiText.get(R.string.ui_ozhidanie)
+        lastLog.severity == LogSeverity.ERROR -> UiText.get(R.string.ui_oshibka)
+        lastLog.severity == LogSeverity.WARN -> UiText.get(R.string.ui_vnimanie)
+        lastLog.severity == LogSeverity.OK -> UiText.get(R.string.ui_gotovo)
+        else -> UiText.get(R.string.ui_info)
     }
     val summary = buildString {
-        append("${logs.size} событий · ошибок $errors")
-        if (warnings > 0) append(" · важно $warnings")
+        append(UiText.get(R.string.ui_sobytiy_oshibok, logs.size, errors))
+        if (warnings > 0) append(UiText.get(R.string.ui_vazhno, warnings))
         if (repeats > 0) append(" · ×$repeats")
     }
 
@@ -184,31 +186,31 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
     ) {
         AppScreenHeader(
             showTitle = false,
-            title = "Логи",
+            title = UiText.get(R.string.ui_logi),
             subtitle = headerSubtitle,
         ) {
             IconButton(onClick = { vm.runDiagnostics(context); onOpenDiagnostics() }) {
-                Icon(Icons.Rounded.NetworkCheck, contentDescription = "Диагностика", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.NetworkCheck, contentDescription = UiText.get(R.string.ui_diagnostika), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = { vm.clearLogs() }) {
-                Icon(Icons.Rounded.Delete, contentDescription = "Очистить", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Delete, contentDescription = UiText.get(R.string.ui_ochistit), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("FrameCraft Logs", fullText))
-                Toast.makeText(context, "Логи скопированы", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, UiText.get(R.string.ui_logi_skopirovany), Toast.LENGTH_SHORT).show()
             }) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = "Копировать", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.ContentCopy, contentDescription = UiText.get(R.string.ui_kopirovat), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = { shareLogs(context, fullText) }) {
-                Icon(Icons.Rounded.Share, contentDescription = "Экспорт", tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Share, contentDescription = UiText.get(R.string.ui_eksport), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
             }
         }
 
         SegmentedModeSwitch(
             options = listOf(
-                SwitchOption("status", "Статус и графики"),
-                SwitchOption("logs", "Полные логи"),
+                SwitchOption("status", UiText.get(R.string.ui_status_i_grafiki)),
+                SwitchOption("logs", UiText.get(R.string.ui_polnye_logi)),
             ),
             selected = viewMode,
             onSelect = { viewMode = it },
@@ -253,12 +255,12 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                 OutlinedTextField(
                     query,
                     { query = it },
-                    placeholder = { Text("Поиск по логам") },
+                    placeholder = { Text(UiText.get(R.string.ui_poisk_po_logam)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
                 ProtocolChip(
-                    label = if (paused) "Авто" else "Пауза",
+                    label = if (paused) UiText.get(R.string.ui_avto) else UiText.get(R.string.ui_pauza),
                     selected = paused,
                     modifier = Modifier.width(86.dp),
                 ) { paused = !paused }
@@ -278,7 +280,7 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = if (logs.isEmpty()) "Событий нет" else "Ничего не найдено",
+                            text = if (logs.isEmpty()) UiText.get(R.string.ui_sobytiy_net) else UiText.get(R.string.ui_nichego_ne_naydeno),
                             color = colors.onSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
                             style = MaterialTheme.typography.bodySmall,

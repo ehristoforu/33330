@@ -1,4 +1,6 @@
 package dev.framecraft.app.carrier
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.Profile
@@ -41,12 +43,12 @@ object QwdttPing {
         handshakeMs: Long = HANDSHAKE_MS,
     ): Result<Long> = runCatching {
         val binary = NativeCarrierRegistry.executable(context, CarrierKind.QWDTT)
-            ?: error("Библиотека libqwdtt.so не найдена")
+            ?: error(UiText.get(R.string.ui_biblioteka_libqwdtt_so_ne_naydena))
         val tcpPort = ServerSocket(0).use { it.localPort }
         val udpPort = DatagramSocket(0).use { it.localPort }
         val dns = FrameCraftNetworkHelper.dnsServers(context).ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
         val root = File(context.cacheDir, "carriers")
-        require(root.isDirectory || root.mkdirs()) { "Не удалось создать каталог ping" }
+        require(root.isDirectory || root.mkdirs()) { UiText.get(R.string.ui_ne_udalos_sozdat_katalog_ping) }
         val prepared = VkTokenRefresh.prepare(context, profile)
         val base = JSONObject(
             NativeCarrierRegistry.buildConfig(
@@ -65,7 +67,7 @@ object QwdttPing {
         val port = base.optInt("server_port", prepared.server.port).takeIf { it in 1..65535 } ?: prepared.server.port
         val configJson = prepareProbeConfig(base, host, port).toString()
         val folder = File(root, "ping-" + UUID.randomUUID())
-        require(folder.mkdir()) { "Не удалось создать каталог ping" }
+        require(folder.mkdir()) { UiText.get(R.string.ui_ne_udalos_sozdat_katalog_ping) }
         var process: Process? = null
         try {
             val config = File(folder, "config.json")
@@ -113,7 +115,7 @@ object QwdttPing {
             while (started.isAlive) {
                 val now = System.nanoTime()
                 val handshake = handshakeDeadline.get()
-                if (handshake == 0L && now > authDeadline) error("VK не подтвердил звонок вовремя")
+                if (handshake == 0L && now > authDeadline) error(UiText.get(R.string.ui_vk_ne_podtverdil_zvonok_vovremya))
                 if (handshake != 0L && now > handshake) error("TURN/DTLS handshake timed out")
                 Thread.sleep(100)
             }
@@ -121,7 +123,7 @@ object QwdttPing {
             val ms = latency.get()
             when {
                 ms >= 0 -> ms
-                interactionRequired.get() -> error("Требуется подтверждение VK: подключите профиль")
+                interactionRequired.get() -> error(UiText.get(R.string.ui_trebuetsya_podtverzhdenie_vk_podklyuchite_profil))
                 else -> error("TURN/DTLS handshake failed")
             }
         } finally {

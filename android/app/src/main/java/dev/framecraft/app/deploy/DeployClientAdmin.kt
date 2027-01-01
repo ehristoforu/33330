@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.util.Base64
 import com.jcraft.jsch.Session
@@ -53,20 +55,20 @@ object DeployAdmin {
 
     fun panelInfo(h: ManagedHost): ServerPanelInfo? = when (h.kind) {
         DeployKinds.CSQTT -> ServerPanelInfo(
-            title = "Панель CSQTT",
+            title = UiText.get(R.string.ui_panel_csqtt),
             url = DeployKinds.csqttPanelUrl(h),
             login = DeployKinds.extraString(h, "webUser", "admin"),
             password = DeployKinds.extraString(h, "webSecret"),
-            notes = "Логин и пароль панели, секретный путь: ${DeployKinds.extraString(h, "secretPath")}",
+            notes = UiText.get(R.string.ui_login_i_parol_paneli_sekretnyy_put, DeployKinds.extraString(h, "secretPath")),
         )
         DeployKinds.OPENFLUX, DeployKinds.OPENFLUX_KEY -> {
             val url = DeployKinds.extraString(h, "panelUrl")
             if (url.isBlank()) null else ServerPanelInfo(
-                title = "Панель OpenFlux",
+                title = UiText.get(R.string.ui_panel_openflux),
                 url = if (url.startsWith("http")) url else "https://$url",
                 login = "admin",
                 password = h.adminToken,
-                notes = "Bearer-токен администратора",
+                notes = UiText.get(R.string.ui_bearer_token_administratora),
             )
         }
         else -> null
@@ -88,8 +90,8 @@ object DeployAdmin {
                 DeployKinds.WDTT_PLUS -> wdttList(h)
                 DeployKinds.FREETURN -> freeturnList(h)
                 DeployKinds.OPENFLUX, DeployKinds.OPENFLUX_KEY -> DeployOpenFluxAdmin.list(h)
-                DeployKinds.CSQTT -> throw IllegalStateException("У CSQTT управление через веб-панель")
-                else -> throw IllegalStateException("Управление клиентами недоступно")
+                DeployKinds.CSQTT -> throw IllegalStateException(UiText.get(R.string.ui_u_csqtt_upravlenie_cherez_veb_panel))
+                else -> throw IllegalStateException(UiText.get(R.string.ui_upravlenie_klientami_nedostupno))
             }
         }
     }
@@ -125,8 +127,8 @@ object DeployAdmin {
                 }
                 DeployKinds.FREETURN -> freeturnCall(h, listOf("client-add", "--name=$label")).getString("link")
                 DeployKinds.OPENFLUX, DeployKinds.OPENFLUX_KEY -> DeployOpenFluxAdmin.create(h, label, docUrl)
-                DeployKinds.CSQTT -> throw IllegalStateException("Ключи выдаются в веб-панели CSQTT")
-                else -> throw IllegalStateException("Не поддерживается")
+                DeployKinds.CSQTT -> throw IllegalStateException(UiText.get(R.string.ui_klyuchi_vydayutsya_v_veb_paneli_csqtt))
+                else -> throw IllegalStateException(UiText.get(R.string.ui_ne_podderzhivaetsya))
             }
         }
     }
@@ -163,9 +165,9 @@ object DeployAdmin {
                         wdttCall(h, listOf(if (disabled) "deactivate" else "activate", "--password", c.password))
                     }
                 }
-                DeployKinds.FREETURN -> throw IllegalStateException("Клиент FreeTurn пересоздаётся заново")
+                DeployKinds.FREETURN -> throw IllegalStateException(UiText.get(R.string.ui_klient_freeturn_peresozdaetsya_zanovo))
                 DeployKinds.OPENFLUX, DeployKinds.OPENFLUX_KEY -> DeployOpenFluxAdmin.setEnabled(h, c.id, disabled ?: !c.disabled)
-                else -> throw IllegalStateException("Не поддерживается")
+                else -> throw IllegalStateException(UiText.get(R.string.ui_ne_podderzhivaetsya))
             }
         }
     }
@@ -177,7 +179,7 @@ object DeployAdmin {
                 DeployKinds.WDTT_PLUS -> wdttCall(h, listOf("delete", "--password", c.password))
                 DeployKinds.FREETURN -> freeturnCall(h, listOf("client-remove", "--name=${c.id}"))
                 DeployKinds.OPENFLUX, DeployKinds.OPENFLUX_KEY -> DeployOpenFluxAdmin.delete(h, c.id)
-                else -> throw IllegalStateException("Не поддерживается")
+                else -> throw IllegalStateException(UiText.get(R.string.ui_ne_podderzhivaetsya))
             }
             Unit
         }
@@ -189,7 +191,7 @@ object DeployAdmin {
                 DeployKinds.QWDTT -> qwdttCall(h, "/admin/passwords/unbind-device", mapOf("password" to c.password, "device_id" to deviceId))
                 DeployKinds.WDTT_PLUS -> wdttCall(h, listOf("unbind", "--password", c.password))
                 DeployKinds.MRTT -> qwdttCall(h, "/admin/passwords/unbind-device", mapOf("password" to c.password, "device_id" to deviceId))
-                else -> throw IllegalStateException("Не поддерживается")
+                else -> throw IllegalStateException(UiText.get(R.string.ui_ne_podderzhivaetsya))
             }
             Unit
         }
@@ -212,13 +214,13 @@ object DeployAdmin {
                 DeployKinds.WDTT_PLUS -> DeployKinds.wdttLink(h, c.title, c.password, c.hashes)
                 DeployKinds.FREETURN -> freeturnCall(h, listOf("client-conf", "--name=${c.id}")).getString("link")
                 DeployKinds.OPENFLUX, DeployKinds.OPENFLUX_KEY -> DeployOpenFluxAdmin.rotateOrLink(h, c)
-                else -> throw IllegalStateException("Для этого сервера ссылки выдаются в панели")
+                else -> throw IllegalStateException(UiText.get(R.string.ui_dlya_etogo_servera_ssylki_vydayutsya_v_paneli))
             }
         }
     }
 
     private fun pinnedClient(pin: String): OkHttpClient {
-        require(pin.startsWith("sha256/") && pin.length > 10) { "Отпечаток админ-панели не сохранён. Обновите сервер" }
+        require(pin.startsWith("sha256/") && pin.length > 10) { UiText.get(R.string.ui_otpechatok_admin_paneli_ne_sohranen_obnovite_ser) }
         val expected = Base64.decode(pin.removePrefix("sha256/"), Base64.DEFAULT)
         val trust = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) =
@@ -226,7 +228,7 @@ object DeployAdmin {
             override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
                 val cert = chain?.firstOrNull() ?: throw CertificateException("Server certificate is missing")
                 val actual = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
-                if (!MessageDigest.isEqual(expected, actual)) throw CertificateException("Сертификат сервера не совпадает с сохранённым")
+                if (!MessageDigest.isEqual(expected, actual)) throw CertificateException(UiText.get(R.string.ui_sertifikat_servera_ne_sovpadaet_s_sohranennym))
             }
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
         }
@@ -330,15 +332,15 @@ object DeployAdmin {
             )
             val result = DeploySsh.execStdin(ssh, command, DeployProtocol.stdinPayload(sudoPass, payload), 60_000)
             val line = result.second.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("{") && it.endsWith("}") }
-                ?: throw IllegalStateException(result.second.takeLast(300).ifBlank { "Сервер не вернул ответ" })
+                ?: throw IllegalStateException(result.second.takeLast(300).ifBlank { UiText.get(R.string.ui_server_ne_vernul_otvet) })
             val json = JSONObject(line)
             if (!json.optBoolean("ok", false)) {
                 val raw = json.optString("message", line)
                 val lower = raw.lowercase()
                 throw IllegalStateException(when {
-                    "no_passwords_json" in lower -> "На сервере не найдена база WDTT Plus"
-                    "admin_socket_unavailable" in lower -> "Сервер не поддерживает управление без перезапуска"
-                    "main_password" in lower || "unauthorized" in lower -> "Главный пароль не подходит"
+                    "no_passwords_json" in lower -> UiText.get(R.string.ui_na_servere_ne_naydena_baza_wdtt_plus)
+                    "admin_socket_unavailable" in lower -> UiText.get(R.string.ui_server_ne_podderzhivaet_upravlenie_bez_perezapus)
+                    "main_password" in lower || "unauthorized" in lower -> UiText.get(R.string.ui_glavnyy_parol_ne_podhodit)
                     else -> raw.take(300)
                 })
             }
@@ -381,7 +383,7 @@ object DeployAdmin {
             val result = DeploySsh.exec(ssh, command, 120_000, sudoPass, root = true)
             val finalOut = result.second
             val answer = finalOut.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("{\"proto\"") }
-                ?: throw IllegalStateException(finalOut.takeLast(300).ifBlank { "Скрипт FreeTurn не вернул ответ" })
+                ?: throw IllegalStateException(finalOut.takeLast(300).ifBlank { UiText.get(R.string.ui_skript_freeturn_ne_vernul_otvet) })
             val json = JSONObject(answer)
             if (json.optString("result") != "ok") throw IllegalStateException(json.optString("msg").ifBlank { json.optString("code") })
             return json.optJSONObject("data") ?: JSONObject()
@@ -398,7 +400,7 @@ object DeployAdmin {
             ManagedClient(
                 id = name,
                 label = name,
-                detail = listOf(o.optString("ip"), if (o.optBoolean("self")) "владелец" else "").filter { it.isNotBlank() }.joinToString(" · "),
+                detail = listOf(o.optString("ip"), if (o.optBoolean("self")) UiText.get(R.string.ui_vladelets) else "").filter { it.isNotBlank() }.joinToString(" · "),
             )
         }
     }

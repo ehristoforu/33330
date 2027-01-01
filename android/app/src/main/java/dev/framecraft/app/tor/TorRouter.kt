@@ -1,4 +1,6 @@
 package dev.framecraft.app.tor
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.AppConfig
@@ -33,7 +35,7 @@ object TorRouter {
         val connectedSinceMs: Long = 0L,
     )
 
-    class Cancelled : Exception("отменено")
+    class Cancelled : Exception(UiText.get(R.string.ui_otmeneno_1df830))
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
@@ -55,7 +57,7 @@ object TorRouter {
             phase = Phase.CONNECTED,
             progress = 100,
             connectedSinceMs = connectedAt,
-            message = "Подключено",
+            message = UiText.get(R.string.ui_podklyucheno),
         )
     }
 
@@ -83,14 +85,14 @@ object TorRouter {
         if (mode == TorTransport.AUTO) TorBridges.refreshAutoAsync(ctx, cfg)
 
         val baseSpecs = candidates(ctx, cfg, profile, mode)
-        if (baseSpecs.isEmpty()) throw IllegalStateException("нет подходящих транспортов")
+        if (baseSpecs.isEmpty()) throw IllegalStateException(UiText.get(R.string.ui_net_podhodyaschih_transportov))
         val specs = orderSpecs(baseSpecs, mode)
         CoreController.setTorProgress(-1)
         _state.value = State(
             phase = Phase.STARTING,
             attempts = specs.size,
             transport = label,
-            message = "Подготовка · $label",
+            message = UiText.get(R.string.ui_podgotovka_044d61, label),
         )
 
         var lastError = ""
@@ -106,7 +108,7 @@ object TorRouter {
                 bridgeCount = spec.bridges.size,
                 progress = -1,
                 lastError = lastError,
-                message = "Попытка $attempt/${specs.size} · $label",
+                message = UiText.get(R.string.ui_popytka, attempt, specs.size, label),
             )
             val res = TorEngine.start(ctx, profile, cfg, STALL_TIMEOUT_SECONDS, spec)
             checkCancelled(run)
@@ -114,14 +116,14 @@ object TorRouter {
                 lastGoodKey = specKey(spec)
                 onReady()
                 markConnected()
-                CoreController.log("[tor] подключено · $label · мостов ${spec.bridges.size}")
+                CoreController.log(UiText.get(R.string.ui_tor_podklyucheno_mostov, label, spec.bridges.size))
                 return@runCatching
             }
             val err = res.exceptionOrNull()
             if (err is TorEngine.TorCancelled || cancelled || runId != run) throw Cancelled()
-            lastError = err?.message ?: "неизвестная ошибка"
+            lastError = err?.message ?: UiText.get(R.string.ui_neizvestnaya_oshibka)
             CoreController.log("[tor] $label: $lastError")
-            _state.value = _state.value.copy(lastError = lastError, message = "Переподключение · $label")
+            _state.value = _state.value.copy(lastError = lastError, message = UiText.get(R.string.ui_perepodklyuchenie, label))
             if (cancelled || runId != run) throw Cancelled()
             TorEngine.hardStop(ctx)
         }

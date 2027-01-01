@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -12,15 +14,15 @@ import dev.framecraft.app.ui.components.AppPrimaryButton
 internal fun ResetSettingsDialog(onCancel: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Сбросить настройки?", fontWeight = FontWeight.SemiBold) },
+        title = { Text(UiText.get(R.string.ui_sbrosit_nastroyki_f34d51), fontWeight = FontWeight.SemiBold) },
         text = {
             Text(
-                "Параметры вернутся к значениям по умолчанию. Профили, серверы и аккаунты сохранятся.",
+                UiText.get(R.string.ui_parametry_sbrosyatsya_profili_servery_i_akkaunty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        confirmButton = { AppPrimaryButton(text = "Сбросить", onClick = onConfirm) },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Отмена") } },
+        confirmButton = { AppPrimaryButton(text = UiText.get(R.string.ui_sbrosit), onClick = onConfirm) },
+        dismissButton = { TextButton(onClick = onCancel) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.os.BatteryManager
@@ -146,7 +148,7 @@ object MirrlyEngine {
             library.SetBatteryQoSLevel(MirrlyConfig.resolveBatteryQos(s.tgProxyBatteryQos, net.screenOn, net.powerSave))
             START_OK
         } catch (error: Throwable) {
-            CoreController.log("[tg] локальный: ошибка настройки движка: ${error.message ?: error.javaClass.simpleName}")
+            CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_oshibka_nastroyki_dvizhka, error.message ?: error.javaClass.simpleName))
             START_ERR_OTHER
         }
     }

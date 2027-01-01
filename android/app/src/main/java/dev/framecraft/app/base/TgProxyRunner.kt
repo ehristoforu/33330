@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.FrameCraftStore
@@ -81,15 +83,15 @@ class TgProxyRunner(
             return
         }
         if (!TgProxy.available) {
-            val why = TgProxy.unavailableReason.ifBlank { "библиотека не загружена" }
-            CoreController.log("[tg] локальный: ошибка: движок не работает — $why")
-            TgProxyNotify.update(context, "Движок Telegram-сервиса не работает: $why")
+            val why = TgProxy.unavailableReason.ifBlank { UiText.get(R.string.ui_biblioteka_ne_zagruzhena) }
+            CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_oshibka_dvizhok_ne_rabotaet, why))
+            TgProxyNotify.update(context, UiText.get(R.string.ui_dvizhok_telegram_servisa_ne_rabotaet, why))
             return
         }
         if (!forceRestart && TgProxy.isHealthyStable()) {
             failCount = 0
             val endpoint = "${TgProxy.status.value.host}:${TgProxy.activePort}"
-            TgProxyNotify.update(context, "Telegram-сервис работает · $endpoint")
+            TgProxyNotify.update(context, UiText.get(R.string.ui_telegram_servis_rabotaet, endpoint))
             return
         }
         if (!forceRestart) {
@@ -98,7 +100,7 @@ class TgProxyRunner(
             if (TgProxy.isHealthyStable()) {
                 failCount = 0
                 val endpoint = "${TgProxy.status.value.host}:${TgProxy.activePort}"
-                TgProxyNotify.update(context, "Telegram-сервис работает · $endpoint")
+                TgProxyNotify.update(context, UiText.get(R.string.ui_telegram_servis_rabotaet, endpoint))
                 return
             }
         }
@@ -127,15 +129,15 @@ class TgProxyRunner(
             failCount = 0
             idleSince = 0L
             val endpoint = "${TgProxy.status.value.host}:${TgProxy.activePort}"
-            CoreController.log("[tg] локальный: сервис запущен · $endpoint · $reason")
-            TgProxyNotify.update(context, "Telegram-сервис работает · $endpoint")
+            CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_servis_zapuschen, endpoint, reason))
+            TgProxyNotify.update(context, UiText.get(R.string.ui_telegram_servis_rabotaet, endpoint))
             TgProxy.pushPowerTelemetry(context)
             QuickTileService.requestSync(context)
         } else {
             failCount++
-            val err = TgProxy.status.value.error.ifBlank { "код $rc" }
-            CoreController.log("[tg] локальный: ошибка запуска: $err")
-            TgProxyNotify.update(context, "Ошибка Telegram-сервиса: $err")
+            val err = TgProxy.status.value.error.ifBlank { UiText.get(R.string.ui_kod, rc) }
+            CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_oshibka_zapuska, err))
+            TgProxyNotify.update(context, UiText.get(R.string.ui_oshibka_telegram_servisa, err))
         }
     }
 
@@ -156,7 +158,7 @@ class TgProxyRunner(
             return false
         }
         if (now - idleSince < IDLE_AUTOSTOP_MS) return false
-        CoreController.log("[tg] локальный: автоматическая остановка по простою")
+        CoreController.log(UiText.get(R.string.ui_tg_lokalnyy_avtomaticheskaya_ostanovka_po_prosto))
         FrameCraftStore(context).updateSettings { it.copy(tgProxyEnabled = false) }
         onAutoStop()
         return true

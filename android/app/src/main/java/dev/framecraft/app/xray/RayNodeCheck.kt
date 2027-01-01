@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.carrier.SocksProbe
@@ -116,7 +118,7 @@ object RayNodeCheck {
 
     private fun launch(context: Context, node: XrayNode): Result<NodeProcess> = runCatching {
         val binary = File(context.applicationInfo.nativeLibraryDir, "libframecraft_xray.so")
-        require(binary.isFile) { "модуль Ray не найден" }
+        require(binary.isFile) { UiText.get(R.string.ui_modul_ray_ne_nayden) }
         val socksPort = nextPort()
         val user = UUID.randomUUID().toString()
         val pass = UUID.randomUUID().toString()
@@ -130,7 +132,7 @@ object RayNodeCheck {
             options = RayBuildOptions(engine = RayConfig.ENGINE_AUTO, balancer = RayConfig.BALANCER_MANUAL),
         ).getOrThrow()
         val dir = File(context.noBackupFilesDir, "xray/test-${System.nanoTime()}")
-        require(dir.mkdirs() || dir.isDirectory) { "нет каталога теста" }
+        require(dir.mkdirs() || dir.isDirectory) { UiText.get(R.string.ui_net_kataloga_testa) }
         dir.setReadable(false, false)
         dir.setWritable(false, false)
         dir.setExecutable(false, false)
@@ -158,7 +160,7 @@ object RayNodeCheck {
             process.isAlive
         }
         if (!ready) {
-            val reason = lastLine.get().ifBlank { "ядро не запустилось" }
+            val reason = lastLine.get().ifBlank { UiText.get(R.string.ui_yadro_ne_zapustilos) }
             runCatching { launch.close() }
             error(reason)
         }
@@ -169,12 +171,12 @@ object RayNodeCheck {
         RayDelayTest.cleanupStale(context)
         val launched = launch(context, node)
         val process = launched.getOrElse { failure ->
-            return RayNodeCheckResult(node.fingerprint, error = failure.message ?: "ошибка проверки")
+            return RayNodeCheckResult(node.fingerprint, error = failure.message ?: UiText.get(R.string.ui_oshibka_proverki_00d53b))
         }
         try {
             val latency = request(process.socksPort, process.username, process.password, RayDelayTest.PROBE_URL, timeoutMs, 2048)
             if (latency == null || !ProbePolicy.isPreferred(latency.code)) {
-                return RayNodeCheckResult(node.fingerprint, error = "нет ответа")
+                return RayNodeCheckResult(node.fingerprint, error = UiText.get(R.string.ui_net_otveta))
             }
             var exitIp = ""
             var country = ""
@@ -204,7 +206,7 @@ object RayNodeCheck {
                 directIp = directIp,
             )
         } catch (t: Throwable) {
-            return RayNodeCheckResult(node.fingerprint, error = t.message ?: "ошибка проверки")
+            return RayNodeCheckResult(node.fingerprint, error = t.message ?: UiText.get(R.string.ui_oshibka_proverki_00d53b))
         } finally {
             runCatching { process.close() }
         }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.carrier.SocksProbe
@@ -46,11 +48,11 @@ object RayBatchTest {
     ): List<RayDelayResult> = nodes.mapIndexed { index, node ->
         val member = members["node-$index"]
         when {
-            member == null -> RayDelayResult(node.fingerprint, error = "нет данных")
+            member == null -> RayDelayResult(node.fingerprint, error = UiText.get(R.string.ui_net_dannyh_93b69b))
             member.averageMs > 0 -> RayDelayResult(node.fingerprint, latencyMs = member.averageMs)
             member.error.isNotBlank() -> RayDelayResult(node.fingerprint, error = member.error)
-            member.samples > 0 || member.state.isNotBlank() -> RayDelayResult(node.fingerprint, error = "нет ответа")
-            else -> RayDelayResult(node.fingerprint, error = "нет данных")
+            member.samples > 0 || member.state.isNotBlank() -> RayDelayResult(node.fingerprint, error = UiText.get(R.string.ui_net_otveta))
+            else -> RayDelayResult(node.fingerprint, error = UiText.get(R.string.ui_net_dannyh_93b69b))
         }
     }
 
@@ -64,7 +66,7 @@ object RayBatchTest {
         val targets = XrayConfigBuilder.selectNodes(nodes).take(MAX_BATCH_NODES)
         if (targets.isEmpty()) return emptyList()
         val binary = File(context.applicationInfo.nativeLibraryDir, "libframecraft_xray.so")
-        if (!binary.isFile) return targets.map { RayDelayResult(it.fingerprint, error = "модуль Ray не найден") }
+        if (!binary.isFile) return targets.map { RayDelayResult(it.fingerprint, error = UiText.get(R.string.ui_modul_ray_ne_nayden)) }
         val socksPort = nextPort()
         val user = UUID.randomUUID().toString()
         val pass = UUID.randomUUID().toString()
@@ -82,9 +84,9 @@ object RayBatchTest {
                 autoToleranceMs = 300,
                 autoIntervalSec = 60,
             ),
-        ).getOrNull() ?: return targets.map { RayDelayResult(it.fingerprint, error = "конфиг не собран") }
+        ).getOrNull() ?: return targets.map { RayDelayResult(it.fingerprint, error = UiText.get(R.string.ui_konfig_ne_sobran)) }
         val dir = File(context.noBackupFilesDir, "xray/test-${System.nanoTime()}")
-        if (!dir.mkdirs() && !dir.isDirectory) return targets.map { RayDelayResult(it.fingerprint, error = "нет каталога теста") }
+        if (!dir.mkdirs() && !dir.isDirectory) return targets.map { RayDelayResult(it.fingerprint, error = UiText.get(R.string.ui_net_kataloga_testa)) }
         dir.setReadable(false, false)
         dir.setWritable(false, false)
         dir.setExecutable(false, false)
@@ -106,7 +108,7 @@ object RayBatchTest {
         builder.directory(binary.parentFile)
         builder.environment()["HOME"] = dir.absolutePath
         val process = runCatching { builder.start() }.getOrNull()
-            ?: return targets.map { RayDelayResult(it.fingerprint, error = "ядро не запустилось") }
+            ?: return targets.map { RayDelayResult(it.fingerprint, error = UiText.get(R.string.ui_yadro_ne_zapustilos)) }
         val members = ConcurrentHashMap<String, RayBatchMember>()
         val lastLine = AtomicReference("")
         val reader = Thread {
@@ -133,7 +135,7 @@ object RayBatchTest {
             process.isAlive
         }
         if (!ready) {
-            val reason = lastLine.get().ifBlank { "ядро не запустилось" }
+            val reason = lastLine.get().ifBlank { UiText.get(R.string.ui_yadro_ne_zapustilos) }
             runCatching { reader.interrupt() }
             runCatching { process.destroy() }
             if (!runCatching { process.waitFor(500, TimeUnit.MILLISECONDS) }.getOrDefault(false)) {

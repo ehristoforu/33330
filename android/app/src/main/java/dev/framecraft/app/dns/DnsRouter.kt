@@ -1,4 +1,6 @@
 package dev.framecraft.app.dns
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.carrier.CarrierCancelled
@@ -30,7 +32,7 @@ object DnsRouter {
         val connectedSinceMs: Long = 0L,
     )
 
-    class Cancelled : Exception("отменено")
+    class Cancelled : Exception(UiText.get(R.string.ui_otmeneno_1df830))
 
     private const val AUTO_CONCURRENCY = 4
     private const val AUTO_READY_TIMEOUT_MS = 60_000L
@@ -101,8 +103,8 @@ object DnsRouter {
         var effective = cfg
         var fetchError = ""
         if (cfg.settings.dnsAuto && cfg.autoDns.keys.isEmpty()) {
-            _state.value = State(phase = Phase.FETCHING, message = "Загрузка DNS-ключей…")
-            CoreController.log("[dns] авто: загрузка ключей")
+            _state.value = State(phase = Phase.FETCHING, message = UiText.get(R.string.ui_zagruzka_dns_klyuchey))
+            CoreController.log(UiText.get(R.string.ui_dns_avto_zagruzka_klyuchey))
             DnsAutoKeys.fetchAuto(ctx).onSuccess { fetched ->
                 val saved = DnsAutoKeys.cacheFrom(fetched)
                 val listener = DnsAutoKeys.cacheListener
@@ -110,15 +112,15 @@ object DnsRouter {
                 effective = cfg.copy(autoDns = saved)
                 val keyReady = SlipnetCrypto.isConfigured()
                 CoreController.log(
-                    "[dns] авто: найдено ${saved.keys.size} ключей" +
+                    UiText.get(R.string.ui_dns_avto_naydeno_klyuchey, saved.keys.size) +
                         if (saved.skippedLocked > 0) {
-                            if (keyReady) " · slipnet-enc не расшифровано: ${saved.skippedLocked}"
-                            else " · slipnet-enc пропущено (нет ключа): ${saved.skippedLocked}"
+                            if (keyReady) UiText.get(R.string.ui_slipnet_enc_ne_rasshifrovano, saved.skippedLocked)
+                            else UiText.get(R.string.ui_slipnet_enc_propuscheno_net_klyucha, saved.skippedLocked)
                         } else "",
                 )
             }.onFailure { e ->
-                fetchError = e.message ?: "ошибка загрузки"
-                CoreController.log("[dns] авто: загрузка не удалась: $fetchError")
+                fetchError = e.message ?: UiText.get(R.string.ui_oshibka_zagruzki_e09a5d)
+                CoreController.log(UiText.get(R.string.ui_dns_avto_zagruzka_ne_udalas, fetchError))
             }
         }
         if (effective.settings.dnsAuto && effective.autoDns.keys.isNotEmpty()) {
@@ -129,22 +131,22 @@ object DnsRouter {
         val base = buildCandidates(effective, manual)
         if (base.isEmpty()) {
             val message = when {
-                fetchError.isNotBlank() -> "DNS-авто: $fetchError"
+                fetchError.isNotBlank() -> UiText.get(R.string.ui_dns_avto, fetchError)
                 effective.settings.dnsAuto && effective.autoDns.skippedLocked > 0 ->
                     if (SlipnetCrypto.isConfigured()) {
-                        "DNS-авто: slipnet-enc не удалось расшифровать или разобрать (${effective.autoDns.skippedLocked})"
+                        UiText.get(R.string.ui_dns_avto_slipnet_enc_ne_udalos_rasshifrovat_ili, effective.autoDns.skippedLocked)
                     } else {
-                        "DNS-авто: только зашифрованные slipnet-enc (${effective.autoDns.skippedLocked}), ключ сборки CONFIG_ENCRYPTION_KEY не задан"
+                        UiText.get(R.string.ui_dns_avto_tolko_zashifrovannye_slipnet_enc_klyuch, effective.autoDns.skippedLocked)
                     }
-                effective.settings.dnsAuto -> "DNS-авто: ключи не найдены"
-                else -> "DNS-профиль не выбран"
+                effective.settings.dnsAuto -> UiText.get(R.string.ui_dns_avto_klyuchi_ne_naydeny)
+                else -> UiText.get(R.string.ui_dns_profil_ne_vybran)
             }
             _state.value = State(phase = Phase.FAILED, message = message, lastError = message)
             throw IllegalStateException(message)
         }
         val candidates = order(base, rotateFrom, if (rotateFrom.isBlank()) lastGoodId else "")
         if (candidates.isEmpty()) {
-            val message = "DNS: нет ключей для переключения"
+            val message = UiText.get(R.string.ui_dns_net_klyuchey_dlya_pereklyucheniya)
             _state.value = State(phase = Phase.FAILED, message = message, lastError = message)
             throw IllegalStateException(message)
         }
@@ -153,11 +155,11 @@ object DnsRouter {
         val auto = effective.settings.dnsAuto
         val concurrency = if (auto) AUTO_CONCURRENCY else 1
         val timeoutMs = if (auto) AUTO_READY_TIMEOUT_MS else MANUAL_READY_TIMEOUT_MS
-        CoreController.log("[dns] роутер: кандидатов ${candidates.size} · параллельно до $concurrency")
+        CoreController.log(UiText.get(R.string.ui_dns_router_kandidatov_parallelno_do, candidates.size, concurrency))
         _state.value = State(
             phase = Phase.STARTING,
             attempts = candidates.size,
-            message = "Запуск проверки ключей…",
+            message = UiText.get(R.string.ui_zapusk_proverki_klyuchey),
         )
 
         val dns = runCatching { FrameCraftNetworkHelper.dnsServers(ctx) }
@@ -174,7 +176,7 @@ object DnsRouter {
         checkCancelled(run)
         val winner = race.getOrElse { e ->
             if (e is CarrierCancelled) throw Cancelled()
-            val message = e.message?.takeIf { it.isNotBlank() } ?: _state.value.lastError.ifBlank { "DNS-ключи не найдены" }
+            val message = e.message?.takeIf { it.isNotBlank() } ?: _state.value.lastError.ifBlank { UiText.get(R.string.ui_dns_klyuchi_ne_naydeny) }
             lastGoodId = ""
             _state.value = _state.value.copy(phase = Phase.FAILED, message = message, lastError = message)
             throw IllegalStateException(message)
@@ -187,10 +189,10 @@ object DnsRouter {
             profileId = winner.id,
             profileName = display,
             protocol = winner.protocol,
-            message = "Подключение · $display",
+            message = UiText.get(R.string.ui_podklyuchenie_411342, display),
             lastError = "",
         )
-        CoreController.log("[dns] роутер: выбран ключ · $display (${winner.protocol})")
+        CoreController.log(UiText.get(R.string.ui_dns_router_vybran_klyuch, display, winner.protocol))
         val res: Result<Unit> = try {
             start(winner)
         } catch (t: Throwable) {
@@ -208,18 +210,18 @@ object DnsRouter {
                 protocol = winner.protocol,
                 connectedSinceMs = connectedAt,
                 lastError = "",
-                message = "Подключено · $display",
+                message = UiText.get(R.string.ui_podklyucheno_70db59, display),
             )
-            CoreController.log("[dns] роутер: подключено · $display")
+            CoreController.log(UiText.get(R.string.ui_dns_router_podklyucheno, display))
             return@runCatching winner
         }
         val err = res.exceptionOrNull()
         if (err is Cancelled || cancelled || runId != run) throw Cancelled()
         runCatching { CarrierManager.stop() }
         lastGoodId = ""
-        val message = err?.message?.takeIf { it.isNotBlank() } ?: "ошибка подключения"
+        val message = err?.message?.takeIf { it.isNotBlank() } ?: UiText.get(R.string.ui_oshibka_podklyucheniya)
         _state.value = _state.value.copy(phase = Phase.FAILED, message = message, lastError = message)
-        CoreController.log("[dns] роутер: $display — $message")
+        CoreController.log(UiText.get(R.string.ui_dns_router, display, message))
         throw IllegalStateException(message)
     }
 
@@ -235,14 +237,14 @@ object DnsRouter {
                     profileId = event.profile.id,
                     profileName = display,
                     protocol = event.profile.protocol,
-                    message = "Проверка ${event.attempt}/${event.attempts} · $display",
+                    message = UiText.get(R.string.ui_proverka_ab3035, event.attempt, event.attempts, display),
                 )
-                CoreController.log("[dns] роутер: ${event.attempt}/${event.attempts} · $display (${event.profile.protocol})")
+                CoreController.log(UiText.get(R.string.ui_dns_router_06c26f, event.attempt, event.attempts, display, event.profile.protocol))
             }
             CarrierRacePhase.FAILED -> {
-                val err = event.error.ifBlank { "ошибка подключения" }
-                _state.value = _state.value.copy(lastError = err, message = "Сбой ключа · $display")
-                CoreController.log("[dns] роутер: $display — $err")
+                val err = event.error.ifBlank { UiText.get(R.string.ui_oshibka_podklyucheniya) }
+                _state.value = _state.value.copy(lastError = err, message = UiText.get(R.string.ui_sboy_klyucha, display))
+                CoreController.log(UiText.get(R.string.ui_dns_router, display, err))
             }
             CarrierRacePhase.CONNECTED -> Unit
         }

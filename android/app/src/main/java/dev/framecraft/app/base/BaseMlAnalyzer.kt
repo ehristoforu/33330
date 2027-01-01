@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -40,9 +42,9 @@ data class BaseMlFeedback(
 object BaseMlAnalyzer {
     const val DYNAMIC_ID = "ml-dynamic"
     private val strictCarriers = listOf(
-        "mts", "мтс", "beeline", "билайн", "megafon", "мегафон",
-        "tele2", "теле2", "т2", "yota", "йота", "rostelecom", "ростелеком",
-        "motiv", "мотив", "tinkoff", "тинькофф",
+        "mts", UiText.get(R.string.ui_mts), "beeline", UiText.get(R.string.ui_bilayn), "megafon", UiText.get(R.string.ui_megafon),
+        "tele2", UiText.get(R.string.ui_tele2), UiText.get(R.string.ui_t2), "yota", UiText.get(R.string.ui_yota), "rostelecom", UiText.get(R.string.ui_rostelekom),
+        "motiv", UiText.get(R.string.ui_motiv), "tinkoff", UiText.get(R.string.ui_tinkoff),
     )
 
     fun collect(context: Context, probeReachability: Boolean = true): BaseNetworkFeatures {
@@ -135,7 +137,7 @@ object BaseMlAnalyzer {
         val args = BaseMlTemplates.argsFor(template, features, sni, operator)
         val signals = signalsSummary(features)
         val operatorLabel = operator?.label?.let { "$it · " }.orEmpty()
-        val description = "ML-анализ: $template · $operatorLabel$signals · SNI $sni"
+        val description = UiText.get(R.string.ui_ml_analiz_sni, template, operatorLabel, signals, sni)
         val tags = buildList {
             addAll(
                 listOf(
@@ -157,7 +159,7 @@ object BaseMlAnalyzer {
         }
         return BaseStrategy(
             id = DYNAMIC_ID,
-            name = "ML-динамика",
+            name = UiText.get(R.string.ui_ml_dinamika),
             description = description,
             tags = tags,
             protocol = if (template == "light") "tls" else "any",

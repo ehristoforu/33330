@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import org.json.JSONObject
 
@@ -130,7 +132,7 @@ object RayLibrarySync {
                 sub.copy(
                     lastAttemptMs = nowMs,
                     nodeCount = nodes.count { it.group == CUSTOM && it.source == sub.url },
-                    error = "Источник не отвечает",
+                    error = UiText.get(R.string.ui_istochnik_ne_otvechaet),
                 )
             }
         }

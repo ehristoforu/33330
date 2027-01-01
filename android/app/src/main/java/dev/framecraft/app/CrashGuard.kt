@@ -1,4 +1,5 @@
 package dev.framecraft.app
+import dev.framecraft.app.ui.UiText
 
 import android.app.AlarmManager
 import android.app.Application
@@ -41,7 +42,7 @@ object CrashGuard {
                 Runtime.getRuntime().exit(0)
             } else {
                 Log.e(TAG, "background crash swallowed: $summary", error)
-                _notice.value = Notice("Сбой устранён: $summary")
+                _notice.value = Notice(UiText.get(R.string.ui_sboy_ustranen, summary))
                 if (isFatal(error)) {
                     runCatching { previous?.uncaughtException(thread, error) }
                 }

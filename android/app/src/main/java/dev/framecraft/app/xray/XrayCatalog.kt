@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import java.net.URI
 
@@ -42,7 +44,7 @@ object XrayCatalog {
     fun label(mode: String): String = when (normalizeMode(mode)) {
         MODE_WIFI -> "Wi-Fi"
         MODE_LTE -> "LTE"
-        else -> "Авто"
+        else -> UiText.get(R.string.ui_avto)
     }
 
     fun groupForMode(mode: String, wifiNetwork: Boolean): String = when (normalizeMode(mode)) {
@@ -53,7 +55,7 @@ object XrayCatalog {
 
     fun groupLabel(group: String): String = when (group) {
         GROUP_WIFI -> "Wi-Fi"
-        GROUP_CUSTOM -> "Свои"
+        GROUP_CUSTOM -> UiText.get(R.string.ui_svoi_502950)
         else -> "LTE"
     }
 

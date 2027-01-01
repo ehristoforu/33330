@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -41,14 +43,14 @@ internal fun RayMoreButton(
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val text = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
         if (text.isBlank()) {
-            Toast.makeText(context, "Буфер пуст", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, UiText.get(R.string.ui_bufer_pust), Toast.LENGTH_SHORT).show()
         } else {
             vm.importRayLibrary(text)
         }
     }
 
     AppSecondaryButton(
-        text = "Ещё",
+        text = UiText.get(R.string.ui_esche),
         onClick = { showMenu = true },
         height = 44.dp,
         modifier = modifier,
@@ -56,23 +58,23 @@ internal fun RayMoreButton(
     if (showMenu) {
         AlertDialog(
             onDismissRequest = { showMenu = false },
-            title = { Text("Библиотека Ray", fontWeight = FontWeight.Medium) },
+            title = { Text(UiText.get(R.string.ui_biblioteka_ray), fontWeight = FontWeight.Medium) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { showMenu = false; onImportFile() }) { Text("Импорт из файла") }
-                    TextButton(onClick = { showMenu = false; importBuffer() }) { Text("Импорт из буфера") }
-                    TextButton(onClick = { showMenu = false; exportText = vm.exportRayLibrary() }) { Text("Экспорт") }
+                    TextButton(onClick = { showMenu = false; onImportFile() }) { Text(UiText.get(R.string.ui_import_iz_fayla)) }
+                    TextButton(onClick = { showMenu = false; importBuffer() }) { Text(UiText.get(R.string.ui_import_iz_bufera)) }
+                    TextButton(onClick = { showMenu = false; exportText = vm.exportRayLibrary() }) { Text(UiText.get(R.string.ui_eksport)) }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showMenu = false }) { Text("Закрыть") }
+                TextButton(onClick = { showMenu = false }) { Text(UiText.get(R.string.ui_zakryt)) }
             },
         )
     }
     exportText?.let { payload ->
         AlertDialog(
             onDismissRequest = { exportText = null },
-            title = { Text("Экспорт библиотеки Ray", fontWeight = FontWeight.Medium) },
+            title = { Text(UiText.get(R.string.ui_eksport_biblioteki_ray), fontWeight = FontWeight.Medium) },
             text = {
                 SelectionContainer {
                     Text(
@@ -87,10 +89,10 @@ internal fun RayMoreButton(
                 Button(onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     clipboard?.setPrimaryClip(ClipData.newPlainText("FrameCraft Ray library", payload))
-                    Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
-                }) { Text("Копировать") }
+                    Toast.makeText(context, UiText.get(R.string.ui_skopirovano), Toast.LENGTH_SHORT).show()
+                }) { Text(UiText.get(R.string.ui_kopirovat)) }
             },
-            dismissButton = { TextButton(onClick = { exportText = null }) { Text("Закрыть") } },
+            dismissButton = { TextButton(onClick = { exportText = null }) { Text(UiText.get(R.string.ui_zakryt)) } },
         )
     }
 }

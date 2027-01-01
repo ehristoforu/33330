@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.AppSettings
@@ -62,7 +64,7 @@ object ProtonService {
         val first = ProtonClient.fetchServers(session)
         if (first.isSuccess) return first.getOrThrow()
         val error = first.exceptionOrNull()
-        if (!ProtonClient.isAuth(error)) throw error ?: IllegalStateException("серверы не отвечают")
+        if (!ProtonClient.isAuth(error)) throw error ?: IllegalStateException(UiText.get(R.string.ui_servery_ne_otvechayut))
         val second = ProtonClient.createSession().getOrThrow()
         return ProtonClient.fetchServers(second).getOrThrow()
     }
@@ -87,7 +89,7 @@ object ProtonService {
             ModeSecrets.saveProtonClientKey(app, key)
             return Result.success(key)
         }
-        Result.failure(registered.exceptionOrNull() ?: IllegalStateException("сертификат не получен"))
+        Result.failure(registered.exceptionOrNull() ?: IllegalStateException(UiText.get(R.string.ui_sertifikat_ne_poluchen)))
     }
 
     fun registerKey(context: Context, pemPublicKey: String): Result<ProtonCache> = synchronized(lock) {

@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,7 +22,7 @@ data class ProtonServer(
             val title = if (exitCountry.length == 2) CountryLabels.label(exitCountry) else cleanName
             val details = buildList {
                 if (city.isNotBlank()) add(city.trim())
-                add("нагрузка $load%")
+                add(UiText.get(R.string.ui_nagruzka, load))
             }.joinToString(", ")
             return "$title ($details)"
         }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import okhttp3.OkHttpClient
@@ -40,7 +42,7 @@ object BaseCatalog {
             val n = out.size + 1
             out += BaseStrategy(
                 id = "bbd-$n",
-                name = "Стратегия #$n",
+                name = UiText.get(R.string.ui_strategiya_399fbd, n),
                 description = line.take(120),
                 tags = listOf("catalog"),
                 protocol = "any",
@@ -94,7 +96,7 @@ object BaseCatalog {
                     if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
                     val body = resp.body?.string().orEmpty()
                     val parsed = parseList(body)
-                    if (parsed.isEmpty()) throw IOException("пустой каталог")
+                    if (parsed.isEmpty()) throw IOException(UiText.get(R.string.ui_pustoy_katalog))
                     runCatching { File(context.filesDir, CACHE_FILE).writeText(body) }
                     parsed
                 }
@@ -102,6 +104,6 @@ object BaseCatalog {
             attempt.onSuccess { return Result.success(it) }
             last = attempt.exceptionOrNull()
         }
-        return Result.failure(last ?: IOException("каталог не загружен"))
+        return Result.failure(last ?: IOException(UiText.get(R.string.ui_katalog_ne_zagruzhen)))
     }
 }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,7 +108,7 @@ private fun NativeFieldRow(
             val checked = value.equals("true", true)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
                 ProtocolChip(
-                    label = "${field.title}: ${if (checked) "да" else "нет"}",
+                    label = "${field.title}: ${if (checked) UiText.get(R.string.ui_da) else UiText.get(R.string.ui_net)}",
                     selected = checked,
                     modifier = Modifier.fillMaxWidth(),
                 ) { update(if (checked) "false" else "true") }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.AppSettings
@@ -55,8 +57,8 @@ object MozillaService {
         val stateResult = runCatching { refreshWith(c) }
         if (refreshed.isFailure) {
             val error = refreshed.exceptionOrNull()
-            setUi { it.copy(error = error?.message.orEmpty().ifBlank { "ошибка обновления серверов" }) }
-            return Result.failure(error ?: IllegalStateException("ошибка обновления серверов"))
+            setUi { it.copy(error = error?.message.orEmpty().ifBlank { UiText.get(R.string.ui_oshibka_obnovleniya_serverov) }) }
+            return Result.failure(error ?: IllegalStateException(UiText.get(R.string.ui_oshibka_obnovleniya_serverov)))
         }
         return stateResult.recordError()
     }
@@ -76,7 +78,7 @@ object MozillaService {
         connected: Boolean,
         dnsServers: List<String> = if (connected) mozillaSystemDns(context) else emptyList(),
     ): Result<MozillaState> {
-        val c = client ?: return Result.failure(IllegalStateException("движок Guardian не запущен"))
+        val c = client ?: return Result.failure(IllegalStateException(UiText.get(R.string.ui_dvizhok_guardian_ne_zapuschen)))
         return runCatching {
             val state = c.network(connected, dnsServers)
             applyState(state)
@@ -87,7 +89,7 @@ object MozillaService {
     fun connectVpn(context: Context, settings: AppSettings): Result<MozillaState> {
         val app = context.applicationContext ?: context
         ensureStarted(app).getOrElse { return Result.failure(it) }
-        val c = client ?: return Result.failure(IllegalStateException("движок Guardian не запущен"))
+        val c = client ?: return Result.failure(IllegalStateException(UiText.get(R.string.ui_dvizhok_guardian_ne_zapuschen)))
         return runCatching {
             runCatching { c.disconnect() }
             val state = c.connect(90)
@@ -102,7 +104,7 @@ object MozillaService {
             val updated = c.disconnect()
             applyState(updated)
         }.onFailure {
-            CoreController.log("[guardian] отключение: ${it.message.orEmpty()}")
+            CoreController.log(UiText.get(R.string.ui_guardian_otklyuchenie, it.message.orEmpty()))
         }
     }
 
@@ -178,7 +180,7 @@ object MozillaService {
         client = null
         setUi { it.copy(starting = true, ready = false, error = "") }
         if (!MozillaEngine.available(app)) {
-            val error = IllegalStateException("Guardian: модуль не установлен")
+            val error = IllegalStateException(UiText.get(R.string.ui_guardian_modul_ne_ustanovlen))
             setUi { it.copy(starting = false, error = error.message.orEmpty()) }
             return Result.failure(error)
         }
@@ -203,7 +205,7 @@ object MozillaService {
         }
         if (!healthy) {
             MozillaEngine.stop(started)
-            val error = IllegalStateException("Guardian: движок не запустился")
+            val error = IllegalStateException(UiText.get(R.string.ui_guardian_dvizhok_ne_zapustilsya))
             setUi { it.copy(starting = false, ready = false, error = error.message.orEmpty()) }
             return Result.failure(error)
         }
@@ -250,7 +252,7 @@ object MozillaService {
     }
 
     private fun errorText(error: Throwable?): String =
-        error?.message?.takeIf { it.isNotBlank() } ?: "ошибка запроса"
+        error?.message?.takeIf { it.isNotBlank() } ?: UiText.get(R.string.ui_oshibka_zaprosa)
 
     private fun setUi(transform: (MozillaUiState) -> MozillaUiState) {
         synchronized(stateLock) {

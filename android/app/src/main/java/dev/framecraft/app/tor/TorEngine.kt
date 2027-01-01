@@ -1,4 +1,6 @@
 package dev.framecraft.app.tor
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import IPtProxy.Controller
 import IPtProxy.IPtProxy
@@ -44,7 +46,7 @@ object TorEngine {
         cancelled = true
     }
 
-    class TorCancelled : Exception("подключение отменено")
+    class TorCancelled : Exception(UiText.get(R.string.ui_podklyuchenie_otmeneno))
     class TorStalled(message: String) : Exception(message)
 
     fun start(
@@ -59,7 +61,7 @@ object TorEngine {
         val gen = runGen.incrementAndGet()
         resetAddrs()
         val s = spec ?: TorPlanner.build(ctx, cfg, p)
-        CoreController.log("[tor] попытка: ${s.label} · мостов ${s.bridges.size}")
+        CoreController.log(UiText.get(R.string.ui_tor_popytka_mostov, s.label, s.bridges.size))
         startAttempt(ctx, s, p, cfg, stallTimeoutSec, gen)
     }
 
@@ -100,7 +102,7 @@ object TorEngine {
         val plugin = spec.plugin
         if (plugin != null) {
             val c = controllerOnce(ctx) ?: throw IllegalStateException(
-                "IPtProxy не запустился (${ptVersions()})${TorBoot.logTail()}",
+                UiText.get(R.string.ui_iptproxy_ne_zapustilsya_19843c, ptVersions(), TorBoot.logTail()),
             )
             runCatching { c.stop(plugin) }
             if (plugin == IPtProxy.Snowflake) TorSpecWriter.configureSnowflake(c, spec)
@@ -116,14 +118,14 @@ object TorEngine {
                 }
                 Thread.sleep(50)
             }
-            if (ptPort == 0) throw IllegalStateException("${spec.label}: транспорт ${spec.pluginKey} не открыл порт${TorBoot.logTail()}")
-            CoreController.log("[tor] ${spec.label} · транспорт ${spec.pluginKey} на 127.0.0.1:$ptPort")
+            if (ptPort == 0) throw IllegalStateException(UiText.get(R.string.ui_transport_ne_otkryl_port, spec.label, spec.pluginKey, TorBoot.logTail()))
+            CoreController.log(UiText.get(R.string.ui_tor_transport_na_127_0_0_1, spec.label, spec.pluginKey, ptPort))
         }
 
         TorSpecWriter.writeTorrc(ctx, spec, p, ptPort, cfg.settings)
         bindTor(ctx, gen)
         checkCancel(gen)
-        val svc = torService ?: throw IllegalStateException("TorService не запущен")
+        val svc = torService ?: throw IllegalStateException(UiText.get(R.string.ui_torservice_ne_zapuschen))
         TorBoot.waitSocks(svc, { checkCancel(gen) }) { addr, port ->
             socksAddr = addr
             socksPort = port
@@ -185,7 +187,7 @@ object TorEngine {
 
     private fun ptVersions(): String = runCatching {
         "lyrebird ${IPtProxy.lyrebirdVersion()}, snowflake ${IPtProxy.snowflakeVersion()}"
-    }.getOrElse { "IPtProxy не загрузился: ${it.message}" }
+    }.getOrElse { UiText.get(R.string.ui_iptproxy_ne_zagruzilsya, it.message) }
 
     private fun bindTor(ctx: Context, gen: Long) {
         if (bound && torService != null) return
@@ -203,7 +205,7 @@ object TorEngine {
                 }
                 val svc = (binder as? TorService.LocalBinder)?.getService()
                 if (svc == null) {
-                    CoreController.log("[tor] binder ${binder?.javaClass?.name} не LocalBinder")
+                    CoreController.log(UiText.get(R.string.ui_tor_binder_ne_localbinder, binder?.javaClass?.name))
                     latch.countDown()
                     return
                 }
@@ -219,7 +221,7 @@ object TorEngine {
             }
         }
         val started = ctx.bindService(Intent(ctx, TorService::class.java), sc, Context.BIND_AUTO_CREATE)
-        if (!started) throw IllegalStateException("bindService TorService вернул false")
+        if (!started) throw IllegalStateException(UiText.get(R.string.ui_bindservice_torservice_vernul_false))
         conn = sc
         if (cancelled || runGen.get() != gen) {
             if (conn === sc) conn = null
@@ -236,8 +238,8 @@ object TorEngine {
             }
         }
         checkCancel(gen)
-        if (!connected) throw IllegalStateException("TorService не подключился за 60 с")
-        val svc = torService ?: throw IllegalStateException("TorService вернул не локальный binder")
+        if (!connected) throw IllegalStateException(UiText.get(R.string.ui_torservice_ne_podklyuchilsya_za_60_s))
+        val svc = torService ?: throw IllegalStateException(UiText.get(R.string.ui_torservice_vernul_ne_lokalnyy_binder))
         val ctrlEnd = System.currentTimeMillis() + 60_000
         while (svc.torControlConnection == null && System.currentTimeMillis() < ctrlEnd) {
             checkCancel(gen)
@@ -245,7 +247,7 @@ object TorEngine {
         }
         checkCancel(gen)
         if (svc.torControlConnection == null) {
-            throw IllegalStateException("TorService не открыл ControlSocket за 60 с")
+            throw IllegalStateException(UiText.get(R.string.ui_torservice_ne_otkryl_controlsocket_za_60_s))
         }
         bound = true
     }

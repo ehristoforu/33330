@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import org.json.JSONObject
 import java.util.Locale
@@ -68,10 +70,10 @@ object LanternCatalog {
     const val PROXY_PORT = 14986
 
     val dnsRegions = listOf(
-        PresetOption(DNS_RUSSIA, "Россия"),
-        PresetOption(DNS_INTERNATIONAL, "Международный"),
-        PresetOption(DNS_AUTO, "Авто"),
-        PresetOption(DNS_CUSTOM, "Свой"),
+        PresetOption(DNS_RUSSIA, UiText.get(R.string.ui_rossiya)),
+        PresetOption(DNS_INTERNATIONAL, UiText.get(R.string.ui_mezhdunarodnyy)),
+        PresetOption(DNS_AUTO, UiText.get(R.string.ui_avto)),
+        PresetOption(DNS_CUSTOM, UiText.get(R.string.ui_svoy)),
     )
 
     fun normalizePool(key: String): String = POOL_GLOBAL
@@ -102,7 +104,7 @@ object LanternCatalog {
 
     fun serverLabel(server: LanternServer): String {
         val place = listOf(server.country, server.city).filter { it.isNotBlank() }.joinToString(" · ")
-        val ping = if (server.probed && server.pingMs > 0) " · ${server.pingMs} мс" else ""
+        val ping = if (server.probed && server.pingMs > 0) UiText.get(R.string.ui_ms_d6d74a, server.pingMs) else ""
         return (place.ifBlank { server.tag }) + ping
     }
 }

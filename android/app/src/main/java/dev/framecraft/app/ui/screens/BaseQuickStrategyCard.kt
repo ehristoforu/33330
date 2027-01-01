@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,12 +47,12 @@ fun BaseQuickStrategyCard(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Стратегия · $netLabel",
+                    UiText.get(R.string.ui_strategiya, netLabel),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    if (auto) "$currentLabel · авто" else currentLabel,
+                    if (auto) UiText.get(R.string.ui_avto_8f38b4, currentLabel) else currentLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
@@ -58,7 +60,7 @@ fun BaseQuickStrategyCard(
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("Авто", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(UiText.get(R.string.ui_avto), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 AppSwitch(checked = auto, enabled = autoEnabled, onCheckedChange = onAutoChange)
             }
         }
@@ -85,7 +87,7 @@ fun BaseQuickStrategyCard(
         }
         if (lastCheck.isNotBlank()) {
             Text(
-                "Проверка: $lastCheck",
+                UiText.get(R.string.ui_proverka_e7485e, lastCheck),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
@@ -97,14 +99,14 @@ fun BaseQuickStrategyCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AppSecondaryButton(
-                text = "Все стратегии",
+                text = UiText.get(R.string.ui_vse_strategii),
                 onClick = onAll,
                 enabled = presetsEnabled,
                 modifier = Modifier.weight(1f),
                 height = 44.dp,
             )
             AppSecondaryButton(
-                text = "Ещё",
+                text = UiText.get(R.string.ui_esche),
                 onClick = onMore,
                 modifier = Modifier.weight(1f),
                 height = 44.dp,

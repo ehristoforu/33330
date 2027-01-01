@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -42,22 +44,22 @@ fun BaseGraphsCard(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Активность TCP",
+                UiText.get(R.string.ui_aktivnost_tcp),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                "окно ${samples.size} с",
+                UiText.get(R.string.ui_okno_s, samples.size),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = colors.onSurfaceVariant,
             )
         }
         ActiveChart(values = active, modifier = Modifier.fillMaxWidth().height(72.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            Readout("Активные TCP", "${last.activeTcp}", Modifier.weight(1f))
-            Readout("DNS-запросы", if (dnsTotal > 0) "$dnsTotal" else "—", Modifier.weight(1f))
-            if (failures > 0) Readout("Сбои", "$failures", Modifier.weight(1f))
+            Readout(UiText.get(R.string.ui_aktivnye_tcp), "${last.activeTcp}", Modifier.weight(1f))
+            Readout(UiText.get(R.string.ui_dns_zaprosy), if (dnsTotal > 0) "$dnsTotal" else "—", Modifier.weight(1f))
+            if (failures > 0) Readout(UiText.get(R.string.ui_sboi), "$failures", Modifier.weight(1f))
         }
     }
 }

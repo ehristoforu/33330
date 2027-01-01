@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -88,17 +90,17 @@ internal fun TorProfileEditor(vm: AppViewModel, initial: Profile, onDismiss: () 
     var name by remember { mutableStateOf(initial.name) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Профиль-мост", fontWeight = FontWeight.Medium) },
+        title = { Text(UiText.get(R.string.ui_profil_most), fontWeight = FontWeight.Medium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Название") },
+                    label = { Text(UiText.get(R.string.ui_nazvanie)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Группа: ${initial.torBridgeGroup}", style = MaterialTheme.typography.bodySmall)
+                Text(UiText.get(R.string.ui_gruppa, initial.torBridgeGroup), style = MaterialTheme.typography.bodySmall)
                 Surface(
                     shape = AppShapes.md,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -117,8 +119,8 @@ internal fun TorProfileEditor(vm: AppViewModel, initial: Profile, onDismiss: () 
             TextButton(onClick = {
                 vm.saveProfile(initial.copy(name = name.trim().ifBlank { initial.name }))
                 onDismiss()
-            }) { Text("Сохранить") }
+            }) { Text(UiText.get(R.string.ui_sohranit)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_otmena)) } },
     )
 }

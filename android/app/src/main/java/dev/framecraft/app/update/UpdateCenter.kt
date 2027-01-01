@@ -1,4 +1,6 @@
 package dev.framecraft.app.update
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -111,7 +113,7 @@ object UpdateCenter {
         if (_checking.value) return
         _checking.value = true
         _error.value = ""
-        _message.value = "Проверяю обновления…"
+        _message.value = UiText.get(R.string.ui_proveryayu_obnovleniya)
         val appCtx = ctx.applicationContext
         scope.launch {
             try {
@@ -120,12 +122,12 @@ object UpdateCenter {
                     _lastCheckedAt.value = System.currentTimeMillis()
                     val sel = _selected.value
                     _message.value = when {
-                        sel == null -> "Релизы с APK не найдены"
-                        AppUpdate.isNewerVersion(sel.version, current) -> "Есть обновление ${sel.version}"
-                        else -> "Установлена последняя версия"
+                        sel == null -> UiText.get(R.string.ui_relizy_s_apk_ne_naydeny)
+                        AppUpdate.isNewerVersion(sel.version, current) -> UiText.get(R.string.ui_est_obnovlenie_318063, sel.version)
+                        else -> UiText.get(R.string.ui_ustanovlena_poslednyaya_versiya)
                     }
                 }.onFailure {
-                    _error.value = it.message?.takeIf { msg -> msg.isNotBlank() } ?: "нет соединения"
+                    _error.value = it.message?.takeIf { msg -> msg.isNotBlank() } ?: UiText.get(R.string.ui_net_soedineniya)
                     _message.value = ""
                 }
             } finally {

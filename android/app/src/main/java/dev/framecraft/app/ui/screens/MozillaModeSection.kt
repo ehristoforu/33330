@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,8 +66,8 @@ internal fun MozillaModeSection(
             val result = withContext(Dispatchers.IO) { MozillaService.refreshServers(ctx) }
             serversRefreshing = false
             val message = result.fold(
-                onSuccess = { "Guardian: серверов ${it.serverList.servers.size}" },
-                onFailure = { "Guardian: ${it.message ?: "список серверов недоступен"}" },
+                onSuccess = { UiText.get(R.string.ui_guardian_serverov, it.serverList.servers.size) },
+                onFailure = { "Guardian: ${it.message ?: UiText.get(R.string.ui_spisok_serverov_nedostupen)}" },
             )
             onStatus(message)
         }
@@ -78,8 +80,8 @@ internal fun MozillaModeSection(
             val result = withContext(Dispatchers.IO) { MozillaService.refreshQuota(ctx, id) }
             quotaRefreshing = false
             val message = result.fold(
-                onSuccess = { "Guardian: квота обновлена" },
-                onFailure = { "Guardian: ${it.message ?: "квота недоступна"}" },
+                onSuccess = { UiText.get(R.string.ui_guardian_kvota_obnovlena) },
+                onFailure = { "Guardian: ${it.message ?: UiText.get(R.string.ui_kvota_nedostupna)}" },
             )
             onStatus(message)
         }
@@ -88,14 +90,14 @@ internal fun MozillaModeSection(
     fun refreshAfterAdd() {
         scope.launch {
             val stateResult = withContext(Dispatchers.IO) { MozillaService.refreshState(ctx) }
-            stateResult.onSuccess { onStatus("Guardian: аккаунт добавлен · ${it.accounts.size}") }
+            stateResult.onSuccess { onStatus(UiText.get(R.string.ui_guardian_akkaunt_dobavlen, it.accounts.size)) }
             withContext(Dispatchers.IO) { MozillaService.refreshQuota(ctx, "") }
         }
     }
 
     LaunchedEffect(Unit) {
         val started = withContext(Dispatchers.IO) { MozillaService.ensureStarted(ctx) }
-        started.onFailure { onStatus("Guardian: ${it.message ?: "движок не запустился"}") }
+        started.onFailure { onStatus("Guardian: ${it.message ?: UiText.get(R.string.ui_dvizhok_ne_zapustilsya)}") }
         withContext(Dispatchers.IO) { MozillaService.refreshState(ctx) }
         val list = MozillaService.state.value.state?.serverList
         if (list == null || list.servers.isEmpty()) {
@@ -130,33 +132,33 @@ internal fun MozillaModeSection(
         settings.mozillaServer.isNotBlank() -> {
             val match = state?.serverList?.servers?.firstOrNull { it.addr == settings.mozillaServer }
             val country = match?.countryCode?.takeIf { it.isNotBlank() } ?: settings.mozillaCountry
-            "Сервер: ${match?.displayName ?: CountryLabels.name(country).ifBlank { "выбранный" }}"
+            UiText.get(R.string.ui_server_6aec67, match?.displayName ?: CountryLabels.name(country).ifBlank { UiText.get(R.string.ui_vybrannyy) })
         }
         settings.mozillaCountry.isNotBlank() -> {
             val code = settings.mozillaCountry.uppercase()
             val match = state?.serverList?.countries?.firstOrNull { it.code == code }
-            "Страна: ${CountryLabels.name(code, match?.name.orEmpty())}"
+            UiText.get(R.string.ui_strana, CountryLabels.name(code, match?.name.orEmpty()))
         }
-        else -> "Сервер: авто (рекомендуемый)"
+        else -> UiText.get(R.string.ui_server_avto_rekomenduemyy)
     }
     val engineLine = when {
-        ui.starting -> "Запуск движка…"
-        engine?.connected == true -> "Подключено · ${engine.transport.ifBlank { settings.mozillaTransport }}"
-        engine?.running == true -> "Готов к подключению"
-        ui.ready -> "Движок готов"
-        else -> "Движок не запущен"
+        ui.starting -> UiText.get(R.string.ui_zapusk_dvizhka)
+        engine?.connected == true -> UiText.get(R.string.ui_podklyucheno_70db59, engine.transport.ifBlank { settings.mozillaTransport })
+        engine?.running == true -> UiText.get(R.string.ui_gotov_k_podklyucheniyu)
+        ui.ready -> UiText.get(R.string.ui_dvizhok_gotov)
+        else -> UiText.get(R.string.ui_dvizhok_ne_zapuschen)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                if (activeAccount != null) "Аккаунт: ${activeAccount.displayName}" else "Аккаунт не добавлен",
+                if (activeAccount != null) UiText.get(R.string.ui_akkaunt, activeAccount.displayName) else UiText.get(R.string.ui_akkaunt_ne_dobavlen),
                 style = MaterialTheme.typography.titleSmall,
                 color = if (activeAccount != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
             )
             Text(
-                "$engineLine · аккаунтов ${accounts.size}",
+                UiText.get(R.string.ui_akkauntov, engineLine, accounts.size),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -174,7 +176,7 @@ internal fun MozillaModeSection(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        if (unlimited) "Квота: без лимита" else "Квота: ${formatGiB(usedBytes)} из ${formatGiB(limitBytes)}",
+                        if (unlimited) UiText.get(R.string.ui_kvota_bez_limita) else UiText.get(R.string.ui_kvota_iz_87580e, formatGiB(usedBytes), formatGiB(limitBytes)),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
@@ -198,7 +200,7 @@ internal fun MozillaModeSection(
                 }
                 if (resetAt.isNotBlank()) {
                     Text(
-                        "Сброс квоты: ${resetAt.take(10)}",
+                        UiText.get(R.string.ui_sbros_kvoty, resetAt.take(10)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -206,7 +208,7 @@ internal fun MozillaModeSection(
             }
         } else if (activeAccount != null) {
             Text(
-                "Квота: нет данных — нажмите «Обновить квоту»",
+                UiText.get(R.string.ui_kvota_net_dannyh_nazhmite_obnovit_kvotu),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -215,7 +217,7 @@ internal fun MozillaModeSection(
         if (accounts.isEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppPrimaryButton(
-                    text = "По паролю",
+                    text = UiText.get(R.string.ui_po_parolyu),
                     onClick = { passwordDialog = true },
                     enabled = !ui.starting,
                     modifier = Modifier.weight(1f),
@@ -228,7 +230,7 @@ internal fun MozillaModeSection(
                 )
             }
             AppSecondaryButton(
-                text = "Серверы Guardian",
+                text = UiText.get(R.string.ui_servery_guardian),
                 onClick = { serversOpen = true },
                 enabled = !running && !serversRefreshing,
                 modifier = Modifier.fillMaxWidth(),
@@ -236,20 +238,20 @@ internal fun MozillaModeSection(
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 AppPrimaryButton(
-                    text = "Аккаунты",
+                    text = UiText.get(R.string.ui_akkaunty),
                     onClick = { accountsOpen = true },
                     enabled = !ui.starting,
                     modifier = Modifier.weight(1f),
                 )
                 AppSecondaryButton(
-                    text = "Серверы",
+                    text = UiText.get(R.string.ui_servery),
                     onClick = { serversOpen = true },
                     enabled = !running && !serversRefreshing,
                     modifier = Modifier.weight(1f),
                 )
             }
             AppSecondaryButton(
-                text = if (quotaRefreshing) "Обновление квоты…" else "Обновить квоту",
+                text = if (quotaRefreshing) UiText.get(R.string.ui_obnovlenie_kvoty) else UiText.get(R.string.ui_obnovit_kvotu),
                 onClick = { refreshQuota(activeAccount?.id.orEmpty()) },
                 enabled = activeAccount != null && !quotaRefreshing,
                 modifier = Modifier.fillMaxWidth(),
@@ -279,16 +281,16 @@ internal fun MozillaModeSection(
             onAuto = {
                 save { it.copy(mozillaServer = "", mozillaCountry = "") }
                 serversOpen = false
-                onStatus("Guardian: авто-выбор сервера")
+                onStatus(UiText.get(R.string.ui_guardian_avto_vybor_servera))
             },
             onCountry = { code ->
                 save { it.copy(mozillaCountry = code, mozillaServer = "") }
-                onStatus("Guardian: страна ${code.ifBlank { "авто" }}")
+                onStatus(UiText.get(R.string.ui_guardian_strana, code.ifBlank { UiText.get(R.string.ui_avto_d3ce1b) }))
             },
             onPick = { server ->
                 save { it.copy(mozillaServer = server.addr, mozillaCountry = "") }
                 serversOpen = false
-                onStatus("Guardian: сервер ${server.displayName}")
+                onStatus(UiText.get(R.string.ui_guardian_server, server.displayName))
             },
         )
     }
@@ -306,25 +308,25 @@ internal fun MozillaModeSection(
             onActivate = { id ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { MozillaService.activateAccount(ctx, id) }
-                    onStatus(result.fold({ "Guardian: активный аккаунт выбран" }, { "Guardian: ${it.message}" }))
+                    onStatus(result.fold({ UiText.get(R.string.ui_guardian_aktivnyy_akkaunt_vybran) }, { "Guardian: ${it.message}" }))
                 }
             },
             onEnabledChange = { id, enabled ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { MozillaService.setAccountEnabled(ctx, id, enabled) }
-                    onStatus(result.fold({ "Guardian: аккаунт ${if (enabled) "включён" else "отключён"}" }, { "Guardian: ${it.message}" }))
+                    onStatus(result.fold({ UiText.get(R.string.ui_guardian_akkaunt, if (enabled) UiText.get(R.string.ui_vklyuchen) else UiText.get(R.string.ui_otklyuchen)) }, { "Guardian: ${it.message}" }))
                 }
             },
             onRemove = { id ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { MozillaService.removeAccount(ctx, id) }
-                    onStatus(result.fold({ "Guardian: аккаунт удалён" }, { "Guardian: ${it.message}" }))
+                    onStatus(result.fold({ UiText.get(R.string.ui_guardian_akkaunt_udalen) }, { "Guardian: ${it.message}" }))
                 }
             },
             onOrder = { ids ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { MozillaService.setAccountOrder(ctx, ids) }
-                    onStatus(result.fold({ "Guardian: порядок сохранён" }, { "Guardian: ${it.message}" }))
+                    onStatus(result.fold({ UiText.get(R.string.ui_guardian_poryadok_sohranen) }, { "Guardian: ${it.message}" }))
                 }
             },
             onRefreshQuota = { id -> refreshQuota(id) },
@@ -334,11 +336,11 @@ internal fun MozillaModeSection(
     if (addChoice) {
         AlertDialog(
             onDismissRequest = { addChoice = false },
-            title = { Text("Добавить аккаунт", fontWeight = FontWeight.Medium) },
-            text = { Text("Выберите способ входа в аккаунт Guardian.", style = MaterialTheme.typography.bodyMedium) },
+            title = { Text(UiText.get(R.string.ui_dobavit_akkaunt), fontWeight = FontWeight.Medium) },
+            text = { Text(UiText.get(R.string.ui_vyberite_sposob_vhoda_v_akkaunt_guardian), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 AppPrimaryButton(
-                    text = "По паролю",
+                    text = UiText.get(R.string.ui_po_parolyu),
                     onClick = {
                         addChoice = false
                         passwordDialog = true
@@ -402,4 +404,4 @@ private fun rememberMozillaSettingsSaver(
 }
 
 private fun formatGiB(bytes: Long): String =
-    String.format(Locale.ROOT, "%.2f ГБ", bytes.coerceAtLeast(0L) / GIB)
+    String.format(Locale.ROOT, UiText.get(R.string.ui_2f_gb), bytes.coerceAtLeast(0L) / GIB)

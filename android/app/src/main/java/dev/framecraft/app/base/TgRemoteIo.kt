@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.TgRemoteProxy
@@ -62,7 +64,7 @@ internal class TgRemoteIo {
                     checkCancelled()
                     val read = input.read(buffer)
                     if (read < 0) break
-                    if (out.size() + read > maxBytes) throw IOException("Ответ источника слишком большой")
+                    if (out.size() + read > maxBytes) throw IOException(UiText.get(R.string.ui_otvet_istochnika_slishkom_bolshoy))
                     out.write(buffer, 0, read)
                 }
             }
@@ -111,7 +113,7 @@ internal class TgRemoteIo {
         onResult: (TgCheckResult) -> Unit,
     ) {
         val binary = File(context.applicationInfo.nativeLibraryDir, "libframecraft_tgcheck.so")
-        if (!binary.exists()) throw IOException("Проверщик не запущен: libframecraft_tgcheck.so не найден")
+        if (!binary.exists()) throw IOException(UiText.get(R.string.ui_proverschik_ne_zapuschen_libframecraft_tgcheck_s))
         val args = mutableListOf(
             binary.absolutePath,
             "-timeout", timeout.toString(),
@@ -131,7 +133,7 @@ internal class TgRemoteIo {
                 .redirectErrorStream(false)
                 .start()
         } catch (t: Throwable) {
-            throw IOException("Не удалось запустить проверщик: ${t.message ?: t.javaClass.simpleName}")
+            throw IOException(UiText.get(R.string.ui_ne_udalos_zapustit_proverschik, t.message ?: t.javaClass.simpleName))
         }
         activeProcess = process
         val stderr = StringBuilder()
@@ -206,12 +208,12 @@ internal class TgRemoteIo {
             inputThread.join(1000)
             errThread.join(500)
             checkCancelled()
-            if (!allReceived && timedOut.get()) throw IOException("Проверка остановлена по таймауту")
+            if (!allReceived && timedOut.get()) throw IOException(UiText.get(R.string.ui_proverka_ostanovlena_po_taymautu))
             if (!allReceived) {
                 val code = if (process.isAlive) -1 else process.exitValue()
                 if (code != 0) {
                     val detail = stderr.toString().trim().lines().firstOrNull()?.take(160).orEmpty()
-                    throw IOException(if (detail.isBlank()) "Проверщик завершился с кодом $code" else detail)
+                    throw IOException(if (detail.isBlank()) UiText.get(R.string.ui_proverschik_zavershilsya_s_kodom, code) else detail)
                 }
             }
         } finally {

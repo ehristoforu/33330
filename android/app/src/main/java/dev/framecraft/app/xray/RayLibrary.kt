@@ -1,4 +1,6 @@
 package dev.framecraft.app.xray
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,7 +37,7 @@ object RayConfig {
     fun engineLabel(raw: String): String = when (normalizeEngine(raw)) {
         XrayCatalog.ENGINE_XRAY -> "Xray"
         XrayCatalog.ENGINE_SINGBOX -> "sing-box"
-        else -> "Авто"
+        else -> UiText.get(R.string.ui_avto)
     }
 
     fun normalizeProtection(raw: String): String = when (raw.trim().lowercase()) {
@@ -47,7 +49,7 @@ object RayConfig {
     fun protectionLabel(raw: String): String = when (normalizeProtection(raw)) {
         PROTECT_WARP -> "WARP"
         PROTECT_CDN -> "CDN CF"
-        else -> "Без защиты"
+        else -> UiText.get(R.string.ui_bez_zaschity)
     }
 
     fun normalizeWarpTransport(raw: String): String = when (raw.trim().lowercase()) {
@@ -57,7 +59,7 @@ object RayConfig {
     }
 
     fun warpTransportLabel(raw: String): String = when (normalizeWarpTransport(raw)) {
-        WARP_AUTO -> "Авто"
+        WARP_AUTO -> UiText.get(R.string.ui_avto)
         WARP_AWG -> "AWG"
         else -> "MASQUE"
     }
@@ -69,9 +71,9 @@ object RayConfig {
     }
 
     fun balancerLabel(raw: String): String = when (normalizeBalancer(raw)) {
-        BALANCER_URLTEST -> "Лучший"
-        BALANCER_MANUAL -> "Вручную"
-        else -> "Балансер"
+        BALANCER_URLTEST -> UiText.get(R.string.ui_luchshiy)
+        BALANCER_MANUAL -> UiText.get(R.string.ui_vruchnuyu)
+        else -> UiText.get(R.string.ui_balanser)
     }
 
     fun normalizeAutoExpected(raw: Int): Int = raw.coerceIn(1, 10)
@@ -94,7 +96,7 @@ object RayConfig {
     fun subscriptionGroupLabel(raw: String): String = when (normalizeSubscriptionGroup(raw)) {
         GROUP_WIFI -> "Wi-Fi"
         GROUP_LTE -> "LTE"
-        else -> "Авто"
+        else -> UiText.get(R.string.ui_avto)
     }
 
     fun isRussianHost(host: String): Boolean {
@@ -157,7 +159,7 @@ data class RaySubscription(
             if (url.isEmpty()) return null
             val id = o.optString("id").trim().ifEmpty { UUID.randomUUID().toString() }
             val host = RayConfig.hostOf(url)
-            val name = o.optString("name").trim().ifEmpty { host.ifBlank { "Подписка" } }.take(80)
+            val name = o.optString("name").trim().ifEmpty { host.ifBlank { UiText.get(R.string.ui_podpiska) } }.take(80)
             return RaySubscription(
                 id = id,
                 name = name,
@@ -214,7 +216,7 @@ data class RayKey(
             val raw = o.optString("raw").trim()
             if (raw.isEmpty() || raw.length > 256_000) return null
             val id = o.optString("id").trim().ifEmpty { UUID.randomUUID().toString() }
-            val name = o.optString("name").trim().ifEmpty { "Ключ" }.take(80)
+            val name = o.optString("name").trim().ifEmpty { UiText.get(R.string.ui_klyuch) }.take(80)
             return RayKey(
                 id = id,
                 name = name,

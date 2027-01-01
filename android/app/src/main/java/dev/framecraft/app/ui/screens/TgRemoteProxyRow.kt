@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.content.Intent
@@ -68,9 +70,9 @@ internal fun TgRemoteProxyRow(proxy: TgRemoteProxy, haptics: Haptics) {
                     )
                 }
                 when {
-                    proxy.alive -> Pill("${proxy.pingMs} мс", tone = pingTone(proxy.pingMs))
-                    proxy.checked -> Pill("не отвечает", tone = colors.error)
-                    else -> Pill("не проверен", tone = colors.onSurfaceVariant)
+                    proxy.alive -> Pill(UiText.get(R.string.ui_ms, proxy.pingMs), tone = pingTone(proxy.pingMs))
+                    proxy.checked -> Pill(UiText.get(R.string.ui_ne_otvechaet), tone = colors.error)
+                    else -> Pill(UiText.get(R.string.ui_ne_proveren), tone = colors.onSurfaceVariant)
                 }
             }
             if (proxy.checked && !proxy.alive && proxy.error.isNotBlank()) {
@@ -88,7 +90,7 @@ internal fun TgRemoteProxyRow(proxy: TgRemoteProxy, haptics: Haptics) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 AppPrimaryButton(
-                    text = "В Telegram",
+                    text = UiText.get(R.string.ui_v_telegram_0606e2),
                     onClick = { openInTelegram(ctx, proxy, haptics) },
                     height = 36.dp,
                     icon = Icons.Filled.Send,
@@ -98,11 +100,11 @@ internal fun TgRemoteProxyRow(proxy: TgRemoteProxy, haptics: Haptics) {
                     onClick = {
                         copyToClipboard(ctx, "FrameCraft TG link", TgRemoteParser.buildLink(proxy))
                         haptics.confirm()
-                        Toast.makeText(ctx, "Ссылка на узел скопирована", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, UiText.get(R.string.ui_ssylka_na_uzel_skopirovana), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.size(36.dp),
                 ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = "Копировать", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.ContentCopy, contentDescription = UiText.get(R.string.ui_kopirovat), modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -128,7 +130,7 @@ internal fun openTelegramLink(ctx: Context, link: String, haptics: Haptics) {
     if (!opened) {
         copyToClipboard(ctx, "FrameCraft TG link", link)
         haptics.confirm()
-        Toast.makeText(ctx, "Telegram не открылся — ссылка скопирована", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, UiText.get(R.string.ui_telegram_ne_otkrylsya_ssylka_skopirovana), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -138,6 +140,6 @@ internal fun openUrlOrCopy(ctx: Context, url: String) {
     }.isSuccess
     if (!opened) {
         copyToClipboard(ctx, "FrameCraft TG source", url)
-        Toast.makeText(ctx, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, UiText.get(R.string.ui_ssylka_skopirovana), Toast.LENGTH_SHORT).show()
     }
 }

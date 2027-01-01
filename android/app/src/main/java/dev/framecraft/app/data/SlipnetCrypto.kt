@@ -1,4 +1,6 @@
 package dev.framecraft.app.data
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.BuildConfig
 import javax.crypto.Cipher
@@ -31,17 +33,17 @@ object SlipnetCrypto {
     }
 
     fun decryptBody(body: String, key: ByteArray?): String {
-        if (body.isBlank()) throw DecryptException("slipnet-enc: пустые данные")
+        if (body.isBlank()) throw DecryptException(UiText.get(R.string.ui_slipnet_enc_pustye_dannye))
         if (key == null || key.size != 32) {
-            throw DecryptException("slipnet-enc: ключ сборки CONFIG_ENCRYPTION_KEY не задан")
+            throw DecryptException(UiText.get(R.string.ui_slipnet_enc_klyuch_sborki_config_encryption_key))
         }
         val data = decodeBase64Loose(body)
-            ?: throw DecryptException("slipnet-enc: некорректный base64")
+            ?: throw DecryptException(UiText.get(R.string.ui_slipnet_enc_nekorrektnyy_base64))
         if (data.isEmpty() || data[0] != VERSION) {
-            throw DecryptException("slipnet-enc: неподдерживаемая версия формата")
+            throw DecryptException(UiText.get(R.string.ui_slipnet_enc_nepodderzhivaemaya_versiya_formata))
         }
         if (data.size < 1 + IV_LENGTH + TAG_BITS / 8) {
-            throw DecryptException("slipnet-enc: слишком короткие данные")
+            throw DecryptException(UiText.get(R.string.ui_slipnet_enc_slishkom_korotkie_dannye))
         }
         val iv = data.copyOfRange(1, 1 + IV_LENGTH)
         val ciphertext = data.copyOfRange(1 + IV_LENGTH, data.size)
@@ -50,7 +52,7 @@ object SlipnetCrypto {
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, iv))
             String(cipher.doFinal(ciphertext), Charsets.UTF_8)
         } catch (e: Exception) {
-            throw DecryptException("slipnet-enc: не удалось расшифровать (неверный ключ или повреждённые данные)")
+            throw DecryptException(UiText.get(R.string.ui_slipnet_enc_ne_udalos_rasshifrovat_nevernyy_klyu))
         }
     }
 }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import com.jcraft.jsch.Session
 import dev.framecraft.app.data.ManagedHost
@@ -25,12 +27,12 @@ object DeployTurn {
         "x86_64", "amd64" -> "amd64"
         "aarch64", "arm64" -> "arm64"
         "armv7l", "armv7", "armhf" -> "armv7"
-        else -> throw IllegalStateException("Архитектура VPS $machine не поддерживается MRTT")
+        else -> throw IllegalStateException(UiText.get(R.string.ui_arhitektura_vps_ne_podderzhivaetsya_mrtt, machine))
     }
 
     private fun pick(files: Map<String, ByteArray>, fileName: String): ByteArray =
         files[fileName] ?: files.entries.firstOrNull { it.key.endsWith("/$fileName") || it.key == "./$fileName" }?.value
-            ?: throw IllegalStateException("В релизе MRTT нет файла $fileName")
+            ?: throw IllegalStateException(UiText.get(R.string.ui_v_relize_mrtt_net_fayla, fileName))
 
     private fun mrttEnv(h: ManagedHost, dir: String): String {
         val dns = listOf(DeployKinds.extraString(h, "dns1", "1.1.1.1"), DeployKinds.extraString(h, "dns2", "1.0.0.1"))
@@ -44,7 +46,7 @@ object DeployTurn {
     private suspend fun runMrtt(env: DeployEnv, h: ManagedHost, ssh: Session, uninstall: Boolean): DeployOutcome {
         val machine = env.exec(h, ssh, "uname -m", 30_000, root = false, quiet = true).second.trim()
         val archName = if (uninstall) "" else arch(machine)
-        env.step(5, "Загрузка файлов MRTT")
+        env.step(5, UiText.get(R.string.ui_zagruzka_faylov_mrtt))
         val tar = DeployArtifacts.gunzip(env.download(MRTT_URL, MRTT_SHA))
         val names = mutableSetOf("deploy.sh")
         if (!uninstall) {
@@ -53,12 +55,12 @@ object DeployTurn {
         }
         val files = DeployArtifacts.untar(tar, MRTT_PREFIX, names)
         val dir = env.exec(h, ssh, "mktemp -d /tmp/mrtt-deploy.XXXXXXXX", 30_000, root = false, quiet = true).second.trim()
-        if (!Regex("/tmp/mrtt-deploy\\.[A-Za-z0-9]{8}").matches(dir)) throw IllegalStateException("Не удалось создать временную папку на VPS")
+        if (!Regex("/tmp/mrtt-deploy\\.[A-Za-z0-9]{8}").matches(dir)) throw IllegalStateException(UiText.get(R.string.ui_ne_udalos_sozdat_vremennuyu_papku_na_vps))
         try {
             DeploySsh.upload(ssh, "$dir/deploy.sh", pick(files, "deploy.sh"))
             if (!uninstall) {
                 currentCoroutineContext().ensureActive()
-                env.step(15, "Передача файлов MRTT")
+                env.step(15, UiText.get(R.string.ui_peredacha_faylov_mrtt))
                 DeploySsh.upload(ssh, "$dir/mrtt-server", pick(files, "mrtt-server-linux-$archName"), 448)
                 DeploySsh.upload(ssh, "$dir/mrtt-admin.token", h.adminToken.toByteArray())
                 DeploySsh.upload(ssh, "$dir/mrtt-main.password", h.password.toByteArray())
@@ -68,23 +70,23 @@ object DeployTurn {
             val envLine = mrttEnv(h, dir)
             val script = DeployKinds.quote("$dir/deploy.sh")
             if (uninstall) {
-                env.step(30, "Удаление MRTT")
+                env.step(30, UiText.get(R.string.ui_udalenie_mrtt))
                 val result = env.exec(h, ssh, "$envLine bash $script uninstall", 15 * 60_000L)
                 if (result.first != 0) throw IllegalStateException(DeployProtocol.mrttFailure(result.second))
-                return DeployOutcome(h.copy(installed = false, profileLink = ""), true, "MRTT удалён", log = env.state.value.logs)
+                return DeployOutcome(h.copy(installed = false, profileLink = ""), true, UiText.get(R.string.ui_mrtt_udalen), log = env.state.value.logs)
             }
-            env.step(25, "Установка MRTT")
+            env.step(25, UiText.get(R.string.ui_ustanovka_mrtt))
             val result = env.exec(h, ssh, "$envLine bash $script install", 30 * 60_000L)
             if (!DeployProtocol.successful(DeployKinds.MRTT, result.first, result.second)) {
                 throw IllegalStateException(DeployProtocol.mrttFailure(result.second))
             }
             val pin = Regex("(?m)^MRTT_ADMIN_PIN\\|(sha256/[A-Za-z0-9+/=]{44})\\s*$").find(result.second)?.groupValues?.get(1).orEmpty()
-            if (pin.isBlank()) throw IllegalStateException("Не получен TLS-отпечаток API MRTT")
+            if (pin.isBlank()) throw IllegalStateException(UiText.get(R.string.ui_ne_poluchen_tls_otpechatok_api_mrtt))
             val dnsKey = Regex("(?m)^MRTT_DNS_KEY\\|([0-9a-f]{32})\\s*$").find(result.second)?.groupValues?.get(1).orEmpty()
             val withKey = DeployKinds.withExtra(h.copy(adminPin = pin), "mdttKey" to dnsKey)
             val link = DeployProtocol.mrttLink(withKey)
             val updated = withKey.copy(installed = true, profileLink = link, version = "2.6")
-            return DeployOutcome(updated, true, "MRTT установлен", config = link, log = env.state.value.logs)
+            return DeployOutcome(updated, true, UiText.get(R.string.ui_mrtt_ustanovlen), config = link, log = env.state.value.logs)
         } finally {
             runCatching { env.exec(h, ssh, "rm -rf ${DeployKinds.quote(dir)}", 30_000, root = false, quiet = true) }
         }
@@ -112,29 +114,29 @@ object DeployTurn {
 
     private fun freeturnData(output: String): JSONObject {
         val answer = output.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("{\"proto\"") }
-            ?: throw IllegalStateException("Установщик FreeTurn не вернул ответ")
+            ?: throw IllegalStateException(UiText.get(R.string.ui_ustanovschik_freeturn_ne_vernul_otvet))
         val json = JSONObject(answer)
         if (json.optString("result") != "ok") throw IllegalStateException(json.optString("msg").ifBlank { json.optString("code") })
         return json.optJSONObject("data") ?: JSONObject()
     }
 
     private suspend fun runFreeturn(env: DeployEnv, h: ManagedHost, ssh: Session, uninstall: Boolean): DeployOutcome {
-        env.step(10, "Загрузка установщика FreeTurn")
+        env.step(10, UiText.get(R.string.ui_zagruzka_ustanovschika_freeturn))
         val installer = env.download(FREETURN_URL, FREETURN_SHA)
         DeploySsh.upload(ssh, "/tmp/.freeturn-install.sh", installer)
         val target = DeployKinds.quote(FREETURN_SCRIPT)
         val prepare = "install -D -m 0700 /tmp/.freeturn-install.sh $target && rm -f /tmp/.freeturn-install.sh && bash $target"
         val arguments = freeturnArgs(h, uninstall).joinToString(" ") { DeployKinds.quote(it) }
-        env.step(25, if (uninstall) "Удаление FreeTurn" else "Установка FreeTurn")
+        env.step(25, if (uninstall) UiText.get(R.string.ui_udalenie_freeturn) else UiText.get(R.string.ui_ustanovka_freeturn))
         val result = env.exec(h, ssh, "$prepare $arguments", 30 * 60_000L, quiet = true)
         val data = freeturnData(result.second)
         if (uninstall) {
-            return DeployOutcome(h.copy(installed = false, profileLink = ""), true, "FreeTurn удалён", log = env.state.value.logs)
+            return DeployOutcome(h.copy(installed = false, profileLink = ""), true, UiText.get(R.string.ui_freeturn_udalen), log = env.state.value.logs)
         }
         val link = data.optJSONObject("owner")?.optString("link").orEmpty()
-        if (link.isBlank()) throw IllegalStateException("Установщик FreeTurn не вернул ссылку")
-        env.log("Сервер установлен. Добавьте ссылку на звонок VK в профиль")
+        if (link.isBlank()) throw IllegalStateException(UiText.get(R.string.ui_ustanovschik_freeturn_ne_vernul_ssylku))
+        env.log(UiText.get(R.string.ui_server_ustanovlen_dobavte_ssylku_na_zvonok_vk_v))
         val updated = h.copy(installed = true, profileLink = link)
-        return DeployOutcome(updated, true, "FreeTurn установлен", config = link, log = env.state.value.logs)
+        return DeployOutcome(updated, true, UiText.get(R.string.ui_freeturn_ustanovlen), config = link, log = env.state.value.logs)
     }
 }

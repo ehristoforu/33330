@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -65,7 +67,7 @@ object PsiphonService {
         val ladder = orderedLadder(app, PsiphonConfig.rungs(settings))
         activeLadder = ladder
         if (ladder.isEmpty()) {
-            val message = "Psiphon: выбранный режим недоступен через SOCKS5-прокси или WARP"
+            val message = UiText.get(R.string.ui_psiphon_rezhim_nedostupen_cherez_socks5_server_i)
             update { it.copy(starting = false, connected = false, error = message) }
             return Result.failure(IllegalStateException(message))
         }
@@ -75,21 +77,21 @@ object PsiphonService {
         rx.set(0L)
         this.onLost = onLost
         cancelled = false
-        var lastError = "Psiphon: не удалось подключиться"
+        var lastError = UiText.get(R.string.ui_psiphon_ne_udalos_podklyuchitsya)
         try {
             if (region != PsiphonCatalog.REGION_AUTO) {
                 val first = ladder.first()
-                log("регион $region · попытка ${PsiphonConfig.REGION_PHASE_TIMEOUT_SECONDS} с")
+                log(UiText.get(R.string.ui_region_popytka_s, region, PsiphonConfig.REGION_PHASE_TIMEOUT_SECONDS))
                 val pinned = attempt(app, settings, first, region, PsiphonConfig.REGION_PHASE_TIMEOUT_SECONDS, entries)
                 if (pinned.isSuccess) return Result.success(Unit)
-                log("регион $region не ответил · полная лестница")
+                log(UiText.get(R.string.ui_region_ne_otvetil_polnaya_lestnitsa, region))
             }
             for (rung in ladder) {
-                if (cancelled) return Result.failure(IllegalStateException("Psiphon: отменено"))
-                log("ступень ${rung.name} (${rung.label}) · ${rung.timeoutSeconds} с")
+                if (cancelled) return Result.failure(IllegalStateException(UiText.get(R.string.ui_psiphon_otmeneno)))
+                log(UiText.get(R.string.ui_stupen_s, rung.name, rung.label, rung.timeoutSeconds))
                 val result = attempt(app, settings, rung, null, rung.timeoutSeconds, entries)
                 if (result.isSuccess) return Result.success(Unit)
-                lastError = "Psiphon: ${result.exceptionOrNull()?.message ?: "ступень ${rung.name} не сработала"}"
+                lastError = "Psiphon: ${result.exceptionOrNull()?.message ?: UiText.get(R.string.ui_stupen_ne_srabotala, rung.name)}"
             }
         } catch (t: Throwable) {
             lastError = "Psiphon: ${errorDetail(t)}"
@@ -108,7 +110,7 @@ object PsiphonService {
     ): Result<Unit> {
         val gen = stopTunnelOnly(app)
         val localPort = reservePort()
-        if (localPort <= 0) return Result.failure(IllegalStateException("нет свободного локального порта"))
+        if (localPort <= 0) return Result.failure(IllegalStateException(UiText.get(R.string.ui_net_svobodnogo_lokalnogo_porta)))
         lock.withLock {
             configJson = PsiphonConfig.build(settings, localPort, psiphonDir(app).absolutePath, rung, regionPin).toString()
             socksPort = localPort
@@ -123,11 +125,11 @@ object PsiphonService {
         val created = try {
             PsiphonTunnel.newPsiphonTunnel(host).also { it.setVpnMode(false) }
         } catch (t: Throwable) {
-            CoreController.log("[psiphon] ошибка создания: ${errorDetail(t)}")
+            CoreController.log(UiText.get(R.string.ui_psiphon_oshibka_sozdaniya, errorDetail(t)))
             return Result.failure(IllegalStateException(errorDetail(t)))
         }
         lock.withLock {
-            if (gen != generation) return Result.failure(IllegalStateException("отменено"))
+            if (gen != generation) return Result.failure(IllegalStateException(UiText.get(R.string.ui_otmeneno_1df830)))
             tunnel = created
         }
         return try {
@@ -144,17 +146,17 @@ object PsiphonService {
                 val port = socksPort
                 if (port <= 0) {
                     stopTunnelOnly(app)
-                    return Result.failure(IllegalStateException("SOCKS-порт не получен"))
+                    return Result.failure(IllegalStateException(UiText.get(R.string.ui_socks_port_ne_poluchen)))
                 }
                 update {
                     it.copy(starting = false, connected = true, socksPort = port, rung = activeRung, error = "")
                 }
-                CoreController.log("[psiphon] подключён · ступень $activeRung · SOCKS 127.0.0.1:$port")
+                CoreController.log(UiText.get(R.string.ui_psiphon_podklyuchen_stupen_socks_127_0_0_1, activeRung, port))
                 Result.success(Unit)
             } else {
                 stopTunnelOnly(app)
-                if (cancelled) Result.failure(IllegalStateException("отменено"))
-                else Result.failure(IllegalStateException("ступень ${rung.name}: нет подключения"))
+                if (cancelled) Result.failure(IllegalStateException(UiText.get(R.string.ui_otmeneno_1df830)))
+                else Result.failure(IllegalStateException(UiText.get(R.string.ui_stupen_net_podklyucheniya, rung.name)))
             }
         } catch (t: Throwable) {
             stopTunnelOnly(app)
@@ -196,16 +198,16 @@ object PsiphonService {
         }
         rememberRung(app, chosen)
         if (chosen.name != active.name) {
-            log("ступень ${active.name} → засчитана ${chosen.name} ($protocol)")
+            log(UiText.get(R.string.ui_stupen_zaschitana, active.name, chosen.name, protocol))
         }
     }
 
     private fun logServerListState(app: Context) {
         val file = File(psiphonDir(app), "psiphon_remote_server_list")
         if (file.isFile && file.length() > 0L) {
-            log("список серверов: ${file.length()} байт")
+            log(UiText.get(R.string.ui_spisok_serverov_bayt, file.length()))
         } else {
-            log("список серверов: встроенный (внешний ещё не загружен)")
+            log(UiText.get(R.string.ui_spisok_serverov_vstroennyy_vneshniy_esche_ne_zag))
         }
     }
 
@@ -290,12 +292,12 @@ object PsiphonService {
         if (gen != generation) return
         socksPort = port
         update { it.copy(socksPort = port) }
-        CoreController.log("[psiphon] SOCKS-прокси на порту $port")
+        CoreController.log(UiText.get(R.string.ui_psiphon_socks_server_na_portu, port))
     }
 
     internal fun handleConnecting(gen: Int) {
         if (gen != generation) return
-        CoreController.log("[psiphon] подключение…")
+        CoreController.log(UiText.get(R.string.ui_psiphon_podklyuchenie))
     }
 
     internal fun handleConnected(gen: Int) {
@@ -316,8 +318,8 @@ object PsiphonService {
             signal.signalAll()
         }
         if (wasConnected && !cancelled) {
-            CoreController.log("[psiphon] туннель остановился")
-            update { it.copy(connected = false, error = "туннель остановился") }
+            CoreController.log(UiText.get(R.string.ui_psiphon_kanal_ostanovilsya))
+            update { it.copy(connected = false, error = UiText.get(R.string.ui_kanal_ostanovilsya)) }
             val callback = onLost
             if (callback != null) {
                 Thread({ callback() }, "framecraft-psiphon-lost").apply { isDaemon = true }.start()
@@ -327,7 +329,7 @@ object PsiphonService {
 
     internal fun handleRegion(gen: Int, region: String) {
         if (gen != generation || region.isBlank()) return
-        CoreController.log("[psiphon] регион выхода: $region (${PsiphonRegions.name(region)})")
+        CoreController.log(UiText.get(R.string.ui_psiphon_region_vyhoda, region, PsiphonRegions.name(region)))
         prefs?.edit()?.putString(KEY_EXIT_REGION, region.uppercase())?.apply()
         update { it.copy(exitRegion = region) }
     }
@@ -341,18 +343,18 @@ object PsiphonService {
 
     internal fun handleClientAddress(gen: Int, address: String) {
         if (gen != generation || address.isBlank()) return
-        CoreController.log("[psiphon] адрес выхода: $address")
+        CoreController.log(UiText.get(R.string.ui_psiphon_adres_vyhoda, address))
         prefs?.edit()?.putString(KEY_EXIT_IP, address)?.apply()
     }
 
     internal fun handleHomepage(gen: Int, homepage: String) {
         if (gen != generation || homepage.isBlank()) return
-        CoreController.log("[psiphon] домашняя страница: $homepage")
+        CoreController.log(UiText.get(R.string.ui_psiphon_domashnyaya_stranitsa, homepage))
     }
 
     internal fun handleClientRegion(gen: Int, region: String) {
         if (gen != generation || region.isBlank()) return
-        CoreController.log("[psiphon] клиентский регион: $region")
+        CoreController.log(UiText.get(R.string.ui_psiphon_klientskiy_region, region))
     }
 
     internal fun handleBytes(gen: Int, sent: Long, received: Long) {
@@ -375,7 +377,7 @@ object PsiphonService {
             if (protocol.isNotBlank()) {
                 activeProtocol = protocol
                 update { it.copy(protocol = protocol) }
-                CoreController.log("[psiphon] активный протокол: $protocol")
+                CoreController.log(UiText.get(R.string.ui_psiphon_aktivnyy_protokol, protocol))
             }
             return
         }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.data
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import org.json.JSONArray
 import org.json.JSONObject
@@ -77,14 +79,14 @@ object DnsSubscriptions {
 
     fun canonicalUrl(raw: String, allowHttp: Boolean): String {
         val value = raw.trim()
-        require(value.length in 1..4096) { "Некорректная длина адреса подписки" }
-        val uri = runCatching { URI(value) }.getOrElse { throw IllegalArgumentException("Некорректный адрес подписки") }
+        require(value.length in 1..4096) { UiText.get(R.string.ui_nekorrektnaya_dlina_adresa_podpiski) }
+        val uri = runCatching { URI(value) }.getOrElse { throw IllegalArgumentException(UiText.get(R.string.ui_nekorrektnyy_adres_podpiski)) }
         val scheme = uri.scheme?.lowercase()
-        require(scheme == "http" || scheme == "https") { "Адрес подписки должен начинаться с https:// или http://" }
-        require(scheme == "https" || allowHttp) { "HTTP не шифруется. Подтвердите разрешение на HTTP для этой подписки" }
-        require(!uri.host.isNullOrBlank() && uri.rawUserInfo == null && uri.rawFragment == null) { "Некорректный адрес подписки" }
+        require(scheme == "http" || scheme == "https") { UiText.get(R.string.ui_adres_podpiski_dolzhen_nachinatsya_s_https_ili_h) }
+        require(scheme == "https" || allowHttp) { UiText.get(R.string.ui_http_ne_shifruetsya_podtverdite_razreshenie_na_h) }
+        require(!uri.host.isNullOrBlank() && uri.rawUserInfo == null && uri.rawFragment == null) { UiText.get(R.string.ui_nekorrektnyy_adres_podpiski) }
         val port = uri.port
-        require(port == -1 || port in 1..65535) { "Некорректный порт подписки" }
+        require(port == -1 || port in 1..65535) { UiText.get(R.string.ui_nekorrektnyy_port_podpiski) }
         val host = uri.host.lowercase().let { if (it.contains(':') && !it.startsWith("[")) "[$it]" else it }
         val normalizedPort = if (port == -1 || (scheme == "https" && port == 443) || (scheme == "http" && port == 80)) "" else ":$port"
         val path = uri.rawPath.takeIf { !it.isNullOrEmpty() } ?: "/"
@@ -100,7 +102,7 @@ object DnsSubscriptions {
         val path = uri.rawPath.orEmpty()
         val tail = if (path.length > 8) path.take(4) + "…" + path.takeLast(3) else path
         "${uri.scheme}://$host$tail"
-    }.getOrDefault("подписка")
+    }.getOrDefault(UiText.get(R.string.ui_podpiska_e8b1d5))
 
     fun fetch(url: String, allowHttp: Boolean): DnsSubscriptionFetch {
         val canonical = canonicalUrl(url, allowHttp)
@@ -108,7 +110,7 @@ object DnsSubscriptions {
         val deadline = System.nanoTime() + 60_000_000_000L
         var redirects = 0
         while (true) {
-            require(System.nanoTime() < deadline) { "Загрузка подписки превысила лимит времени" }
+            require(System.nanoTime() < deadline) { UiText.get(R.string.ui_zagruzka_podpiski_prevysila_limit_vremeni) }
             val connection = target.toURL().openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
@@ -118,15 +120,15 @@ object DnsSubscriptions {
                 connection.setRequestProperty("Accept-Encoding", "identity")
                 connection.setRequestProperty("User-Agent", USER_AGENT)
                 val code = runCatching { connection.responseCode }.getOrElse { error ->
-                    throw IllegalStateException("Не удалось загрузить подписку. Проверьте соединение и HTTPS-сертификат: ${error.message ?: "сеть"}")
+                    throw IllegalStateException(UiText.get(R.string.ui_ne_udalos_zagruzit_podpisku_proverte_soedinenie, error.message ?: UiText.get(R.string.ui_set_1fd530)))
                 }
                 if (code in listOf(301, 302, 303, 307, 308)) {
-                    require(redirects < MAX_REDIRECTS) { "Слишком много перенаправлений подписки" }
-                    val location = connection.getHeaderField("Location") ?: error("Перенаправление без адреса")
+                    require(redirects < MAX_REDIRECTS) { UiText.get(R.string.ui_slishkom_mnogo_perenapravleniy_podpiski) }
+                    val location = connection.getHeaderField("Location") ?: error(UiText.get(R.string.ui_perenapravlenie_bez_adresa))
                     val nextRaw = target.resolve(location).toString()
                     val next = URI(canonicalUrl(nextRaw, allowHttp))
                     require(!(target.scheme.equals("https", true) && next.scheme.equals("http", true))) {
-                        "HTTPS-подписка не может перенаправлять на HTTP"
+                        UiText.get(R.string.ui_https_podpiska_ne_mozhet_perenapravlyat_na_http)
                     }
                     target = next
                     redirects++
@@ -134,31 +136,31 @@ object DnsSubscriptions {
                 }
                 require(code == 200) {
                     when (code) {
-                        401, 403 -> "Подписка не работает: аккаунт отключён, истёк или закончился трафик (HTTP $code)"
-                        404, 410 -> "Ссылка подписки отозвана или не существует (HTTP $code)"
-                        else -> "Сервер подписки вернул HTTP $code"
+                        401, 403 -> UiText.get(R.string.ui_podpiska_ne_rabotaet_akkaunt_otklyuchen_istek_il, code)
+                        404, 410 -> UiText.get(R.string.ui_ssylka_podpiski_otozvana_ili_ne_suschestvuet_htt, code)
+                        else -> UiText.get(R.string.ui_server_podpiski_vernul_http, code)
                     }
                 }
-                require(connection.contentLengthLong <= MAX_BYTES) { "Подписка больше 1 МиБ" }
+                require(connection.contentLengthLong <= MAX_BYTES) { UiText.get(R.string.ui_podpiska_bolshe_1_mib) }
                 val bytes = connection.inputStream.use { input ->
                     val out = java.io.ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
                     while (out.size() <= MAX_BYTES) {
-                        require(System.nanoTime() < deadline) { "Загрузка подписки превысила лимит времени" }
+                        require(System.nanoTime() < deadline) { UiText.get(R.string.ui_zagruzka_podpiski_prevysila_limit_vremeni) }
                         val count = input.read(buffer, 0, minOf(buffer.size, MAX_BYTES + 1 - out.size()))
                         if (count < 0) break
                         out.write(buffer, 0, count)
                     }
                     out.toByteArray()
                 }
-                require(bytes.size <= MAX_BYTES) { "Подписка больше 1 МиБ" }
+                require(bytes.size <= MAX_BYTES) { UiText.get(R.string.ui_podpiska_bolshe_1_mib) }
                 val headers = mapOf(
                     "subscription-userinfo" to connection.getHeaderField("Subscription-Userinfo").orEmpty(),
                     "profile-update-interval" to connection.getHeaderField("Profile-Update-Interval").orEmpty(),
                 )
                 return parseDocument(canonical, bytes.toString(Charsets.UTF_8), headers, allowHttp)
             } catch (error: java.io.IOException) {
-                throw IllegalStateException("Не удалось загрузить подписку. Проверьте соединение и HTTPS-сертификат")
+                throw IllegalStateException(UiText.get(R.string.ui_ne_udalos_zagruzit_podpisku_proverte_soedinenie_18e6fa))
             } finally {
                 connection.disconnect()
             }
@@ -167,24 +169,24 @@ object DnsSubscriptions {
 
     fun parseDocument(url: String, body: String, headers: Map<String, String>, allowHttp: Boolean, now: Long = System.currentTimeMillis()): DnsSubscriptionFetch {
         val canonical = canonicalUrl(url, allowHttp)
-        require(body.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "Подписка больше 1 МиБ" }
+        require(body.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { UiText.get(R.string.ui_podpiska_bolshe_1_mib) }
         val trimmed = body.trim().removePrefix("\uFEFF")
-        require(trimmed.isNotEmpty()) { "Подписка пуста" }
+        require(trimmed.isNotEmpty()) { UiText.get(R.string.ui_podpiska_pusta) }
         val rawLines = trimmed.lines().map { it.trim() }
         val title = rawLines.firstOrNull { it.startsWith("# ") }?.removePrefix("# ")?.trim().orEmpty()
         val content = rawLines.filter { it.isNotEmpty() && !it.startsWith("#") }.joinToString("\n")
-        require(content.isNotEmpty()) { "Подписка не содержит профилей" }
+        require(content.isNotEmpty()) { UiText.get(R.string.ui_podpiska_ne_soderzhit_profiley) }
         val text = if (looksLikeLinks(content)) content else decodeBase64(content)
         val links = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
-        require(links.size in 1..MAX_PROFILES) { "Подписка должна содержать от 1 до $MAX_PROFILES профилей" }
+        require(links.size in 1..MAX_PROFILES) { UiText.get(R.string.ui_podpiska_dolzhna_soderzhat_ot_1_do_profiley, MAX_PROFILES) }
         val ids = mutableSetOf<String>()
         val profiles = links.mapIndexed { index, link ->
             val profile = runCatching { LinkParser.parse(link) }.getOrElse { error ->
-                throw IllegalArgumentException("Строка ${index + 1}: ${error.message ?: "не удалось разобрать профиль"}")
+                throw IllegalArgumentException(UiText.get(R.string.ui_stroka, index + 1, error.message ?: UiText.get(R.string.ui_ne_udalos_razobrat_profil)))
             }
-            require(profile.protocol.lowercase() in dnsSchemes) { "Строка ${index + 1}: не DNS-профиль (${profile.protocol})" }
+            require(profile.protocol.lowercase() in dnsSchemes) { UiText.get(R.string.ui_stroka_ne_dns_profil, index + 1, profile.protocol) }
             val remote = remoteKey(link, profile, links.size)
-            require(ids.add(remote)) { "Подписка содержит повторяющиеся профили" }
+            require(ids.add(remote)) { UiText.get(R.string.ui_podpiska_soderzhit_povtoryayuschiesya_profili) }
             val id = "subdns-${hashHex(canonical).take(12)}-${hashHex(remote).take(12)}"
             profile.copy(id = id, name = profile.name.ifBlank { profile.server.host.ifBlank { "DNS ${index + 1}" } })
         }
@@ -194,7 +196,7 @@ object DnsSubscriptions {
         val source = DnsSubscription(
             id = subscriptionId(canonical),
             url = canonical,
-            name = title.take(64).ifBlank { "Подписка ${maskUrl(canonical)}" },
+            name = title.take(64).ifBlank { UiText.get(R.string.ui_podpiska_5a7c7f, maskUrl(canonical)) },
             allowHttp = allowHttp,
             autoUpdate = true,
             intervalHours = interval,
@@ -236,11 +238,11 @@ object DnsSubscriptions {
 
     private fun decodeBase64(value: String): String {
         val clean = value.filterNot(Char::isWhitespace).trimEnd('=')
-        require(clean.isNotEmpty()) { "Подписка не является списком профилей или base64" }
+        require(clean.isNotEmpty()) { UiText.get(R.string.ui_podpiska_ne_yavlyaetsya_spiskom_profiley_ili_bas) }
         val padded = clean + "=".repeat((4 - clean.length % 4) % 4)
         val bytes = runCatching { Base64.getDecoder().decode(padded) }
             .recoverCatching { Base64.getUrlDecoder().decode(padded) }
-            .getOrElse { throw IllegalArgumentException("Подписка не является списком профилей или корректным base64") }
+            .getOrElse { throw IllegalArgumentException(UiText.get(R.string.ui_podpiska_ne_yavlyaetsya_spiskom_profiley_ili_kor)) }
         return String(bytes, Charsets.UTF_8)
     }
 

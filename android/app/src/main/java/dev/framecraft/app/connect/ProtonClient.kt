@@ -1,4 +1,6 @@
 package dev.framecraft.app.connect
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
@@ -51,15 +53,15 @@ object ProtonClient {
 
     fun createSession(): Result<String> = runCatching {
         val root = post("/api/proton/session", JSONObject())
-        if (!root.has("session") || root.isNull("session")) error("ответ без сессии")
-        encodeSessionValue(root.opt("session") ?: error("ответ без сессии"))
+        if (!root.has("session") || root.isNull("session")) error(UiText.get(R.string.ui_otvet_bez_sessii))
+        encodeSessionValue(root.opt("session") ?: error(UiText.get(R.string.ui_otvet_bez_sessii)))
     }
 
     fun fetchServers(sessionJson: String): Result<ProtonServersResponse> = runCatching {
         val body = JSONObject().put("session", sessionValue(sessionJson))
         val root = post("/api/proton/servers", body)
         val servers = ProtonServer.parseList(root.optJSONArray("servers"))
-        if (servers.isEmpty()) error("список серверов пуст")
+        if (servers.isEmpty()) error(UiText.get(R.string.ui_spisok_serverov_pust))
         ProtonServersResponse(servers, updatedSession(root, sessionJson))
     }
 
@@ -70,7 +72,7 @@ object ProtonClient {
             .put("persistent", true)
         val root = post("/api/proton/certificate", body)
         val cert = root.optJSONObject("certificate")?.optString("value", "").orEmpty()
-        if (cert.isBlank()) error("ответ без сертификата")
+        if (cert.isBlank()) error(UiText.get(R.string.ui_otvet_bez_sertifikata))
         ProtonCertificateResponse(cert, updatedSession(root, sessionJson))
     }
 
@@ -85,25 +87,25 @@ object ProtonClient {
 
     internal fun parseSessionValue(sessionJson: String): Any {
         val trimmed = sessionJson.trim()
-        if (trimmed.isEmpty()) error("кэш сессии повреждён")
+        if (trimmed.isEmpty()) error(UiText.get(R.string.ui_kesh_sessii_povrezhden))
         val parsed = runCatching { JSONTokener(trimmed).nextValue() }.getOrNull()
         return when {
             parsed == null -> trimmed
-            parsed === JSONObject.NULL -> error("пустая сессия")
-            parsed is JSONObject -> parsed.takeIf { it.length() > 0 } ?: error("пустая сессия")
-            parsed is String -> parsed.takeIf { it.isNotBlank() } ?: error("пустая сессия")
+            parsed === JSONObject.NULL -> error(UiText.get(R.string.ui_pustaya_sessiya))
+            parsed is JSONObject -> parsed.takeIf { it.length() > 0 } ?: error(UiText.get(R.string.ui_pustaya_sessiya))
+            parsed is String -> parsed.takeIf { it.isNotBlank() } ?: error(UiText.get(R.string.ui_pustaya_sessiya))
             parsed is JSONArray || parsed is Number || parsed is Boolean -> parsed
             else -> trimmed
         }
     }
 
     internal fun encodeSessionValue(value: Any): String = when {
-        value === JSONObject.NULL -> error("пустая сессия")
-        value is String -> value.takeIf { it.isNotBlank() }?.let { JSONObject.quote(it) } ?: error("пустая сессия")
-        value is JSONObject -> value.takeIf { it.length() > 0 }?.toString() ?: error("пустая сессия")
+        value === JSONObject.NULL -> error(UiText.get(R.string.ui_pustaya_sessiya))
+        value is String -> value.takeIf { it.isNotBlank() }?.let { JSONObject.quote(it) } ?: error(UiText.get(R.string.ui_pustaya_sessiya))
+        value is JSONObject -> value.takeIf { it.length() > 0 }?.toString() ?: error(UiText.get(R.string.ui_pustaya_sessiya))
         value is JSONArray -> value.toString()
         value is Number || value is Boolean -> value.toString()
-        else -> error("неподдерживаемый формат сессии")
+        else -> error(UiText.get(R.string.ui_nepodderzhivaemyy_format_sessii))
     }
 
     private fun sessionValue(sessionJson: String): Any = parseSessionValue(sessionJson)
@@ -129,7 +131,7 @@ object ProtonClient {
                     Thread.sleep(RETRY_DELAY_MS * (attempt - 1))
                 } catch (interrupted: InterruptedException) {
                     Thread.currentThread().interrupt()
-                    throw IOException("запрос прерван", interrupted)
+                    throw IOException(UiText.get(R.string.ui_zapros_prervan), interrupted)
                 }
             }
             val response = try {
@@ -142,24 +144,24 @@ object ProtonClient {
             if (isRetryableHttp(response.first) && attempt < MAX_ATTEMPTS) continue
             return parseResponse(response.first, response.second)
         }
-        throw lastError ?: IOException("сеть недоступна")
+        throw lastError ?: IOException(UiText.get(R.string.ui_set_nedostupna))
     }
 
     private fun parseResponse(code: Int, content: String): JSONObject {
         val root = runCatching { JSONObject(content) }.getOrNull()
         if (code == 401 || code == 403) {
-            throw ProtonApiException(root?.optString("error").orEmpty().ifBlank { "требуется новая сессия" }, code, true)
+            throw ProtonApiException(root?.optString("error").orEmpty().ifBlank { UiText.get(R.string.ui_trebuetsya_novaya_sessiya) }, code, true)
         }
         if (code == 409) {
             throw ProtonApiException(root?.optString("error").orEmpty().ifBlank { "fingerprint conflict" }, 409, false)
         }
         if (root == null) {
             if (code !in 200..299) throw ProtonApiException("HTTP $code", code, false)
-            throw ProtonApiException("некорректный ответ сервера", code, false)
+            throw ProtonApiException(UiText.get(R.string.ui_nekorrektnyy_otvet_servera), code, false)
         }
         if (!root.optBoolean("ok", false)) {
             val rawMessage = root.optString("error", "").trim().take(ERRORS_KEEP)
-            val message = rawMessage.ifBlank { "сервер отклонил запрос" }
+            val message = rawMessage.ifBlank { UiText.get(R.string.ui_server_otklonil_zapros) }
             val lower = rawMessage.lowercase()
             val auth = lower.contains("token") || lower.contains("session") || code == 401 || code == 403
             throw ProtonApiException(message, root.optInt("code", 0), auth)
@@ -187,7 +189,7 @@ object ProtonClient {
                 runCatching { InetAddress.getByName(answer.address) }.getOrNull()
             }.filterNot(::spoofed)
             if (resolved.isNotEmpty()) return resolved
-            throw UnknownHostException("не удалось определить $hostname")
+            throw UnknownHostException(UiText.get(R.string.ui_ne_udalos_opredelit, hostname))
         }
 
         private fun spoofed(address: InetAddress): Boolean =

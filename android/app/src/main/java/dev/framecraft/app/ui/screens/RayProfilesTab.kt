@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,18 +57,18 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AppScreenHeader(
-            title = "Профили Ray",
-            subtitle = "${library.subscriptions.size} подписок · ${library.keys.size} ключей · ${nodes.size} узлов",
+            title = UiText.get(R.string.ui_profili_ray),
+            subtitle = UiText.get(R.string.ui_podpisok_klyuchey_uzlov, library.subscriptions.size, library.keys.size, nodes.size),
             showTitle = true,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             AppPrimaryButton(
-                text = "Подписка",
+                text = UiText.get(R.string.ui_podpiska),
                 onClick = { showSub = true },
                 modifier = Modifier.weight(1f),
             )
             AppSecondaryButton(
-                text = "Ключ",
+                text = UiText.get(R.string.ui_klyuch),
                 onClick = { showKey = true },
                 modifier = Modifier.weight(1f),
             )
@@ -78,12 +80,12 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
         }
 
         RayAccordionCard(
-            title = "Подписки",
-            summary = if (library.subscriptions.isEmpty()) "Нет подписок" else "${library.subscriptions.size} шт.",
+            title = UiText.get(R.string.ui_podpiski),
+            summary = if (library.subscriptions.isEmpty()) UiText.get(R.string.ui_net_podpisok) else UiText.get(R.string.ui_sht, library.subscriptions.size),
         ) {
             if (library.subscriptions.isEmpty()) {
                 Text(
-                    "Подписок пока нет",
+                    UiText.get(R.string.ui_podpisok_poka_net),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -101,12 +103,12 @@ fun RayProfilesTab(vm: AppViewModel, onAddImport: () -> Unit) {
         }
 
         RayAccordionCard(
-            title = "Ключи",
-            summary = if (library.keys.isEmpty()) "Нет ключей" else "${library.keys.size} шт.",
+            title = UiText.get(R.string.ui_klyuchi),
+            summary = if (library.keys.isEmpty()) UiText.get(R.string.ui_net_klyuchey) else UiText.get(R.string.ui_sht, library.keys.size),
         ) {
             if (library.keys.isEmpty()) {
                 Text(
-                    "Ключей пока нет",
+                    UiText.get(R.string.ui_klyuchey_poka_net),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -166,7 +168,7 @@ private fun RayKeyRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                "Узлов: ${key.nodeCount}",
+                UiText.get(R.string.ui_uzlov_671ea6, key.nodeCount),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -177,13 +179,13 @@ private fun RayKeyRow(
     if (confirmRemove) {
         AlertDialog(
             onDismissRequest = { confirmRemove = false },
-            title = { Text("Удалить ключ?") },
+            title = { Text(UiText.get(R.string.ui_udalit_klyuch)) },
             text = { Text(key.name, style = MaterialTheme.typography.bodySmall) },
             confirmButton = {
-                TextButton(onClick = { confirmRemove = false; onRemove() }) { Text("Удалить") }
+                TextButton(onClick = { confirmRemove = false; onRemove() }) { Text(UiText.get(R.string.ui_udalit)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmRemove = false }) { Text("Отмена") }
+                TextButton(onClick = { confirmRemove = false }) { Text(UiText.get(R.string.ui_otmena)) }
             },
         )
     }

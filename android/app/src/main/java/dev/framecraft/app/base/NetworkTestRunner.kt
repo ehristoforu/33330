@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.connect.BaseModeCatalog
@@ -56,12 +58,12 @@ object NetworkTestRunner {
     }
 
     fun recommendMode(baseOk: Boolean, awgOk: Boolean, masqueOk: Boolean, controlOk: Boolean): Pair<String, String> = when {
-        baseOk && awgOk -> BaseModeCatalog.HYBRID to "Базовый канал и WARP работают одновременно"
-        baseOk -> BaseModeCatalog.BASE to "Базовый канал работает"
-        awgOk -> BaseModeCatalog.AUTOWARP to "WARP работает, базовый режим не сработал"
-        masqueOk -> BaseModeCatalog.MASQUE to "MASQUE работает, остальные каналы не отвечают"
-        controlOk -> BaseModeCatalog.PSIPHON to "Прямые ресурсы доступны, нужен туннель"
-        else -> BaseModeCatalog.PSIPHON to "Прямые каналы недоступны, выбран Psiphon"
+        baseOk && awgOk -> BaseModeCatalog.HYBRID to UiText.get(R.string.ui_bazovyy_kanal_i_warp_rabotayut_odnovremenno)
+        baseOk -> BaseModeCatalog.BASE to UiText.get(R.string.ui_bazovyy_kanal_rabotaet)
+        awgOk -> BaseModeCatalog.AUTOWARP to UiText.get(R.string.ui_warp_rabotaet_bazovyy_rezhim_ne_srabotal)
+        masqueOk -> BaseModeCatalog.MASQUE to UiText.get(R.string.ui_masque_rabotaet_ostalnye_kanaly_ne_otvechayut)
+        controlOk -> BaseModeCatalog.PSIPHON to UiText.get(R.string.ui_pryamye_resursy_dostupny_nuzhen_kanal)
+        else -> BaseModeCatalog.PSIPHON to UiText.get(R.string.ui_pryamye_kanaly_nedostupny_vybran_psiphon)
     }
 
     fun isValidDnsReply(reply: ByteArray, length: Int): Boolean {
@@ -113,9 +115,9 @@ object NetworkTestRunner {
         val ms = System.currentTimeMillis() - t0
         if (startedHere) BaseEngine.stop()
         return when {
-            !started -> NetworkChannelResult("base", "Base · YouTube", false, 0L, "не запустился")
-            result == null -> NetworkChannelResult("base", "Base · YouTube", false, ms, "нет ответа")
-            result.ok -> NetworkChannelResult("base", "Base · YouTube", true, ms, "${result.bytes} Б")
+            !started -> NetworkChannelResult("base", "Base · YouTube", false, 0L, UiText.get(R.string.ui_ne_zapustilsya))
+            result == null -> NetworkChannelResult("base", "Base · YouTube", false, ms, UiText.get(R.string.ui_net_otveta))
+            result.ok -> NetworkChannelResult("base", "Base · YouTube", true, ms, UiText.get(R.string.ui_b, result.bytes))
             else -> NetworkChannelResult("base", "Base · YouTube", false, ms, BaseDiagnostics.errorLabel(result.errorKind))
         }
     }
@@ -134,11 +136,11 @@ object NetworkTestRunner {
                     true
                 }.getOrDefault(false)
                 if (ok) {
-                    return NetworkChannelResult("control", "Прямой канал · $host", true, System.currentTimeMillis() - t0, "TCP 443")
+                    return NetworkChannelResult("control", UiText.get(R.string.ui_pryamoy_kanal, host), true, System.currentTimeMillis() - t0, "TCP 443")
                 }
             }
         }
-        return NetworkChannelResult("control", "Прямой канал", false, 0L, "не работает")
+        return NetworkChannelResult("control", UiText.get(R.string.ui_pryamoy_kanal_787dd5), false, 0L, UiText.get(R.string.ui_ne_rabotaet))
     }
 
     private fun probeDns(): NetworkChannelResult {
@@ -157,10 +159,10 @@ object NetworkTestRunner {
                 }
             }.getOrDefault(false)
             if (ok) {
-                return NetworkChannelResult("dns", "DNS · $server", true, System.currentTimeMillis() - t0, "ответ получен")
+                return NetworkChannelResult("dns", "DNS · $server", true, System.currentTimeMillis() - t0, UiText.get(R.string.ui_otvet_poluchen))
             }
         }
-        return NetworkChannelResult("dns", "DNS", false, 0L, "нет ответа")
+        return NetworkChannelResult("dns", "DNS", false, 0L, UiText.get(R.string.ui_net_otveta))
     }
 
     private suspend fun probeAwg(context: Context): NetworkChannelResult {
@@ -214,13 +216,13 @@ object NetworkTestRunner {
                     lastErr = res.exceptionOrNull()
                 }
                 jobs.forEach { it.cancel() }
-                winner ?: throw (lastErr ?: IllegalStateException("AWG не ответил"))
+                winner ?: throw (lastErr ?: IllegalStateException(UiText.get(R.string.ui_awg_ne_otvetil)))
             }
         }
         val elapsed = System.currentTimeMillis() - t0
         return result.fold(
-            onSuccess = { (rtt, ep) -> NetworkChannelResult("awg", "Авто WARP · handshake", true, rtt, ep) },
-            onFailure = { err -> NetworkChannelResult("awg", "Авто WARP · handshake", false, elapsed, err.message ?: "нет ответа") },
+            onSuccess = { (rtt, ep) -> NetworkChannelResult("awg", UiText.get(R.string.ui_avto_warp_handshake), true, rtt, ep) },
+            onFailure = { err -> NetworkChannelResult("awg", UiText.get(R.string.ui_avto_warp_handshake), false, elapsed, err.message ?: UiText.get(R.string.ui_net_otveta)) },
         )
     }
 
@@ -280,6 +282,6 @@ object NetworkTestRunner {
                 return NetworkChannelResult("masque", "MASQUE · TLS $port", true, System.currentTimeMillis() - t0, host)
             }
         }
-        return NetworkChannelResult("masque", "MASQUE · TLS", false, 0L, "нет ответа")
+        return NetworkChannelResult("masque", "MASQUE · TLS", false, 0L, UiText.get(R.string.ui_net_otveta))
     }
 }

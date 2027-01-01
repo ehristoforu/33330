@@ -1,4 +1,6 @@
 package dev.framecraft.app.network
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -59,8 +61,8 @@ object FrameCraftNetworkHelper {
     }
 
     fun createVkCallLink(vkToken: String): Result<String> = runCatching {
-        require(vkToken.isNotBlank()) { "Сначала войдите в аккаунт VK" }
-        var lastErr = "Не удалось создать звонок"
+        require(vkToken.isNotBlank()) { UiText.get(R.string.ui_snachala_voydite_v_akkaunt_vk) }
+        var lastErr = UiText.get(R.string.ui_ne_udalos_sozdat_zvonok)
         for (attempt in 0 until 3) {
             if (attempt > 0) Thread.sleep(attempt * 2000L)
             val url = "https://api.vk.ru/method/calls.start?access_token=" +
@@ -86,11 +88,11 @@ object FrameCraftNetworkHelper {
             return@runCatching pingDns(profile)
         }
         val host = profile.server.host.trim()
-        require(host.isNotBlank()) { "Сервер не задан" }
+        require(host.isNotBlank()) { UiText.get(R.string.ui_server_ne_zadan_aa3150) }
         val start = System.currentTimeMillis()
         when (profile.carrier) {
             "s3" -> {
-                val ep = profile.s3.endpoint.trim().ifBlank { error("S3 endpoint не задан") }
+                val ep = profile.s3.endpoint.trim().ifBlank { error(UiText.get(R.string.ui_s3_endpoint_ne_zadan)) }
                 val u = java.net.URI(ep)
                 Socket().use { s ->
                     s.connect(InetSocketAddress(u.host, if (u.port > 0) u.port else 443), 5000)
@@ -134,7 +136,7 @@ object FrameCraftNetworkHelper {
             for (ch in name) this[offset++] = ch.code.toByte()
             this[offset] = 0; this[offset + 1] = 0; this[offset + 2] = 1; this[offset + 3] = 0; this[offset + 4] = 1
         }
-        var lastError = "нет ответа DNS"
+        var lastError = UiText.get(R.string.ui_net_otveta_dns)
         for (raw in resolvers.take(4)) {
             val cleaned = raw.removePrefix("udp://").trim()
             if (cleaned.startsWith("https://") || cleaned.startsWith("http://")) {
@@ -149,7 +151,7 @@ object FrameCraftNetworkHelper {
                     true
                 }.getOrDefault(false)
                 if (ok) return (System.currentTimeMillis() - started).coerceAtLeast(1L)
-                lastError = "резолвер недоступен"
+                lastError = UiText.get(R.string.ui_rezolver_nedostupen)
                 continue
             }
             if (cleaned.contains("://")) continue
@@ -186,7 +188,7 @@ object FrameCraftNetworkHelper {
                 }
             }.getOrDefault(false)
             if (ok) return (System.currentTimeMillis() - start).coerceAtLeast(1L)
-            lastError = "резолвер $host не ответил"
+            lastError = UiText.get(R.string.ui_rezolver_ne_otvetil, host)
         }
         val host = profile.server.host.trim()
         if (host.isNotBlank()) {
@@ -219,8 +221,8 @@ private const val OK_DEFAULT_BASE = "https://calls.okcdn.ru/"
 
 fun fetchVkTurnCreds(ctx: Context, vkToken: String, hash: String): Result<VkTurnCreds> = runCatching {
     val clean = hash.substringAfter("/call/join/").substringBefore("?").substringBefore("#").trim().trim('/')
-    require(clean.isNotBlank()) { "пустой хэш звонка" }
-    require(vkToken.isNotBlank()) { "нет токена VK" }
+    require(clean.isNotBlank()) { UiText.get(R.string.ui_pustoy_hesh_zvonka) }
+    require(vkToken.isNotBlank()) { UiText.get(R.string.ui_net_tokena_vk) }
     val ua = android.webkit.WebSettings.getDefaultUserAgent(ctx)
     val deviceId = stableDeviceId(ctx, clean)
 
@@ -229,8 +231,8 @@ fun fetchVkTurnCreds(ctx: Context, vkToken: String, hash: String): Result<VkTurn
         mapOf("access_token" to vkToken, "env" to "production"), ua,
     )
     vkApiErr(callResp)?.let { error("getCallToken: $it") }
-    val callObj = callResp.optJSONObject("response") ?: error("getCallToken: нет response")
-    val callToken = callObj.optString("token").takeIf { it.isNotBlank() } ?: error("getCallToken: нет token")
+    val callObj = callResp.optJSONObject("response") ?: error(UiText.get(R.string.ui_getcalltoken_net_response))
+    val callToken = callObj.optString("token").takeIf { it.isNotBlank() } ?: error(UiText.get(R.string.ui_getcalltoken_net_token))
     val endpoint = okEndpoint(callObj.optString("api_base_url"))
 
     val sessionData = JSONObject().apply {
@@ -250,7 +252,7 @@ fun fetchVkTurnCreds(ctx: Context, vkToken: String, hash: String): Result<VkTurn
     )
     vkApiErr(login)?.let { error("anonymLogin: $it") }
     val sessionKey = login.optString("session_key").takeIf { it.isNotBlank() }
-        ?: error("anonymLogin: нет session_key")
+        ?: error(UiText.get(R.string.ui_anonymlogin_net_session_key))
 
     val joined = postVkForm(
         endpoint,
@@ -262,14 +264,14 @@ fun fetchVkTurnCreds(ctx: Context, vkToken: String, hash: String): Result<VkTurn
         ), ua,
     )
     vkApiErr(joined)?.let { error("join: $it") }
-    val ts = joined.optJSONObject("turn_server") ?: error("join: нет turn_server")
+    val ts = joined.optJSONObject("turn_server") ?: error(UiText.get(R.string.ui_join_net_turn_server))
     val user = ts.optString("username")
     val pass = ts.optString("credential").ifBlank { ts.optString("password") }
     val urls = buildList {
         ts.optJSONArray("urls")?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let(::add) }
         ts.optString("url").takeIf { it.isNotBlank() }?.let(::add)
     }
-    require(user.isNotBlank() && pass.isNotBlank() && urls.isNotEmpty()) { "join: неполный turn_server" }
+    require(user.isNotBlank() && pass.isNotBlank() && urls.isNotEmpty()) { UiText.get(R.string.ui_join_nepolnyy_turn_server) }
     VkTurnCreds(user, pass, urls)
 }
 
@@ -296,7 +298,7 @@ private fun postVkForm(url: String, form: Map<String, String>, ua: String): JSON
         .header("Referer", "https://vk.ru/")
         .post(body).build()
     val text = http.newCall(req).execute().use { it.body?.string().orEmpty() }
-    return runCatching { JSONObject(text) }.getOrElse { error("не JSON (${text.length} симв.)") }
+    return runCatching { JSONObject(text) }.getOrElse { error(UiText.get(R.string.ui_ne_json_simv, text.length)) }
 }
 
 private fun vkApiErr(json: JSONObject): String? {

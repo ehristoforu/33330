@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.app.Activity
 import android.content.Intent
@@ -92,7 +94,7 @@ fun TorTab(
 
     fun fetchAuto() {
         busy = true
-        status = "Ищу мосты…"
+        status = UiText.get(R.string.ui_ischu_mosty)
         haptics.tick()
         scope.launch {
             val res = withContext(Dispatchers.IO) {
@@ -100,10 +102,10 @@ fun TorTab(
             }
             res.onSuccess {
                 saveAuto(it)
-                status = "Авто: ${it.bridges.size} мостов (${TorBridges.sourceLabel(it.source)})"
+                status = UiText.get(R.string.ui_avto_mostov, it.bridges.size, TorBridges.sourceLabel(it.source))
                 haptics.confirm()
             }.onFailure {
-                status = "Авто не вышло: ${it.message}"
+                status = UiText.get(R.string.ui_avto_ne_vyshlo, it.message)
                 haptics.reject()
             }
             busy = false
@@ -118,11 +120,11 @@ fun TorTab(
         }
         val lines = TorBridges.bridgeLines(text)
         if (lines.isEmpty()) {
-            status = "На странице не нашлось известных мостов"
+            status = UiText.get(R.string.ui_na_stranitse_ne_nashlos_izvestnyh_mostov)
             return@rememberLauncherForActivityResult
         }
         saveAuto(TorBridges.AutoFetch(lines, "webview"))
-        status = "Через браузер: сохранено ${lines.size} мостов"
+        status = UiText.get(R.string.ui_cherez_brauzer_sohraneno_mostov, lines.size)
         haptics.confirm()
     }
 
@@ -135,12 +137,12 @@ fun TorTab(
     val autoAge = if (auto.fetchedAtMs > 0) {
         val sec = (System.currentTimeMillis() - auto.fetchedAtMs) / 1000
         when {
-            sec < 3600 -> "${sec / 60} мин назад"
-            sec < 86_400 -> "${sec / 3600} ч назад"
-            else -> "${sec / 86_400} дн назад"
+            sec < 3600 -> UiText.get(R.string.ui_min_nazad, sec / 60)
+            sec < 86_400 -> UiText.get(R.string.ui_ch_nazad, sec / 3600)
+            else -> UiText.get(R.string.ui_dn_nazad, sec / 86_400)
         }
     } else {
-        "ещё не получали"
+        UiText.get(R.string.ui_esche_ne_poluchali)
     }
     val bridgeProfiles = cfg.profiles.filter { it.compatibleWithMode("tor") && it.torBridgeGroup.isNotBlank() }
     val bridgeGroups = bridgeProfiles.groupBy { it.torBridgeGroup }.toSortedMap()
@@ -150,9 +152,9 @@ fun TorTab(
     val running = core.running || core.connected
     val cooldown = rememberConnectCooldown()
     val transportSummary = when (transport) {
-        TorTransport.AUTO -> if (auto.bridges.isEmpty()) "Авто · подбирает сам" else "Авто · ${auto.bridges.size} мостов"
-        TorTransport.CUSTOM -> "Свои мосты · ${activeGroup.ifBlank { "группа не выбрана" }}"
-        else -> "Транспорт ${TorTransport.label(transport)}"
+        TorTransport.AUTO -> if (auto.bridges.isEmpty()) UiText.get(R.string.ui_avto_podbiraet_sam) else UiText.get(R.string.ui_avto_mostov_b6ad06, auto.bridges.size)
+        TorTransport.CUSTOM -> UiText.get(R.string.ui_svoi_mosty, activeGroup.ifBlank { UiText.get(R.string.ui_gruppa_ne_vybrana) })
+        else -> UiText.get(R.string.ui_transport_d0ba8a, TorTransport.label(transport))
     }
 
     Column(
@@ -165,24 +167,24 @@ fun TorTab(
         AppScreenHeader(
             showTitle = false,
             title = "Tor",
-            subtitle = "Транспорт ${TorTransport.label(transport)} · ${exitCountryLabel(s.torExit)}",
+            subtitle = UiText.get(R.string.ui_transport_ef1dd3, TorTransport.label(transport), exitCountryLabel(s.torExit)),
         )
 
         ConnectionHeroCard(
             title = "Tor",
-            subtitle = "$transportSummary · выход ${exitCountryLabel(s.torExit)}",
+            subtitle = UiText.get(R.string.ui_vyhod_1fadb0, transportSummary, exitCountryLabel(s.torExit)),
             statusLabel = stateLabel,
             statusTone = stateTone,
-            secondaryLabel = "Выход: ${exitCountryLabel(s.torExit)}",
+            secondaryLabel = UiText.get(R.string.ui_vyhod_14207b, exitCountryLabel(s.torExit)),
             onSecondary = {
                 haptics.tick()
                 showExitPicker = true
             },
             primaryLabel = when {
-                core.connected -> "Отключить"
-                core.running -> "Отменить"
-                cooldown > 0 -> "Подождите $cooldown с"
-                else -> "Запустить"
+                core.connected -> UiText.get(R.string.ui_otklyuchit)
+                core.running -> UiText.get(R.string.ui_otmenit)
+                cooldown > 0 -> UiText.get(R.string.ui_podozhdite_s, cooldown)
+                else -> UiText.get(R.string.ui_zapustit)
             },
             primaryEnabled = running || cooldown == 0,
             primaryIcon = if (running) Icons.Filled.Stop else Icons.Filled.PowerSettingsNew,
@@ -197,7 +199,7 @@ fun TorTab(
         ProbeCard(vm = vm)
 
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Транспорт", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Text(UiText.get(R.string.ui_transport), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(TorTransport.AUTO, TorTransport.CUSTOM).forEach { t ->
                     ProtocolChip(
@@ -228,7 +230,7 @@ fun TorTab(
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Авто-мосты",
+                        UiText.get(R.string.ui_avto_mosty),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
@@ -241,23 +243,23 @@ fun TorTab(
                 }
                 Text(
                     if (auto.bridges.isEmpty()) {
-                        "Мосты ещё не получены · загрузятся автоматически"
+                        UiText.get(R.string.ui_mosty_esche_ne_polucheny_zagruzyatsya_avtomatich)
                     } else {
-                        "${auto.bridges.size} мостов · ${TorBridges.sourceLabel(auto.source)} · $autoAge"
+                        UiText.get(R.string.ui_mostov, auto.bridges.size, TorBridges.sourceLabel(auto.source), autoAge)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     AppPrimaryButton(
-                        text = if (auto.bridges.isEmpty()) "Получить" else "Обновить",
+                        text = if (auto.bridges.isEmpty()) UiText.get(R.string.ui_poluchit) else UiText.get(R.string.ui_obnovit),
                         onClick = { fetchAuto() },
                         enabled = !busy,
                         icon = Icons.Filled.Refresh,
                         modifier = Modifier.weight(1f),
                     )
                     AppSecondaryButton(
-                        text = "Браузер",
+                        text = UiText.get(R.string.ui_brauzer),
                         onClick = {
                             haptics.tick()
                             val intent = Intent(ctx, AuthActivity::class.java).putExtra("mode", "bridges")
@@ -272,7 +274,7 @@ fun TorTab(
                     Text(status, style = MaterialTheme.typography.labelSmall, color = colors.primary)
                 }
                 Text(
-                    "Свои репозитории",
+                    UiText.get(R.string.ui_svoi_repozitorii),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -293,7 +295,7 @@ fun TorTab(
                             haptics.tick()
                             vm.updateSettings { st -> st.copy(torAutoRepos = st.torAutoRepos.filterNot { it == repo }) }
                         }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Удалить репозиторий", tint = colors.onSurfaceVariant)
+                            Icon(Icons.Filled.Delete, contentDescription = UiText.get(R.string.ui_udalit_repozitoriy), tint = colors.onSurfaceVariant)
                         }
                     }
                 }
@@ -305,7 +307,7 @@ fun TorTab(
                     OutlinedTextField(
                         value = repoInput,
                         onValueChange = { repoInput = it.trim() },
-                        label = { Text("Ссылка на репозиторий мостов") },
+                        label = { Text(UiText.get(R.string.ui_ssylka_na_repozitoriy_mostov)) },
                         placeholder = { Text("https://…") },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
@@ -321,12 +323,12 @@ fun TorTab(
                                 repoInput = ""
                             } else {
                                 haptics.reject()
-                                status = "Нужна ссылка http:// или https://"
+                                status = UiText.get(R.string.ui_nuzhna_ssylka_http_ili_https)
                             }
                         },
                         enabled = repoInput.isNotBlank(),
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = "Добавить репозиторий", tint = colors.primary)
+                        Icon(Icons.Filled.Add, contentDescription = UiText.get(R.string.ui_dobavit_repozitoriy), tint = colors.primary)
                     }
                 }
             }
@@ -334,9 +336,9 @@ fun TorTab(
 
         if (transport == TorTransport.CUSTOM) {
             AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Свои мосты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                Text(UiText.get(R.string.ui_svoi_mosty_a3008c), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    if (activeGroup.isNotBlank()) "Группа: $activeGroup" else "Группа не выбрана",
+                    if (activeGroup.isNotBlank()) UiText.get(R.string.ui_gruppa, activeGroup) else UiText.get(R.string.ui_gruppa_ne_vybrana_43c3ae),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -352,7 +354,7 @@ fun TorTab(
                     }
                 }
                 AppSecondaryButton(
-                    text = "Группы мостов",
+                    text = UiText.get(R.string.ui_gruppy_mostov),
                     onClick = onOpenGroups,
                     icon = Icons.Filled.FolderOpen,
                     modifier = Modifier.fillMaxWidth(),
@@ -363,9 +365,9 @@ fun TorTab(
         AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Параметры Tor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Text(UiText.get(R.string.ui_parametry_tor), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     Text(
-                        if (s.torMasking) "Padding, IAT-мусор и строгие порты" else "Выключена",
+                        if (s.torMasking) UiText.get(R.string.ui_padding_iat_musor_i_strogie_porty) else UiText.get(R.string.ui_vyklyuchena),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -380,26 +382,26 @@ fun TorTab(
             }
             if (s.torMasking) {
                 TorSwitchRow(
-                    title = "Добавочный трафик",
-                    subtitle = "Выравнивает размеры пакетов",
+                    title = UiText.get(R.string.ui_dobavochnyy_trafik),
+                    subtitle = UiText.get(R.string.ui_vyravnivaet_razmery_paketov),
                     checked = s.torPadding,
                     onChange = { v -> vm.updateSettings { it.copy(torPadding = v) } },
                 )
                 TorSwitchRow(
-                    title = "Экономить трафик",
-                    subtitle = "Меньше служебных пакетов",
+                    title = UiText.get(R.string.ui_ekonomit_trafik),
+                    subtitle = UiText.get(R.string.ui_menshe_sluzhebnyh_paketov),
                     checked = s.torReducedPadding,
                     onChange = { v -> vm.updateSettings { it.copy(torReducedPadding = v) } },
                 )
                 TorSwitchRow(
-                    title = "Только порты 80/443",
-                    subtitle = "Разрешить только 80 и 443",
+                    title = UiText.get(R.string.ui_tolko_porty_80_443),
+                    subtitle = UiText.get(R.string.ui_razreshit_tolko_80_i_443),
                     checked = s.torFirewallPorts,
                     onChange = { v -> vm.updateSettings { it.copy(torFirewallPorts = v) } },
                 )
                 TorSwitchRow(
-                    title = "Случайные задержки",
-                    subtitle = "Меняет интервалы обмена obfs4",
+                    title = UiText.get(R.string.ui_sluchaynye_zaderzhki),
+                    subtitle = UiText.get(R.string.ui_menyaet_intervaly_obmena_obfs4),
                     checked = s.torIatJunk,
                     onChange = { v -> vm.updateSettings { it.copy(torIatJunk = v) } },
                 )

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.os.Handler
 import android.os.Looper
@@ -119,7 +121,7 @@ internal fun RayNodesCard(
     fun share(node: XrayNode) {
         val link = RayShareLink.link(node)
         if (link.isNullOrBlank()) {
-            Toast.makeText(context, "Для этого узла ссылка недоступна", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, UiText.get(R.string.ui_dlya_etogo_uzla_ssylka_nedostupna), Toast.LENGTH_SHORT).show()
             return
         }
         qrTitle = RayPing.nodeName(node)
@@ -127,8 +129,8 @@ internal fun RayNodesCard(
     }
 
     RayAccordionCard(
-        title = "Узлы",
-        summary = if (nodes.isEmpty()) "Нет узлов" else "${nodes.size} шт.",
+        title = UiText.get(R.string.ui_uzly_ed98ce),
+        summary = if (nodes.isEmpty()) UiText.get(R.string.ui_net_uzlov) else UiText.get(R.string.ui_sht, nodes.size),
         initiallyExpanded = true,
     ) {
         Row(
@@ -138,11 +140,11 @@ internal fun RayNodesCard(
         ) {
             Text(
                 when {
-                    infoBusy -> "Проверка $infoNode…"
-                    testMode == "tcp" -> "TCP-проверка…"
-                    testMode == "real" -> "Тест через узел…"
-                    manualBalancer -> "Выберите узел"
-                    else -> "Проверка узлов"
+                    infoBusy -> UiText.get(R.string.ui_proverka_e0c5b9, infoNode)
+                    testMode == "tcp" -> UiText.get(R.string.ui_tcp_proverka)
+                    testMode == "real" -> UiText.get(R.string.ui_proverka_cherez_uzel)
+                    manualBalancer -> UiText.get(R.string.ui_vyberite_uzel)
+                    else -> UiText.get(R.string.ui_proverka_uzlov)
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -156,7 +158,7 @@ internal fun RayNodesCard(
                 height = 36.dp,
             )
             AppSecondaryButton(
-                text = if (testMode == "real") "Тест…" else "Тест",
+                text = if (testMode == "real") UiText.get(R.string.ui_proverka) else UiText.get(R.string.ui_proverit),
                 onClick = { runTest("real") },
                 enabled = filtered.isNotEmpty() && testMode.isEmpty() && !infoBusy,
                 height = 36.dp,
@@ -165,13 +167,13 @@ internal fun RayNodesCard(
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            label = { Text("Поиск по имени, протоколу, адресу") },
+            label = { Text(UiText.get(R.string.ui_poisk_po_imeni_protokolu_adresu)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         if (displayed.isEmpty()) {
             Text(
-                if (query.isBlank()) "Узлов пока нет: обновите подписки." else "Ничего не найдено.",
+                if (query.isBlank()) UiText.get(R.string.ui_uzlov_poka_net_obnovite_podpiski) else UiText.get(R.string.ui_nichego_ne_naydeno_1f595d),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -192,7 +194,7 @@ internal fun RayNodesCard(
         }
         if (nodes.size > displayed.size) {
             Text(
-                "Показано ${displayed.size} из ${nodes.size}",
+                UiText.get(R.string.ui_pokazano_iz, displayed.size, nodes.size),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -233,9 +235,9 @@ internal fun RayNodesCard(
 
     qrPayload?.let { payload ->
         QrCodeDialog(
-            title = qrTitle.ifBlank { "Узел Ray" },
+            title = qrTitle.ifBlank { UiText.get(R.string.ui_uzel_ray) },
             payload = payload,
-            onCopy = { copyText(context, payload, "Ссылка скопирована") },
+            onCopy = { copyText(context, payload, UiText.get(R.string.ui_ssylka_skopirovana)) },
             onDismiss = { qrPayload = null },
         )
     }

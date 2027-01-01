@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.ui.components.tactileClick
 
@@ -70,13 +72,13 @@ fun StrategyPickerDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Стратегии (${filtered.size})") },
+        title = { Text(UiText.get(R.string.ui_strategii, filtered.size)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Поиск") },
+                    placeholder = { Text(UiText.get(R.string.ui_poisk)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -132,6 +134,6 @@ fun StrategyPickerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(UiText.get(R.string.ui_zakryt)) } },
     )
 }

@@ -1,4 +1,6 @@
 package dev.framecraft.app.base
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import java.util.concurrent.Callable
@@ -45,7 +47,7 @@ object BaseTestProfiles {
 
     val QUICK = BaseTestProfile(
         ID_QUICK,
-        "Быстро (2)",
+        UiText.get(R.string.ui_bystro_2),
         listOf("www.youtube.com", "redirector.googlevideo.com"),
     )
 
@@ -68,7 +70,7 @@ object BaseTestProfiles {
 
     val FULL = BaseTestProfile(
         ID_FULL,
-        "Полный (14)",
+        UiText.get(R.string.ui_polnyy_14),
         YOUTUBE.hosts + listOf(
             "discord.com",
             "www.facebook.com",
@@ -92,7 +94,7 @@ object BaseTestProfiles {
 
     fun custom(customHosts: List<String>): BaseTestProfile {
         val hosts = customHosts.mapNotNull { normalizeHost(it) }.distinct().take(MAX_CUSTOM)
-        return BaseTestProfile(ID_CUSTOM, "Свой (${hosts.size})", hosts)
+        return BaseTestProfile(ID_CUSTOM, UiText.get(R.string.ui_svoy_cb374c, hosts.size), hosts)
     }
 
     fun resolve(id: String, customHosts: List<String>): BaseTestProfile = when (id) {
@@ -105,7 +107,7 @@ object BaseTestProfiles {
     fun label(id: String): String = when (id) {
         ID_YOUTUBE -> YOUTUBE.label
         ID_FULL -> FULL.label
-        ID_CUSTOM -> "Свой"
+        ID_CUSTOM -> UiText.get(R.string.ui_svoy)
         else -> QUICK.label
     }
 }
@@ -198,7 +200,7 @@ object BaseStrategyTester {
         val out = ArrayList<BaseStrategyTestResult>()
         strategies.forEachIndexed { index, strategy ->
             if (isCancelled()) return@forEachIndexed
-            onProgress("Проверка ${index + 1}/${strategies.size} · ${strategy.label}")
+            onProgress(UiText.get(R.string.ui_proverka_ab3035, index + 1, strategies.size, strategy.label))
             out += test(context, strategy, profile, timeoutMs)
         }
         return rank(out)
@@ -217,23 +219,23 @@ object BaseStrategyTester {
 
     fun scoreLabel(result: BaseStrategyTestResult?): String {
         if (result == null) return ""
-        return "${result.passed}/${result.total} (${result.percent}%) · ${result.avgMs} мс"
+        return UiText.get(R.string.ui_ms_b486b3, result.passed, result.total, result.percent, result.avgMs)
     }
 
     fun report(result: BaseStrategyTestResult): String = buildString {
-        appendLine("${result.strategyLabel} — ${result.passed}/${result.total} (${result.percent}%) · ${result.avgMs} мс")
+        appendLine(UiText.get(R.string.ui_ms_21acb4, result.strategyLabel, result.passed, result.total, result.percent, result.avgMs))
         result.domains.forEach { d ->
             if (d.ok) {
-                appendLine("${d.domain}: 1/1 · ${d.ms} мс · ${d.bytes} Б · PQ OK")
+                appendLine(UiText.get(R.string.ui_1_1_ms_b_pq_ok, d.domain, d.ms, d.bytes))
             } else {
                 val why = BaseDiagnostics.errorLabel(d.errorKind.ifBlank { "probe_error" })
-                appendLine("${d.domain}: 0/1 · ${d.ms} мс · $why")
+                appendLine(UiText.get(R.string.ui_0_1_ms, d.domain, d.ms, why))
             }
         }
     }.trimEnd()
 
     fun domainLine(d: BaseDomainResult): String = if (d.ok) {
-        "1/1 · ${d.ms} мс"
+        UiText.get(R.string.ui_1_1_ms, d.ms)
     } else {
         "0/1 · ${BaseDiagnostics.errorLabel(d.errorKind.ifBlank { "probe_error" })}"
     }

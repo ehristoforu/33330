@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.data.ManagedHost
 import org.json.JSONArray
@@ -11,7 +13,7 @@ object DeployOpenFluxAdmin {
             val data = if (body != null) " -H 'Content-Type: application/json' -d ${DeployKinds.quote(body)}" else ""
             val cmd = "curl -fsS --max-time 25 -X $method -H ${DeployKinds.quote("Authorization: Bearer " + h.adminToken)}$data http://127.0.0.1:8080$path"
             val res = DeploySsh.exec(ssh, cmd, 40_000, root = false)
-            if (res.first != 0) throw IllegalStateException(res.second.trim().takeLast(400).ifBlank { "HTTP API OpenFlux недоступен" })
+            if (res.first != 0) throw IllegalStateException(res.second.trim().takeLast(400).ifBlank { UiText.get(R.string.ui_http_api_openflux_nedostupen) })
             return res.second.trim()
         } finally {
             runCatching { ssh.disconnect() }
@@ -35,7 +37,7 @@ object DeployOpenFluxAdmin {
     }
 
     suspend fun create(h: ManagedHost, label: String, docUrl: String): String {
-        if (docUrl.isBlank()) throw IllegalStateException("Укажите ссылку на документ")
+        if (docUrl.isBlank()) throw IllegalStateException(UiText.get(R.string.ui_ukazhite_ssylku_na_dokument))
         val body = JSONObject().put("label", label).put("doc_url", docUrl).put("transport", "yandex").toString()
         val text = curl(h, "POST", "/v1/admin/keys", body)
         val json = JSONObject(text)

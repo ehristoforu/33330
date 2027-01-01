@@ -1,4 +1,6 @@
 package dev.framecraft.app.base.autopilot
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.base.BaseProbeResult
@@ -109,8 +111,8 @@ object AutopilotController {
                 genomeLearner.reset(plan.dslArgs, operatorKey, fakePrimary)
                 val strategy = BaseStrategy(
                     id = SYNTH_ID,
-                    name = "Авто · ${AutopilotAnalyzer.profileName(profile)}",
-                    description = "Синтезированная стратегия для этой сети" +
+                    name = UiText.get(R.string.ui_avto_497383, AutopilotAnalyzer.profileName(profile)),
+                    description = UiText.get(R.string.ui_sintezirovannaya_strategiya_dlya_etoy_seti) +
                         operator?.label?.let { " · $it" }.orEmpty(),
                     tags = buildList {
                         addAll(listOf("auto", "tls", "universal", profile.networkKind))
@@ -223,8 +225,8 @@ object AutopilotController {
                 nextArgs = mutated
                 val strategy = BaseStrategy(
                     id = SYNTH_ID,
-                    name = "Авто · вариант ${decision.generation}",
-                    description = "Подстройка авто · ${decision.reason}",
+                    name = UiText.get(R.string.ui_avto_variant, decision.generation),
+                    description = UiText.get(R.string.ui_podstroyka_avto, decision.reason),
                     tags = listOf("auto", "auto-variant"),
                     protocol = "any",
                     sni = "www.youtube.com",

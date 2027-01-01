@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,7 +68,7 @@ private fun CommitField(
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppSecondaryButton(
-                text = "Сохранить",
+                text = UiText.get(R.string.ui_sohranit),
                 onClick = { onCommit(text) },
                 enabled = enabled && text != value,
                 height = 36.dp,
@@ -86,13 +88,13 @@ internal fun RayTransportOptions(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SwitchRow(
-            title = "TLS-фрагментация",
+            title = UiText.get(R.string.ui_razbienie_tls),
             checked = settings.rayTlsFragment,
             enabled = enabled,
             onChange = onTlsFragment,
         )
         SwitchRow(
-            title = "Блокировать QUIC (UDP 443)",
+            title = UiText.get(R.string.ui_zapretit_quic_udp_443),
             checked = settings.rayBlockQuic,
             enabled = enabled,
             onChange = onBlockQuic,
@@ -114,7 +116,7 @@ internal fun RaySubscriptionOptions(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (showCdnEdges) {
             CommitField(
-                label = "Edge-адреса Cloudflare (через запятую)",
+                label = UiText.get(R.string.ui_edge_adresa_cloudflare_cherez_zapyatuyu),
                 value = settings.rayCdnEdges,
                 enabled = enabled,
                 placeholder = "104.21.70.21, 104.21.33.59",
@@ -122,14 +124,14 @@ internal fun RaySubscriptionOptions(
             )
         }
         CommitField(
-            label = "User-Agent подписок",
+            label = UiText.get(R.string.ui_user_agent_podpisok),
             value = settings.rayUserAgent,
             enabled = enabled,
             placeholder = "FrameCraft/Ray",
             onCommit = onUserAgent,
         )
         SwitchRow(
-            title = "HWID-заголовки",
+            title = UiText.get(R.string.ui_hwid_zagolovki),
             checked = settings.rayHwid,
             enabled = enabled,
             onChange = onHwid,
@@ -142,7 +144,7 @@ internal fun RaySubscriptionOptions(
                 onCommit = onHwidId,
                 trailing = {
                     AppSecondaryButton(
-                        text = "Новый",
+                        text = UiText.get(R.string.ui_novyy),
                         onClick = onNewHwid,
                         enabled = enabled,
                         height = 36.dp,
@@ -164,12 +166,12 @@ internal fun RayBalancerMembers(state: RayBalancerState) {
     ).take(12)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            "Узлы ${state.alive}/${state.total}",
+            UiText.get(R.string.ui_uzly, state.alive, state.total),
             style = MaterialTheme.typography.labelMedium,
             color = colors.onSurfaceVariant,
         )
         if (members.isEmpty()) {
-            Text("Ожидание метрик…", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text(UiText.get(R.string.ui_ozhidanie_metrik), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         members.forEach { member ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,7 +191,7 @@ internal fun RayBalancerMembers(state: RayBalancerState) {
                     color = if (member.error.isNotBlank()) colors.error else colors.onSurfaceVariant,
                 )
                 Text(
-                    if (member.averageMs > 0) "${member.averageMs} мс" else "—",
+                    if (member.averageMs > 0) UiText.get(R.string.ui_ms, member.averageMs) else "—",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -197,7 +199,7 @@ internal fun RayBalancerMembers(state: RayBalancerState) {
         }
         if (state.members.size > members.size) {
             Text(
-                "Показано ${members.size} из ${state.members.size}",
+                UiText.get(R.string.ui_pokazano_iz, members.size, state.members.size),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant,
             )
@@ -210,7 +212,7 @@ internal fun RayBalancerSummary(state: RayBalancerState): String {
     val selected = state.members.values.firstOrNull { it.selected }
     val ms = selected?.averageMs?.takeIf { it > 0 }
     return listOfNotNull(
-        "рабочие ${state.alive}/${state.total}",
-        ms?.let { "$it мс" },
+        UiText.get(R.string.ui_rabochie, state.alive, state.total),
+        ms?.let { UiText.get(R.string.ui_ms, it) },
     ).joinToString(" · ")
 }

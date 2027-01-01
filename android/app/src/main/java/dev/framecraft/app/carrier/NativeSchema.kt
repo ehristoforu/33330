@@ -1,4 +1,6 @@
 package dev.framecraft.app.carrier
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.data.Profile
 import org.json.JSONArray
@@ -12,7 +14,7 @@ data class NativeField(
     val key: String,
     val title: String,
     val kind: NativeFieldKind = NativeFieldKind.TEXT,
-    val section: String = "Основное",
+    val section: String = UiText.get(R.string.ui_osnovnoe),
     val hint: String = "",
     val placeholder: String = "",
     val choices: List<NativeChoice> = emptyList(),
@@ -27,7 +29,7 @@ data class NativeField(
 private fun text(
     key: String,
     title: String,
-    section: String = "Основное",
+    section: String = UiText.get(R.string.ui_osnovnoe),
     hint: String = "",
     placeholder: String = "",
     default: String = "",
@@ -46,7 +48,7 @@ private fun text(
 private fun secret(
     key: String,
     title: String,
-    section: String = "Основное",
+    section: String = UiText.get(R.string.ui_osnovnoe),
     hint: String = "",
     visible: (JSONObject) -> Boolean = { true },
 ) = NativeField(key, title, NativeFieldKind.SECRET, section, hint, visible = visible)
@@ -54,7 +56,7 @@ private fun secret(
 private fun multiline(
     key: String,
     title: String,
-    section: String = "Основное",
+    section: String = UiText.get(R.string.ui_osnovnoe),
     hint: String = "",
     placeholder: String = "",
     array: Boolean = false,
@@ -64,7 +66,7 @@ private fun multiline(
 private fun number(
     key: String,
     title: String,
-    section: String = "Основное",
+    section: String = UiText.get(R.string.ui_osnovnoe),
     hint: String = "",
     default: String = "",
     min: Int? = null,
@@ -75,7 +77,7 @@ private fun number(
 private fun boolField(
     key: String,
     title: String,
-    section: String = "Основное",
+    section: String = UiText.get(R.string.ui_osnovnoe),
     hint: String = "",
     default: Boolean = false,
     visible: (JSONObject) -> Boolean = { true },
@@ -103,7 +105,7 @@ private fun boolChoice(
 private fun choice(
     key: String,
     title: String,
-    section: String = "Основное",
+    section: String = UiText.get(R.string.ui_osnovnoe),
     options: List<Pair<String, String>>,
     default: String = "",
     hint: String = "",
@@ -122,7 +124,7 @@ private fun choice(
 private fun jsonField(
     key: String,
     title: String,
-    section: String = "Дополнительно",
+    section: String = UiText.get(R.string.ui_dopolnitelno),
     hint: String = "",
     visible: (JSONObject) -> Boolean = { true },
 ) = NativeField(key, title, NativeFieldKind.JSON, section, hint, visible = visible)
@@ -136,18 +138,18 @@ private fun stringAt(cfg: JSONObject, path: String, default: String = ""): Strin
     NativeSchema.getPath(cfg, path)?.toString() ?: default
 
 private val teamsOptions = choices(
-    "false" to "Аккаунт VK",
-    "true" to "VK Teams (без аккаунта)",
+    "false" to UiText.get(R.string.ui_akkaunt_vk),
+    "true" to UiText.get(R.string.ui_vk_teams_bez_akkaunta),
 )
 
 private val captchaOptions = choices(
-    "auto" to "Автоматически, с окном браузера при неудаче",
-    "wv" to "Окно браузера",
-    "rjs" to "Автоматически",
+    "auto" to UiText.get(R.string.ui_avtomaticheski_s_oknom_brauzera_pri_neudache),
+    "wv" to UiText.get(R.string.ui_okno_brauzera),
+    "rjs" to UiText.get(R.string.ui_avtomaticheski),
 )
 
 private val srtpOptions = choices(
-    "auto" to "Автоматически",
+    "auto" to UiText.get(R.string.ui_avtomaticheski),
     "wrap" to "WRAP-SRTP",
     "dtls" to "DTLS-SRTP",
 )
@@ -158,7 +160,7 @@ private val tarvisFingerprints = choices(
     "safari" to "Safari",
     "ios" to "iOS",
     "android" to "Android",
-    "random" to "Случайный",
+    "random" to UiText.get(R.string.ui_sluchaynyy),
 )
 
 private val csqttFingerprints = choices(
@@ -170,13 +172,13 @@ private val csqttFingerprints = choices(
 )
 
 private val goDnsOptions = choices(
-    "yandex" to "Яндекс",
+    "yandex" to UiText.get(R.string.ui_yandeks),
     "cloudflare" to "Cloudflare",
     "google" to "Google",
-    "doh-yandex" to "DoH Яндекс",
+    "doh-yandex" to UiText.get(R.string.ui_doh_yandeks),
     "doh-cloudflare" to "DoH Cloudflare",
     "doh-google" to "DoH Google",
-    "operator" to "DNS оператора",
+    "operator" to UiText.get(R.string.ui_dns_operatora),
 )
 
 private val backendTypes = choices(
@@ -198,7 +200,7 @@ private val recordTypes = choices(
 )
 
 private val encryptionOptions = listOf(
-    "0" to "Нет",
+    "0" to UiText.get(R.string.ui_net_d0cd22),
     "1" to "XOR",
     "2" to "ChaCha20",
     "3" to "AES-128-GCM",
@@ -209,21 +211,21 @@ private val encryptionOptions = listOf(
 private val openFluxKinds = listOf("yandex", "vyandex", "boards", "mailru", "cupsonline", "avito", "telemost", "direct")
 
 private val openFluxTransportChoices = choices(
-    "yandex" to "Яндекс",
+    "yandex" to UiText.get(R.string.ui_yandeks),
     "volga" to "Volga",
     "max" to "MAX",
-    "boards" to "Доски",
+    "boards" to UiText.get(R.string.ui_doski),
     "mailru" to "Mail.ru",
     "mts" to "MTS Link",
-    "telemost" to "Телемост",
+    "telemost" to UiText.get(R.string.ui_telemost),
     "cupsonline" to "Cupsonline",
     "avito" to "Avito",
-    "yandex_multistream" to "Яндекс (несколько документов)",
+    "yandex_multistream" to UiText.get(R.string.ui_yandeks_neskolko_dokumentov),
 )
 
 private val olcrtcProviders = choices(
     "jitsi" to "Jitsi",
-    "telemost" to "Телемост",
+    "telemost" to UiText.get(R.string.ui_telemost),
     "wbstream" to "WBStream",
     "vkcalls" to "VK Calls",
     "vkteams" to "VK Teams",
@@ -238,37 +240,37 @@ private val olcrtcTransports = choices(
     "datachannel" to "DataChannel",
     "vp8channel" to "VP8",
     "seichannel" to "SEI",
-    "videochannel" to "Видео",
+    "videochannel" to UiText.get(R.string.ui_video),
 )
 
 private val aivpnMasks = choices(
-    "auto" to "Автоматически",
+    "auto" to UiText.get(R.string.ui_avtomaticheski),
     "webrtc_zoom_v3" to "WebRTC Zoom v3",
     "quic_https_v2" to "QUIC HTTPS v2",
-    "webrtc_yandex_telemost_v1" to "WebRTC Яндекс Телемост v1",
+    "webrtc_yandex_telemost_v1" to UiText.get(R.string.ui_webrtc_yandeks_telemost_v1),
     "webrtc_vk_teams_v1" to "WebRTC VK Teams v1",
-    "webrtc_sberjazz_v1" to "WebRTC Сбер Jazz v1",
+    "webrtc_sberjazz_v1" to UiText.get(R.string.ui_webrtc_sber_jazz_v1),
     "telegram_calls_v1" to "Telegram Calls v1",
     "whatsapp_voip_v1" to "WhatsApp VoIP v1",
-    "vk_video_v1" to "VK Видео v1",
-    "sber_salute_v1" to "Сбер Salute v1",
+    "vk_video_v1" to UiText.get(R.string.ui_vk_video_v1),
+    "sber_salute_v1" to UiText.get(R.string.ui_sber_salute_v1),
     "avito_api_v1" to "Avito API v1",
 )
 
 private val freeturnProviders = choices(
-    "vk" to "Через TURN звонка VK",
-    "direct" to "Напрямую к серверу",
+    "vk" to UiText.get(R.string.ui_cherez_turn_zvonka_vk),
+    "direct" to UiText.get(R.string.ui_napryamuyu_k_serveru),
 )
 
 private val freeturnObf = choices(
-    "none" to "Выключена",
+    "none" to UiText.get(R.string.ui_vyklyuchena),
     "rtpopus" to "RTP Opus",
     "rtpopus2" to "RTP Opus 2",
     "rtpopus3" to "RTP Opus 3",
 )
 
 private val dnsModeOptions = choices(
-    "auto" to "Автоматически",
+    "auto" to UiText.get(R.string.ui_avtomaticheski),
     "plain" to "UDP/53",
     "doh" to "DNS-over-HTTPS",
 )
@@ -286,68 +288,68 @@ private fun schemaTeams(cfg: JSONObject): Boolean {
 }
 
 private val qwdttFields = listOf(
-    text("name", "Название профиля"),
-    boolChoice("prefer_teams", "Вход", "Вход", teamsOptions),
-    text("server", "Сервер", "Сервер"),
-    number("server_port", "Порт сервера", "Сервер", min = 1, max = 65535, default = "56000"),
-    secret("password", "Пароль", "Сервер"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    boolChoice("prefer_teams", UiText.get(R.string.ui_vhod_4c3fdc), UiText.get(R.string.ui_vhod_4c3fdc), teamsOptions),
+    text("server", UiText.get(R.string.ui_server), UiText.get(R.string.ui_server)),
+    number("server_port", UiText.get(R.string.ui_port_servera), UiText.get(R.string.ui_server), min = 1, max = 65535, default = "56000"),
+    secret("password", UiText.get(R.string.ui_parol), UiText.get(R.string.ui_server)),
     secret(
-        "vk_access_token", "VK access token", "Вход",
-        hint = "Аккаунт VK использует собственные звонки (TURN). Войдите в VK или вставьте токен.",
+        "vk_access_token", "VK access token", UiText.get(R.string.ui_vhod_4c3fdc),
+        hint = UiText.get(R.string.ui_akkaunt_vk_ispolzuet_sobstvennye_zvonki_turn_voy),
         visible = { !schemaTeams(it) },
     ),
     choice(
-        "mode", "Режим туннеля", "Протокол",
+        "mode", UiText.get(R.string.ui_rezhim_soedineniya), UiText.get(R.string.ui_protokol),
         options = choices("wg" to "WG", "raw" to "RAW"), default = "wg",
     ),
     number(
-        "raw_port", "Порт RAW", "Протокол", min = 1, max = 65535, default = "56003",
+        "raw_port", UiText.get(R.string.ui_port_raw), UiText.get(R.string.ui_protokol), min = 1, max = 65535, default = "56003",
         visible = { it.optString("mode", "wg") == "raw" },
     ),
-    number("direct_port", "Порт Direct", "Протокол", min = 1, max = 65535, default = "56002"),
+    number("direct_port", UiText.get(R.string.ui_port_direct), UiText.get(R.string.ui_protokol), min = 1, max = 65535, default = "56002"),
     choice(
-        "turn_transport", "Транспорт TURN", "Транспорт",
+        "turn_transport", UiText.get(R.string.ui_transport_turn), UiText.get(R.string.ui_transport),
         options = choices("udp" to "UDP", "tcp" to "TCP"), default = "tcp",
     ),
     choice(
-        "obfs", "Обфускация", "Транспорт",
-        options = choices("audio" to "Аудио", "video" to "Видео"), default = "audio",
+        "obfs", UiText.get(R.string.ui_obfuskatsiya), UiText.get(R.string.ui_transport),
+        options = choices("audio" to UiText.get(R.string.ui_audio), "video" to UiText.get(R.string.ui_video)), default = "audio",
     ),
-    choice("captcha_mode", "Обработка капчи", "Транспорт", captchaOptions, "auto"),
-    choice("go_dns", "DNS для VK", "Транспорт", goDnsOptions, "yandex"),
+    choice("captcha_mode", UiText.get(R.string.ui_obrabotka_kapchi), UiText.get(R.string.ui_transport), captchaOptions, "auto"),
+    choice("go_dns", UiText.get(R.string.ui_dns_dlya_vk), UiText.get(R.string.ui_transport), goDnsOptions, "yandex"),
     choice(
-        "vk_anon_path", "Авторизация VK", "Транспорт",
-        options = choices("vkcalls" to "Звонок VK", "legacy" to "Капча"), default = "vkcalls",
+        "vk_anon_path", UiText.get(R.string.ui_avtorizatsiya_vk), UiText.get(R.string.ui_transport),
+        options = choices("vkcalls" to UiText.get(R.string.ui_zvonok_vk), "legacy" to UiText.get(R.string.ui_kapcha)), default = "vkcalls",
     ),
-    slider("workers", "Потоки", "Потоки", "Количество потоков (шаг 9). Применяется при следующем подключении."),
-    text("device_id", "Идентификатор устройства", "Дополнительно"),
-    secret("diag_key", "Ключ диагностики", "Дополнительно"),
-    text("custom_turn_ips", "Серверы TURN", "Дополнительно", hint = "Через запятую; пусто — автоматически"),
+    slider("workers", UiText.get(R.string.ui_potoki), UiText.get(R.string.ui_potoki), UiText.get(R.string.ui_kolichestvo_potokov_shag_9_primenyaetsya_pri_sle)),
+    text("device_id", UiText.get(R.string.ui_identifikator_ustroystva), UiText.get(R.string.ui_dopolnitelno)),
+    secret("diag_key", UiText.get(R.string.ui_klyuch_diagnostiki), UiText.get(R.string.ui_dopolnitelno)),
+    text("custom_turn_ips", UiText.get(R.string.ui_servery_turn), UiText.get(R.string.ui_dopolnitelno), hint = UiText.get(R.string.ui_cherez_zapyatuyu_pusto_avtomaticheski)),
 )
 
 private val csqttFields = listOf(
-    text("name", "Название профиля"),
-    boolChoice("prefer_teams", "Вход", "Вход", teamsOptions),
-    text("server", "Сервер", "Сервер"),
-    number("server_port", "Порт сервера", "Сервер", min = 1, max = 65535, default = "46000"),
-    secret("password", "Пароль", "Сервер"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    boolChoice("prefer_teams", UiText.get(R.string.ui_vhod_4c3fdc), UiText.get(R.string.ui_vhod_4c3fdc), teamsOptions),
+    text("server", UiText.get(R.string.ui_server), UiText.get(R.string.ui_server)),
+    number("server_port", UiText.get(R.string.ui_port_servera), UiText.get(R.string.ui_server), min = 1, max = 65535, default = "46000"),
+    secret("password", UiText.get(R.string.ui_parol), UiText.get(R.string.ui_server)),
     multiline(
-        "hashes", "Хэши VK (по одному в строке)", "Вход",
-        hint = "До 6 хэшей. Не нужны для VK Teams.",
+        "hashes", UiText.get(R.string.ui_heshi_vk_po_odnomu_v_stroke), UiText.get(R.string.ui_vhod_4c3fdc),
+        hint = UiText.get(R.string.ui_do_6_heshey_ne_nuzhny_dlya_vk_teams),
         array = true, visible = { !schemaTeams(it) },
     ),
     secret(
-        "vk_access_token", "VK access token", "Вход",
-        hint = "Включает автоматический режим Auto JS.",
+        "vk_access_token", "VK access token", UiText.get(R.string.ui_vhod_4c3fdc),
+        hint = UiText.get(R.string.ui_vklyuchaet_avtomaticheskiy_rezhim_auto_js),
         visible = { !schemaTeams(it) },
     ),
     choice(
-        "hash_source", "Источник хэшей", "Вход",
-        options = choices("manual" to "Вручную", "auto_js" to "Auto JS"),
+        "hash_source", UiText.get(R.string.ui_istochnik_heshey), UiText.get(R.string.ui_vhod_4c3fdc),
+        options = choices("manual" to UiText.get(R.string.ui_vruchnuyu), "auto_js" to "Auto JS"),
         default = "manual", visible = { !schemaTeams(it) },
     ),
     choice(
-        "csqtt_version", "Версия CSQTT", "Протокол",
+        "csqtt_version", UiText.get(R.string.ui_versiya_csqtt), UiText.get(R.string.ui_protokol),
         options = choices(
             "2.5.0" to "CSQTT 2.5.0",
             "2.5.3" to "CSQTTR 2.5.3",
@@ -356,265 +358,265 @@ private val csqttFields = listOf(
         default = "2.5.0",
     ),
     choice(
-        "turn_transport", "Транспорт TURN", "Транспорт",
+        "turn_transport", UiText.get(R.string.ui_transport_turn), UiText.get(R.string.ui_transport),
         options = choices("udp" to "UDP", "tcp_tls" to "TCP/TLS"), default = "udp",
     ),
-    choice("srtp_mode", "Режим SRTP", "Транспорт", srtpOptions, "auto"),
+    choice("srtp_mode", UiText.get(R.string.ui_rezhim_srtp), UiText.get(R.string.ui_transport), srtpOptions, "auto"),
     choice(
-        "obfs", "Обфускация", "Транспорт",
-        options = choices("unified" to "Универсальная", "audio" to "Аудио", "video" to "Видео"),
+        "obfs", UiText.get(R.string.ui_obfuskatsiya), UiText.get(R.string.ui_transport),
+        options = choices("unified" to UiText.get(R.string.ui_universalnaya), "audio" to UiText.get(R.string.ui_audio), "video" to UiText.get(R.string.ui_video)),
         default = "unified",
     ),
-    choice("fingerprint", "Отпечаток TLS", "Транспорт", csqttFingerprints, "firefox"),
+    choice("fingerprint", UiText.get(R.string.ui_otpechatok_tls), UiText.get(R.string.ui_transport), csqttFingerprints, "firefox"),
     choice(
-        "vk_anon_path", "Авторизация VK", "Транспорт",
-        options = choices("vkcalls" to "Звонок VK", "legacy" to "Капча", "auto_js" to "Auto JS"),
+        "vk_anon_path", UiText.get(R.string.ui_avtorizatsiya_vk), UiText.get(R.string.ui_transport),
+        options = choices("vkcalls" to UiText.get(R.string.ui_zvonok_vk), "legacy" to UiText.get(R.string.ui_kapcha), "auto_js" to "Auto JS"),
         default = "vkcalls",
     ),
-    choice("captcha_mode", "Обработка капчи", "Транспорт", captchaOptions, "auto"),
-    slider("workers", "Потоки", "Потоки", "Значения: 5 или 10..100 с шагом 10."),
-    text("client_ids", "Client ID VK", "Дополнительно", placeholder = "8202606,6287487"),
-    text("custom_turn_ips", "Серверы TURN", "Дополнительно"),
-    text("device_id", "Идентификатор устройства", "Дополнительно"),
-    secret("diag_key", "Ключ диагностики", "Дополнительно"),
+    choice("captcha_mode", UiText.get(R.string.ui_obrabotka_kapchi), UiText.get(R.string.ui_transport), captchaOptions, "auto"),
+    slider("workers", UiText.get(R.string.ui_potoki), UiText.get(R.string.ui_potoki), UiText.get(R.string.ui_znacheniya_5_ili_10_100_s_shagom_10)),
+    text("client_ids", "Client ID VK", UiText.get(R.string.ui_dopolnitelno), placeholder = "8202606,6287487"),
+    text("custom_turn_ips", UiText.get(R.string.ui_servery_turn), UiText.get(R.string.ui_dopolnitelno)),
+    text("device_id", UiText.get(R.string.ui_identifikator_ustroystva), UiText.get(R.string.ui_dopolnitelno)),
+    secret("diag_key", UiText.get(R.string.ui_klyuch_diagnostiki), UiText.get(R.string.ui_dopolnitelno)),
 )
 
 private val wdttPlusFields = listOf(
-    text("name", "Название профиля"),
-    boolChoice("prefer_teams", "Вход", "Вход", teamsOptions),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    boolChoice("prefer_teams", UiText.get(R.string.ui_vhod_4c3fdc), UiText.get(R.string.ui_vhod_4c3fdc), teamsOptions),
     choice(
-        "engine", "Движок", "Вход",
+        "engine", UiText.get(R.string.ui_dvizhok), UiText.get(R.string.ui_vhod_4c3fdc),
         options = engineOptions, default = "qwdtt",
-        hint = "Для ссылок wdtt:// старого формата",
+        hint = UiText.get(R.string.ui_dlya_ssylok_wdtt_starogo_formata),
         visible = { it.optBoolean("legacy") },
     ),
-    text("server", "Сервер", "Сервер"),
-    number("server_port", "Порт сервера", "Сервер", min = 1, max = 65535, default = "56000"),
-    secret("password", "Пароль", "Сервер"),
+    text("server", UiText.get(R.string.ui_server), UiText.get(R.string.ui_server)),
+    number("server_port", UiText.get(R.string.ui_port_servera), UiText.get(R.string.ui_server), min = 1, max = 65535, default = "56000"),
+    secret("password", UiText.get(R.string.ui_parol), UiText.get(R.string.ui_server)),
     multiline(
-        "hashes", "Хэши VK (по одному в строке)", "Вход",
-        hint = "До 4 хэшей. Не нужны для VK Teams.",
+        "hashes", UiText.get(R.string.ui_heshi_vk_po_odnomu_v_stroke), UiText.get(R.string.ui_vhod_4c3fdc),
+        hint = UiText.get(R.string.ui_do_4_heshey_ne_nuzhny_dlya_vk_teams),
         array = true, visible = { !schemaTeams(it) },
     ),
     secret(
-        "vk_access_token", "VK access token", "Вход",
-        hint = "TURN из привязанного аккаунта VK.",
+        "vk_access_token", "VK access token", UiText.get(R.string.ui_vhod_4c3fdc),
+        hint = UiText.get(R.string.ui_turn_iz_privyazannogo_akkaunta_vk),
         visible = { !schemaTeams(it) },
     ),
     choice(
-        "mode", "Режим qWDTT", "Протокол",
+        "mode", UiText.get(R.string.ui_rezhim_qwdtt), UiText.get(R.string.ui_protokol),
         options = choices("wg" to "WG", "raw" to "RAW"), default = "wg",
-        hint = "Когда профиль работает на движке qWDTT",
+        hint = UiText.get(R.string.ui_kogda_profil_rabotaet_na_dvizhke_qwdtt),
         visible = { it.optBoolean("legacy") && it.optString("engine", "qwdtt") == "qwdtt" },
     ),
     number(
-        "raw_port", "Порт RAW", "Протокол", min = 1, max = 65535, default = "56003",
+        "raw_port", UiText.get(R.string.ui_port_raw), UiText.get(R.string.ui_protokol), min = 1, max = 65535, default = "56003",
         visible = { it.optBoolean("legacy") && it.optString("engine", "qwdtt") == "qwdtt" },
     ),
-    number("wg_port", "Порт WG", "Протокол", min = 1, max = 65535, default = "56001"),
-    number("local_port", "Локальный порт", "Протокол", min = 1, max = 65535, default = "9000"),
-    slider("workers", "Потоки", "Потоки", "Количество потоков (шаг 9, до 108)."),
+    number("wg_port", UiText.get(R.string.ui_port_wg), UiText.get(R.string.ui_protokol), min = 1, max = 65535, default = "56001"),
+    number("local_port", UiText.get(R.string.ui_lokalnyy_port), UiText.get(R.string.ui_protokol), min = 1, max = 65535, default = "9000"),
+    slider("workers", UiText.get(R.string.ui_potoki), UiText.get(R.string.ui_potoki), UiText.get(R.string.ui_kolichestvo_potokov_shag_9_do_108)),
     choice(
-        "tcp_only", "Транспорт", "Транспорт",
+        "tcp_only", UiText.get(R.string.ui_transport), UiText.get(R.string.ui_transport),
         options = choices(
-            "false" to "UDP и TCP",
-            "true" to "Только TURN/TLS, TCP и MASQUE HTTP/2",
+            "false" to UiText.get(R.string.ui_udp_i_tcp),
+            "true" to UiText.get(R.string.ui_tolko_turn_tls_tcp_i_masque_http_2),
         ),
         default = "false",
     ),
-    text("turn_sni", "Внешний SNI", "Транспорт", placeholder = "ya.ru"),
+    text("turn_sni", UiText.get(R.string.ui_vneshniy_sni), UiText.get(R.string.ui_transport), placeholder = "ya.ru"),
     choice(
-        "rt_masque", "Резерв WARP MASQUE", "Транспорт",
+        "rt_masque", UiText.get(R.string.ui_rezerv_warp_masque), UiText.get(R.string.ui_transport),
         options = choices(
-            "false" to "Выключен",
-            "true" to "Включён (принимаю условия Cloudflare)",
+            "false" to UiText.get(R.string.ui_vyklyuchen),
+            "true" to UiText.get(R.string.ui_vklyuchen_prinimayu_usloviya_cloudflare),
         ),
         default = "false",
     ),
-    boolField("rt_masque_server_bootstrap", "Загрузка через сервер", "Транспорт"),
-    choice("captcha_mode", "Обработка капчи", "Транспорт", captchaOptions, "auto"),
-    choice("fingerprint", "Отпечаток TLS", "Транспорт", tarvisFingerprints, "firefox"),
-    text("client_ids", "Client ID VK", "Транспорт", placeholder = "6287487,8202606"),
-    boolField("vkcalls_preflight", "Проверка VK Calls перед подключением", "Транспорт", default = true),
-    text("device_id", "Идентификатор устройства", "Дополнительно"),
-    number("max_workers", "Максимум потоков", "Дополнительно", min = 0, max = 108, default = "0"),
+    boolField("rt_masque_server_bootstrap", UiText.get(R.string.ui_zagruzka_cherez_server), UiText.get(R.string.ui_transport)),
+    choice("captcha_mode", UiText.get(R.string.ui_obrabotka_kapchi), UiText.get(R.string.ui_transport), captchaOptions, "auto"),
+    choice("fingerprint", UiText.get(R.string.ui_otpechatok_tls), UiText.get(R.string.ui_transport), tarvisFingerprints, "firefox"),
+    text("client_ids", "Client ID VK", UiText.get(R.string.ui_transport), placeholder = "6287487,8202606"),
+    boolField("vkcalls_preflight", UiText.get(R.string.ui_proverka_vk_calls_pered_podklyucheniem), UiText.get(R.string.ui_transport), default = true),
+    text("device_id", UiText.get(R.string.ui_identifikator_ustroystva), UiText.get(R.string.ui_dopolnitelno)),
+    number("max_workers", UiText.get(R.string.ui_maksimum_potokov), UiText.get(R.string.ui_dopolnitelno), min = 0, max = 108, default = "0"),
 )
 
 private val mrttFields = listOf(
-    text("name", "Название профиля"),
-    text("server", "Сервер", "Сервер"),
-    number("server_port", "Порт сервера", "Сервер", min = 1, max = 65535, default = "46000"),
-    secret("password", "Пароль", "Сервер"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    text("server", UiText.get(R.string.ui_server), UiText.get(R.string.ui_server)),
+    number("server_port", UiText.get(R.string.ui_port_servera), UiText.get(R.string.ui_server), min = 1, max = 65535, default = "46000"),
+    secret("password", UiText.get(R.string.ui_parol), UiText.get(R.string.ui_server)),
     choice(
-        "provider", "Провайдер", "Вход",
+        "provider", UiText.get(R.string.ui_provayder), UiText.get(R.string.ui_vhod_4c3fdc),
         options = choices(
-            "vk" to "Аккаунт VK",
-            "max" to "Аккаунт MAX",
-            "teams" to "VK Teams (без аккаунта)",
+            "vk" to UiText.get(R.string.ui_akkaunt_vk),
+            "max" to UiText.get(R.string.ui_akkaunt_max),
+            "teams" to UiText.get(R.string.ui_vk_teams_bez_akkaunta),
         ),
         default = "vk",
     ),
-    boolField("use_server", "Аккаунт сервера", "Вход", hint = "Использовать привязку сервера вместо своего аккаунта", default = true),
-    slider("workers", "Потоки", "Потоки", "Количество потоков: 1..100."),
+    boolField("use_server", UiText.get(R.string.ui_akkaunt_servera), UiText.get(R.string.ui_vhod_4c3fdc), hint = UiText.get(R.string.ui_ispolzovat_privyazku_servera_vmesto_svoego_akkau), default = true),
+    slider("workers", UiText.get(R.string.ui_potoki), UiText.get(R.string.ui_potoki), UiText.get(R.string.ui_kolichestvo_potokov_1_100)),
     choice(
-        "turn_transport", "Транспорт TURN", "Транспорт",
+        "turn_transport", UiText.get(R.string.ui_transport_turn), UiText.get(R.string.ui_transport),
         options = choices("udp" to "UDP", "tcp" to "TCP"), default = "udp",
     ),
-    choice("srtp_mode", "Режим SRTP", "Транспорт", srtpOptions, "auto"),
-    text("custom_turn_ips", "Серверы TURN", "Транспорт"),
-    number("client_port", "Локальный порт", "Транспорт", min = 1, max = 65535, default = "9000"),
-    text("device_id", "Идентификатор устройства", "Дополнительно"),
-    secret("diag_key", "Ключ диагностики", "Дополнительно"),
-    jsonField("server_access", "Параметры сервера (JSON)", "Дополнительно"),
-    jsonField("binding", "Привязка сервера (JSON)", "Дополнительно"),
+    choice("srtp_mode", UiText.get(R.string.ui_rezhim_srtp), UiText.get(R.string.ui_transport), srtpOptions, "auto"),
+    text("custom_turn_ips", UiText.get(R.string.ui_servery_turn), UiText.get(R.string.ui_transport)),
+    number("client_port", UiText.get(R.string.ui_lokalnyy_port), UiText.get(R.string.ui_transport), min = 1, max = 65535, default = "9000"),
+    text("device_id", UiText.get(R.string.ui_identifikator_ustroystva), UiText.get(R.string.ui_dopolnitelno)),
+    secret("diag_key", UiText.get(R.string.ui_klyuch_diagnostiki), UiText.get(R.string.ui_dopolnitelno)),
+    jsonField("server_access", UiText.get(R.string.ui_parametry_servera_json), UiText.get(R.string.ui_dopolnitelno)),
+    jsonField("binding", UiText.get(R.string.ui_privyazka_servera_json), UiText.get(R.string.ui_dopolnitelno)),
 )
 
 private val freeturnFields = listOf(
-    text("name", "Название профиля"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
     choice(
-        "provider", "Провайдер", "Вход",
+        "provider", UiText.get(R.string.ui_provayder), UiText.get(R.string.ui_vhod_4c3fdc),
         options = freeturnProviders, default = "vk",
     ),
     boolChoice(
-        "prefer_teams", "Вход", "Вход", teamsOptions,
+        "prefer_teams", UiText.get(R.string.ui_vhod_4c3fdc), UiText.get(R.string.ui_vhod_4c3fdc), teamsOptions,
         visible = { it.optString("provider", "vk") != "direct" },
     ),
-    text("server", "Сервер", "Сервер"),
-    number("server_port", "Порт сервера", "Сервер", min = 1, max = 65535, default = "56000"),
-    secret("password", "Пароль", "Сервер"),
+    text("server", UiText.get(R.string.ui_server), UiText.get(R.string.ui_server)),
+    number("server_port", UiText.get(R.string.ui_port_servera), UiText.get(R.string.ui_server), min = 1, max = 65535, default = "56000"),
+    secret("password", UiText.get(R.string.ui_parol), UiText.get(R.string.ui_server)),
     multiline(
-        "links", "Ссылки на звонки VK", "Вход",
-        hint = "По одной в строке. Для VK Teams не нужны.",
+        "links", UiText.get(R.string.ui_ssylki_na_zvonki_vk), UiText.get(R.string.ui_vhod_4c3fdc),
+        hint = UiText.get(R.string.ui_po_odnoy_v_stroke_dlya_vk_teams_ne_nuzhny),
         placeholder = "https://vk.com/call/join/...",
         visible = { it.optString("provider", "vk") != "direct" && !schemaTeams(it) },
     ),
     secret(
-        "vk_access_token", "VK access token", "Вход",
-        hint = "Токен привязанного аккаунта VK.",
+        "vk_access_token", "VK access token", UiText.get(R.string.ui_vhod_4c3fdc),
+        hint = UiText.get(R.string.ui_token_privyazannogo_akkaunta_vk),
         visible = { it.optString("provider", "vk") != "direct" && !schemaTeams(it) },
     ),
-    number("threads", "Потоки", "Потоки", hint = "0..256", default = "12", min = 0, max = 256),
-    number("streams_per_cred", "Потоков на учётку", "Потоки", default = "12", min = 0, max = 256),
+    number("threads", UiText.get(R.string.ui_potoki), UiText.get(R.string.ui_potoki), hint = "0..256", default = "12", min = 0, max = 256),
+    number("streams_per_cred", UiText.get(R.string.ui_potokov_na_uchetku), UiText.get(R.string.ui_potoki), default = "12", min = 0, max = 256),
     choice(
-        "relay_transport", "Транспорт до TURN", "Транспорт",
+        "relay_transport", UiText.get(R.string.ui_transport_do_turn), UiText.get(R.string.ui_transport),
         options = choices("tcp" to "TCP/TLS", "udp" to "UDP"), default = "tcp",
     ),
     choice(
-        "tunnel_mode", "Режим", "Транспорт",
+        "tunnel_mode", UiText.get(R.string.ui_rezhim_7bff28), UiText.get(R.string.ui_transport),
         options = choices(
-            "udp" to "UDP: встроенный WireGuard",
-            "tcp" to "TCP: первое звено цепочки",
+            "udp" to UiText.get(R.string.ui_udp_vstroennyy_wireguard),
+            "tcp" to UiText.get(R.string.ui_tcp_pervoe_zveno_tsepochki),
         ),
         default = "udp",
     ),
     boolField(
-        "bond", "Объединять сессии (bond)", "Транспорт",
+        "bond", UiText.get(R.string.ui_obedinyat_sessii_bond), UiText.get(R.string.ui_transport),
         visible = { it.optString("tunnel_mode", "udp") == "tcp" },
     ),
-    choice("obf_profile", "Обфускация", "Транспорт", freeturnObf, "none"),
+    choice("obf_profile", UiText.get(R.string.ui_obfuskatsiya), UiText.get(R.string.ui_transport), freeturnObf, "none"),
     secret(
-        "obf_key", "Ключ обфускации (64 HEX)", "Транспорт",
+        "obf_key", UiText.get(R.string.ui_klyuch_obfuskatsii_64_hex), UiText.get(R.string.ui_transport),
         visible = { it.optString("obf_profile", "none") != "none" },
     ),
     number(
-        "obf_timing", "Задержка обфускации, мс", "Транспорт",
+        "obf_timing", UiText.get(R.string.ui_zaderzhka_obfuskatsii_ms), UiText.get(R.string.ui_transport),
         default = "0", min = 0, visible = { it.optString("obf_profile", "none") != "none" },
     ),
-    text("client_id", "Client ID", "Транспорт"),
-    choice("dns_mode", "DNS клиента", "Транспорт", dnsModeOptions, "auto"),
-    text("dns_servers", "DNS-серверы клиента", "Транспорт"),
-    boolField("manual_captcha", "Ручная капча", "Транспорт"),
-    text("turn_host", "TURN-сервер (необязательно)", "Транспорт"),
+    text("client_id", "Client ID", UiText.get(R.string.ui_transport)),
+    choice("dns_mode", UiText.get(R.string.ui_dns_klienta), UiText.get(R.string.ui_transport), dnsModeOptions, "auto"),
+    text("dns_servers", UiText.get(R.string.ui_dns_servery_klienta), UiText.get(R.string.ui_transport)),
+    boolField("manual_captcha", UiText.get(R.string.ui_ruchnaya_kapcha), UiText.get(R.string.ui_transport)),
+    text("turn_host", UiText.get(R.string.ui_turn_server_neobyazatelno), UiText.get(R.string.ui_transport)),
     multiline(
-        "wg_config", "Конфигурация WireGuard или AmneziaWG", "Протокол",
-        hint = "Пусто: свой профиль в цепочке",
+        "wg_config", UiText.get(R.string.ui_konfiguratsiya_wireguard_ili_amneziawg), UiText.get(R.string.ui_protokol),
+        hint = UiText.get(R.string.ui_pusto_svoy_profil_v_tsepochke),
     ),
-    jsonField("kcp", "KCP (JSON)", "Дополнительно", visible = { it.optString("tunnel_mode", "udp") == "tcp" }),
+    jsonField("kcp", "KCP (JSON)", UiText.get(R.string.ui_dopolnitelno), visible = { it.optString("tunnel_mode", "udp") == "tcp" }),
 )
 
 private val openFluxFields = listOf(
-    text("name", "Название профиля"),
-    secret("secret", "Секрет", "Протокол", hint = "Минимум 16 символов, если задан"),
-    boolField("negotiate", "Согласование транспорта", "Протокол"),
-    text("context", "Контекст", "Протокол"),
-    multiline("transport_yandex", "Яндекс: URL", "Транспорты"),
-    multiline("transport_vyandex", "VYandex: URL", "Транспорты"),
-    multiline("transport_boards", "Доски: URL", "Транспорты"),
-    multiline("transport_mailru", "Mail.ru: URL", "Транспорты"),
-    multiline("transport_cupsonline", "Cupsonline: URL", "Транспорты"),
-    multiline("transport_avito", "Avito: URL", "Транспорты"),
-    multiline("transport_telemost", "Телемост: URL", "Транспорты"),
-    multiline("transport_direct", "Direct: адрес", "Транспорты", placeholder = "host:port"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    secret("secret", UiText.get(R.string.ui_sekret), UiText.get(R.string.ui_protokol), hint = UiText.get(R.string.ui_minimum_16_simvolov_esli_zadan)),
+    boolField("negotiate", UiText.get(R.string.ui_soglasovanie_transporta), UiText.get(R.string.ui_protokol)),
+    text("context", UiText.get(R.string.ui_kontekst), UiText.get(R.string.ui_protokol)),
+    multiline("transport_yandex", UiText.get(R.string.ui_yandeks_url), UiText.get(R.string.ui_transporty)),
+    multiline("transport_vyandex", "VYandex: URL", UiText.get(R.string.ui_transporty)),
+    multiline("transport_boards", UiText.get(R.string.ui_doski_url), UiText.get(R.string.ui_transporty)),
+    multiline("transport_mailru", "Mail.ru: URL", UiText.get(R.string.ui_transporty)),
+    multiline("transport_cupsonline", "Cupsonline: URL", UiText.get(R.string.ui_transporty)),
+    multiline("transport_avito", "Avito: URL", UiText.get(R.string.ui_transporty)),
+    multiline("transport_telemost", UiText.get(R.string.ui_telemost_url), UiText.get(R.string.ui_transporty)),
+    multiline("transport_direct", UiText.get(R.string.ui_direct_adres), UiText.get(R.string.ui_transporty), placeholder = "host:port"),
 )
 
 private val openFluxKeyFields = listOf(
-    text("name", "Название профиля"),
-    choice("transport", "Транспорт", "Протокол", openFluxTransportChoices, "yandex"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    choice("transport", UiText.get(R.string.ui_transport), UiText.get(R.string.ui_protokol), openFluxTransportChoices, "yandex"),
     multiline(
-        "doc_url", "Ссылка на документ или доску", "Документ",
+        "doc_url", UiText.get(R.string.ui_ssylka_na_dokument_ili_dosku), UiText.get(R.string.ui_dokument),
         visible = { it.optString("transport", "yandex") != "max" && it.optString("transport", "yandex") != "yandex_multistream" },
     ),
     multiline(
-        "doc_urls", "Ссылки на документы (по одной в строке)", "Документ",
-        hint = "Минимум две ссылки на документы или доски.",
+        "doc_urls", UiText.get(R.string.ui_ssylki_na_dokumenty_po_odnoy_v_stroke), UiText.get(R.string.ui_dokument),
+        hint = UiText.get(R.string.ui_minimum_dve_ssylki_na_dokumenty_ili_doski),
         array = true,
         visible = { it.optString("transport", "yandex") == "yandex_multistream" },
     ),
     secret(
-        "max_token", "Токен аккаунта MAX", "MAX",
+        "max_token", UiText.get(R.string.ui_token_akkaunta_max), "MAX",
         visible = { it.optString("transport", "yandex") == "max" },
     ),
     number(
-        "max_uid", "ID собеседника MAX", "MAX", default = "0",
+        "max_uid", UiText.get(R.string.ui_id_sobesednika_max), "MAX", default = "0",
         visible = { it.optString("transport", "yandex") == "max" },
     ),
-    text("control_url", "Control URL", "Протокол"),
-    secret("key_token", "Ключ подключения", "Протокол"),
-    boolField("e2e_encryption", "Сквозное шифрование ключом", "Протокол"),
+    text("control_url", "Control URL", UiText.get(R.string.ui_protokol)),
+    secret("key_token", UiText.get(R.string.ui_klyuch_podklyucheniya), UiText.get(R.string.ui_protokol)),
+    boolField("e2e_encryption", UiText.get(R.string.ui_skvoznoe_shifrovanie_klyuchom), UiText.get(R.string.ui_protokol)),
 )
 
 private val olcrtcFields = listOf(
-    text("name", "Название профиля"),
-    choice("provider", "Провайдер", "Протокол", olcrtcProviders, "jitsi"),
-    choice("transport", "Транспорт", "Протокол", olcrtcTransports, "datachannel"),
-    text("room", "Комната / ссылка", "Протокол"),
-    secret("key", "Ключ (64 HEX)", "Протокол"),
-    secret("token", "Токен сервиса", "Протокол"),
-    text("channel", "Канал комнаты", "Протокол"),
-    text("dns", "DNS", "Протокол", placeholder = "8.8.8.8:53"),
-    text("device_id", "Идентификатор устройства", "Протокол"),
-    number("options.vp8-fps", "VP8: кадров/с", "VP8", default = "30", min = 1, max = 120, visible = { it.optString("transport") == "vp8channel" }),
-    number("options.vp8-batch", "VP8: кадров в пакете", "VP8", default = "64", min = 1, max = 64, visible = { it.optString("transport") == "vp8channel" }),
-    number("options.fps", "SEI: кадров/с", "SEI", default = "30", min = 1, max = 120, visible = { it.optString("transport") == "seichannel" }),
-    number("options.batch", "SEI: кадров в пакете", "SEI", default = "64", min = 1, max = 64, visible = { it.optString("transport") == "seichannel" }),
-    number("options.frag", "SEI: размер фрагмента", "SEI", default = "900", min = 1, max = 65535, visible = { it.optString("transport") == "seichannel" }),
-    number("options.ack-ms", "SEI: ожидание ACK, мс", "SEI", default = "2000", min = 1, max = 60000, visible = { it.optString("transport") == "seichannel" }),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    choice("provider", UiText.get(R.string.ui_provayder), UiText.get(R.string.ui_protokol), olcrtcProviders, "jitsi"),
+    choice("transport", UiText.get(R.string.ui_transport), UiText.get(R.string.ui_protokol), olcrtcTransports, "datachannel"),
+    text("room", UiText.get(R.string.ui_komnata_ssylka), UiText.get(R.string.ui_protokol)),
+    secret("key", UiText.get(R.string.ui_klyuch_64_hex), UiText.get(R.string.ui_protokol)),
+    secret("token", UiText.get(R.string.ui_token_servisa), UiText.get(R.string.ui_protokol)),
+    text("channel", UiText.get(R.string.ui_kanal_komnaty), UiText.get(R.string.ui_protokol)),
+    text("dns", "DNS", UiText.get(R.string.ui_protokol), placeholder = "8.8.8.8:53"),
+    text("device_id", UiText.get(R.string.ui_identifikator_ustroystva), UiText.get(R.string.ui_protokol)),
+    number("options.vp8-fps", UiText.get(R.string.ui_vp8_kadrov_s), "VP8", default = "30", min = 1, max = 120, visible = { it.optString("transport") == "vp8channel" }),
+    number("options.vp8-batch", UiText.get(R.string.ui_vp8_kadrov_v_pakete), "VP8", default = "64", min = 1, max = 64, visible = { it.optString("transport") == "vp8channel" }),
+    number("options.fps", UiText.get(R.string.ui_sei_kadrov_s), "SEI", default = "30", min = 1, max = 120, visible = { it.optString("transport") == "seichannel" }),
+    number("options.batch", UiText.get(R.string.ui_sei_kadrov_v_pakete), "SEI", default = "64", min = 1, max = 64, visible = { it.optString("transport") == "seichannel" }),
+    number("options.frag", UiText.get(R.string.ui_sei_razmer_segmenta), "SEI", default = "900", min = 1, max = 65535, visible = { it.optString("transport") == "seichannel" }),
+    number("options.ack-ms", UiText.get(R.string.ui_sei_ozhidanie_ack_ms), "SEI", default = "2000", min = 1, max = 60000, visible = { it.optString("transport") == "seichannel" }),
     choice(
-        "options.video-codec", "Кодек видео", "Видео",
+        "options.video-codec", UiText.get(R.string.ui_kodek_video), UiText.get(R.string.ui_video),
         options = choices("qrcode" to "QR", "tile" to "Tile"), default = "qrcode",
         visible = { it.optString("transport") == "videochannel" },
     ),
-    number("options.video-w", "Видео: ширина", "Видео", default = "1920", min = 1, max = 4096, visible = { it.optString("transport") == "videochannel" }),
-    number("options.video-h", "Видео: высота", "Видео", default = "1080", min = 1, max = 4096, visible = { it.optString("transport") == "videochannel" }),
-    number("options.video-fps", "Видео: кадров/с", "Видео", default = "30", min = 1, max = 120, visible = { it.optString("transport") == "videochannel" }),
-    number("options.video-qr-size", "QR: размер фрагмента (0 — авто)", "Видео", default = "0", min = 0, max = 65535, visible = { it.optString("transport") == "videochannel" }),
+    number("options.video-w", UiText.get(R.string.ui_video_shirina), UiText.get(R.string.ui_video), default = "1920", min = 1, max = 4096, visible = { it.optString("transport") == "videochannel" }),
+    number("options.video-h", UiText.get(R.string.ui_video_vysota), UiText.get(R.string.ui_video), default = "1080", min = 1, max = 4096, visible = { it.optString("transport") == "videochannel" }),
+    number("options.video-fps", UiText.get(R.string.ui_video_kadrov_s), UiText.get(R.string.ui_video), default = "30", min = 1, max = 120, visible = { it.optString("transport") == "videochannel" }),
+    number("options.video-qr-size", UiText.get(R.string.ui_qr_razmer_segmenta_0_avto), UiText.get(R.string.ui_video), default = "0", min = 0, max = 65535, visible = { it.optString("transport") == "videochannel" }),
     choice(
-        "options.video-qr-recovery", "Восстановление QR", "Видео",
+        "options.video-qr-recovery", UiText.get(R.string.ui_vosstanovlenie_qr), UiText.get(R.string.ui_video),
         options = choices(
-            "low" to "Низкое",
-            "medium" to "Среднее",
-            "high" to "Высокое",
-            "highest" to "Максимальное",
+            "low" to UiText.get(R.string.ui_nizkoe),
+            "medium" to UiText.get(R.string.ui_srednee_03a4fe),
+            "high" to UiText.get(R.string.ui_vysokoe),
+            "highest" to UiText.get(R.string.ui_maksimalnoe),
         ),
         default = "low", visible = { it.optString("transport") == "videochannel" },
     ),
     number(
-        "options.video-tile-module", "Tile: размер модуля", "Видео",
+        "options.video-tile-module", UiText.get(R.string.ui_tile_razmer_modulya), UiText.get(R.string.ui_video),
         default = "4", min = 1, max = 270,
         visible = { it.optString("transport") == "videochannel" && stringAt(it, "options.video-codec", "qrcode") == "tile" },
     ),
     number(
-        "options.video-tile-rs", "Tile: восстановление, %", "Видео",
+        "options.video-tile-rs", UiText.get(R.string.ui_tile_vosstanovlenie), UiText.get(R.string.ui_video),
         default = "0", min = 0, max = 200,
         visible = { it.optString("transport") == "videochannel" && stringAt(it, "options.video-codec", "qrcode") == "tile" },
     ),
@@ -622,15 +624,15 @@ private val olcrtcFields = listOf(
 
 private fun dnsBackendFields(typeProvider: () -> String) = listOf(
     choice(
-        "backend.type", "Сервис на сервере", "Серверное подключение",
+        "backend.type", UiText.get(R.string.ui_servis_na_servere), UiText.get(R.string.ui_servernoe_podklyuchenie),
         options = backendTypes, default = "socks",
         visible = { typeProvider() !in setOf("masterdns", "cottendns", "soar") },
     ),
-    text("backend.user", "Логин", "Серверное подключение", visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") in setOf("socks", "ssh") }),
-    secret("backend.password", "Пароль", "Серверное подключение", visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") in setOf("socks", "ssh", "shadowsocks") }),
-    multiline("backend.pk", "Приватный ключ SSH", "Серверное подключение", visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") == "ssh" }),
+    text("backend.user", UiText.get(R.string.ui_login), UiText.get(R.string.ui_servernoe_podklyuchenie), visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") in setOf("socks", "ssh") }),
+    secret("backend.password", UiText.get(R.string.ui_parol), UiText.get(R.string.ui_servernoe_podklyuchenie), visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") in setOf("socks", "ssh", "shadowsocks") }),
+    multiline("backend.pk", UiText.get(R.string.ui_privatnyy_klyuch_ssh), UiText.get(R.string.ui_servernoe_podklyuchenie), visible = { typeProvider() in setOf("dnstt", "vaydns", "slipstream") && stringAt(it, "backend.type", "socks") == "ssh" }),
     choice(
-        "backend.method", "Метод шифрования", "Серверное подключение",
+        "backend.method", UiText.get(R.string.ui_metod_shifrovaniya), UiText.get(R.string.ui_servernoe_podklyuchenie),
         options = choices(
             "chacha20-ietf-poly1305" to "ChaCha20-IETF-Poly1305",
             "aes-256-gcm" to "AES-256-GCM",
@@ -642,43 +644,43 @@ private fun dnsBackendFields(typeProvider: () -> String) = listOf(
 )
 
 private val masterDnsFields = listOf(
-    text("name", "Название профиля"),
-    text("domain", "Домен туннеля", "Протокол"),
-    secret("mkey", "Ключ шифрования", "Протокол"),
-    choice("encryption", "Шифрование", "Протокол", encryptionOptions, "1"),
-    multiline("resolvers", "DNS-резолверы", "DNS", array = true),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    text("domain", UiText.get(R.string.ui_domen_dns), UiText.get(R.string.ui_protokol)),
+    secret("mkey", UiText.get(R.string.ui_klyuch_shifrovaniya), UiText.get(R.string.ui_protokol)),
+    choice("encryption", UiText.get(R.string.ui_shifrovanie), UiText.get(R.string.ui_protokol), encryptionOptions, "1"),
+    multiline("resolvers", UiText.get(R.string.ui_dns_rezolvery), "DNS", array = true),
     choice(
-        "options.RESOLVER_BALANCING_STRATEGY", "Выбор резолверов", "DNS",
+        "options.RESOLVER_BALANCING_STRATEGY", UiText.get(R.string.ui_vybor_rezolverov), "DNS",
         options = choices(
-            "" to "По умолчанию", "1" to "Случайно", "2" to "По кругу",
-            "3" to "Меньше потерь", "4" to "Меньше задержка", "5" to "Гибридная оценка",
-            "6" to "Потери, затем задержка", "7" to "Лучшие по потерям, случайно",
-            "8" to "Лучшие по потерям, по кругу",
+            "" to UiText.get(R.string.ui_po_umolchaniyu), "1" to UiText.get(R.string.ui_sluchayno), "2" to UiText.get(R.string.ui_po_krugu),
+            "3" to UiText.get(R.string.ui_menshe_poter), "4" to UiText.get(R.string.ui_menshe_zaderzhka), "5" to UiText.get(R.string.ui_gibridnaya_otsenka),
+            "6" to UiText.get(R.string.ui_poteri_zatem_zaderzhka), "7" to UiText.get(R.string.ui_luchshie_po_poteryam_sluchayno),
+            "8" to UiText.get(R.string.ui_luchshie_po_poteryam_po_krugu),
         ),
         default = "",
     ),
-    number("options.PACKET_DUPLICATION_COUNT", "Дублирование пакетов (1–10)", "DNS", min = 0, max = 10),
-    number("options.SETUP_PACKET_DUPLICATION_COUNT", "Дублирование пакетов установки потока", "DNS", min = 0, max = 10),
+    number("options.PACKET_DUPLICATION_COUNT", UiText.get(R.string.ui_dublirovanie_paketov_1_10), "DNS", min = 0, max = 10),
+    number("options.SETUP_PACKET_DUPLICATION_COUNT", UiText.get(R.string.ui_dublirovanie_paketov_ustanovki_potoka), "DNS", min = 0, max = 10),
     choice(
-        "options.UPLOAD_COMPRESSION_TYPE", "Сжатие отправки", "DNS",
-        options = choices("" to "По умолчанию", "0" to "Нет", "1" to "ZSTD", "2" to "LZ4", "3" to "ZLIB"),
+        "options.UPLOAD_COMPRESSION_TYPE", UiText.get(R.string.ui_szhatie_otpravki), "DNS",
+        options = choices("" to UiText.get(R.string.ui_po_umolchaniyu), "0" to UiText.get(R.string.ui_net_d0cd22), "1" to "ZSTD", "2" to "LZ4", "3" to "ZLIB"),
         default = "",
     ),
     choice(
-        "options.DOWNLOAD_COMPRESSION_TYPE", "Сжатие приёма", "DNS",
-        options = choices("" to "По умолчанию", "0" to "Нет", "1" to "ZSTD", "2" to "LZ4", "3" to "ZLIB"),
+        "options.DOWNLOAD_COMPRESSION_TYPE", UiText.get(R.string.ui_szhatie_priema), "DNS",
+        options = choices("" to UiText.get(R.string.ui_po_umolchaniyu), "0" to UiText.get(R.string.ui_net_d0cd22), "1" to "ZSTD", "2" to "LZ4", "3" to "ZLIB"),
         default = "",
     ),
     choice(
-        "options.BASE_ENCODE_DATA", "Base-кодирование данных", "DNS",
-        options = choices("" to "По умолчанию", "true" to "Включено", "false" to "Выключено"),
+        "options.BASE_ENCODE_DATA", UiText.get(R.string.ui_base_kodirovanie_dannyh), "DNS",
+        options = choices("" to UiText.get(R.string.ui_po_umolchaniyu), "true" to UiText.get(R.string.ui_vklyucheno_6b961a), "false" to UiText.get(R.string.ui_vyklyucheno_0c527b)),
         default = "",
     ),
-    number("options.MIN_UPLOAD_MTU", "MTU отправки: минимум", "DNS", min = 0),
-    number("options.MAX_UPLOAD_MTU", "MTU отправки: максимум", "DNS", min = 0),
-    number("options.MIN_DOWNLOAD_MTU", "MTU приёма: минимум", "DNS", min = 0),
-    number("options.MAX_DOWNLOAD_MTU", "MTU приёма: максимум", "DNS", min = 0),
-    jsonField("options", "Другие параметры MasterDNS (JSON)", "Дополнительно"),
+    number("options.MIN_UPLOAD_MTU", UiText.get(R.string.ui_mtu_otpravki_minimum), "DNS", min = 0),
+    number("options.MAX_UPLOAD_MTU", UiText.get(R.string.ui_mtu_otpravki_maksimum), "DNS", min = 0),
+    number("options.MIN_DOWNLOAD_MTU", UiText.get(R.string.ui_mtu_priema_minimum), "DNS", min = 0),
+    number("options.MAX_DOWNLOAD_MTU", UiText.get(R.string.ui_mtu_priema_maksimum), "DNS", min = 0),
+    jsonField("options", UiText.get(R.string.ui_drugie_parametry_masterdns_json), UiText.get(R.string.ui_dopolnitelno)),
 )
 
 private fun cottenOf(cfg: JSONObject): JSONObject = cfg.optJSONObject("cotten") ?: JSONObject()
@@ -696,197 +698,197 @@ private fun encryptedResolverVisible(cfg: JSONObject): Boolean =
     cottenOf(cfg).optString("transportMode", "preset").trim().lowercase() in setOf("dot", "doh", "doh3", "doq")
 
 private val compressionChoices = choices(
-    "" to "По умолчанию", "0" to "Нет", "1" to "ZSTD", "2" to "LZ4", "3" to "ZLIB",
+    "" to UiText.get(R.string.ui_po_umolchaniyu), "0" to UiText.get(R.string.ui_net_d0cd22), "1" to "ZSTD", "2" to "LZ4", "3" to "ZLIB",
 )
 
 private fun engineTuningFields(includeMtuWeighted: Boolean): List<NativeField> {
-    val strategies = mutableListOf("" to "По умолчанию", "1" to "Случайно", "2" to "По кругу", "3" to "Меньше потерь", "4" to "Меньше задержка")
-    if (includeMtuWeighted) strategies += "5" to "MTU-взвешенный"
+    val strategies = mutableListOf("" to UiText.get(R.string.ui_po_umolchaniyu), "1" to UiText.get(R.string.ui_sluchayno), "2" to UiText.get(R.string.ui_po_krugu), "3" to UiText.get(R.string.ui_menshe_poter), "4" to UiText.get(R.string.ui_menshe_zaderzhka))
+    if (includeMtuWeighted) strategies += "5" to UiText.get(R.string.ui_mtu_vzveshennyy)
     return listOf(
-        choice("options.RESOLVER_BALANCING_STRATEGY", "Выбор резолверов", "Тюнинг", strategies.toList(), ""),
-        number("options.UPLOAD_PACKET_DUPLICATION_COUNT", "Дублирование отправки (1–30)", "Тюнинг", min = 1, max = 30),
-        number("options.DOWNLOAD_PACKET_DUPLICATION_COUNT", "Дублирование приёма (1–30)", "Тюнинг", min = 1, max = 30),
-        number("options.UPLOAD_SETUP_PACKET_DUPLICATION_COUNT", "Дублирование установки отправки", "Тюнинг", min = 1, max = 30),
-        number("options.DOWNLOAD_SETUP_PACKET_DUPLICATION_COUNT", "Дублирование установки приёма", "Тюнинг", min = 1, max = 30),
-        choice("options.UPLOAD_COMPRESSION_TYPE", "Сжатие отправки", "Тюнинг", compressionChoices, ""),
-        choice("options.DOWNLOAD_COMPRESSION_TYPE", "Сжатие приёма", "Тюнинг", compressionChoices, ""),
-        choice("options.BASE_ENCODE_DATA", "Base-кодирование данных", "Тюнинг", choices("" to "По умолчанию", "true" to "Включено", "false" to "Выключено"), ""),
-        number("options.MIN_UPLOAD_MTU", "MTU отправки: минимум", "Тюнинг", min = 0, max = 65535),
-        number("options.MAX_UPLOAD_MTU", "MTU отправки: максимум", "Тюнинг", min = 0, max = 65535),
-        number("options.MIN_DOWNLOAD_MTU", "MTU приёма: минимум", "Тюнинг", min = 0, max = 65535),
-        number("options.MAX_DOWNLOAD_MTU", "MTU приёма: максимум", "Тюнинг", min = 0, max = 65535),
-        jsonField("options", "Другие параметры движка (JSON)", "Дополнительно"),
+        choice("options.RESOLVER_BALANCING_STRATEGY", UiText.get(R.string.ui_vybor_rezolverov), UiText.get(R.string.ui_tyuning), strategies.toList(), ""),
+        number("options.UPLOAD_PACKET_DUPLICATION_COUNT", UiText.get(R.string.ui_dublirovanie_otpravki_1_30), UiText.get(R.string.ui_tyuning), min = 1, max = 30),
+        number("options.DOWNLOAD_PACKET_DUPLICATION_COUNT", UiText.get(R.string.ui_dublirovanie_priema_1_30), UiText.get(R.string.ui_tyuning), min = 1, max = 30),
+        number("options.UPLOAD_SETUP_PACKET_DUPLICATION_COUNT", UiText.get(R.string.ui_dublirovanie_ustanovki_otpravki), UiText.get(R.string.ui_tyuning), min = 1, max = 30),
+        number("options.DOWNLOAD_SETUP_PACKET_DUPLICATION_COUNT", UiText.get(R.string.ui_dublirovanie_ustanovki_priema), UiText.get(R.string.ui_tyuning), min = 1, max = 30),
+        choice("options.UPLOAD_COMPRESSION_TYPE", UiText.get(R.string.ui_szhatie_otpravki), UiText.get(R.string.ui_tyuning), compressionChoices, ""),
+        choice("options.DOWNLOAD_COMPRESSION_TYPE", UiText.get(R.string.ui_szhatie_priema), UiText.get(R.string.ui_tyuning), compressionChoices, ""),
+        choice("options.BASE_ENCODE_DATA", UiText.get(R.string.ui_base_kodirovanie_dannyh), UiText.get(R.string.ui_tyuning), choices("" to UiText.get(R.string.ui_po_umolchaniyu), "true" to UiText.get(R.string.ui_vklyucheno_6b961a), "false" to UiText.get(R.string.ui_vyklyucheno_0c527b)), ""),
+        number("options.MIN_UPLOAD_MTU", UiText.get(R.string.ui_mtu_otpravki_minimum), UiText.get(R.string.ui_tyuning), min = 0, max = 65535),
+        number("options.MAX_UPLOAD_MTU", UiText.get(R.string.ui_mtu_otpravki_maksimum), UiText.get(R.string.ui_tyuning), min = 0, max = 65535),
+        number("options.MIN_DOWNLOAD_MTU", UiText.get(R.string.ui_mtu_priema_minimum), UiText.get(R.string.ui_tyuning), min = 0, max = 65535),
+        number("options.MAX_DOWNLOAD_MTU", UiText.get(R.string.ui_mtu_priema_maksimum), UiText.get(R.string.ui_tyuning), min = 0, max = 65535),
+        jsonField("options", UiText.get(R.string.ui_drugie_parametry_dvizhka_json), UiText.get(R.string.ui_dopolnitelno)),
     )
 }
 
 private val cottendnsBaseFields = listOf(
-    text("name", "Название профиля"),
-    text("domain", "Домен туннеля", "Протокол"),
-    secret("mkey", "Ключ шифрования", "Протокол"),
-    choice("encryption", "Шифрование", "Протокол", encryptionOptions, "1"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    text("domain", UiText.get(R.string.ui_domen_dns), UiText.get(R.string.ui_protokol)),
+    secret("mkey", UiText.get(R.string.ui_klyuch_shifrovaniya), UiText.get(R.string.ui_protokol)),
+    choice("encryption", UiText.get(R.string.ui_shifrovanie), UiText.get(R.string.ui_protokol), encryptionOptions, "1"),
     choice(
-        "cotten.configPreset", "Пресет CottenDNS", "CottenDNS",
+        "cotten.configPreset", UiText.get(R.string.ui_preset_cottendns), "CottenDNS",
         options = choices(
-            "default" to "Обычный",
-            "speed" to "Скорость",
-            "survival" to "Выживание",
-            "tcp-survival" to "TCP-выживание",
-            "master-storm" to "Master/Storm (совместимость)",
+            "default" to UiText.get(R.string.ui_obychnyy),
+            "speed" to UiText.get(R.string.ui_skorost),
+            "survival" to UiText.get(R.string.ui_vyzhivanie),
+            "tcp-survival" to UiText.get(R.string.ui_tcp_vyzhivanie),
+            "master-storm" to UiText.get(R.string.ui_master_storm_sovmestimost),
         ),
         default = "default",
     ),
     choice(
-        "cotten.tunnelMode", "Режим туннеля", "CottenDNS",
-        options = choices("legacy" to "Классический", "cottenmax" to "CottenMax"),
+        "cotten.tunnelMode", UiText.get(R.string.ui_rezhim_soedineniya), "CottenDNS",
+        options = choices("legacy" to UiText.get(R.string.ui_klassicheskiy), "cottenmax" to "CottenMax"),
         default = "legacy",
     ),
     choice(
-        "cotten.transportMode", "Транспорт резолверов", "CottenDNS",
+        "cotten.transportMode", UiText.get(R.string.ui_transport_rezolverov), "CottenDNS",
         options = choices(
-            "preset" to "Из пресета", "auto" to "Авто: UDP, затем TCP", "udp" to "UDP/53",
+            "preset" to UiText.get(R.string.ui_iz_preseta), "auto" to UiText.get(R.string.ui_avto_udp_zatem_tcp), "udp" to "UDP/53",
             "tcp" to "TCP/53", "dot" to "DoT", "doh" to "DoH", "doh3" to "DoH3", "doq" to "DoQ",
         ),
         default = "preset",
     ),
     choice(
-        "cotten.deliveryMode", "Типы DNS-записей", "CottenDNS",
+        "cotten.deliveryMode", UiText.get(R.string.ui_tipy_dns_zapisey), "CottenDNS",
         options = choices(
-            "preset" to "Из пресета", "txt" to "TXT", "txt-cname" to "TXT + CNAME",
-            "txt-https" to "TXT + HTTPS", "txt-aaaa" to "TXT + AAAA", "all" to "Все",
+            "preset" to UiText.get(R.string.ui_iz_preseta), "txt" to "TXT", "txt-cname" to "TXT + CNAME",
+            "txt-https" to "TXT + HTTPS", "txt-aaaa" to "TXT + AAAA", "all" to UiText.get(R.string.ui_vse),
         ),
         default = "preset",
     ),
     choice(
-        "cotten.qnameMode", "Форма имени запроса", "CottenDNS",
-        options = choices("preset" to "Из пресета", "off" to "Классическая (63)", "moderate" to "Средняя (42)", "aggressive" to "Короткая (32)"),
+        "cotten.qnameMode", UiText.get(R.string.ui_forma_imeni_zaprosa), "CottenDNS",
+        options = choices("preset" to UiText.get(R.string.ui_iz_preseta), "off" to UiText.get(R.string.ui_klassicheskaya_63), "moderate" to UiText.get(R.string.ui_srednyaya_42), "aggressive" to UiText.get(R.string.ui_korotkaya_32)),
         default = "preset",
     ),
     choice(
-        "cotten.ipMode", "Семейство адресов резолверов", "CottenDNS",
-        options = choices("preset" to "Авто", "auto" to "IPv4 с резервом IPv6", "dual" to "IPv4 + IPv6", "ipv4" to "Только IPv4", "ipv6" to "Только IPv6"),
+        "cotten.ipMode", UiText.get(R.string.ui_semeystvo_adresov_rezolverov), "CottenDNS",
+        options = choices("preset" to UiText.get(R.string.ui_avto), "auto" to UiText.get(R.string.ui_ipv4_s_rezervom_ipv6), "dual" to "IPv4 + IPv6", "ipv4" to UiText.get(R.string.ui_tolko_ipv4), "ipv6" to UiText.get(R.string.ui_tolko_ipv6)),
         default = "preset",
     ),
     choice(
-        "cotten.queryRateLimit", "Лимит DNS-запросов, запросов/с", "CottenDNS",
-        options = choices("off" to "Выключен", "2" to "2", "3" to "3", "5" to "5", "8" to "8", "10" to "10"),
+        "cotten.queryRateLimit", UiText.get(R.string.ui_limit_dns_zaprosov_zaprosov_s), "CottenDNS",
+        options = choices("off" to UiText.get(R.string.ui_vyklyuchen), "2" to "2", "3" to "3", "5" to "5", "8" to "8", "10" to "10"),
         default = "off",
     ),
     choice(
-        "cotten.queryRateScope", "Область лимита запросов", "CottenDNS",
-        options = choices("total" to "Все запросы", "resolver" to "На резолвер", "domain" to "На домен"),
+        "cotten.queryRateScope", UiText.get(R.string.ui_oblast_limita_zaprosov), "CottenDNS",
+        options = choices("total" to UiText.get(R.string.ui_vse_zaprosy), "resolver" to UiText.get(R.string.ui_na_rezolver), "domain" to UiText.get(R.string.ui_na_domen)),
         default = "total",
     ),
     choice(
-        "cotten.timingMask", "Настройка таймингов", "CottenDNS",
-        options = choices("off" to "Выключена", "light" to "Лёгкая", "strong" to "Сильная"),
+        "cotten.timingMask", UiText.get(R.string.ui_nastroyka_taymingov), "CottenDNS",
+        options = choices("off" to UiText.get(R.string.ui_vyklyuchena), "light" to UiText.get(R.string.ui_legkaya), "strong" to UiText.get(R.string.ui_silnaya)),
         default = "off",
     ),
-    number("cotten.backgroundScanParallelism", "Фоновый скан резолверов", "CottenDNS", min = 1, max = 100, default = "1"),
-    text("cotten.resolverTlsServerName", "TLS-имя резолвера (SNI)", "CottenDNS", visible = ::encryptedResolverVisible),
+    number("cotten.backgroundScanParallelism", UiText.get(R.string.ui_fonovyy_skan_rezolverov), "CottenDNS", min = 1, max = 100, default = "1"),
+    text("cotten.resolverTlsServerName", UiText.get(R.string.ui_tls_imya_rezolvera_sni), "CottenDNS", visible = ::encryptedResolverVisible),
     text("cotten.resolverTlsPin", "TLS pin (base64 SHA-256)", "CottenDNS", visible = ::encryptedResolverVisible),
-    text("cotten.resolverDoTPort", "Порт DoT/DoQ", "CottenDNS", default = "853", visible = ::encryptedResolverVisible),
-    text("cotten.resolverDoHPort", "Порт DoH", "CottenDNS", default = "443", visible = ::encryptedResolverVisible),
-    text("cotten.resolverDoHPath", "Путь DoH", "CottenDNS", default = "/dns-query", visible = ::encryptedResolverVisible),
+    text("cotten.resolverDoTPort", UiText.get(R.string.ui_port_dot_doq), "CottenDNS", default = "853", visible = ::encryptedResolverVisible),
+    text("cotten.resolverDoHPort", UiText.get(R.string.ui_port_doh), "CottenDNS", default = "443", visible = ::encryptedResolverVisible),
+    text("cotten.resolverDoHPath", UiText.get(R.string.ui_put_doh), "CottenDNS", default = "/dns-query", visible = ::encryptedResolverVisible),
 )
 
 private val cottenMaxFields = listOf(
     choice(
-        "cotten.cottenMaxOptions.trafficProfile", "Профиль трафика", "CottenMax",
-        options = choices("full" to "Full (полный)", "low" to "Low (экономный)"),
+        "cotten.cottenMaxOptions.trafficProfile", UiText.get(R.string.ui_profil_trafika), "CottenMax",
+        options = choices("full" to UiText.get(R.string.ui_full_polnyy), "low" to UiText.get(R.string.ui_low_ekonomnyy)),
         default = "full", visible = ::cottenMaxVisible,
     ),
-    number("cotten.cottenMaxOptions.lowReductionPercent", "Снижение трафика Low, %", "CottenMax", min = 10, max = 90, default = "35", visible = ::cottenMaxVisible),
-    text("cotten.cottenMaxOptions.standbyDomains", "Резервные домены через запятую", "CottenMax", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.failoverAfterMs", "Переключение домена, мс", "CottenMax", min = 100, max = 60000, default = "3000", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.safeQName", "Безопасная длина QNAME", "CottenMax", min = 64, max = 253, default = "101", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.maxQName", "Максимальная длина QNAME", "CottenMax", min = 64, max = 253, default = "253", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.maxAnswer", "Максимальный ответ DNS, байт", "CottenMax", min = 512, max = 1232, default = "1232", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.maxPathWindow", "Окно на путь резолвера", "CottenMax", min = 1, max = 1024, default = "256", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.maxInflight", "Запросов в полёте", "CottenMax", min = 1, max = 4096, default = "256", visible = ::cottenMaxVisible),
-    boolField("cotten.cottenMaxOptions.fecDownloadEnabled", "FEC на приём", "CottenMax", default = false, visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.lowReductionPercent", UiText.get(R.string.ui_snizhenie_trafika_low), "CottenMax", min = 10, max = 90, default = "35", visible = ::cottenMaxVisible),
+    text("cotten.cottenMaxOptions.standbyDomains", UiText.get(R.string.ui_rezervnye_domeny_cherez_zapyatuyu), "CottenMax", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.failoverAfterMs", UiText.get(R.string.ui_pereklyuchenie_domena_ms), "CottenMax", min = 100, max = 60000, default = "3000", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.safeQName", UiText.get(R.string.ui_bezopasnaya_dlina_qname), "CottenMax", min = 64, max = 253, default = "101", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.maxQName", UiText.get(R.string.ui_maksimalnaya_dlina_qname), "CottenMax", min = 64, max = 253, default = "253", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.maxAnswer", UiText.get(R.string.ui_maksimalnyy_otvet_dns_bayt), "CottenMax", min = 512, max = 1232, default = "1232", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.maxPathWindow", UiText.get(R.string.ui_okno_na_put_rezolvera), "CottenMax", min = 1, max = 1024, default = "256", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.maxInflight", UiText.get(R.string.ui_zaprosov_v_polete), "CottenMax", min = 1, max = 4096, default = "256", visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.fecDownloadEnabled", UiText.get(R.string.ui_fec_na_priem), "CottenMax", default = false, visible = ::cottenMaxVisible),
     number("cotten.cottenMaxOptions.fecDataShards", "FEC: data shards", "CottenMax", min = 2, max = 16, default = "4", visible = ::cottenMaxVisible),
     number("cotten.cottenMaxOptions.fecParityShards", "FEC: parity shards", "CottenMax", min = 1, max = 4, default = "1", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.sessionIdleMs", "Тайм-аут простоя сессии, мс", "CottenMax", min = 1000, max = 90000, default = "90000", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.holdMs", "Удержание опроса, мс", "CottenMax", min = 0, max = 1500, default = "500", visible = ::cottenMaxVisible),
-    boolField("cotten.cottenMaxOptions.discoveryEnabled", "Автопоиск резолверов", "CottenMax", default = false, visible = ::cottenMaxVisible),
-    text("cotten.cottenMaxOptions.discoveryCountry", "Страна автопоиска (IR или пусто)", "CottenMax", placeholder = "IR", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.discoverySampleRanges", "Примеров диапазонов", "CottenMax", min = 0, max = 4096, default = "0", visible = ::cottenMaxVisible),
-    boolField("cotten.cottenMaxOptions.discoveryCacheEnabled", "Кэш автопоиска", "CottenMax", default = false, visible = ::cottenMaxVisible),
-    text("cotten.cottenMaxOptions.discoveryNetworkId", "ID сети для кэша", "CottenMax", visible = ::cottenMaxVisible),
-    text("cotten.cottenMaxOptions.discoveryCandidates", "Кандидаты автопоиска через запятую", "CottenMax", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.discoveryWant", "Цель автопоиска: резолверов", "CottenMax", min = 1, max = 4096, default = "16", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.discoveryConcurrency", "Параллельность автопоиска", "CottenMax", min = 1, max = 64, default = "16", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.discoveryPaceMs", "Пауза автопоиска, мс", "CottenMax", min = 1, max = 60000, default = "20", visible = ::cottenMaxVisible),
-    number("cotten.cottenMaxOptions.dnsPaddingBlockSize", "Размер DNS-паддинга", "CottenMax", min = 0, max = 4096, default = "0", visible = ::cottenMaxVisible),
-    boolField("cotten.cottenMaxOptions.labelCountJitter", "Случайное число меток", "CottenMax", default = false, visible = ::cottenMaxVisible),
-    boolField("cotten.cottenMaxOptions.qnameLossGuard", "Защита QNAME от потерь", "CottenMax", default = false, visible = ::cottenMaxVisible),
-    boolField("cotten.cottenMaxOptions.doh3FallbackToDoh", "DoH3 с откатом на DoH", "CottenMax", default = false, visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.sessionIdleMs", UiText.get(R.string.ui_taym_aut_prostoya_sessii_ms), "CottenMax", min = 1000, max = 90000, default = "90000", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.holdMs", UiText.get(R.string.ui_uderzhanie_oprosa_ms), "CottenMax", min = 0, max = 1500, default = "500", visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.discoveryEnabled", UiText.get(R.string.ui_avtopoisk_rezolverov), "CottenMax", default = false, visible = ::cottenMaxVisible),
+    text("cotten.cottenMaxOptions.discoveryCountry", UiText.get(R.string.ui_strana_avtopoiska_ir_ili_pusto), "CottenMax", placeholder = "IR", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.discoverySampleRanges", UiText.get(R.string.ui_primerov_diapazonov), "CottenMax", min = 0, max = 4096, default = "0", visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.discoveryCacheEnabled", UiText.get(R.string.ui_kesh_avtopoiska), "CottenMax", default = false, visible = ::cottenMaxVisible),
+    text("cotten.cottenMaxOptions.discoveryNetworkId", UiText.get(R.string.ui_id_seti_dlya_kesha), "CottenMax", visible = ::cottenMaxVisible),
+    text("cotten.cottenMaxOptions.discoveryCandidates", UiText.get(R.string.ui_kandidaty_avtopoiska_cherez_zapyatuyu), "CottenMax", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.discoveryWant", UiText.get(R.string.ui_tsel_avtopoiska_rezolverov), "CottenMax", min = 1, max = 4096, default = "16", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.discoveryConcurrency", UiText.get(R.string.ui_parallelnost_avtopoiska), "CottenMax", min = 1, max = 64, default = "16", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.discoveryPaceMs", UiText.get(R.string.ui_pauza_avtopoiska_ms), "CottenMax", min = 1, max = 60000, default = "20", visible = ::cottenMaxVisible),
+    number("cotten.cottenMaxOptions.dnsPaddingBlockSize", UiText.get(R.string.ui_razmer_dns_paddinga), "CottenMax", min = 0, max = 4096, default = "0", visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.labelCountJitter", UiText.get(R.string.ui_sluchaynoe_chislo_metok), "CottenMax", default = false, visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.qnameLossGuard", UiText.get(R.string.ui_zaschita_qname_ot_poter), "CottenMax", default = false, visible = ::cottenMaxVisible),
+    boolField("cotten.cottenMaxOptions.doh3FallbackToDoh", UiText.get(R.string.ui_doh3_s_otkatom_na_doh), "CottenMax", default = false, visible = ::cottenMaxVisible),
 )
 
 private val cottendnsFields = cottendnsBaseFields + cottenMaxFields + engineTuningFields(includeMtuWeighted = true)
 
 private val stormDnsFields = listOf(
-    text("name", "Название профиля"),
-    text("domain", "Домен туннеля", "Протокол"),
-    secret("mkey", "Ключ шифрования", "Протокол"),
-    choice("encryption", "Шифрование", "Протокол", encryptionOptions, "1"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    text("domain", UiText.get(R.string.ui_domen_dns), UiText.get(R.string.ui_protokol)),
+    secret("mkey", UiText.get(R.string.ui_klyuch_shifrovaniya), UiText.get(R.string.ui_protokol)),
+    choice("encryption", UiText.get(R.string.ui_shifrovanie), UiText.get(R.string.ui_protokol), encryptionOptions, "1"),
 ) + engineTuningFields(includeMtuWeighted = false) + listOf(
-    multiline("resolvers", "DNS-резолверы", "DNS", hint = "По одному в строке; пусто — системные", array = true),
+    multiline("resolvers", UiText.get(R.string.ui_dns_rezolvery), "DNS", hint = UiText.get(R.string.ui_po_odnomu_v_stroke_pusto_sistemnye), array = true),
 )
 
 private fun dnsFieldsFor(protocol: String): List<NativeField> {
     val base = mutableListOf<NativeField>()
-    base += text("name", "Название профиля")
-    base += text("domain", "Домен туннеля", "Протокол")
+    base += text("name", UiText.get(R.string.ui_nazvanie_profilya))
+    base += text("domain", UiText.get(R.string.ui_domen_dns), UiText.get(R.string.ui_protokol))
     if (protocol == "dnstt" || protocol == "vaydns") {
-        base += text("pubkey", "Публичный ключ сервера", "Протокол", placeholder = "64 hex-символа")
+        base += text("pubkey", UiText.get(R.string.ui_publichnyy_klyuch_servera), UiText.get(R.string.ui_protokol), placeholder = UiText.get(R.string.ui_64_hex_simvola))
     }
     if (protocol == "slipstream") {
-        base += multiline("cert", "Сертификат сервера (PEM)", "Протокол")
-        base += boolField("authoritative", "Резолвер — авторитетный сервер", "Протокол")
+        base += multiline("cert", UiText.get(R.string.ui_sertifikat_servera_pem), UiText.get(R.string.ui_protokol))
+        base += boolField("authoritative", UiText.get(R.string.ui_rezolver_avtoritetnyy_server), UiText.get(R.string.ui_protokol))
         base += choice(
-            "congestion_control", "Управление перегрузкой", "Протокол",
+            "congestion_control", UiText.get(R.string.ui_upravlenie_peregruzkoy), UiText.get(R.string.ui_protokol),
             options = choices("bbr" to "BBR", "dcubic" to "DCUBIC"), default = "bbr",
         )
-        base += number("keep_alive_interval", "Keepalive QUIC, мс", "Протокол", min = 0)
+        base += number("keep_alive_interval", UiText.get(R.string.ui_keepalive_quic_ms), UiText.get(R.string.ui_protokol), min = 0)
     }
     if (protocol == "vaydns") {
-        base += choice("record_type", "Тип DNS-записи", "Протокол", recordTypes, "txt")
-        base += boolField("dnstt_compat", "Совместимость с DNSTT", "Протокол")
-        base += number("clientid_size", "Размер ClientID, байт", "Протокол", default = "2", min = 0)
-        base += text("idle_timeout", "Тайм-аут простоя", "Протокол")
-        base += text("keepalive", "Интервал keepalive", "Протокол")
+        base += choice("record_type", UiText.get(R.string.ui_tip_dns_zapisi), UiText.get(R.string.ui_protokol), recordTypes, "txt")
+        base += boolField("dnstt_compat", UiText.get(R.string.ui_sovmestimost_s_dnstt), UiText.get(R.string.ui_protokol))
+        base += number("clientid_size", UiText.get(R.string.ui_razmer_clientid_bayt), UiText.get(R.string.ui_protokol), default = "2", min = 0)
+        base += text("idle_timeout", UiText.get(R.string.ui_taym_aut_prostoya), UiText.get(R.string.ui_protokol))
+        base += text("keepalive", UiText.get(R.string.ui_interval_keepalive), UiText.get(R.string.ui_protokol))
     }
     if (protocol == "soar") {
-        base += text("pubkey", "Публичный ключ сервера", "Протокол", placeholder = "base64 Ed25519")
+        base += text("pubkey", UiText.get(R.string.ui_publichnyy_klyuch_servera), UiText.get(R.string.ui_protokol), placeholder = "base64 Ed25519")
         base += choice(
-            "soar.transport", "Транспорт DNS-резолвера", "Soar",
+            "soar.transport", UiText.get(R.string.ui_transport_dns_rezolvera), "Soar",
             options = choices(
-                "auto" to "Авто: UDP с переходом на TCP",
-                "on" to "UDP и TCP вместе",
-                "only" to "Только TCP",
-                "off" to "Только UDP",
+                "auto" to UiText.get(R.string.ui_avto_udp_s_perehodom_na_tcp),
+                "on" to UiText.get(R.string.ui_udp_i_tcp_vmeste),
+                "only" to UiText.get(R.string.ui_tolko_tcp),
+                "off" to UiText.get(R.string.ui_tolko_udp),
             ),
             default = "auto",
         )
-        base += boolField("soar.discovery", "Искать рабочие резолверы", "Soar", default = true)
-        base += text("soar.country", "Страна сети (IR или пусто)", "Soar", placeholder = "IR", default = "IR")
-        base += number("soar.discoveryWant", "Целевых живых резолверов", "Soar", default = "2", min = 1, max = 32)
-        base += number("soar.discoveryConcurrency", "Параллельность поиска", "Soar", default = "2", min = 1, max = 16)
-        base += number("soar.discoveryPaceMs", "Пауза между попытками, мс", "Soar", default = "1000", min = 100, max = 5000)
-        base += number("soar.maxInflight", "Запросов в полёте (всего)", "Soar", default = "128", min = 8, max = 1024)
-        base += number("soar.maxPathWindow", "Окно на путь резолвера", "Soar", default = "32", min = 2, max = 128)
-        base += number("soar.maxAnswer", "Максимальный ответ DNS, байт", "Soar", default = "1232", min = 512, max = 1232)
-        base += number("soar.maxQName", "Максимальная длина имени запроса", "Soar", default = "253", min = 101, max = 253)
-        base += number("soar.safeQName", "Начальная безопасная длина имени", "Soar", default = "101", min = 101, max = 253)
-        base += number("soar.holdMs", "Удержание опроса, мс", "Soar", default = "500", min = 100, max = 1500)
-        base += number("soar.maxStreams", "Максимум TCP-потоков", "Soar", default = "128", min = 8, max = 256)
-        base += number("soar.streamWindowKiB", "Окно приёма потока, КиБ", "Soar", default = "256", min = 64, max = 1024)
-        base += number("soar.sendBufferKiB", "Буфер отправки потока, КиБ", "Soar", default = "64", min = 32, max = 1024)
-        base += number("soar.sessionIdleSeconds", "Тайм-аут простоя сессии, с", "Soar", default = "90", min = 15, max = 110)
-        base += number("soar.dialTimeoutSeconds", "Тайм-аут подключения, с", "Soar", default = "90", min = 5, max = 120)
+        base += boolField("soar.discovery", UiText.get(R.string.ui_iskat_rabochie_rezolvery), "Soar", default = true)
+        base += text("soar.country", UiText.get(R.string.ui_strana_seti_ir_ili_pusto), "Soar", placeholder = "IR", default = "IR")
+        base += number("soar.discoveryWant", UiText.get(R.string.ui_tselevyh_zhivyh_rezolverov), "Soar", default = "2", min = 1, max = 32)
+        base += number("soar.discoveryConcurrency", UiText.get(R.string.ui_parallelnost_poiska), "Soar", default = "2", min = 1, max = 16)
+        base += number("soar.discoveryPaceMs", UiText.get(R.string.ui_pauza_mezhdu_popytkami_ms), "Soar", default = "1000", min = 100, max = 5000)
+        base += number("soar.maxInflight", UiText.get(R.string.ui_zaprosov_v_polete_vsego), "Soar", default = "128", min = 8, max = 1024)
+        base += number("soar.maxPathWindow", UiText.get(R.string.ui_okno_na_put_rezolvera), "Soar", default = "32", min = 2, max = 128)
+        base += number("soar.maxAnswer", UiText.get(R.string.ui_maksimalnyy_otvet_dns_bayt), "Soar", default = "1232", min = 512, max = 1232)
+        base += number("soar.maxQName", UiText.get(R.string.ui_maksimalnaya_dlina_imeni_zaprosa), "Soar", default = "253", min = 101, max = 253)
+        base += number("soar.safeQName", UiText.get(R.string.ui_nachalnaya_bezopasnaya_dlina_imeni), "Soar", default = "101", min = 101, max = 253)
+        base += number("soar.holdMs", UiText.get(R.string.ui_uderzhanie_oprosa_ms), "Soar", default = "500", min = 100, max = 1500)
+        base += number("soar.maxStreams", UiText.get(R.string.ui_maksimum_tcp_potokov), "Soar", default = "128", min = 8, max = 256)
+        base += number("soar.streamWindowKiB", UiText.get(R.string.ui_okno_priema_potoka_kib), "Soar", default = "256", min = 64, max = 1024)
+        base += number("soar.sendBufferKiB", UiText.get(R.string.ui_bufer_otpravki_potoka_kib), "Soar", default = "64", min = 32, max = 1024)
+        base += number("soar.sessionIdleSeconds", UiText.get(R.string.ui_taym_aut_prostoya_sessii_s), "Soar", default = "90", min = 15, max = 110)
+        base += number("soar.dialTimeoutSeconds", UiText.get(R.string.ui_taym_aut_podklyucheniya_s), "Soar", default = "90", min = 5, max = 120)
     }
-    base += multiline("resolvers", "DNS-резолверы", "DNS", hint = "По одному в строке; пусто — системные", array = true)
+    base += multiline("resolvers", UiText.get(R.string.ui_dns_rezolvery), "DNS", hint = UiText.get(R.string.ui_po_odnomu_v_stroke_pusto_sistemnye), array = true)
     if (protocol !in setOf("masterdns", "cottendns", "soar")) {
         base += dnsBackendFields { protocol }
     }
@@ -894,94 +896,94 @@ private fun dnsFieldsFor(protocol: String): List<NativeField> {
 }
 
 private val s3Fields = listOf(
-    text("name", "Название профиля"),
-    text("storage.endpoint", "Адрес хранилища (endpoint)", "Хранилище"),
-    text("storage.region", "Регион", "Хранилище", default = "ru-central1"),
-    text("storage.bucket", "Корзина (bucket)", "Хранилище"),
-    text("storage.prefix", "Префикс", "Хранилище", default = "framecraft"),
-    text("storage.sessionsDir", "Каталог сессий", "Хранилище", default = "sessions"),
-    secret("storage.accessKey", "Access Key", "Хранилище"),
-    secret("storage.secretKey", "Secret Key", "Хранилище"),
-    number("tuning.pollIntervalMs", "Опрос хранилища, мс", "Тюнинг", default = "100", min = 0),
-    number("tuning.writeIntervalMs", "Запись в хранилище, мс", "Тюнинг", default = "80", min = 0),
-    number("tuning.idleTimeoutSec", "Тайм-аут простоя, с", "Тюнинг", default = "3600", min = 0),
-    number("tuning.maxFileSizeBytes", "Наибольший объект, байт", "Тюнинг", default = "16777216", min = 0),
-    jsonField("tuning", "Другие параметры тюнинга (JSON)", "Дополнительно"),
-    jsonField("storage", "Другие параметры хранилища (JSON)", "Дополнительно"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    text("storage.endpoint", UiText.get(R.string.ui_adres_hranilischa_endpoint), UiText.get(R.string.ui_hranilische)),
+    text("storage.region", UiText.get(R.string.ui_region), UiText.get(R.string.ui_hranilische), default = "ru-central1"),
+    text("storage.bucket", UiText.get(R.string.ui_korzina_bucket), UiText.get(R.string.ui_hranilische)),
+    text("storage.prefix", UiText.get(R.string.ui_prefiks), UiText.get(R.string.ui_hranilische), default = "framecraft"),
+    text("storage.sessionsDir", UiText.get(R.string.ui_katalog_sessiy), UiText.get(R.string.ui_hranilische), default = "sessions"),
+    secret("storage.accessKey", "Access Key", UiText.get(R.string.ui_hranilische)),
+    secret("storage.secretKey", "Secret Key", UiText.get(R.string.ui_hranilische)),
+    number("tuning.pollIntervalMs", UiText.get(R.string.ui_opros_hranilischa_ms), UiText.get(R.string.ui_tyuning), default = "100", min = 0),
+    number("tuning.writeIntervalMs", UiText.get(R.string.ui_zapis_v_hranilische_ms), UiText.get(R.string.ui_tyuning), default = "80", min = 0),
+    number("tuning.idleTimeoutSec", UiText.get(R.string.ui_taym_aut_prostoya_s), UiText.get(R.string.ui_tyuning), default = "3600", min = 0),
+    number("tuning.maxFileSizeBytes", UiText.get(R.string.ui_naibolshiy_obekt_bayt), UiText.get(R.string.ui_tyuning), default = "16777216", min = 0),
+    jsonField("tuning", UiText.get(R.string.ui_drugie_parametry_tyuninga_json), UiText.get(R.string.ui_dopolnitelno)),
+    jsonField("storage", UiText.get(R.string.ui_drugie_parametry_hranilischa_json), UiText.get(R.string.ui_dopolnitelno)),
 )
 
 private val aivpnFields = listOf(
-    text("name", "Название профиля"),
-    text("key", "Ключ подключения (aivpn://…)", "Протокол"),
-    choice("mask", "Профиль трафика", "Протокол", aivpnMasks, "auto"),
-    boolField("polymorphic", "Полиморфный профиль на основе выбранного", "Протокол"),
-    number("adaptive_level", "Уровень адаптации", "Протокол", default = "0", min = 0, max = 3),
-    text("dns", "DNS через запятую", "Протокол", placeholder = "1.1.1.1,8.8.8.8"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    text("key", UiText.get(R.string.ui_klyuch_podklyucheniya), UiText.get(R.string.ui_protokol)),
+    choice("mask", UiText.get(R.string.ui_profil_trafika), UiText.get(R.string.ui_protokol), aivpnMasks, "auto"),
+    boolField("polymorphic", UiText.get(R.string.ui_polimorfnyy_profil_na_osnove_vybrannogo), UiText.get(R.string.ui_protokol)),
+    number("adaptive_level", UiText.get(R.string.ui_uroven_adaptatsii), UiText.get(R.string.ui_protokol), default = "0", min = 0, max = 3),
+    text("dns", UiText.get(R.string.ui_dns_cherez_zapyatuyu_90f1c4), UiText.get(R.string.ui_protokol), placeholder = "1.1.1.1,8.8.8.8"),
 )
 
 private val sstpFields = listOf(
-    text("name", "Название профиля"),
-    text("server", "Сервер", "Сервер"),
-    number("server_port", "Порт сервера", "Сервер", min = 1, max = 65535, default = "443"),
-    text("username", "Имя пользователя", "Сервер"),
-    secret("password", "Пароль", "Сервер"),
-    text("sni", "SNI (Server Name)", "Протокол"),
-    boolField("allow_insecure", "Разрешить недоверенный сертификат", "Протокол"),
-    boolField("use_server_dns", "Использовать DNS сервера", "Протокол"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    text("server", UiText.get(R.string.ui_server), UiText.get(R.string.ui_server)),
+    number("server_port", UiText.get(R.string.ui_port_servera), UiText.get(R.string.ui_server), min = 1, max = 65535, default = "443"),
+    text("username", UiText.get(R.string.ui_imya_polzovatelya), UiText.get(R.string.ui_server)),
+    secret("password", UiText.get(R.string.ui_parol), UiText.get(R.string.ui_server)),
+    text("sni", "SNI (Server Name)", UiText.get(R.string.ui_protokol)),
+    boolField("allow_insecure", UiText.get(R.string.ui_razreshit_nedoverennyy_sertifikat), UiText.get(R.string.ui_protokol)),
+    boolField("use_server_dns", UiText.get(R.string.ui_ispolzovat_dns_servera), UiText.get(R.string.ui_protokol)),
 )
 
 private val totsProviders = choices(
     "vk" to "VK Calls",
     "vk-workspace" to "VK WorkSpace",
     "jazz" to "SaluteJazz",
-    "ya-docs" to "Яндекс Документы",
-    "mail-docs" to "Mail.ru Документы",
+    "ya-docs" to UiText.get(R.string.ui_yandeks_dokumenty),
+    "mail-docs" to UiText.get(R.string.ui_mail_ru_dokumenty),
     "cups" to "Cups",
     "max" to "MAX",
-    "telemost" to "Телемост",
+    "telemost" to UiText.get(R.string.ui_telemost),
     "wb-chat" to "WB Chat",
-    "mine-turns" to "Свои TURN",
+    "mine-turns" to UiText.get(R.string.ui_svoi_turn),
     "dion" to "Dion",
 )
 
 private val totsFields = listOf(
-    text("name", "Название профиля"),
-    text("config.peer", "Сервер (IP)", "Сервер"),
-    number("config.webrtc_port", "Порт WebRTC", "Сервер", min = 1, max = 65535),
-    number("config.turn_port", "Порт TURN", "Сервер", min = 1, max = 65535),
-    secret("config.password", "Пароль", "Сервер"),
-    text("config.device_id", "ID устройства (UUID)", "Сервер"),
-    choice("config.provider", "Основной провайдер", "Провайдеры", totsProviders, "vk"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    text("config.peer", UiText.get(R.string.ui_server_ip), UiText.get(R.string.ui_server)),
+    number("config.webrtc_port", UiText.get(R.string.ui_port_webrtc), UiText.get(R.string.ui_server), min = 1, max = 65535),
+    number("config.turn_port", UiText.get(R.string.ui_port_turn), UiText.get(R.string.ui_server), min = 1, max = 65535),
+    secret("config.password", UiText.get(R.string.ui_parol), UiText.get(R.string.ui_server)),
+    text("config.device_id", UiText.get(R.string.ui_id_ustroystva_uuid), UiText.get(R.string.ui_server)),
+    choice("config.provider", UiText.get(R.string.ui_osnovnoy_provayder), UiText.get(R.string.ui_provaydery), totsProviders, "vk"),
     jsonField(
-        "config.provider_data", "Данные провайдеров (JSON)", "Провайдеры",
-        hint = "Объект по именам провайдеров: vk, jazz, ya-docs, mail-docs, cups, max, wb-chat, vk-workspace, mine-turns, dion.",
+        "config.provider_data", UiText.get(R.string.ui_dannye_provayderov_json), UiText.get(R.string.ui_provaydery),
+        hint = UiText.get(R.string.ui_obekt_po_imenam_provayderov_vk_jazz_ya_docs_mail),
     ),
-    slider("workers", "Потоки", "Потоки", "Количество потоков: 1..256."),
+    slider("workers", UiText.get(R.string.ui_potoki), UiText.get(R.string.ui_potoki), UiText.get(R.string.ui_kolichestvo_potokov_1_256)),
     jsonField(
-        "workers_percent", "Распределение потоков (JSON)", "Потоки",
-        hint = "Необязательно. Например {\"vk\":\"50\",\"jazz\":\"50\"}; сумма 100.",
+        "workers_percent", UiText.get(R.string.ui_raspredelenie_potokov_json), UiText.get(R.string.ui_potoki),
+        hint = UiText.get(R.string.ui_neobyazatelno_naprimer_vk_50_jazz_50_summa_100),
     ),
-    boolField("relay_only", "Только relay-провайдеры", "Протокол"),
-    text("egress_interface", "Сетевой интерфейс (необязательно)", "Протокол"),
-    boolField("no_egress_pinning", "Не привязывать исходящий интерфейс", "Протокол"),
-    text("wb_session_file", "Файл сессии WB Chat", "Файлы", hint = "Относительно каталога приложения или абсолютный путь.", placeholder = "session.wb-session"),
-    text("max_turn_file", "Файл TURN MAX", "Файлы", placeholder = "max-turn.json"),
-    text("dion_session_file", "Файл сессии Dion", "Файлы", placeholder = "dion-session.json"),
-    text("dion_turn_file", "Файл TURN Dion", "Файлы", placeholder = "dion-turn.json"),
+    boolField("relay_only", UiText.get(R.string.ui_tolko_relay_provaydery), UiText.get(R.string.ui_protokol)),
+    text("egress_interface", UiText.get(R.string.ui_setevoy_interfeys_neobyazatelno), UiText.get(R.string.ui_protokol)),
+    boolField("no_egress_pinning", UiText.get(R.string.ui_ne_privyazyvat_ishodyaschiy_interfeys), UiText.get(R.string.ui_protokol)),
+    text("wb_session_file", UiText.get(R.string.ui_fayl_sessii_wb_chat), UiText.get(R.string.ui_fayly), hint = UiText.get(R.string.ui_otnositelno_kataloga_prilozheniya_ili_absolyutny), placeholder = "session.wb-session"),
+    text("max_turn_file", UiText.get(R.string.ui_fayl_turn_max), UiText.get(R.string.ui_fayly), placeholder = "max-turn.json"),
+    text("dion_session_file", UiText.get(R.string.ui_fayl_sessii_dion), UiText.get(R.string.ui_fayly), placeholder = "dion-session.json"),
+    text("dion_turn_file", UiText.get(R.string.ui_fayl_turn_dion), UiText.get(R.string.ui_fayly), placeholder = "dion-turn.json"),
 )
 
 private val joreyFields = listOf(
-    text("name", "Название профиля"),
-    text("config.wss", "Адрес WSS", "Сервер", placeholder = "host:4141"),
-    text("config.https", "Адрес HTTPS", "Сервер", placeholder = "host:4142"),
-    text("config.tlsName", "Имя TLS-сертификата", "Сервер", placeholder = "localhost"),
-    text("config.seed", "Сид стратегии", "Протокол"),
+    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+    text("config.wss", UiText.get(R.string.ui_adres_wss), UiText.get(R.string.ui_server), placeholder = "host:4141"),
+    text("config.https", UiText.get(R.string.ui_adres_https), UiText.get(R.string.ui_server), placeholder = "host:4142"),
+    text("config.tlsName", UiText.get(R.string.ui_imya_tls_sertifikata), UiText.get(R.string.ui_server), placeholder = "localhost"),
+    text("config.seed", UiText.get(R.string.ui_sid_strategii), UiText.get(R.string.ui_protokol)),
     multiline(
-        "config.caPem", "Сертификат CA (PEM)", "Протокол",
-        hint = "Публичный сертификат сервера Jorey.",
+        "config.caPem", UiText.get(R.string.ui_sertifikat_ca_pem), UiText.get(R.string.ui_protokol),
+        hint = UiText.get(R.string.ui_publichnyy_sertifikat_servera_jorey),
     ),
-    secret("config.psk", "PSK (64 hex)", "Протокол"),
-    text("config.clientId", "ID клиента (необязательно)", "Протокол"),
+    secret("config.psk", "PSK (64 hex)", UiText.get(R.string.ui_protokol)),
+    text("config.clientId", UiText.get(R.string.ui_id_klienta_neobyazatelno), UiText.get(R.string.ui_protokol)),
 )
 
 object NativeSchema {
@@ -1018,11 +1020,11 @@ object NativeSchema {
         "tots" -> totsFields
         "jorey" -> joreyFields
         else -> listOf(
-            text("name", "Название профиля"),
-            text("server", "Сервер", "Сервер"),
-            number("server_port", "Порт сервера", "Сервер", min = 1, max = 65535, default = "56000"),
-            secret("password", "Пароль", "Сервер"),
-            text("device_id", "Идентификатор устройства", "Дополнительно"),
+            text("name", UiText.get(R.string.ui_nazvanie_profilya)),
+            text("server", UiText.get(R.string.ui_server), UiText.get(R.string.ui_server)),
+            number("server_port", UiText.get(R.string.ui_port_servera), UiText.get(R.string.ui_server), min = 1, max = 65535, default = "56000"),
+            secret("password", UiText.get(R.string.ui_parol), UiText.get(R.string.ui_server)),
+            text("device_id", UiText.get(R.string.ui_identifikator_ustroystva), UiText.get(R.string.ui_dopolnitelno)),
         )
     }
 
@@ -1653,8 +1655,8 @@ object NativeSchema {
         "cottendns" -> "CottenDNS"
         "soar" -> "Soar"
         "slipnet" -> "SlipNet"
-        "s3bypass" -> "S3-профиль"
-        "aivpn" -> "AI-профиль"
+        "s3bypass" -> UiText.get(R.string.ui_s3_profil)
+        "aivpn" -> UiText.get(R.string.ui_ai_profil)
         "sstp" -> "SSTP"
         "tots" -> "ToTS"
         "jorey" -> "Jorey"

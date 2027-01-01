@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,7 +40,7 @@ internal fun BridgeGroupsList(
     val groups = remember(cfg) { buildBridgeGroups(cfg) }
     if (groups.isEmpty()) {
         Text(
-            "Мостов пока нет. Создайте группу и вставьте строки obfs4, webtunnel, snowflake, meek или vanilla.",
+            UiText.get(R.string.ui_mostov_poka_net_sozdayte_gruppu_i_dobavte_stroki),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 12.dp),
@@ -69,12 +71,12 @@ internal fun BridgeGroupsList(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             AppSecondaryButton(
-                                text = "Обновить",
+                                text = UiText.get(R.string.ui_obnovit),
                                 onClick = onRefreshAuto,
                                 modifier = Modifier.weight(1f),
                             )
                             AppSecondaryButton(
-                                text = "Очистить",
+                                text = UiText.get(R.string.ui_ochistit),
                                 onClick = onClearAuto,
                                 modifier = Modifier.weight(1f),
                             )
@@ -96,7 +98,7 @@ internal fun BridgeGroupsList(
                 if (group.profiles.isEmpty() && !group.isAuto) {
                     item(key = "bg-legacy-${group.name}") {
                         Text(
-                            "Набор не разложен на профили. Добавьте его заново или откройте в Tor.",
+                            UiText.get(R.string.ui_nabor_ne_razlozhen_na_profili_dobavte_ego_zanovo),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),

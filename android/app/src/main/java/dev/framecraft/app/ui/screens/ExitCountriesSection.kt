@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -43,29 +45,29 @@ internal fun ExitCountriesSection(
     var picker by remember { mutableStateOf(false) }
     var intervalText by remember(checkSeconds) { mutableStateOf(checkSeconds.toString()) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Страны выхода", style = MaterialTheme.typography.labelMedium)
+        Text(UiText.get(R.string.ui_strany_vyhoda), style = MaterialTheme.typography.labelMedium)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ProtocolChip("Авто", selected.isEmpty(), enabled = enabled) { onSave("") }
+            ProtocolChip(UiText.get(R.string.ui_avto), selected.isEmpty(), enabled = enabled) { onSave("") }
             selected.forEach { code ->
                 ProtocolChip("$code · ${BaseExitPolicy.countryName(code)}", true, enabled = enabled) {
                     onSave(BaseExitPolicy.serialize(selected - code))
                 }
             }
-            ProtocolChip("Все страны", false, enabled = enabled) { picker = true }
+            ProtocolChip(UiText.get(R.string.ui_vse_strany), false, enabled = enabled) { picker = true }
         }
         if (selected.isNotEmpty()) {
             Text(
-                (if (exclude) "Исключено: " else "Допустимо: ") + BaseExitPolicy.label(selected),
+                (if (exclude) UiText.get(R.string.ui_isklyucheno) else UiText.get(R.string.ui_dopustimo)) + BaseExitPolicy.label(selected),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 2,
             )
         }
         SwitchRow(
-            title = "Исключить выбранные страны",
+            title = UiText.get(R.string.ui_isklyuchit_vybrannye_strany),
             checked = exclude,
             enabled = enabled,
             onChange = onExclude,
@@ -78,7 +80,7 @@ internal fun ExitCountriesSection(
                 digits.toIntOrNull()?.let { onCheckSeconds(BaseExitPolicy.normalizeCheckSeconds(it)) }
             },
             enabled = enabled,
-            label = { Text("Интервал проверки страны, с") },
+            label = { Text(UiText.get(R.string.ui_interval_proverki_strany_s)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -109,18 +111,18 @@ private fun ExitCountriesDialog(
         if (q.isEmpty()) all else all.filter { it.first.lowercase(Locale.ROOT).contains(q) || it.second.lowercase(Locale.ROOT).contains(q) }
     }
     DragSheet(visible = true, onDismiss = onDismiss) { close ->
-        Text("Страны выхода", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(UiText.get(R.string.ui_strany_vyhoda), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it.take(32) },
-                label = { Text("Поиск по коду или названию") },
+                label = { Text(UiText.get(R.string.ui_poisk_po_kodu_ili_nazvaniyu)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                "Выбрано: ${BaseExitPolicy.label(BaseExitPolicy.parse(draft.joinToString(",")))}",
+                UiText.get(R.string.ui_vybrano, BaseExitPolicy.label(BaseExitPolicy.parse(draft.joinToString(",")))),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 2,
@@ -146,10 +148,10 @@ private fun ExitCountriesDialog(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
         ) {
-            TextButton(onClick = { draft = emptySet() }) { Text("Сбросить") }
-            TextButton(onClick = close) { Text("Отмена") }
+            TextButton(onClick = { draft = emptySet() }) { Text(UiText.get(R.string.ui_sbrosit)) }
+            TextButton(onClick = close) { Text(UiText.get(R.string.ui_otmena)) }
             TextButton(onClick = { onApply(BaseExitPolicy.serialize(draft)); close() }) {
-                Text("Готово", fontWeight = FontWeight.Medium)
+                Text(UiText.get(R.string.ui_gotovo), fontWeight = FontWeight.Medium)
             }
         }
     }

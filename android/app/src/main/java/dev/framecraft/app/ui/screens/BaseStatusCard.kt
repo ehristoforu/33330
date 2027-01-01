@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,10 +23,10 @@ import java.util.Locale
 internal fun formatBaseBytes(bytes: Long): String {
     val safe = bytes.coerceAtLeast(0L)
     return when {
-        safe >= 1024L * 1024L * 1024L -> String.format(Locale.US, "%.2f ГБ", safe / (1024.0 * 1024.0 * 1024.0))
-        safe >= 1024L * 1024L -> String.format(Locale.US, "%.1f МБ", safe / (1024.0 * 1024.0))
-        safe >= 1024L -> String.format(Locale.US, "%.1f КБ", safe / 1024.0)
-        else -> "$safe Б"
+        safe >= 1024L * 1024L * 1024L -> String.format(Locale.US, UiText.get(R.string.ui_2f_gb), safe / (1024.0 * 1024.0 * 1024.0))
+        safe >= 1024L * 1024L -> String.format(Locale.US, UiText.get(R.string.ui_1f_mb), safe / (1024.0 * 1024.0))
+        safe >= 1024L -> String.format(Locale.US, UiText.get(R.string.ui_1f_kb), safe / 1024.0)
+        else -> UiText.get(R.string.ui_b, safe)
     }
 }
 
@@ -46,31 +48,31 @@ fun BaseStatusCard(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                if (stats.version.isNotBlank()) "v${stats.version}" else "активен",
+                if (stats.version.isNotBlank()) "v${stats.version}" else UiText.get(R.string.ui_aktiven),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        StatusLine("Соединения", "${stats.activeTcp} акт. · ${stats.totalTcp} TCP · UDP ${stats.totalUdp}")
-        StatusLine("Трафик", "↓ ${formatBaseBytes(stats.rxBytes)} · ↑ ${formatBaseBytes(stats.txBytes)}")
+        StatusLine(UiText.get(R.string.ui_soedineniya), UiText.get(R.string.ui_akt_tcp_udp, stats.activeTcp, stats.totalTcp, stats.totalUdp))
+        StatusLine(UiText.get(R.string.ui_trafik), "↓ ${formatBaseBytes(stats.rxBytes)} · ↑ ${formatBaseBytes(stats.txBytes)}")
         val dns = buildList {
             if (stats.dohQueries > 0) add("DoH ${stats.dohQueries}")
-            if (stats.dnsFallback > 0) add("резерв ${stats.dnsFallback}")
+            if (stats.dnsFallback > 0) add(UiText.get(R.string.ui_rezerv_2e0e21, stats.dnsFallback))
             if (stats.smartSynths > 0) add("Smart ${stats.smartSynths}")
             if (stats.diverseDns > 0) add("diverse ${stats.diverseDns}")
             if (stats.aiProxyDead > 0) add("AI-dead ${stats.aiProxyDead}")
-            if (stats.dohFails + stats.dnsFails > 0) add("ошибок ${stats.dohFails + stats.dnsFails}")
+            if (stats.dohFails + stats.dnsFails > 0) add(UiText.get(R.string.ui_oshibok, stats.dohFails + stats.dnsFails))
         }
         if (dns.isNotEmpty()) StatusLine("DNS", dns.joinToString(" · "))
         val network = buildList {
             if (stats.quicDropped > 0) add("QUIC ${stats.quicDropped}")
-            if (stats.cascadeFails > 0) add("сбои ${stats.cascadeFails}")
+            if (stats.cascadeFails > 0) add(UiText.get(R.string.ui_sboi_13a4ec, stats.cascadeFails))
             if (stats.throttled16Kb > 0) add("16KB ${stats.throttled16Kb}")
             if (stats.zeroEof > 0) add("zero-EOF ${stats.zeroEof}")
-            if (stats.dnsFiltered > 0) add("IP-фильтр ${stats.dnsFiltered}")
+            if (stats.dnsFiltered > 0) add(UiText.get(R.string.ui_ip_filtr, stats.dnsFiltered))
             if (stats.observedGgc > 0) add("GGC ${stats.observedGgc}")
         }
-        if (network.isNotEmpty()) StatusLine("Сеть", network.joinToString(" · "))
+        if (network.isNotEmpty()) StatusLine(UiText.get(R.string.ui_set), network.joinToString(" · "))
         BaseGroupsLine(stats)
     }
 }
@@ -100,7 +102,7 @@ private fun BaseGroupsLine(stats: BaseEngineStats) {
     val top = stats.groups.filter { it.calls > 0 }.sortedByDescending { it.calls }.take(3)
     if (stats.hostCacheHits > 0 || stats.autoTtlHits > 0) {
         Text(
-            "кэш хостов ${stats.hostCacheHits}/${stats.hostCacheCount} · AutoTTL ${stats.autoTtlHits}",
+            UiText.get(R.string.ui_kesh_hostov_autottl, stats.hostCacheHits, stats.hostCacheCount, stats.autoTtlHits),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

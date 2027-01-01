@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -61,22 +63,22 @@ internal fun ModeAdvancedSettings(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (mode == BaseModeCatalog.HYBRID) {
-            ModeSectionLabel("Гибрид")
+            ModeSectionLabel(UiText.get(R.string.ui_gibrid))
             SwitchRow(
-                title = "Переход на WARP при сбое",
+                title = UiText.get(R.string.ui_perehod_na_warp_pri_sboe),
                 checked = settings.hybridWarpFallback,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(hybridWarpFallback = v) } },
             )
             SwitchRow(
-                title = "Выбранные сервисы через WARP",
+                title = UiText.get(R.string.ui_vybrannye_servisy_cherez_warp),
                 checked = settings.hybridWarpSplit,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(hybridWarpSplit = v) } },
             )
             if (settings.hybridWarpSplit) {
                 SwitchRow(
-                    title = "YouTube через WARP",
+                    title = UiText.get(R.string.ui_youtube_cherez_warp),
                     checked = settings.hybridYoutubeWarp,
                     enabled = enabled,
                     onChange = { v -> onSave { it.copy(hybridYoutubeWarp = v) } },
@@ -85,7 +87,7 @@ internal fun ModeAdvancedSettings(
                     value = settings.hybridSplitDomains,
                     onValueChange = { v -> onSave { it.copy(hybridSplitDomains = v.take(1024)) } },
                     enabled = enabled,
-                    label = { Text("Домены через WARP (через запятую)") },
+                    label = { Text(UiText.get(R.string.ui_domeny_cherez_warp_cherez_zapyatuyu)) },
                     singleLine = false,
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
@@ -94,7 +96,7 @@ internal fun ModeAdvancedSettings(
                     value = settings.hybridBypassDomains,
                     onValueChange = { v -> onSave { it.copy(hybridBypassDomains = v.take(1024)) } },
                     enabled = enabled,
-                    label = { Text("Домены напрямую (через запятую)") },
+                    label = { Text(UiText.get(R.string.ui_domeny_napryamuyu_cherez_zapyatuyu)) },
                     singleLine = false,
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
@@ -102,7 +104,7 @@ internal fun ModeAdvancedSettings(
             }
         }
         if (mode != BaseModeCatalog.BASE && mode != BaseModeCatalog.AUTO && mode != BaseModeCatalog.AETHER) {
-            ModeSectionLabel("Точка входа")
+            ModeSectionLabel(UiText.get(R.string.ui_tochka_vhoda))
             val endpoints = if (mode == BaseModeCatalog.MASQUE) {
                 BaseModeCatalog.endpoints.filter { it.key == "auto" || it.key == "custom" }
             } else {
@@ -124,14 +126,14 @@ internal fun ModeAdvancedSettings(
                     value = settings.customWarpEndpoint,
                     onValueChange = { v -> onSave { it.copy(customWarpEndpoint = v.trim()) } },
                     enabled = enabled,
-                    label = { Text(if (mode == BaseModeCatalog.MASQUE) "Адрес или IP:порт" else "Адрес: host:port") },
+                    label = { Text(if (mode == BaseModeCatalog.MASQUE) UiText.get(R.string.ui_adres_ili_ip_port) else UiText.get(R.string.ui_adres_host_port)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
         if (mode == BaseModeCatalog.AETHER) {
-            ModeSectionLabel("Протокол")
+            ModeSectionLabel(UiText.get(R.string.ui_protokol))
             ChipRow(BaseModeCatalog.aetherProtocols, BaseModeCatalog.normalizeAetherProtocol(settings.aetherProtocol), enabled) { key ->
                 onSave { it.copy(aetherProtocol = key) }
             }
@@ -141,7 +143,7 @@ internal fun ModeAdvancedSettings(
                     onSave { it.copy(aetherNat64 = key) }
                 }
             }
-            ModeSectionLabel("Сканирование")
+            ModeSectionLabel(UiText.get(R.string.ui_proverka_25baf6))
             ChipRow(BaseModeCatalog.aetherScans, BaseModeCatalog.normalizeAetherScan(settings.aetherScan), enabled) { key ->
                 onSave { it.copy(aetherScan = key) }
             }
@@ -156,7 +158,7 @@ internal fun ModeAdvancedSettings(
             )
         }
         if (mode == BaseModeCatalog.MASQUE) {
-            ModeSectionLabel("Транспорт")
+            ModeSectionLabel(UiText.get(R.string.ui_transport))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 BaseModeCatalog.masqueTransports.forEach { t ->
                     ProtocolChip(t.label, settings.masqueTransport == t.key, enabled = enabled, modifier = Modifier.weight(1f)) {
@@ -168,20 +170,20 @@ internal fun ModeAdvancedSettings(
                 value = settings.masqueSni,
                 onValueChange = { v -> onSave { it.copy(masqueSni = v.trim()) } },
                 enabled = enabled,
-                label = { Text("SNI (необязательно)") },
+                label = { Text(UiText.get(R.string.ui_sni_neobyazatelno)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             SwitchRow(
-                title = "Умный DNS",
+                title = UiText.get(R.string.ui_umnyy_dns),
                 checked = settings.masqueSmartDns,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(masqueSmartDns = v) } },
             )
             if (settings.masqueSmartDns) {
-                ModeSectionLabel("DNS для выбранных сервисов")
+                ModeSectionLabel(UiText.get(R.string.ui_dns_dlya_vybrannyh_servisov))
                 ChipRow(
-                    DnsCatalog.smartProviders.map { PresetOption(it.key, it.label) } + PresetOption("custom", "Свой"),
+                    DnsCatalog.smartProviders.map { PresetOption(it.key, it.label) } + PresetOption("custom", UiText.get(R.string.ui_svoy)),
                     DnsCatalog.normalizeSmart(settings.smartDnsProvider),
                     enabled,
                 ) { key ->
@@ -192,12 +194,12 @@ internal fun ModeAdvancedSettings(
                         value = settings.smartDnsCustomUrl,
                         onValueChange = { v -> onSave { it.copy(smartDnsCustomUrl = v.trim().take(256)) } },
                         enabled = enabled,
-                        label = { Text("DoH-адрес (https://...)") },
+                        label = { Text(UiText.get(R.string.ui_doh_adres_https)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                ModeSectionLabel("Категории")
+                ModeSectionLabel(UiText.get(R.string.ui_kategorii))
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -215,7 +217,7 @@ internal fun ModeAdvancedSettings(
                     value = settings.masqueSmartDomains,
                     onValueChange = { v -> onSave { it.copy(masqueSmartDomains = v.take(1024)) } },
                     enabled = enabled,
-                    label = { Text("Свои домены (через запятую)") },
+                    label = { Text(UiText.get(R.string.ui_svoi_domeny_cherez_zapyatuyu)) },
                     singleLine = false,
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
@@ -223,21 +225,21 @@ internal fun ModeAdvancedSettings(
             }
         }
         if (mode == BaseModeCatalog.BASE || mode == BaseModeCatalog.HYBRID) {
-            ModeSectionLabel("Движок")
+            ModeSectionLabel(UiText.get(R.string.ui_dvizhok))
             SwitchRow(
-                title = "Соединения параллельно",
+                title = UiText.get(R.string.ui_soedineniya_parallelno),
                 checked = settings.engineRaceGroups,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(engineRaceGroups = v) } },
             )
             SwitchRow(
-                title = "Разделение DNS-ответов (HRR)",
+                title = UiText.get(R.string.ui_razdelenie_dns_otvetov_hrr),
                 checked = settings.engineHrr,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(engineHrr = v) } },
             )
             SwitchRow(
-                title = "Не использовать plaintext DNS",
+                title = UiText.get(R.string.ui_ne_ispolzovat_plaintext_dns),
                 checked = settings.engineDnsNoFallback,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(engineDnsNoFallback = v) } },
@@ -246,7 +248,7 @@ internal fun ModeAdvancedSettings(
                 value = settings.engineYoutubeProxyIp,
                 onValueChange = { v -> onSave { it.copy(engineYoutubeProxyIp = v.trim().take(64)) } },
                 enabled = enabled,
-                label = { Text("IP для YouTube (необязательно)") },
+                label = { Text(UiText.get(R.string.ui_ip_dlya_youtube_neobyazatelno)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -254,7 +256,7 @@ internal fun ModeAdvancedSettings(
                 value = settings.engineAiDnsIp,
                 onValueChange = { v -> onSave { it.copy(engineAiDnsIp = v.trim().take(64)) } },
                 enabled = enabled,
-                label = { Text("IP для AI-сервисов (необязательно)") },
+                label = { Text(UiText.get(R.string.ui_ip_dlya_ai_servisov_neobyazatelno)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -262,7 +264,7 @@ internal fun ModeAdvancedSettings(
                 value = settings.engineGameDnsIp,
                 onValueChange = { v -> onSave { it.copy(engineGameDnsIp = v.trim().take(64)) } },
                 enabled = enabled,
-                label = { Text("IP для игр (необязательно)") },
+                label = { Text(UiText.get(R.string.ui_ip_dlya_igr_neobyazatelno)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -270,7 +272,7 @@ internal fun ModeAdvancedSettings(
                 value = settings.engineDomainRules,
                 onValueChange = { v -> onSave { it.copy(engineDomainRules = v.take(2048)) } },
                 enabled = enabled,
-                label = { Text("Правила доменов: example.com=direct или =warp") },
+                label = { Text(UiText.get(R.string.ui_pravila_domenov_example_com_direct_ili_warp)) },
                 singleLine = false,
                 maxLines = 2,
                 modifier = Modifier.fillMaxWidth(),
@@ -283,16 +285,16 @@ internal fun ModeAdvancedSettings(
                 onImport = onImportAwg,
                 onClear = onClearAwg,
             )
-            ModeSectionLabel("Профиль трафика")
+            ModeSectionLabel(UiText.get(R.string.ui_profil_trafika))
             ChipRow(BaseModeCatalog.junkPresets, settings.awgJunkPreset, enabled) { key ->
                 onSave { it.copy(awgJunkPreset = key) }
             }
-            ModeSectionLabel("Пакет I1")
+            ModeSectionLabel(UiText.get(R.string.ui_paket_i1))
             ChipRow(BaseModeCatalog.i1Presets, settings.awgI1Preset, enabled) { key ->
                 onSave { it.copy(awgI1Preset = key) }
             }
             SwitchRow(
-                title = "Фоновый подбор точек WARP",
+                title = UiText.get(R.string.ui_fonovyy_podbor_tochek_warp),
                 checked = settings.warpBackgroundScan,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(warpBackgroundScan = v) } },
@@ -304,7 +306,7 @@ internal fun ModeAdvancedSettings(
                 onSave { it.copy(warpDnsPreset = key) }
             }
             SwitchRow(
-                title = "Только IPv4",
+                title = UiText.get(R.string.ui_tolko_ipv4),
                 checked = settings.warpIpv4Only,
                 enabled = enabled,
                 onChange = { v -> onSave { it.copy(warpIpv4Only = v) } },

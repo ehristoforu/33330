@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.ui.components.tactileClick
 
@@ -81,23 +83,23 @@ internal fun GroupHeader(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Icon(
                 Icons.Filled.ExpandMore,
-                contentDescription = if (expanded) "Свернуть" else "Развернуть",
+                contentDescription = if (expanded) UiText.get(R.string.ui_svernut) else UiText.get(R.string.ui_razvernut),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp).rotate(arrowRotation),
             )
             Spacer(Modifier.width(6.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$count мост(ов)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(UiText.get(R.string.ui_most_ov, count), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             onRename?.let {
                 IconButton(onClick = it, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Переименовать", modifier = Modifier.size(17.dp))
+                    Icon(Icons.Filled.Edit, contentDescription = UiText.get(R.string.ui_pereimenovat), modifier = Modifier.size(17.dp))
                 }
             }
             onDelete?.let {
                 IconButton(onClick = it, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Удалить группу", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Filled.Delete, contentDescription = UiText.get(R.string.ui_udalit_gruppu), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(17.dp))
                 }
             }
         }
@@ -124,11 +126,11 @@ internal fun BridgeRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isActive) {
-            Icon(Icons.Filled.CheckCircle, contentDescription = "Активен", tint = colors.primary, modifier = Modifier.size(16.dp))
+            Icon(Icons.Filled.CheckCircle, contentDescription = UiText.get(R.string.ui_aktiven_318150), tint = colors.primary, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
         }
         Pill(
-            text = dev.framecraft.app.tor.TorBridges.kindOf(profile.torBridges) ?: "мост",
+            text = dev.framecraft.app.tor.TorBridges.kindOf(profile.torBridges) ?: UiText.get(R.string.ui_most),
             tone = colors.primary,
         )
         Spacer(Modifier.width(8.dp))
@@ -140,20 +142,20 @@ internal fun BridgeRow(
             modifier = Modifier.weight(1f),
         )
         if (isPinging) {
-            Pill("проверка…", tone = colors.primary)
+            Pill(UiText.get(R.string.ui_proverka_de8d8b), tone = colors.primary)
         } else if (pingText != null) {
-            Pill(pingText, tone = if (pingText.startsWith("Ошибка")) colors.error else FrameCraftColors.connected)
+            Pill(pingText, tone = if (pingText.startsWith(UiText.get(R.string.ui_oshibka))) colors.error else FrameCraftColors.connected)
         }
         onPing?.let {
             IconButton(onClick = it, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Rounded.NetworkCheck, contentDescription = "Пинг", modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.NetworkCheck, contentDescription = UiText.get(R.string.ui_ping_e13e48), modifier = Modifier.size(16.dp))
             }
         }
         IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
-            Icon(Icons.Filled.Edit, contentDescription = "Изменить", modifier = Modifier.size(16.dp))
+            Icon(Icons.Filled.Edit, contentDescription = UiText.get(R.string.ui_izmenit), modifier = Modifier.size(16.dp))
         }
         IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
-            Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = colors.error, modifier = Modifier.size(16.dp))
+            Icon(Icons.Filled.Delete, contentDescription = UiText.get(R.string.ui_udalit), tint = colors.error, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -185,13 +187,13 @@ internal fun ProfileCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isActive) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = "Активен", tint = colors.primary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.CheckCircle, contentDescription = UiText.get(R.string.ui_aktiven_318150), tint = colors.primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (isBridge) profile.name.substringAfterLast(" · ").ifBlank { bridgeLabel(profile.torBridges) }
-                    else profile.name.ifBlank { profile.server.host.ifBlank { "Без имени" } },
+                    else profile.name.ifBlank { profile.server.host.ifBlank { UiText.get(R.string.ui_bez_imeni) } },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -200,7 +202,7 @@ internal fun ProfileCard(
                 Text(
                     text = when {
                         isBridge -> profile.torBridgeGroup
-                        profile.server.host.isBlank() -> "сервер не задан"
+                        profile.server.host.isBlank() -> UiText.get(R.string.ui_server_ne_zadan)
                         else -> "${profile.server.host}:${profile.server.port}"
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -210,8 +212,8 @@ internal fun ProfileCard(
                 )
             }
             if (pingText != null || isPinging) {
-                if (isPinging) Pill("проверка…", tone = colors.primary)
-                else Pill(pingText.orEmpty(), tone = if (pingText?.startsWith("Ошибка") == true) colors.error else FrameCraftColors.connected)
+                if (isPinging) Pill(UiText.get(R.string.ui_proverka_de8d8b), tone = colors.primary)
+                else Pill(pingText.orEmpty(), tone = if (pingText?.startsWith(UiText.get(R.string.ui_oshibka)) == true) colors.error else FrameCraftColors.connected)
             }
         }
 
@@ -220,7 +222,7 @@ internal fun ProfileCard(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (isBridge) {
-                Pill("мост", tone = colors.primary)
+                Pill(UiText.get(R.string.ui_most), tone = colors.primary)
                 Pill(
                     profile.torBridges.trim().substringBefore(' '),
                     tone = colors.onSurfaceVariant,
@@ -229,7 +231,7 @@ internal fun ProfileCard(
             } else if (NativeCarrierRegistry.isNativeProtocol(profile.protocol)) {
                 Pill(nativeProtocolTitle(profile.protocol), tone = colors.primary)
                 val summary = nativeProfileSummary(profile)
-                summary.firstOrNull { it.first == "Транспорт" || it.first == "Тип" }?.let {
+                summary.firstOrNull { it.first == UiText.get(R.string.ui_transport) || it.first == UiText.get(R.string.ui_tip) }?.let {
                     Pill(it.second, tone = colors.onSurfaceVariant)
                 }
             } else {
@@ -249,24 +251,24 @@ internal fun ProfileCard(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             onPing?.let {
                 IconButton(onClick = it, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.NetworkCheck, contentDescription = "Пинг", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.NetworkCheck, contentDescription = UiText.get(R.string.ui_ping_e13e48), modifier = Modifier.size(20.dp))
                 }
             }
             if (!isBridge) {
                 IconButton(onClick = onExport, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Filled.Share, contentDescription = "Экспорт / QR", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.Share, contentDescription = UiText.get(R.string.ui_eksport_qr), modifier = Modifier.size(20.dp))
                 }
                 onDuplicate?.let {
                     IconButton(onClick = it, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = "Дублировать", modifier = Modifier.size(19.dp))
+                        Icon(Icons.Filled.ContentCopy, contentDescription = UiText.get(R.string.ui_dublirovat), modifier = Modifier.size(19.dp))
                     }
                 }
             }
             IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Filled.Edit, contentDescription = "Изменить", modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Edit, contentDescription = UiText.get(R.string.ui_izmenit), modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Filled.Delete, contentDescription = "Удалить", tint = colors.error, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Delete, contentDescription = UiText.get(R.string.ui_udalit), tint = colors.error, modifier = Modifier.size(20.dp))
             }
         }
     }

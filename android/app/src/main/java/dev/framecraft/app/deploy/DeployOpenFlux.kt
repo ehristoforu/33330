@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import com.jcraft.jsch.Session
 import dev.framecraft.app.data.ManagedHost
@@ -23,19 +25,19 @@ object DeployOpenFlux {
     }
 
     private suspend fun uninstall(env: DeployEnv, h: ManagedHost, ssh: Session): DeployOutcome {
-        env.step(20, "Удаление OpenFlux")
+        env.step(20, UiText.get(R.string.ui_udalenie_openflux))
         uploadAsset(env, ssh, "openflux-uninstall.sh", "/tmp/openflux-uninstall.sh")
         val result = env.exec(
             h, ssh,
             "CONFIRM=yes NO_BACKUP=y bash /tmp/openflux-uninstall.sh",
             30 * 60_000L, quiet = true,
         )
-        if (result.first != 0) throw IllegalStateException("Удаление OpenFlux завершилось с кодом ${result.first}")
-        return DeployOutcome(h.copy(installed = false), true, "OpenFlux удалён", log = env.state.value.logs)
+        if (result.first != 0) throw IllegalStateException(UiText.get(R.string.ui_udalenie_openflux_zavershilos_s_kodom, result.first))
+        return DeployOutcome(h.copy(installed = false), true, UiText.get(R.string.ui_openflux_udalen), log = env.state.value.logs)
     }
 
     private suspend fun install(env: DeployEnv, h: ManagedHost, ssh: Session): DeployOutcome {
-        env.step(10, "Подготовка установщика OpenFlux")
+        env.step(10, UiText.get(R.string.ui_podgotovka_ustanovschika_openflux))
         uploadAsset(env, ssh, "openflux-install.sh", "/tmp/openflux-install.sh")
         val tls = DeployKinds.extraString(h, "tlsMode", "ip")
         val domain = DeployKinds.extraString(h, "domain")
@@ -62,17 +64,17 @@ object DeployOpenFlux {
             vars["LE_EMAIL"] = email
         }
         val envLine = vars.entries.joinToString(" ") { "${it.key}=${DeployKinds.quote(it.value)}" }
-        env.step(25, "Установка OpenFlux (5–15 минут)")
+        env.step(25, UiText.get(R.string.ui_ustanovka_openflux_5_15_minut))
         val result = env.exec(h, ssh, "$envLine bash /tmp/openflux-install.sh", 30 * 60_000L, quiet = true)
         if (result.first != 0) {
             val tail = result.second.lines().filter { it.isNotBlank() }.takeLast(8).joinToString("\n")
-            throw IllegalStateException("Установка OpenFlux не удалась (код ${result.first})${if (tail.isBlank()) "" else ":\n$tail"}")
+            throw IllegalStateException(UiText.get(R.string.ui_ustanovka_openflux_ne_udalas_kod, result.first, if (tail.isBlank()) "" else ":\n$tail"))
         }
         val data = DeployArtifacts.parseOpenFluxResult(result.second)
         val panelUrl = data.optString("panel_url")
         val adminToken = data.optString("admin_token").ifBlank { h.adminToken }
         val nodeToken = data.optString("node_token")
-        env.log("OpenFlux установлен: $panelUrl")
+        env.log(UiText.get(R.string.ui_openflux_ustanovlen_a3ed09, panelUrl))
         var updated = DeployKinds.withExtra(
             h.copy(adminToken = adminToken, installed = true),
             "panelUrl" to panelUrl,
@@ -81,7 +83,7 @@ object DeployOpenFlux {
         )
         var link = ""
         if (h.kind == DeployKinds.OPENFLUX_KEY) {
-            env.step(90, "Создание ключа OpenFlux")
+            env.step(90, UiText.get(R.string.ui_sozdanie_klyucha_openflux))
             val docUrl = DeployKinds.extraString(h, "docUrl")
             val label = h.name.ifBlank { "FrameCraft" }.replace("\"", "")
             val body = JSONObject().put("label", label).put("doc_url", docUrl).put("transport", "yandex").toString()
@@ -91,19 +93,19 @@ object DeployOpenFlux {
             val text = keyRes.second.trim()
             val keyJson = runCatching { JSONObject(text.lines().last { it.trim().startsWith("{") }) }.getOrNull()
             if (keyRes.first != 0 || keyJson == null) {
-                env.log("Ключ OpenFlux не создан: ${keyRes.second.takeLast(300)}")
+                env.log(UiText.get(R.string.ui_klyuch_openflux_ne_sozdan, keyRes.second.takeLast(300)))
                 updated = DeployKinds.withExtra(updated, "panelUrl" to panelUrl)
-                return DeployOutcome(updated, false, "OpenFlux установлен, но ключ не создан. Создайте ключ в панели", config = panelUrl, log = env.state.value.logs)
+                return DeployOutcome(updated, false, UiText.get(R.string.ui_openflux_ustanovlen_no_klyuch_ne_sozdan_sozdayte), config = panelUrl, log = env.state.value.logs)
             }
             val deep = keyJson.optString("deep_link")
             val token = keyJson.optString("token")
             link = if (deep.startsWith("openflux://")) deep else DeployProtocol.openFluxKeyLink(label, token, docUrl, panelUrl)
             updated = updated.copy(profileLink = link, adminToken = adminToken)
-            env.log("Ключ OpenFlux создан")
+            env.log(UiText.get(R.string.ui_klyuch_openflux_sozdan))
         } else {
             updated = updated.copy(profileLink = panelUrl)
         }
-        return DeployOutcome(updated, true, "OpenFlux установлен", config = link.ifBlank { panelUrl }, log = env.state.value.logs)
+        return DeployOutcome(updated, true, UiText.get(R.string.ui_openflux_ustanovlen), config = link.ifBlank { panelUrl }, log = env.state.value.logs)
     }
 
     suspend fun createKey(env: DeployEnv, h: ManagedHost, label: String, docUrl: String): Result<String> = runCatching {

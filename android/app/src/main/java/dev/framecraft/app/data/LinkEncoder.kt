@@ -1,4 +1,6 @@
 package dev.framecraft.app.data
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -25,7 +27,7 @@ object LinkEncoder {
         "tots" -> encodeWrapped(profile, "tots://")
         "jorey" -> encodeWrapped(profile, "jorey://")
         "aivpn" -> profile.invite.ifBlank { config(profile).optString("key") }
-        else -> throw IllegalArgumentException("Для протокола ${profile.protocol} нет внешнего формата ссылки")
+        else -> throw IllegalArgumentException(UiText.get(R.string.ui_dlya_protokola_net_vneshnego_formata_ssylki, profile.protocol))
     }
 
     private fun config(profile: Profile): JSONObject = runCatching { JSONObject(profile.carrierConfig) }.getOrElse { JSONObject() }
@@ -181,7 +183,7 @@ object LinkEncoder {
         if (hasDirect) {
             out.put("negotiate", true)
             if (out.optString("secret").isBlank()) out.put("secret", profile.server.password)
-            require(out.optString("secret").length >= 16) { "OpenFlux: секрет короче 16 символов" }
+            require(out.optString("secret").length >= 16) { UiText.get(R.string.ui_openflux_sekret_koroche_16_simvolov) }
         }
         val raw = out.toString().toByteArray(Charsets.UTF_8)
         return "openflux://v1/" + b64Url(deflate(raw))

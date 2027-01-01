@@ -1,4 +1,6 @@
 package dev.framecraft.app.deploy
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import dev.framecraft.app.data.ManagedHost
 
@@ -17,13 +19,13 @@ object DeployBundle {
         kindsConflict(kind, existing.map { it.kind })
 
     fun kindsConflict(kind: String, existing: Collection<String>): String? {
-        if (kind in existing) return "Протокол ${DeployKinds.title(kind)} уже добавлен на этот сервер"
+        if (kind in existing) return UiText.get(R.string.ui_protokol_uzhe_dobavlen_na_etot_server, DeployKinds.title(kind))
         if (kind == DeployKinds.QWDTT && DeployKinds.WDTT_PLUS in existing ||
             kind == DeployKinds.WDTT_PLUS && DeployKinds.QWDTT in existing
-        ) return "qWDTT и WDTT Plus нельзя ставить на один VPS: у них общие файлы и служба wdtt"
+        ) return UiText.get(R.string.ui_qwdtt_i_wdtt_plus_nelzya_stavit_na_odin_vps_u_ni)
         if (kind in setOf(DeployKinds.OPENFLUX, DeployKinds.OPENFLUX_KEY) &&
             existing.any { it == DeployKinds.OPENFLUX || it == DeployKinds.OPENFLUX_KEY }
-        ) return "OpenFlux и OpenFlux Key используют один controlplane — выберите один вариант"
+        ) return UiText.get(R.string.ui_openflux_i_openflux_key_ispolzuyut_odin_controlp)
         return null
     }
 
@@ -54,7 +56,7 @@ object DeployBundle {
         var attempts = 0
         while (portsOf(candidate).any { it.second in used }) {
             attempts++
-            if (attempts > 200) throw IllegalStateException("Не удалось подобрать свободные порты для протокола")
+            if (attempts > 200) throw IllegalStateException(UiText.get(R.string.ui_ne_udalos_podobrat_svobodnye_porty_dlya_protokol))
             candidate = shift(candidate, 10)
         }
         return candidate
@@ -67,7 +69,7 @@ object DeployBundle {
             if (other.id == host.id || other.groupId != host.groupId) continue
             for ((name, port) in mine) {
                 val clash = portsOf(other).firstOrNull { it.second == port } ?: continue
-                return "Порт $port ($name) уже занят протоколом ${DeployKinds.title(other.kind)} (${clash.first})"
+                return UiText.get(R.string.ui_port_uzhe_zanyat_protokolom, port, name, DeployKinds.title(other.kind), clash.first)
             }
         }
         return null

@@ -1,4 +1,6 @@
 package dev.framecraft.app.ui.screens
+import dev.framecraft.app.R
+import dev.framecraft.app.ui.UiText
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,9 +28,9 @@ internal fun RayEngineOptions(
     val mux = RayTuning.normalizeMux(settings.rayMux)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OptionChips(
-            title = "Движок",
+            title = UiText.get(R.string.ui_dvizhok),
             options = listOf(
-                RayConfig.ENGINE_AUTO to "Авто",
+                RayConfig.ENGINE_AUTO to UiText.get(R.string.ui_avto),
                 XrayCatalog.ENGINE_XRAY to "Xray",
                 XrayCatalog.ENGINE_SINGBOX to "sing-box",
             ),
@@ -37,7 +39,7 @@ internal fun RayEngineOptions(
             onSelect = onEngine,
         )
         SwitchRow(
-            title = "Sniffing (домен из потока)",
+            title = UiText.get(R.string.ui_sniffing_domen_iz_potoka),
             checked = settings.raySniff,
             enabled = enabled,
             onChange = onSniff,
@@ -57,7 +59,7 @@ internal fun RayEngineOptions(
         OptionChips(
             title = "Mux",
             options = listOf(
-                RayTuning.MUX_OFF to "Выкл",
+                RayTuning.MUX_OFF to UiText.get(R.string.ui_vykl_d04c64),
                 RayTuning.MUX_SMUX to "smux",
                 RayTuning.MUX_YAMUX to "yamux",
                 RayTuning.MUX_H2MUX to "h2mux",
@@ -68,7 +70,7 @@ internal fun RayEngineOptions(
         )
         if (mux != RayTuning.MUX_OFF) {
             OptionChips(
-                title = "Соединений в пуле mux",
+                title = UiText.get(R.string.ui_soedineniy_v_pule_mux),
                 options = listOf("4" to "4", "8" to "8", "16" to "16", "32" to "32"),
                 selected = settings.rayMuxCount.toString(),
                 enabled = enabled,
@@ -76,7 +78,7 @@ internal fun RayEngineOptions(
             )
         }
         Text(
-            "Mux применяется к VLESS, VMess, Trojan и Shadowsocks.",
+            UiText.get(R.string.ui_mux_primenyaetsya_k_vless_vmess_trojan_i_shadows),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -101,10 +103,10 @@ internal fun RayAutoTuningOptions(
     val strategy = RayTuning.normalizeAutoStrategy(settings.rayAutoStrategy)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OptionChips(
-            title = "Стратегия",
+            title = UiText.get(R.string.ui_strategiya_932dcb),
             options = listOf(
-                RayTuning.STRATEGY_LATENCY to "По задержке",
-                RayTuning.STRATEGY_PRIORITY to "По приоритету",
+                RayTuning.STRATEGY_LATENCY to UiText.get(R.string.ui_po_zaderzhke),
+                RayTuning.STRATEGY_PRIORITY to UiText.get(R.string.ui_po_prioritetu),
             ),
             selected = strategy,
             enabled = enabled,
@@ -112,7 +114,7 @@ internal fun RayAutoTuningOptions(
         )
         if (strategy == RayTuning.STRATEGY_PRIORITY) {
             SaveField(
-                label = "Тиры приоритета (regex по имени узла, по строке)",
+                label = UiText.get(R.string.ui_tiry_prioriteta_regex_po_imeni_uzla_po_stroke),
                 value = settings.rayAutoTiers,
                 enabled = enabled,
                 placeholder = "DE|Germany\nNL|Netherlands\nUS",
@@ -121,45 +123,45 @@ internal fun RayAutoTuningOptions(
             )
         }
         OptionChips(
-            title = "Держать рабочих узлов",
+            title = UiText.get(R.string.ui_derzhat_rabochih_uzlov),
             options = listOf("1" to "1", "3" to "3", "5" to "5", "8" to "8"),
             selected = settings.rayAutoExpected.toString(),
             enabled = enabled,
             onSelect = { value -> value.toIntOrNull()?.let(onAutoExpected) },
         )
         OptionChips(
-            title = "Допуск задержки",
-            options = listOf("100" to "100 мс", "300" to "300 мс", "600" to "600 мс", "1000" to "1 с"),
+            title = UiText.get(R.string.ui_dopusk_zaderzhki),
+            options = listOf("100" to UiText.get(R.string.ui_100_ms), "300" to UiText.get(R.string.ui_300_ms), "600" to UiText.get(R.string.ui_600_ms), "1000" to UiText.get(R.string.ui_1_s)),
             selected = settings.rayAutoTolerance.toString(),
             enabled = enabled,
             onSelect = { value -> value.toIntOrNull()?.let(onAutoTolerance) },
         )
         OptionChips(
-            title = "Интервал проверки",
-            options = listOf("30" to "30 с", "60" to "60 с", "120" to "2 мин", "300" to "5 мин"),
+            title = UiText.get(R.string.ui_interval_proverki),
+            options = listOf("30" to UiText.get(R.string.ui_30_s), "60" to UiText.get(R.string.ui_60_s), "120" to UiText.get(R.string.ui_2_min), "300" to UiText.get(R.string.ui_5_min)),
             selected = settings.rayAutoIntervalSec.toString(),
             enabled = enabled,
             onSelect = { value -> value.toIntOrNull()?.let(onAutoInterval) },
         )
         OptionChips(
-            title = "Максимальная задержка",
-            options = listOf("0" to "Без лимита", "150" to "150 мс", "300" to "300 мс", "600" to "600 мс", "1000" to "1 с"),
+            title = UiText.get(R.string.ui_maksimalnaya_zaderzhka),
+            options = listOf("0" to UiText.get(R.string.ui_bez_limita), "150" to UiText.get(R.string.ui_150_ms), "300" to UiText.get(R.string.ui_300_ms), "600" to UiText.get(R.string.ui_600_ms), "1000" to UiText.get(R.string.ui_1_s)),
             selected = settings.rayAutoMaxRttMs.toString(),
             enabled = enabled,
             onSelect = { value -> value.toIntOrNull()?.let(onAutoMaxRtt) },
         )
         SwitchRow(
-            title = "Распределять соединения (balance)",
+            title = UiText.get(R.string.ui_raspredelyat_soedineniya_balance),
             checked = settings.rayAutoBalance,
             enabled = enabled,
             onChange = onAutoBalance,
         )
         if (settings.rayAutoBalance) {
             OptionChips(
-                title = "Режим распределения",
+                title = UiText.get(R.string.ui_rezhim_raspredeleniya),
                 options = listOf(
-                    RayTuning.BALANCE_ROTATE to "По кругу",
-                    RayTuning.BALANCE_CONNECTION to "По соединению",
+                    RayTuning.BALANCE_ROTATE to UiText.get(R.string.ui_po_krugu),
+                    RayTuning.BALANCE_CONNECTION to UiText.get(R.string.ui_po_soedineniyu),
                 ),
                 selected = RayTuning.normalizeAutoBalanceMode(settings.rayAutoBalanceMode),
                 enabled = enabled,
@@ -167,14 +169,14 @@ internal fun RayAutoTuningOptions(
             )
         }
         SaveField(
-            label = "URL проверки связи",
+            label = UiText.get(R.string.ui_url_proverki_svyazi),
             value = settings.rayAutoConnectivityUrl,
             enabled = enabled,
             placeholder = "http://cp.cloudflare.com/generate_204",
             onSave = onConnectivityUrl,
         )
         SwitchRow(
-            title = "Проверка зависания (stall_check)",
+            title = UiText.get(R.string.ui_proverka_zavisaniya_stall_check),
             checked = settings.rayAutoStallCheck,
             enabled = enabled,
             onChange = onStallCheck,
