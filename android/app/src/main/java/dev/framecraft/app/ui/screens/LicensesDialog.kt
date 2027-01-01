@@ -34,7 +34,7 @@ internal data class LicenseDocument(
 
 internal object LicenseCatalog {
     private val titles = mapOf(
-        "framecraft-LICENSE" to "FrameCraft · AGPL-3.0-only",
+        "framecraft-LICENSE" to "FrameCraft · PolyForm Noncommercial 1.0.0",
         "THIRD-PARTY-NOTICES" to "Сторонние компоненты",
         "psiphon-LICENSE" to "Psiphon",
         "sstp-LICENSE" to "SSTP",
@@ -104,7 +104,7 @@ internal fun LicensesDialog(onDismiss: () -> Unit) {
             if (doc == null) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "Собственный код FrameCraft распространяется по AGPL-3.0-only. Сторонние компоненты сохраняют свои лицензии.",
+                        "Собственный код FrameCraft распространяется по PolyForm Noncommercial 1.0.0. Сторонние компоненты сохраняют свои лицензии.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
