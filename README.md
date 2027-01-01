@@ -2,7 +2,7 @@
 
 <img src="assets/logo.png" width="128" alt="FrameCraft">
 
-# [FrameCraft](/)
+# [FrameCraft](/) <img src="https://img.shields.io/badge/Beta-b45309?style=for-the-badge" alt="Beta">
 
 **Сетевой клиент для Android с нативными модулями**
 
