@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 FrameCraft (Beta) — сетевой клиент для Android (Kotlin/Compose) с Go-ядром и
 нативными модулями. Собственный код распространяется по PolyForm Noncommercial
