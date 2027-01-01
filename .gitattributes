@@ -1,0 +1,15 @@
+* text=auto
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.bin binary
+*.jar binary
+*.gz binary
+*.keystore binary
+
+native/lanternbridge/third_party/** linguist-vendored=true
+android/app/src/main/cpp/third_party/** linguist-vendored=true
+android/app/src/main/assets/base/blobs/** linguist-generated=true
