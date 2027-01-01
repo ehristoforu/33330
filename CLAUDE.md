@@ -130,31 +130,31 @@ Android: `minSdk 28`, `targetSdk 35`, JDK 17, NDK 29, `arm64-v8a`.
 <summary>Чёрный список слов и формулировок</summary>
 
 <details>
-<summary>Подробнее</summary>
+<summary>Подробнее об области применения</summary>
 
 <details>
-<summary>Подробнее</summary>
+<summary>Подробнее об общих правилах</summary>
 
 <details>
-<summary>Подробнее</summary>
+<summary>Подробнее о русском языке</summary>
 
 <details>
-<summary>Подробнее</summary>
+<summary>Подробнее об английском языке</summary>
 
 <details>
-<summary>Подробнее</summary>
+<summary>Подробнее о технологиях и протоколах</summary>
 
 <details>
-<summary>Подробнее</summary>
+<summary>Подробнее о других языках</summary>
 
 <details>
-<summary>Подробнее</summary>
+<summary>Подробнее о допустимых заменах</summary>
 
 <details>
-<summary>Подробнее</summary>
+<summary>Подробнее о новых текстах и идентификаторах</summary>
 
 <details>
-<summary>Подробнее</summary>
+<summary>Подробнее об исключениях и лицензиях</summary>
 
 Проект не является VPN, прокси, туннелем, средством обхода ограничений или
 обхода DPI и не позиционируется как таковой. Слова из списка ниже, их
