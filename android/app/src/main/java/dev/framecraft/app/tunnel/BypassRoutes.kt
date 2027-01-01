@@ -87,6 +87,42 @@ object BypassRoutes {
         return if (out.size > maxRoutes) emptyList() else out
     }
 
+    fun subtract(allowed: List<Cidr>, excluded: List<Cidr>, maxRoutes: Int = 256): List<Cidr> {
+        val out = ArrayList<Cidr>()
+        allowed.distinct().forEach { base ->
+            val family = base.family
+            val bits = if (family == 6) 128 else 32
+            val max = BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE)
+            var segments = listOf(rangeOf(base, bits))
+            excluded.filter { it.family == family }.map { rangeOf(it, bits) }.sortedBy { it.first }.forEach { (cs, ce) ->
+                val next = ArrayList<Pair<BigInteger, BigInteger>>()
+                segments.forEach { (s, e) ->
+                    if (ce < s || cs > e) {
+                        next += s to e
+                    } else {
+                        if (cs > s) next += s to cs.subtract(BigInteger.ONE)
+                        if (ce < e) next += ce.add(BigInteger.ONE) to e
+                    }
+                }
+                segments = next
+            }
+            segments.forEach { (s, e) -> if (s <= e && s <= max) emitRange(s, e.min(max), family, bits, out) }
+        }
+        return if (out.size > maxRoutes) emptyList() else out
+    }
+
+    private fun rangeOf(cidr: Cidr, bits: Int): Pair<BigInteger, BigInteger> {
+        val max = BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE)
+        val start = BigInteger(1, cidr.bytes).and(max)
+        val hostBits = bits - cidr.prefix
+        val end = if (hostBits == 0) {
+            start
+        } else {
+            start.add(BigInteger.ONE.shiftLeft(hostBits).subtract(BigInteger.ONE)).min(max)
+        }
+        return start to end
+    }
+
     private fun emitRange(from: BigInteger, to: BigInteger, family: Int, bits: Int, out: MutableList<Cidr>) {
         var cur = from
         while (cur <= to) {

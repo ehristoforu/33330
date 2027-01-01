@@ -55,6 +55,20 @@ class RoutingEngineTest {
     }
 
     @Test
+    fun subtractRemovesHostFromRouteRanges() {
+        val allowed = listOf(BypassRoutes.parseOne("0.0.0.0/0")!!)
+        val excluded = listOf(BypassRoutes.parseOne("1.2.3.4")!!)
+        val routes = BypassRoutes.subtract(allowed, excluded)
+        assertEquals(32, routes.size)
+        assertTrue(routes.none { it == excluded[0] })
+        val v6 = BypassRoutes.subtract(
+            listOf(BypassRoutes.parseOne("::/0")!!),
+            listOf(BypassRoutes.parseOne("2001:db8::1")!!),
+        )
+        assertEquals(128, v6.size)
+    }
+
+    @Test
     fun domainRulesExpandSuffixAndSkipEmpty() {
         val expanded = DomainRouteResolver.expandRules(listOf(".ru", "example.com", "*.youtube.com", "bad domain"))
         assertTrue(expanded.contains("example.com"))
