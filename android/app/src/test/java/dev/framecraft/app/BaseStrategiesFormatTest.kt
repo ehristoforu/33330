@@ -83,16 +83,18 @@ class BaseStrategiesFormatTest {
 
     @Test
     fun builtinStrategyFilesValidateAndCoverOperatorsAndNetworks() {
-        val dir = listOf(File("../../strategies"), File("../strategies"), File("strategies"))
+        val dir = listOf(File("../../toml"), File("../toml"), File("toml"))
             .firstOrNull { it.isDirectory }
-        assertTrue("strategies directory not found", dir != null)
+        assertTrue("toml directory not found", dir != null)
         val files = dir!!.listFiles { file -> file.isFile && file.name.endsWith(".toml") }
-            ?.sortedBy { it.name }
+            ?.sortedBy { it.nameWithoutExtension.toIntOrNull() ?: Int.MAX_VALUE }
             .orEmpty()
         assertTrue(files.size >= 41)
+        files.forEach { file -> assertTrue(file.name, Regex("\\d+\\.toml").matches(file.name)) }
         val all = files.flatMap { BaseStrategies.parseToml(it.readText()) }
         assertEquals(files.size, all.size)
         assertEquals(all.size, all.map { it.id }.toSet().size)
+        assertEquals(files.map { it.nameWithoutExtension }.toSet(), all.map { it.name }.toSet())
         val preserved = listOf(
             "real-01-universal-cascade",
             "real-05-mobile-anchors",
@@ -108,7 +110,8 @@ class BaseStrategiesFormatTest {
         all.forEach { strategy ->
             val validation = BaseStrategyBuilder.validateTokens(strategy.args)
             assertTrue("${strategy.id}: ${validation.errors}", validation.ok)
-            assertTrue(strategy.id, strategy.name.isNotBlank() && strategy.description.isNotBlank())
+            assertTrue(strategy.id, strategy.name.isNotBlank())
+            assertTrue(strategy.id, strategy.description.isBlank())
             assertTrue(strategy.id, strategy.weight > 0)
         }
         val tags = all.flatMap { it.tags }.toSet()

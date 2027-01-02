@@ -16,10 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.base.BaseStrategy
-import dev.framecraft.app.ui.components.AppSecondaryButton
 import dev.framecraft.app.ui.components.AppSectionCard
+import dev.framecraft.app.ui.components.AppSwitch
 import dev.framecraft.app.ui.components.ProtocolChip
 
 @Composable
@@ -29,14 +28,10 @@ fun BaseQuickStrategyCard(
     autoEnabled: Boolean,
     onAutoChange: (Boolean) -> Unit,
     currentLabel: String,
-    currentMeta: String,
-    lastCheck: String,
     currentId: String,
     presets: List<BaseStrategy>,
     presetsEnabled: Boolean,
     onPickPreset: (BaseStrategy) -> Unit,
-    onAll: () -> Unit,
-    onMore: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     AppSectionCard(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -75,42 +70,6 @@ fun BaseQuickStrategyCard(
                     enabled = presetsEnabled,
                 ) { onPickPreset(preset) }
             }
-        }
-        if (currentMeta.isNotBlank()) {
-            Text(
-                currentMeta,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (lastCheck.isNotBlank()) {
-            Text(
-                UiText.get(R.string.ui_proverka_e7485e, lastCheck),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AppSecondaryButton(
-                text = UiText.get(R.string.ui_vse_strategii),
-                onClick = onAll,
-                enabled = presetsEnabled,
-                modifier = Modifier.weight(1f),
-                height = 44.dp,
-            )
-            AppSecondaryButton(
-                text = UiText.get(R.string.ui_esche),
-                onClick = onMore,
-                modifier = Modifier.weight(1f),
-                height = 44.dp,
-            )
         }
     }
 }

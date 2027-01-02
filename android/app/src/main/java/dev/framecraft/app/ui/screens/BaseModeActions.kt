@@ -49,18 +49,6 @@ data class BaseHeroText(
     val subtitle: String,
 )
 
-fun baseCurrentMeta(currentStrategy: BaseStrategy?, customActive: Boolean, custom: String): String = buildString {
-    if (currentStrategy != null) {
-        if (currentStrategy.description.isNotBlank()) append(currentStrategy.description)
-        if (currentStrategy.tags.isNotEmpty()) {
-            if (isNotEmpty()) append(" · ")
-            append(currentStrategy.tags.filterNot { it.startsWith("template:") }.joinToString(" "))
-        }
-    } else if (customActive) {
-        append(custom)
-    }
-}
-
 fun baseHeroText(
     strategyRelevant: Boolean,
     mode: String,

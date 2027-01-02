@@ -52,14 +52,10 @@ fun BaseTabMain(
     auto: Boolean,
     onAutoChange: (Boolean) -> Unit,
     currentLabel: String,
-    currentMeta: String,
-    lastCheck: String,
     currentId: String,
     presets: List<BaseStrategy>,
     presetsEnabled: Boolean,
     onPickPreset: (BaseStrategy) -> Unit,
-    onAll: () -> Unit,
-    onMore: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -121,14 +117,10 @@ fun BaseTabMain(
                 autoEnabled = !coreRunning,
                 onAutoChange = onAutoChange,
                 currentLabel = currentLabel,
-                currentMeta = currentMeta,
-                lastCheck = lastCheck,
                 currentId = currentId,
                 presets = presets,
                 presetsEnabled = presetsEnabled,
                 onPickPreset = onPickPreset,
-                onAll = onAll,
-                onMore = onMore,
             )
         }
     }

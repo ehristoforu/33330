@@ -1,0 +1,30 @@
+[[strategy]]
+id = "real-16-fake-google-t4"
+name = "16"
+tags = ["tls", "universal", "mobile", "lte", "pq-tls"]
+protocol = "tls"
+sni = "www.google.com"
+ports = [443]
+weight = 86
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--drop-quic",
+  "-An",
+  "-Ku",
+  "-V443",
+  "--rst",
+  "-An",
+  "-Kt",
+  "-n",
+  "{sni}",
+  "-Qorig,rand,rndsni",
+  "-l",
+  "{blob:tls_google}",
+  "-f-1",
+  "-t4",
+  "-d1",
+  "-d0+sl",
+]

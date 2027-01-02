@@ -1,0 +1,45 @@
+[[strategy]]
+id = "real-08-quic-rutube-sferum"
+name = "8"
+tags = ["quic", "udp", "tls", "wifi", "mobile", "pq-tls"]
+protocol = "any"
+sni = "rutube.ru"
+weight = 88
+enabled = true
+args = [
+  "-T1.5:16384",
+  "-W0.8:2:16384",
+  "-Kq",
+  "--udp-ttl",
+  "0",
+  "--quic-rand",
+  "-l",
+  "{blob:quic_rutube}",
+  "-a5",
+  "--quic-upgrade",
+  "-An",
+  "-Kd",
+  "--udp-ttl",
+  "0",
+  "-l",
+  "{blob:active_discord}",
+  "-a6",
+  "-An",
+  "-Kh",
+  "-V80",
+  "-Mh",
+  "-s1+h",
+  "-An",
+  "-Kt",
+  "-n",
+  "{sni}",
+  "-Qorig,rand,rndsni",
+  "-l",
+  "{blob:tls_sferum}",
+  "-f-1",
+  "--autottl",
+  "3:2-5",
+  "-t6",
+  "-d1",
+  "-d0+sl",
+]

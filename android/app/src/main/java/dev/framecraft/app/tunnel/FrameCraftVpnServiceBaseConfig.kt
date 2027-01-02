@@ -47,7 +47,7 @@ internal fun FrameCraftVpnService.autoBaseStrategy(s: AppSettings, wifi: Boolean
     if (stored != null) return stored
     val dynamic = runCatching { BaseMlAnalyzer.refresh(this, probeReachability = false) }.getOrNull()
         ?.takeIf { it.enabled && it.args.isNotEmpty() }
-    return dynamic ?: resolveBaseStrategy("preset-youtube")
+    return dynamic ?: resolveBaseStrategy("preset-balanced")
 }
 
 internal fun FrameCraftVpnService.resolveBaseStrategy(id: String): BaseStrategy? {

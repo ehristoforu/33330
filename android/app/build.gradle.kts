@@ -88,7 +88,7 @@ android {
     sourceSets {
         getByName("main") {
             jniLibs.srcDirs("src/main/jniLibs")
-            assets.srcDir(rootProject.file("../strategies"))
+            assets.srcDir(rootProject.file("../toml"))
         }
     }
 
