@@ -110,3 +110,11 @@ internal fun AppViewModel.setThemeImpl(theme: String) = updateSettings { it.copy
 internal fun AppViewModel.setPaletteImpl(palette: String) = updateSettings { it.copy(palette = palette) }
 internal fun AppViewModel.setDynamicColorImpl(enabled: Boolean) = updateSettings { it.copy(dynamicColor = enabled) }
 internal fun AppViewModel.setLogLevelImpl(level: String) = updateSettings { it.copy(logLevel = level) }
+
+internal fun AppViewModel.setTorTransportImpl(v: String) = updateSettings { it.copy(torTransport = v) }
+internal fun AppViewModel.setTorBridgesImpl(v: String) = updateSettings { it.copy(torBridges = v) }
+internal fun AppViewModel.setTorExitImpl(v: String) = updateSettings { it.copy(torExit = v.trim().lowercase()) }
+internal fun AppViewModel.setHapticsImpl(enabled: Boolean) = updateSettings { it.copy(hapticsEnabled = enabled) }
+internal fun AppViewModel.setTorCustomBridgeSetImpl(id: String) {
+    _cfg.value = store.setCustomBridgeSet(id)
+}
