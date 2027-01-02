@@ -1,5 +1,5 @@
 [[strategy]]
-id = "flowseal-http-mobile"
+id = "28"
 name = "28"
 tags = ["tls", "quic", "mobile", "http", "lte", "5g", "16kb", "pq-tls"]
 protocol = "any"

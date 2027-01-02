@@ -95,16 +95,7 @@ class BaseStrategiesFormatTest {
         assertEquals(files.size, all.size)
         assertEquals(all.size, all.map { it.id }.toSet().size)
         assertEquals(files.map { it.nameWithoutExtension }.toSet(), all.map { it.name }.toSet())
-        val preserved = listOf(
-            "real-01-universal-cascade",
-            "real-05-mobile-anchors",
-            "real-09-youtube-disorder-ttl2",
-            "real-24-light-fast",
-            "flowseal-universal",
-            "flowseal-youtube-rcvbuf",
-            "multittl-cascade",
-            "flowseal-http-mobile",
-        )
+        val preserved = listOf("1", "5", "9", "24", "25", "26", "27", "28")
         val ids = all.map { it.id }.toSet()
         preserved.forEach { assertTrue(it, it in ids) }
         all.forEach { strategy ->

@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-34-wifi-clean-multirec"
+id = "34"
 name = "34"
 tags = ["tls", "wifi", "ethernet", "clean", "no-oob", "pq-tls"]
 protocol = "any"

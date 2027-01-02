@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-07-fake-google-disorder"
+id = "7"
 name = "7"
 tags = ["tls", "mobile", "universal", "lte", "5g", "16kb", "pq-tls"]
 protocol = "tls"

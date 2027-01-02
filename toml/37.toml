@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-37-mobile-disoob-rescue"
+id = "37"
 name = "37"
 tags = ["tls", "mobile", "lte", "3g", "weak", "operator", "16kb", "pq-tls"]
 protocol = "any"

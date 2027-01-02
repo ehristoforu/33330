@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-03-cascade-disorder-sl"
+id = "3"
 name = "3"
 tags = ["tls", "quic", "universal", "wifi", "mobile", "pq-tls", "16kb"]
 protocol = "any"

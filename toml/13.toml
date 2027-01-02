@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-13-disoob-sld"
+id = "13"
 name = "13"
 tags = ["tls", "universal", "mobile", "lte", "weak", "16kb", "pq-tls"]
 protocol = "tls"

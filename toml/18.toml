@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-18-fake-google3-anchors"
+id = "18"
 name = "18"
 tags = ["tls", "youtube", "universal", "wifi", "mobile", "pq-tls"]
 protocol = "tls"

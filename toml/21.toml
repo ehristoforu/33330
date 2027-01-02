@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-21-sferum-anchors"
+id = "21"
 name = "21"
 tags = ["tls", "universal", "mobile", "pq-tls", "16kb"]
 protocol = "tls"

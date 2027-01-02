@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-01-universal-cascade"
+id = "1"
 name = "1"
 tags = ["tls", "quic", "udp", "universal", "wifi", "mobile", "operator"]
 protocol = "any"

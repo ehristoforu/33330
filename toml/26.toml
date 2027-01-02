@@ -1,5 +1,5 @@
 [[strategy]]
-id = "flowseal-youtube-rcvbuf"
+id = "26"
 name = "26"
 tags = ["tls", "quic", "youtube", "mobile", "lte", "5g", "16kb", "pq-tls"]
 protocol = "any"

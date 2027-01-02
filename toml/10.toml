@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-10-youtube-disorder-ttl3"
+id = "10"
 name = "10"
 tags = ["youtube", "tls", "mobile", "lte", "5g", "16kb", "pq-tls"]
 protocol = "tls"

@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-40-whitelist-ru-decoy"
+id = "40"
 name = "40"
 tags = ["tls", "universal", "wifi", "mobile", "whitelist", "rostelecom", "tele2", "mts", "megafon", "beeline"]
 protocol = "any"

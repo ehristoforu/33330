@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-16-fake-google-t4"
+id = "16"
 name = "16"
 tags = ["tls", "universal", "mobile", "lte", "pq-tls"]
 protocol = "tls"

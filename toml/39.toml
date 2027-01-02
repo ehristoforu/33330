@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-39-circular-universal"
+id = "39"
 name = "39"
 tags = ["tls", "universal", "wifi", "mobile", "circular", "pq-tls"]
 protocol = "any"

@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-02-cascade-split"
+id = "2"
 name = "2"
 tags = ["tls", "quic", "youtube", "universal", "wifi", "mobile", "pq-tls", "16kb"]
 protocol = "any"

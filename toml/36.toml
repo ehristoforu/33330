@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-36-aggressive-16kb"
+id = "36"
 name = "36"
 tags = ["tls", "16kb", "mobile", "wifi", "universal", "mss"]
 protocol = "any"

@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-05-mobile-anchors"
+id = "5"
 name = "5"
 tags = ["mobile", "tls", "youtube", "lte", "5g", "weak", "16kb", "pq-tls"]
 protocol = "tls"

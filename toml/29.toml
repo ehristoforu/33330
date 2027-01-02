@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-29-operator-mts-megafon"
+id = "29"
 name = "29"
 tags = ["tls", "mobile", "lte", "5g", "mts", "megafon", "operator", "16kb", "pq-tls", "mss"]
 protocol = "any"

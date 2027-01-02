@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-22-google-middle-order"
+id = "22"
 name = "22"
 tags = ["tls", "universal", "youtube", "wifi", "mobile", "pq-tls"]
 protocol = "tls"

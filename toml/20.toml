@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-20-4pda-disorder-t5"
+id = "20"
 name = "20"
 tags = ["tls", "mobile", "universal", "lte", "5g", "16kb", "pq-tls"]
 protocol = "tls"

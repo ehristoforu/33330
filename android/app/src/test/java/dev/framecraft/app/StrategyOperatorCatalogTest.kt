@@ -43,17 +43,17 @@ class StrategyOperatorCatalogTest {
             profile.preferredTemplateIds.forEach { assertTrue("$it for ${profile.key}", it in templateIds) }
         }
         val ids = StrategyOperatorCatalog.profiles.flatMap { it.recommendedStrategyIds }.toSet()
-        assertTrue(ids.contains("real-29-operator-mts-megafon"))
-        assertTrue(ids.contains("real-30-operator-tele2-yota"))
-        assertTrue(ids.contains("real-31-operator-beeline"))
-        assertTrue(ids.contains("real-32-operator-rostelecom"))
+        assertTrue(ids.contains("29"))
+        assertTrue(ids.contains("30"))
+        assertTrue(ids.contains("31"))
+        assertTrue(ids.contains("32"))
     }
 
     @Test
     fun affinityPromotesOperatorNetworkAndFlags() {
         val generic = BaseStrategy(id = "g", name = "g", tags = listOf("tls", "universal"), args = listOf("-r1+s"))
         val rt = BaseStrategy(
-            id = "real-32-operator-rostelecom",
+            id = "32",
             name = "rt",
             tags = listOf("tls", "rostelecom", "operator", "wifi", "clean", "no-oob"),
             args = listOf("-r1+s"),

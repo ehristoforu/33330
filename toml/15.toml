@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-15-fake-max-t8"
+id = "15"
 name = "15"
 tags = ["tls", "universal", "wifi", "mobile", "pq-tls"]
 protocol = "tls"

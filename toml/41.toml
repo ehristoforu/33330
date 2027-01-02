@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-41-discord-udp-quic"
+id = "41"
 name = "41"
 tags = ["quic", "udp", "discord", "http", "wifi", "mobile", "pq-tls"]
 protocol = "any"

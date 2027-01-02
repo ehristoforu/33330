@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-08-quic-rutube-sferum"
+id = "8"
 name = "8"
 tags = ["quic", "udp", "tls", "wifi", "mobile", "pq-tls"]
 protocol = "any"

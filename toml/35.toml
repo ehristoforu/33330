@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-35-pq-tls-youtube"
+id = "35"
 name = "35"
 tags = ["tls", "youtube", "mobile", "wifi", "pq-tls", "16kb", "operator"]
 protocol = "any"

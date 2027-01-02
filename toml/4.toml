@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-04-quic-google-pad"
+id = "4"
 name = "4"
 tags = ["quic", "youtube", "tls", "wifi", "mobile", "pq-tls"]
 protocol = "any"

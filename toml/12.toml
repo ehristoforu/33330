@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-12-sni-start-order"
+id = "12"
 name = "12"
 tags = ["tls", "universal", "wifi", "mobile", "16kb", "pq-tls"]
 protocol = "tls"

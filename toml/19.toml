@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-19-sochi-oob-t6"
+id = "19"
 name = "19"
 tags = ["tls", "universal", "mobile", "lte", "weak", "16kb", "pq-tls"]
 protocol = "tls"

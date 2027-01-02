@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-17-fake-google-t7"
+id = "17"
 name = "17"
 tags = ["tls", "universal", "wifi", "mobile", "pq-tls"]
 protocol = "tls"

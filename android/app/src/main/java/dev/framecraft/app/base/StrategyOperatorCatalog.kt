@@ -33,10 +33,10 @@ object StrategyOperatorCatalog {
             mccMnc = setOf("25001"),
             recommendsMss = true,
             recommendedStrategyIds = listOf(
-                "real-29-operator-mts-megafon",
-                "real-35-pq-tls-youtube",
-                "real-36-aggressive-16kb",
-                "real-39-circular-universal",
+                "29",
+                "35",
+                "36",
+                "39",
             ),
             preferredTemplateIds = listOf(
                 "mno-mss-window-chain",
@@ -52,10 +52,10 @@ object StrategyOperatorCatalog {
             mccMnc = setOf("25002"),
             recommendsMss = true,
             recommendedStrategyIds = listOf(
-                "real-29-operator-mts-megafon",
-                "real-35-pq-tls-youtube",
-                "real-36-aggressive-16kb",
-                "real-39-circular-universal",
+                "29",
+                "35",
+                "36",
+                "39",
             ),
             preferredTemplateIds = listOf(
                 "mno-mss-window-chain",
@@ -71,10 +71,10 @@ object StrategyOperatorCatalog {
             mccMnc = setOf("25020", "25011"),
             prefersFakePrimary = true,
             recommendedStrategyIds = listOf(
-                "real-30-operator-tele2-yota",
-                "real-37-mobile-disoob-rescue",
-                "real-35-pq-tls-youtube",
-                "real-40-whitelist-ru-decoy",
+                "30",
+                "37",
+                "35",
+                "40",
             ),
             preferredTemplateIds = listOf(
                 "mobile-clone-safe-ttl",
@@ -89,10 +89,10 @@ object StrategyOperatorCatalog {
             aliases = listOf("beeline", UiText.get(R.string.ui_bilayn), "vimpelcom", UiText.get(R.string.ui_vympelkom)),
             mccMnc = setOf("25099"),
             recommendedStrategyIds = listOf(
-                "real-31-operator-beeline",
-                "real-35-pq-tls-youtube",
-                "real-36-aggressive-16kb",
-                "real-39-circular-universal",
+                "31",
+                "35",
+                "36",
+                "39",
             ),
             preferredTemplateIds = listOf(
                 "beeline-split-chain",
@@ -108,11 +108,11 @@ object StrategyOperatorCatalog {
             prefersCleanSplit = true,
             avoidOobFirstGroup = true,
             recommendedStrategyIds = listOf(
-                "real-32-operator-rostelecom",
-                "real-33-operator-rostelecom-mobile",
-                "real-34-wifi-clean-multirec",
-                "real-38-http-tls-combo",
-                "real-40-whitelist-ru-decoy",
+                "32",
+                "33",
+                "34",
+                "38",
+                "40",
             ),
             preferredTemplateIds = listOf(
                 "rt-clean-host-split",
@@ -127,9 +127,9 @@ object StrategyOperatorCatalog {
             aliases = listOf("motiv", UiText.get(R.string.ui_motiv)),
             mccMnc = setOf("25035"),
             recommendedStrategyIds = listOf(
-                "real-31-operator-beeline",
-                "real-35-pq-tls-youtube",
-                "real-37-mobile-disoob-rescue",
+                "31",
+                "35",
+                "37",
             ),
             preferredTemplateIds = listOf(
                 "beeline-split-chain",

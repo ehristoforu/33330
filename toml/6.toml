@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-06-fake-google-autottl"
+id = "6"
 name = "6"
 tags = ["tls", "universal", "youtube", "wifi", "mobile", "16kb", "pq-tls"]
 protocol = "tls"

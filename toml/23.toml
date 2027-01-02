@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-23-quic-google-pad-anchors"
+id = "23"
 name = "23"
 tags = ["quic", "youtube", "tls", "wifi", "mobile", "pq-tls"]
 protocol = "any"

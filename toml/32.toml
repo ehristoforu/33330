@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-32-operator-rostelecom"
+id = "32"
 name = "32"
 tags = ["tls", "wifi", "ethernet", "rostelecom", "operator", "clean", "no-oob", "pq-tls"]
 protocol = "any"

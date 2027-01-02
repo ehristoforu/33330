@@ -1,5 +1,5 @@
 [[strategy]]
-id = "real-11-youtube-anchors-ttl2"
+id = "11"
 name = "11"
 tags = ["youtube", "tls", "mobile", "lte", "16kb", "pq-tls"]
 protocol = "tls"
