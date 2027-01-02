@@ -59,9 +59,6 @@ internal fun decodeAppConfig(o: JSONObject): AppConfig {
         activeId = o.optString("activeId"),
         settings = decodeAppSettings(s, oldVersion, palette, customSetId, legacyBridges, routing),
         profiles = migratedProfiles,
-        managedHosts = o.optJSONArray("managedHosts")?.let { a ->
-            (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { ManagedHost.fromJson(it) } }
-        } ?: emptyList(),
         bridgeSets = sets,
         autoBridges = auto,
         autoDns = autoDns,

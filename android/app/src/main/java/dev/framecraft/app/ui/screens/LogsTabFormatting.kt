@@ -15,7 +15,6 @@ import java.util.Date
 
 internal fun logsModeLabel(netMode: String): String = when (netMode) {
     "base" -> "Base"
-    "ray", "xray" -> "Ray"
     "tor" -> "Tor"
     "dns" -> "DNS"
     else -> "Turn"
@@ -25,7 +24,6 @@ internal fun logsProtocolLabel(
     netMode: String,
     baseMode: String,
     aetherProtocol: String,
-    xrayMode: String,
     activeProfile: Profile?,
     activeCarrier: String,
 ): String = when (netMode) {
@@ -35,7 +33,6 @@ internal fun logsProtocolLabel(
         BaseModeCatalog.LANTERN -> "Lantern"
         else -> if (mode == BaseModeCatalog.PROTON || mode == BaseModeCatalog.MOZILLA) BaseModeCatalog.label(mode) else "Base"
     }
-    "ray", "xray" -> "Ray · " + dev.framecraft.app.xray.XrayCatalog.label(xrayMode)
     "tor" -> listOfNotNull("Tor", activeProfile?.name?.takeIf { it.isNotBlank() }).joinToString(" · ")
     "dns" -> activeProfile?.let { "${it.protocol} · ${it.name}" } ?: activeCarrier.ifBlank { "DNS" }
     else -> activeProfile?.let { p ->

@@ -4,7 +4,6 @@ import dev.framecraft.app.ui.UiText
 
 import android.content.Context
 import dev.framecraft.app.data.Profile
-import dev.framecraft.app.xray.XrayLogRedactor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.atomic.AtomicBoolean
@@ -122,9 +121,7 @@ object CoreController {
     }
 
     fun log(raw: String) {
-        val trimmedRaw = raw.trimStart()
-        val xrayLine = trimmedRaw.startsWith("[xray]", ignoreCase = true) || trimmedRaw.startsWith("[ray]", ignoreCase = true)
-        val clean = sanitizeLog(if (xrayLine) XrayLogRedactor.redact(raw) else raw)
+        val clean = sanitizeLog(raw)
         val sev = classifyLog(clean)
         val cat = classifyLogCategory(clean)
         val key = normalizeLogKey(clean)

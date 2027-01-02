@@ -119,7 +119,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.github.mwiede:jsch:0.2.20")
     implementation("com.google.zxing:core:3.5.3")
     implementation("info.guardianproject:tor-android:0.4.8.16")
     implementation("net.java.dev.jna:jna:5.19.1@aar")

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ui_64_hex_simvola">"64 hex-символа"</string>
-    <string name="ui_adres_hranilischa_endpoint">"Адрес хранилища (endpoint)"</string>
     <string name="ui_adres_https">"Адрес HTTPS"</string>
     <string name="ui_adres_wss">"Адрес WSS"</string>
     <string name="ui_ai_profil_dns_do_chetyreh_ipv4_adresov">"AI-профиль: DNS — до четырёх IPv4-адресов"</string>
@@ -55,9 +54,7 @@
     <string name="ui_doski">"Доски"</string>
     <string name="ui_doski_url">"Доски: URL"</string>
     <string name="ui_drugie_parametry_dvizhka_json">"Другие параметры движка (JSON)"</string>
-    <string name="ui_drugie_parametry_hranilischa_json">"Другие параметры хранилища (JSON)"</string>
     <string name="ui_drugie_parametry_masterdns_json">"Другие параметры MasterDNS (JSON)"</string>
-    <string name="ui_drugie_parametry_tyuninga_json">"Другие параметры тюнинга (JSON)"</string>
     <string name="ui_dublirovanie_otpravki_1_30">"Дублирование отправки (1–30)"</string>
     <string name="ui_dublirovanie_paketov_1_10">"Дублирование пакетов (1–10)"</string>
     <string name="ui_dublirovanie_paketov_ustanovki_potoka">"Дублирование пакетов установки потока"</string>
@@ -83,7 +80,6 @@
     <string name="ui_gibridnaya_otsenka">"Гибридная оценка"</string>
     <string name="ui_gotov_e460d2">"%1$s готов"</string>
     <string name="ui_heshi_vk_po_odnomu_v_stroke">"Хэши VK (по одному в строке)"</string>
-    <string name="ui_hranilische">"Хранилище"</string>
     <string name="ui_id_klienta_neobyazatelno">"ID клиента (необязательно)"</string>
     <string name="ui_id_seti_dlya_kesha">"ID сети для кэша"</string>
     <string name="ui_id_sobesednika_max">"ID собеседника MAX"</string>
@@ -106,7 +102,6 @@
     <string name="ui_kanal_ne_otvetil_za_s">"канал не ответил за %1$s с"</string>
     <string name="ui_kandidaty_avtopoiska_cherez_zapyatuyu">"Кандидаты автопоиска через запятую"</string>
     <string name="ui_kapcha">"Капча"</string>
-    <string name="ui_katalog_sessiy">"Каталог сессий"</string>
     <string name="ui_keepalive_quic_ms">"Keepalive QUIC, мс"</string>
     <string name="ui_kesh_avtopoiska">"Кэш автопоиска"</string>
     <string name="ui_klassicheskaya_63">"Классическая (63)"</string>
@@ -125,7 +120,6 @@
     <string name="ui_konfiguratsiya_wireguard_ili_amneziawg">"Конфигурация WireGuard или AmneziaWG"</string>
     <string name="ui_kontekst">"Контекст"</string>
     <string name="ui_korotkaya_32">"Короткая (32)"</string>
-    <string name="ui_korzina_bucket">"Корзина (bucket)"</string>
     <string name="ui_limit_dns_zaprosov_zaprosov_s">"Лимит DNS-запросов, запросов/с"</string>
     <string name="ui_lokalnyy_port">"Локальный порт"</string>
     <string name="ui_low_ekonomnyy">"Low (экономный)"</string>
@@ -156,7 +150,6 @@
     <string name="ui_na_domen">"На домен"</string>
     <string name="ui_na_rezolver">"На резолвер"</string>
     <string name="ui_nachalnaya_bezopasnaya_dlina_imeni">"Начальная безопасная длина имени"</string>
-    <string name="ui_naibolshiy_obekt_bayt">"Наибольший объект, байт"</string>
     <string name="ui_nastroyka_taymingov">"Настройка таймингов"</string>
     <string name="ui_native_carrier_dlya_protokola_ne_podderzhivaetsy">"Native carrier для протокола «%1$s» не поддерживается"</string>
     <string name="ui_ne_nayden_konfig_dlya_pomoschnika_turn">"Не найден конфиг для помощника TURN"</string>
@@ -184,7 +177,6 @@
     <string name="ui_olcrtc_telemost_ne_podderzhivaet_vybrannyy_trans">"olcRTC: Telemost не поддерживает выбранный транспорт"</string>
     <string name="ui_openflux_key_dlya_max_nuzhny_token_i_id">"OpenFlux Key: для MAX нужны токен и ID"</string>
     <string name="ui_openflux_key_dlya_skvoznogo_shifrovaniya_nuzhen">"OpenFlux Key: для сквозного шифрования нужен key_token"</string>
-    <string name="ui_opros_hranilischa_ms">"Опрос хранилища, мс"</string>
     <string name="ui_oshib">"ошиб"</string>
     <string name="ui_oshibka_15e588">"Ошибка %1$s"</string>
     <string name="ui_oshibka_4b147d">"[%1$s] %2$s: ошибка — %3$s"</string>
@@ -217,7 +209,6 @@
     <string name="ui_port_wg">"Порт WG"</string>
     <string name="ui_poteri_zatem_zaderzhka">"Потери, затем задержка"</string>
     <string name="ui_potokov_na_uchetku">"Потоков на учётку"</string>
-    <string name="ui_prefiks">"Префикс"</string>
     <string name="ui_preset_cottendns">"Пресет CottenDNS"</string>
     <string name="ui_primerov_diapazonov">"Примеров диапазонов"</string>
     <string name="ui_privatnyy_klyuch_ssh">"Приватный ключ SSH"</string>
@@ -245,7 +236,6 @@
     <string name="ui_razmer_clientid_bayt">"Размер ClientID, байт"</string>
     <string name="ui_razmer_dns_paddinga">"Размер DNS-паддинга"</string>
     <string name="ui_razreshit_nedoverennyy_sertifikat">"Разрешить недоверенный сертификат"</string>
-    <string name="ui_region">"Регион"</string>
     <string name="ui_rezerv_warp_masque">"Резерв WARP MASQUE"</string>
     <string name="ui_rezervnye_domeny_cherez_zapyatuyu">"Резервные домены через запятую"</string>
     <string name="ui_rezhim_qwdtt">"Режим qWDTT"</string>
@@ -253,9 +243,6 @@
     <string name="ui_rezhim_srtp">"Режим SRTP"</string>
     <string name="ui_rezolver_avtoritetnyy_server">"Резолвер — авторитетный сервер"</string>
     <string name="ui_ruchnaya_kapcha">"Ручная капча"</string>
-    <string name="ui_s3_profil_net_storage">"S3-профиль: нет storage"</string>
-    <string name="ui_s3_profil_ukazhite_endpoint_ili_region">"S3-профиль: укажите endpoint или region"</string>
-    <string name="ui_s3_profil_zapolnite_bucket_accesskey_secretkey">"S3-профиль: заполните bucket, accessKey, secretKey"</string>
     <string name="ui_sber_salute_v1">"Сбер Salute v1"</string>
     <string name="ui_sei_kadrov_s">"SEI: кадров/с"</string>
     <string name="ui_sei_kadrov_v_pakete">"SEI: кадров в пакете"</string>

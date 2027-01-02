@@ -102,7 +102,6 @@ class ProfileCompatTest {
         assertFalse(tor.compatibleWithMode("dns"))
         assertFalse(tor.compatibleWithMode("tunnel"))
         assertFalse(tor.compatibleWithMode("base"))
-        assertFalse(tor.compatibleWithMode("xray"))
 
         assertTrue(dns.compatibleWithMode("dns"))
         assertFalse(dns.compatibleWithMode("tor"))
@@ -114,6 +113,5 @@ class ProfileCompatTest {
         assertFalse(plain.compatibleWithMode("tor"))
         assertFalse(plain.compatibleWithMode("dns"))
         assertFalse(plain.compatibleWithMode("base"))
-        assertFalse(plain.compatibleWithMode("xray"))
     }
 }

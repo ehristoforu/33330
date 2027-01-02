@@ -7,7 +7,6 @@ import dev.framecraft.app.base.TgProxyRemote
 import dev.framecraft.app.dns.DnsAutoKeys
 import dev.framecraft.app.network.FrameCraftNetworkHelper
 import dev.framecraft.app.tunnel.CoreController
-import dev.framecraft.app.xray.XrayScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -40,7 +39,6 @@ internal fun AppViewModel.initViewModel(app: Application) {
             autoRefreshTgRemote(getApplication())
         }
     }
-    XrayScheduler.applyAutoUpdate(app, false)
 }
 
 internal fun AppViewModel.handleVkAuthRequired(hash: String) {

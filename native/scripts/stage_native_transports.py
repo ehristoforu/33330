@@ -46,7 +46,7 @@ for item in lock['archives']:
         assert hashlib.sha256(files[name]).hexdigest() == digest
     assert set(name for name in files if name.endswith('.so')) == {
         'libqwdtt.so', 'libolcrtc.so', 'libopenflux.so', 'libcsqtt_transport.so',
-        'libdnstun.so', 'libmasterdns.so', 'libs3bypass.so', 'libslipstream.so', 'libwdttplus.so'}
+        'libdnstun.so', 'libmasterdns.so', 'libslipstream.so', 'libwdttplus.so'}
     for name, data in files.items():
         if name in {'libolcrtc.so', 'OLCRTC-LICENSE'}:
             continue
@@ -201,11 +201,10 @@ for item in csqttr['archives']:
     (license_dir / 'CSQTTR-SOURCES.txt').write_bytes(files['SOURCES.txt'])
     print('Verified CSQTTR transport:', item['abi'])
 
-# AIVPN and S3 Bypass: this archive adds libaivpn.so and replaces the transports archive's libs3bypass.so.
 assert 'aivpn' in lock, 'Build and pin AIVPN before packaging this version'
 aivpn = lock['aivpn']
 if True:
-    source_paths = {p.relative_to(root).as_posix() for p in [*(root / 'carriers/aivpn').glob('*'), *(root / 'carriers/s3bypass').glob('*.go')]}
+    source_paths = {p.relative_to(root).as_posix() for p in (root / 'carriers/aivpn').glob('*')}
     source_paths.add('scripts/build_aivpn.sh')
     assert source_paths == set(aivpn['inputs']), 'Rebuild AIVPN after adding or removing source files'
     for name, expected in aivpn['inputs'].items():
@@ -221,20 +220,20 @@ if True:
                 assert member.isfile() and '/' not in member.name and chr(92) not in member.name
                 assert member.name not in files, 'Duplicate AIVPN archive entry'
                 files[member.name] = tar.extractfile(member).read()
-        assert set(files) == {'libaivpn.so', 'libs3bypass.so', 'AIVPN-LICENSE', 'Xray-fedarisha-LICENSE', 'AIVPN.json', 'SOURCES.txt', 'SHA256SUMS'}
+        assert set(files) == {'libaivpn.so', 'AIVPN-LICENSE', 'AIVPN.json', 'SOURCES.txt', 'SHA256SUMS'}
         provenance = json.loads(files['AIVPN.json'])
         assert provenance == {'build_commit': aivpn['build_commit'], 'abi': item['abi'], 'inputs': aivpn['inputs']}, 'AIVPN build provenance mismatch'
         assert files['SOURCES.txt'].decode() == item['sources']
         sums = dict(line.split()[::-1] for line in files['SHA256SUMS'].decode().splitlines())
-        assert set(sums) == {'libaivpn.so', 'libs3bypass.so'}
+        assert set(sums) == {'libaivpn.so'}
         for name, expected in sums.items():
             assert hashlib.sha256(files[name]).hexdigest() == expected, 'AIVPN binary checksum mismatch'
             (root / 'deployment/carriers' / item['abi'] / name).write_bytes(files[name])
         license_dir = root / 'app/src/main/assets/carrier-licenses' / item['abi']
-        for name in ('AIVPN-LICENSE', 'Xray-fedarisha-LICENSE'):
+        for name in ('AIVPN-LICENSE',):
             (license_dir / name).write_bytes(files[name])
         (license_dir / 'AIVPN-SOURCES.txt').write_bytes(files['SOURCES.txt'])
-        print('Verified AIVPN and S3 Bypass transports:', item['abi'])
+        print('Verified AIVPN transports:', item['abi'])
 
 # CottenDNS, Soar, OpenFlux and OpenFlux Key are pinned apart from the other transports.
 assert 'dns_engines' in lock, 'Build and pin the DNS engines before packaging this version'

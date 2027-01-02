@@ -23,7 +23,6 @@ enum class LogCategory(val title: String) {
     TOR("Tor"),
     BASE("Base"),
     AETHER("Aether"),
-    XRAY("Ray"),
     TGPROXY(UiText.get(R.string.ui_tg_servis)),
     SCAN(UiText.get(R.string.ui_skaner)),
     SPEED(UiText.get(R.string.ui_skorost)),

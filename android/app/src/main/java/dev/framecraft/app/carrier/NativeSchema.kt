@@ -34,7 +34,6 @@ object NativeSchema {
         "stormdns" -> stormDnsFields
         "cottendns" -> cottendnsFields
         "dnstt", "vaydns", "slipstream", "soar" -> dnsFieldsFor(protocol.lowercase())
-        "s3bypass" -> s3Fields
         "aivpn" -> aivpnFields
         "sstp" -> sstpFields
         "tots" -> totsFields
@@ -170,7 +169,6 @@ object NativeSchema {
         "cottendns" -> "CottenDNS"
         "soar" -> "Soar"
         "slipnet" -> "SlipNet"
-        "s3bypass" -> UiText.get(R.string.ui_s3_profil)
         "aivpn" -> UiText.get(R.string.ui_ai_profil)
         "sstp" -> "SSTP"
         "tots" -> "ToTS"

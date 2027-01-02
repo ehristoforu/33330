@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# AIVPN (infosave2007/aivpn aivpn-client in its SOCKS5 proxy mode, patched by carriers/aivpn) and
-# S3 Bypass (carriers/s3bypass on Fedarisha/Xray-core-fedarisha). This archive replaces the transports
-# archive's libs3bypass.so; every other pinned transport stays as it is.
+# AIVPN (infosave2007/aivpn aivpn-client in its SOCKS5 proxy mode, patched by carriers/aivpn).
 set -euo pipefail
 ABI=${1:?Android ABI is required}
 ROOT=$(pwd)
 case "$ABI" in
-  arm64-v8a) GOARCH=arm64; CLANG=aarch64-linux-android; RUST=aarch64-linux-android ;;
-  armeabi-v7a) GOARCH=arm; export GOARM=7; CLANG=armv7a-linux-androideabi; RUST=armv7-linux-androideabi ;;
-  x86_64) GOARCH=amd64; CLANG=x86_64-linux-android; RUST=x86_64-linux-android ;;
+  arm64-v8a) RUST=aarch64-linux-android ;;
+  armeabi-v7a) RUST=armv7-linux-androideabi ;;
+  x86_64) RUST=x86_64-linux-android ;;
   *) exit 2 ;;
 esac
 SOURCE=$(mktemp -d "${RUNNER_TEMP:?}/framecraft-aivpn.XXXXXX")
@@ -36,28 +34,20 @@ fi
 (cd "$SOURCE/aivpn"; cargo +1.97.1 ndk -t "$ABI" -P 24 build --release --locked -p aivpn-client --bin aivpn-client)
 cp "$SOURCE/aivpn/target/$RUST/release/aivpn-client" "$OUT/libaivpn.so"
 cp "$SOURCE/aivpn/LICENSE" "$OUT/AIVPN-LICENSE"
-FEDARISHA=a04f4c09972b2aa7d6255197732c1c20e3fdc8a1
-fetch_source "$SOURCE/fedarisha" https://github.com/Fedarisha/Xray-core-fedarisha.git "$FEDARISHA"
-mkdir -p "$SOURCE/fedarisha/main/framecraft-s3bypass"
-cp carriers/s3bypass/*.go "$SOURCE/fedarisha/main/framecraft-s3bypass/"
-export GOARCH GOOS=android CGO_ENABLED=1
-export CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/${CLANG}24-clang"
-(cd "$SOURCE/fedarisha"; go build -trimpath -buildmode=pie -ldflags='-s -w -buildid= -checklinkname=0' -o "$OUT/libs3bypass.so" ./main/framecraft-s3bypass)
-cp "$SOURCE/fedarisha/LICENSE" "$OUT/Xray-fedarisha-LICENSE"
 for binary in "$OUT/"*.so; do
   elf_header=$("$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$binary")
   grep -q 'Type:.*DYN' <<<"$elf_header"
 done
-python3 - "$ABI" "$OUT" "$AIVPN" "$FEDARISHA" <<'PY'
+python3 - "$ABI" "$OUT" "$AIVPN" <<'PY'
 import hashlib,json,subprocess,sys
 from pathlib import Path
-abi,out,aivpn,fedarisha=sys.argv[1],Path(sys.argv[2]),sys.argv[3],sys.argv[4]
+abi,out,aivpn=sys.argv[1],Path(sys.argv[2]),sys.argv[3]
 commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
-paths=sorted([*Path('carriers/aivpn').glob('*'),*Path('carriers/s3bypass').glob('*.go'),Path('scripts/build_aivpn.sh')])
+paths=sorted([*Path('carriers/aivpn').glob('*'),Path('scripts/build_aivpn.sh')])
 inputs={p.as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 (out/'AIVPN.json').write_text(json.dumps({'build_commit':commit,'abi':abi,'inputs':inputs},indent=2)+'\n')
-(out/'SOURCES.txt').write_text(f'FrameCraftMobile {commit}\naivpn {aivpn}\nXray-core-fedarisha {fedarisha}\nAndroid ABI {abi}\n')
-(out/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256((out/n).read_bytes()).hexdigest()}  {n}\n' for n in ('libaivpn.so','libs3bypass.so')))
+(out/'SOURCES.txt').write_text(f'FrameCraftMobile {commit}\naivpn {aivpn}\nAndroid ABI {abi}\n')
+(out/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256((out/n).read_bytes()).hexdigest()}  {n}\n' for n in ('libaivpn.so',)))
 PY
 tar -C "$OUT" -czf "framecraft-aivpn-$(git rev-parse --short=8 HEAD)-$ABI.tar.gz" \
-  libaivpn.so libs3bypass.so AIVPN-LICENSE Xray-fedarisha-LICENSE AIVPN.json SOURCES.txt SHA256SUMS
+  libaivpn.so AIVPN-LICENSE AIVPN.json SOURCES.txt SHA256SUMS

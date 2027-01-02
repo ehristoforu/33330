@@ -174,23 +174,6 @@ internal fun initialConfigOf(profile: Profile): JSONObject {
                 }
             }
         }
-        "s3bypass" -> {
-            if (!cfg.has("storage")) cfg.put("storage", JSONObject())
-            val storage = cfg.optJSONObject("storage") ?: JSONObject().also { cfg.put("storage", it) }
-            defaults(storage, "endpoint", "")
-            defaults(storage, "region", "ru-central1")
-            defaults(storage, "bucket", "")
-            defaults(storage, "prefix", "framecraft")
-            defaults(storage, "sessionsDir", "sessions")
-            defaults(storage, "accessKey", "")
-            defaults(storage, "secretKey", "")
-            if (!cfg.has("tuning")) cfg.put("tuning", JSONObject())
-            val tuning = cfg.optJSONObject("tuning") ?: JSONObject().also { cfg.put("tuning", it) }
-            defaults(tuning, "pollIntervalMs", 100)
-            defaults(tuning, "writeIntervalMs", 80)
-            defaults(tuning, "idleTimeoutSec", 3600)
-            defaults(tuning, "maxFileSizeBytes", 16777216)
-        }
         "aivpn" -> {
             fillText(cfg, "key", profile.invite)
             defaults(cfg, "mask", "auto")

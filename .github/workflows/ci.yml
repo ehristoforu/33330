@@ -96,7 +96,7 @@ jobs:
           path: |
             android/app/src/main/jniLibs
             android/app/src/main/assets/carrier-licenses
-          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/mirrlyengine.properties', 'native/mirrlytg.properties', 'native/xray-core/**', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
+          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/mirrlyengine.properties', 'native/mirrlytg.properties', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
 
       - name: Install NDK
         run: |
@@ -142,7 +142,7 @@ jobs:
           path: |
             android/app/src/main/jniLibs
             android/app/src/main/assets/carrier-licenses
-          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/mirrlyengine.properties', 'native/mirrlytg.properties', 'native/xray-core/**', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
+          key: native-carriers-${{ runner.os }}-${{ hashFiles('native/scripts/**', 'native/carriers/**', 'native/core-patches/**', 'native/nb4a.properties', 'native/mirrlyengine.properties', 'native/mirrlytg.properties', 'native-carriers.lock.json', 'scripts/build-native-carriers.sh') }}
 
       - name: Check 16KB ELF alignment
         continue-on-error: true
@@ -181,10 +181,8 @@ jobs:
             echo "$other" | head -10
             exit 1
           fi
-          bad=$(find app/src/main/jniLibs -name '*.so' ! -name 'libframecraft_xray.so' ! -name 'liblantern.so' -size +48M -print)
+          bad=$(find app/src/main/jniLibs -name '*.so' ! -name 'liblantern.so' -size +48M -print)
           if [[ -n "$bad" ]]; then echo "native libraries exceed 48 MB:"; echo "$bad"; exit 1; fi
-          xray=$(find app/src/main/jniLibs -name 'libframecraft_xray.so' -size +128M -print)
-          if [[ -n "$xray" ]]; then echo "xray core exceeds 128 MB:"; echo "$xray"; exit 1; fi
           lantern=$(find app/src/main/jniLibs -name 'liblantern.so' -size +96M -print)
           if [[ -n "$lantern" ]]; then echo "Lantern sidecar exceeds 96 MB:"; echo "$lantern"; exit 1; fi
 

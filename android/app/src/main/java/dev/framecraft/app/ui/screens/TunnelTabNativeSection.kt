@@ -62,7 +62,7 @@ internal fun tunnelSecretsMissing(
         val protocol = NativeSchema.protocolKey(effectiveActive)
         val cfg = nativeCfg ?: JSONObject()
         when {
-            protocol in setOf("openflux", "openfluxkey", "olcrtc", "s3bypass", "aivpn", "sstp") ->
+            protocol in setOf("openflux", "openfluxkey", "olcrtc", "aivpn", "sstp") ->
                 effectiveActive.carrierConfig.isBlank()
             NativeCarrierRegistry.isDnsProtocol(effectiveActive.protocol) ->
                 effectiveActive.carrierConfig.isBlank()

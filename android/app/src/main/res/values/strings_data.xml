@@ -93,7 +93,6 @@
     <string name="ui_qwdtt_net_peer">"qwdtt: нет peer"</string>
     <string name="ui_rossiyskie_domeny_i_servisy_idut_napryamuyu">"Российские домены и сервисы идут напрямую."</string>
     <string name="ui_s3_endpoint_i_bucket">"S3: endpoint и bucket"</string>
-    <string name="ui_s3_profil_importiruyte_profil">"S3-профиль: импортируйте профиль"</string>
     <string name="ui_server_podpiski_vernul_http">"Сервер подписки вернул HTTP %1$s"</string>
     <string name="ui_servisy_ii_i_svyazannye_domeny_idut_napryamuyu">"Сервисы ИИ и связанные домены идут напрямую."</string>
     <string name="ui_slipnet_enc_klyuch_sborki_config_encryption_key">"slipnet-enc: ключ сборки CONFIG_ENCRYPTION_KEY не задан"</string>

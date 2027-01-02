@@ -29,10 +29,6 @@ class ProfileCompatBlockersTest {
             ProfileCompat.blockers(Profile(id = profileCompatTestUuid, protocol = "olcrtc")),
         )
         assertEquals(
-            listOf("S3-профиль: импортируйте профиль"),
-            ProfileCompat.blockers(Profile(id = profileCompatTestUuid, protocol = "s3bypass")),
-        )
-        assertEquals(
             listOf("AI-профиль: импортируйте ссылку aivpn://"),
             ProfileCompat.blockers(Profile(id = profileCompatTestUuid, protocol = "aivpn")),
         )

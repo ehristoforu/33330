@@ -51,7 +51,6 @@ object ProfileCompat {
                 out += UiText.get(R.string.ui_openflux_importiruyte_ssylku_openflux)
             }
             if (p.protocol == "olcrtc" && p.carrierConfig.isBlank()) out += UiText.get(R.string.ui_olcrtc_importiruyte_ssylku_olcrtc)
-            if (p.protocol == "s3bypass" && p.carrierConfig.isBlank()) out += UiText.get(R.string.ui_s3_profil_importiruyte_profil)
             if (p.protocol == "aivpn" && p.carrierConfig.isBlank()) out += UiText.get(R.string.ui_ai_profil_importiruyte_ssylku)
             if (p.protocol == "sstp" && p.carrierConfig.isBlank()) out += UiText.get(R.string.ui_sstp_importiruyte_ssylku_sstp)
             if (p.protocol == "tots" && p.carrierConfig.isBlank()) out += UiText.get(R.string.ui_tots_importiruyte_ssylku_tots)
@@ -159,7 +158,7 @@ fun Profile.modeCategory(): String = when {
 }
 
 fun Profile.compatibleWithMode(mode: String): Boolean = when (mode) {
-    "base", "xray", "ray" -> false
+    "base" -> false
     "tor" -> modeCategory() == "tor"
     "dns" -> modeCategory() == "dns"
     else -> modeCategory() == "tunnel"

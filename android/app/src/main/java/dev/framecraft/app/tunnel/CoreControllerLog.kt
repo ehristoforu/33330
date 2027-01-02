@@ -40,7 +40,7 @@ internal fun classifyLogCategory(s: String): LogCategory {
     val dnsTags = setOf("dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "soar", "slipnet")
     val carrierTags = setOf(
         "openflux", "openfluxkey", "olcrtc", "csqtt", "mrtt", "qwdtt", "wdttplus", "freeturn",
-        "s3bypass", "aivpn", "sstp", "tots", "jorey",
+        "aivpn", "sstp", "tots", "jorey",
     )
     return when {
         tag == "probe" || trimmed.startsWith("PROBE|") -> LogCategory.PROBE
@@ -48,7 +48,6 @@ internal fun classifyLogCategory(s: String): LogCategory {
         tag == "tor" || lower.startsWith("[err] tor") -> LogCategory.TOR
         tag == "base" || tag == "mode" || lower.startsWith("[err] base") || lower.startsWith("[err] mode") -> LogCategory.BASE
         tag == "aether" || lower.startsWith("[err] aether") -> LogCategory.AETHER
-        tag == "xray" || tag == "ray" || lower.startsWith("[err] xray") || lower.startsWith("[err] ray") -> LogCategory.XRAY
         tag == "tg" || tag == "tgproxy" || tag == "tgsource" -> LogCategory.TGPROXY
         tag == "scan" || tag == "scanner" -> LogCategory.SCAN
         tag == "speed" -> LogCategory.SPEED

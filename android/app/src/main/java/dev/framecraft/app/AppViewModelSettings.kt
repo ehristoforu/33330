@@ -30,45 +30,9 @@ internal fun AppViewModel.restartIfActive(prev: AppSettings, next: AppSettings) 
         prev.psiphonViaWarp != next.psiphonViaWarp ||
         prev.lanternViaWarp != next.lanternViaWarp ||
         prev.lanternPool != next.lanternPool ||
-        prev.lanternDnsRegion != next.lanternDnsRegion ||
-        prev.xrayMode != next.xrayMode ||
-        prev.xrayYandexProxy != next.xrayYandexProxy ||
-        prev.rayUserMode != next.rayUserMode ||
-        prev.rayEngine != next.rayEngine ||
-        prev.rayProtection != next.rayProtection ||
-        prev.rayWarpTransport != next.rayWarpTransport ||
-        prev.rayBalancer != next.rayBalancer ||
-        prev.raySelectedNode != next.raySelectedNode ||
-        prev.rayCdnRotate != next.rayCdnRotate ||
-        prev.rayTlsFragment != next.rayTlsFragment ||
-        prev.rayBlockQuic != next.rayBlockQuic ||
-        prev.rayCdnEdges != next.rayCdnEdges ||
-        prev.rayAutoExpected != next.rayAutoExpected ||
-        prev.rayAutoTolerance != next.rayAutoTolerance ||
-        prev.rayAutoIntervalSec != next.rayAutoIntervalSec ||
-        prev.rayUserAgent != next.rayUserAgent ||
-        prev.rayHwid != next.rayHwid ||
-        prev.rayHwidId != next.rayHwidId ||
-        prev.rayFilterInclude != next.rayFilterInclude ||
-        prev.rayFilterExclude != next.rayFilterExclude ||
-        prev.rayFilterProtocols != next.rayFilterProtocols ||
-        prev.rayDropInsecure != next.rayDropInsecure ||
-        prev.rayRemoteDns != next.rayRemoteDns ||
-        prev.rayRouteRules != next.rayRouteRules ||
-        prev.rayMux != next.rayMux ||
-        prev.rayMuxCount != next.rayMuxCount ||
-        prev.raySniff != next.raySniff ||
-        prev.rayFakeDns != next.rayFakeDns ||
-        prev.rayAutoStrategy != next.rayAutoStrategy ||
-        prev.rayAutoTiers != next.rayAutoTiers ||
-        prev.rayAutoBalance != next.rayAutoBalance ||
-        prev.rayAutoBalanceMode != next.rayAutoBalanceMode ||
-        prev.rayAutoMaxRttMs != next.rayAutoMaxRttMs ||
-        prev.rayAutoPinnedNode != next.rayAutoPinnedNode ||
-        prev.rayAutoConnectivityUrl != next.rayAutoConnectivityUrl ||
-        prev.rayAutoStallCheck != next.rayAutoStallCheck
+        prev.lanternDnsRegion != next.lanternDnsRegion
     if (!modeSwitch && !runtimeChange) return
-    val managed = setOf("base", "tor", "dns", "ray")
+    val managed = setOf("base", "tor", "dns")
     if (modeSwitch && (prev.netMode !in managed || next.netMode !in managed)) return
     val app = getApplication<Application>()
     runCatching {
@@ -89,7 +53,7 @@ internal fun AppViewModel.importSettingsBackupImpl(raw: String): String {
             store.save(cfg)
             _cfg.value = cfg
             if (summary.source == "framecraft") {
-                UiText.get(R.string.ui_importirovano_profiley_uzlov_mostov, summary.profiles, summary.managedHosts, summary.bridgeSets)
+                UiText.get(R.string.ui_importirovano_profiley_mostov, summary.profiles, summary.bridgeSets)
             } else {
                 UiText.get(R.string.ui_importirovany_nastroyki_iz_sovmestimogo_formata, summary.netMode)
             }
@@ -128,7 +92,7 @@ internal fun AppViewModel.refreshTgRemoteImpl(ctx: Context, fetch: Boolean = tru
 internal fun AppViewModel.cancelTgRemoteImpl() = TgProxyRemote.cancel()
 
 internal fun AppViewModel.setNetModeImpl(mode: String) {
-    val target = if (mode == "xray" || mode == "ray") "base" else mode
+    val target = mode
     val prev = _cfg.value.settings
     val updated = store.updateSettings { it.copy(netMode = target) }
     val compatible = updated.profiles.filter { it.compatibleWithMode(target) }

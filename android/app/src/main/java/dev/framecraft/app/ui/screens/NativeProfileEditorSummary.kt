@@ -22,7 +22,6 @@ private val nativeProtocolTitles = mapOf(
     "cottendns" to "CottenDNS",
     "soar" to "Soar",
     "slipnet" to "SlipNet",
-    "s3bypass" to UiText.get(R.string.ui_s3_profil),
     "aivpn" to UiText.get(R.string.ui_ai_profil),
     "sstp" to "SSTP",
     "tots" to "ToTS",
@@ -175,15 +174,6 @@ fun nativeProfileSummary(profile: Profile): List<Pair<String, String>> {
             add(UiText.get(R.string.ui_polzovatel), cfg.optString("username"))
             if (cfg.optString("sni").isNotBlank()) add("SNI", cfg.optString("sni"))
             add(UiText.get(R.string.ui_nebezopasnyy_tls), if (cfg.optBoolean("allow_insecure")) UiText.get(R.string.ui_da) else UiText.get(R.string.ui_net))
-        }
-        "s3bypass" -> {
-            val storage = cfg.optJSONObject("storage") ?: JSONObject()
-            add("Endpoint", storage.optString("endpoint"))
-            add("Region", storage.optString("region"))
-            add("Bucket", storage.optString("bucket"))
-            add("Prefix", storage.optString("prefix"))
-            if (storage.optString("accessKey").isNotBlank()) add("Access key", UiText.get(R.string.ui_sohranen))
-            if (storage.optString("secretKey").isNotBlank()) add("Secret key", UiText.get(R.string.ui_sohranen))
         }
         "aivpn" -> {
             add(UiText.get(R.string.ui_klyuch), if (cfg.optString("key").isNotBlank()) UiText.get(R.string.ui_sohranen) else "")

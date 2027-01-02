@@ -83,7 +83,6 @@ fun LogsTab(vm: AppViewModel, onOpenDiagnostics: () -> Unit) {
         netMode = cfg.settings.netMode,
         baseMode = cfg.settings.baseMode,
         aetherProtocol = cfg.settings.aetherProtocol,
-        xrayMode = cfg.settings.xrayMode,
         activeProfile = activeProfile,
         activeCarrier = core.activeCarrier,
     )

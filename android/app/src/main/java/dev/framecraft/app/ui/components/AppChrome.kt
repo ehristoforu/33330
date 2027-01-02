@@ -142,7 +142,6 @@ fun StatusStrip(
 ) {
     val isTor = netMode == "tor"
     val isBase = netMode == "base"
-    val isRay = netMode == "ray" || netMode == "xray"
     val isDns = netMode == "dns"
     val connected = core.connected
     val connecting = core.running && !connected
@@ -180,7 +179,6 @@ fun StatusStrip(
                 else -> UiText.get(R.string.ui_base_lokalnyy_profil)
             }
         }
-        isRay -> "Ray · " + core.activeProvider.ifBlank { UiText.get(R.string.ui_avto) }
         isDns -> UiText.get(R.string.ui_dns_soedinenie)
         else -> {
             val carrier = core.activeCarrier.ifBlank { "turn" }

@@ -1,8 +1,6 @@
 package dev.framecraft.app.data
 
 import dev.framecraft.app.connect.DnsCatalog
-import dev.framecraft.app.xray.RayConfig
-import dev.framecraft.app.xray.RayTuning
 
 data class AppSettings(
     val theme: String = "dark", // system|light|dark
@@ -22,43 +20,6 @@ data class AppSettings(
     val vkAccountToken: String = "",
     val maxAccountToken: String = "",
     val netMode: String = "base", // base|tor|tunnel
-    val xrayMode: String = "auto",
-    val xrayYandexProxy: Boolean = true,
-    val xrayAutoUpdate: Boolean = true,
-    val rayUserMode: String = RayConfig.USER_AUTO,
-    val rayEngine: String = RayConfig.ENGINE_AUTO,
-    val rayProtection: String = RayConfig.PROTECT_NONE,
-    val rayWarpTransport: String = RayConfig.WARP_MASQUE,
-    val rayBalancer: String = RayConfig.BALANCER_AUTO,
-    val raySelectedNode: String = "",
-    val rayCdnRotate: Boolean = true,
-    val rayTlsFragment: Boolean = false,
-    val rayBlockQuic: Boolean = true,
-    val rayCdnEdges: String = "",
-    val rayAutoExpected: Int = 3,
-    val rayAutoTolerance: Int = 300,
-    val rayAutoIntervalSec: Int = 60,
-    val rayUserAgent: String = "",
-    val rayHwid: Boolean = false,
-    val rayHwidId: String = "",
-    val rayFilterInclude: String = "",
-    val rayFilterExclude: String = "",
-    val rayFilterProtocols: String = "",
-    val rayDropInsecure: Boolean = false,
-    val rayRemoteDns: String = "https://1.1.1.1/dns-query",
-    val rayRouteRules: String = "",
-    val rayMux: String = RayTuning.MUX_OFF,
-    val rayMuxCount: Int = 8,
-    val raySniff: Boolean = true,
-    val rayFakeDns: Boolean = false,
-    val rayAutoStrategy: String = RayTuning.STRATEGY_LATENCY,
-    val rayAutoTiers: String = "",
-    val rayAutoBalance: Boolean = false,
-    val rayAutoBalanceMode: String = RayTuning.BALANCE_ROTATE,
-    val rayAutoMaxRttMs: Int = 0,
-    val rayAutoPinnedNode: String = "",
-    val rayAutoConnectivityUrl: String = "",
-    val rayAutoStallCheck: Boolean = false,
     val torTransport: String = "",
     val torBridges: String = "",
     val torAutoRepos: List<String> = emptyList(),

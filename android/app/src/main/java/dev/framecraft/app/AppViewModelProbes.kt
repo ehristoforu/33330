@@ -34,16 +34,6 @@ internal fun AppViewModel.rerunProbesImpl() {
         dev.framecraft.app.tunnel.ProbeRunner.runDirect()
         return
     }
-    if (c.settings.netMode == "ray" || c.settings.netMode == "xray") {
-        val port = dev.framecraft.app.xray.XrayRunner.activePort()
-        val creds = dev.framecraft.app.xray.XrayRunner.activeCredentials()
-        if (port > 0) {
-            dev.framecraft.app.tunnel.ProbeRunner.runTor(port, creds?.first.orEmpty(), creds?.second.orEmpty())
-        } else {
-            dev.framecraft.app.tunnel.ProbeRunner.runDirect()
-        }
-        return
-    }
     val tor = c.settings.netMode == "tor" || core.value.activeCarrier == "tor"
     val nativePort = dev.framecraft.app.carrier.CarrierManager.currentSocksPort()
     if (tor) {

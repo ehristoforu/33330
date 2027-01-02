@@ -22,20 +22,6 @@ import dev.framecraft.app.carrier.NativeSchema
 import dev.framecraft.app.data.LinkEncoder
 import dev.framecraft.app.data.LinkParser
 import dev.framecraft.app.base.BaseSmartPicker
-import dev.framecraft.app.xray.RayConfig
-import dev.framecraft.app.xray.RayKey
-import dev.framecraft.app.xray.RayLibrary
-import dev.framecraft.app.xray.RayLibrarySync
-import dev.framecraft.app.xray.RayNodePool
-import dev.framecraft.app.xray.RaySubMeta
-import dev.framecraft.app.xray.RayTuning
-import dev.framecraft.app.xray.RaySubscription
-import dev.framecraft.app.xray.XrayCatalog
-import dev.framecraft.app.xray.XrayLinks
-import dev.framecraft.app.xray.XrayStore
-import dev.framecraft.app.xray.XrayRefreshState
-import dev.framecraft.app.xray.XrayScheduler
-import dev.framecraft.app.data.ManagedHost
 import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.SlipnetCrypto
 import dev.framecraft.app.dns.DnsAutoKeys
@@ -48,13 +34,6 @@ import dev.framecraft.app.data.ProfileCompat
 import dev.framecraft.app.data.Server
 import dev.framecraft.app.data.FrameCraftStore
 import dev.framecraft.app.data.compatibleWithMode
-import dev.framecraft.app.deploy.DeployAdmin
-import dev.framecraft.app.deploy.DeployBundle
-import dev.framecraft.app.deploy.DeployEngine
-import dev.framecraft.app.deploy.DeployKinds
-import dev.framecraft.app.deploy.DeployOutcome
-import dev.framecraft.app.deploy.DeployState
-import dev.framecraft.app.deploy.ManagedClient
 import dev.framecraft.app.network.FrameCraftNetworkHelper
 import dev.framecraft.app.tunnel.CoreController
 import dev.framecraft.app.tunnel.FrameCraftVpnService
@@ -100,19 +79,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val probes: StateFlow<dev.framecraft.app.tunnel.ProbeState> = dev.framecraft.app.tunnel.ProbeRunner.state
     val pipeline: StateFlow<PipelineStatus> = CoreController.pipeline
     val diag: StateFlow<DiagResult> = CoreController.diag
-    val xrayRefresh: StateFlow<XrayRefreshState> = XrayScheduler.state
-    internal val _rayLibrary = MutableStateFlow(XrayStore(app).loadLibrary())
-    val rayLibrary: StateFlow<RayLibrary> = _rayLibrary
-    internal val _rayNodes = MutableStateFlow<List<dev.framecraft.app.xray.XrayNode>>(emptyList())
-    val rayNodes: StateFlow<List<dev.framecraft.app.xray.XrayNode>> = _rayNodes
 
     internal val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
-
-    val deployState: StateFlow<DeployState> = DeployEngine.state
-
-    internal val _adminClients = MutableStateFlow<List<ManagedClient>>(emptyList())
-    val adminClients: StateFlow<List<ManagedClient>> = _adminClients
 
     internal val _pings = MutableStateFlow<Map<String, String>>(emptyMap())
     val pings: StateFlow<Map<String, String>> = _pings
@@ -120,15 +89,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     internal val _pinging = MutableStateFlow<Set<String>>(emptySet())
     val pinging: StateFlow<Set<String>> = _pinging
 
-    internal val _adminBusy = MutableStateFlow(false)
-    val adminBusy: StateFlow<Boolean> = _adminBusy
-
     internal val _subscriptionBusy = MutableStateFlow<Set<String>>(emptySet())
     val subscriptionBusy: StateFlow<Set<String>> = _subscriptionBusy
     internal val subscriptionFailedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
-
-    internal val _adminError = MutableStateFlow<String?>(null)
-    val adminError: StateFlow<String?> = _adminError
 
     fun clearMessage() { _message.value = null }
 
@@ -151,7 +114,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun active(mode: String = _cfg.value.settings.netMode): Profile? {
         val c = _cfg.value
-        if (mode == "base" || mode == "xray" || mode == "ray") return null
+        if (mode == "base") return null
         val compatible = c.profiles.filter { it.compatibleWithMode(mode) }
         return compatible.firstOrNull { it.id == c.activeId } ?: compatible.firstOrNull()
     }
@@ -164,12 +127,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _message.value = UiText.get(R.string.ui_otklyucheno)
     }
 
-    fun refreshServerClients(host: ManagedHost) = refreshServerClientsImpl(host)
-    fun createServerClient(host: ManagedHost, label: String, hashes: String, days: Int, maxDevices: Int, password: String, docUrl: String = "", onDone: (Boolean) -> Unit = {}) = createServerClientImpl(host, label, hashes, days, maxDevices, password, docUrl, onDone)
-    fun updateServerClient(host: ManagedHost, client: ManagedClient, label: String, hashes: String, days: Int, maxDevices: Int, newPassword: String = "", disabled: Boolean? = null, onDone: (Boolean) -> Unit = {}) = updateServerClientImpl(host, client, label, hashes, days, maxDevices, newPassword, disabled, onDone)
-    fun deleteServerClient(host: ManagedHost, client: ManagedClient) = deleteServerClientImpl(host, client)
-    fun unbindServerClient(host: ManagedHost, client: ManagedClient, deviceId: String) = unbindServerClientImpl(host, client, deviceId)
-    fun serverClientLink(host: ManagedHost, client: ManagedClient, onLink: (String) -> Unit) = serverClientLinkImpl(host, client, onLink)
     fun saveAuthToken(kind: String, token: String) = saveAuthTokenImpl(kind, token)
     fun clearAuthToken(kind: String) = clearAuthTokenImpl(kind)
     fun createVkCallForActive(onResult: (String?) -> Unit = {}) = createVkCallForActiveImpl(onResult)
@@ -187,13 +144,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun renameBridgeGroup(old: String, newName: String) = renameBridgeGroupImpl(old, newName)
     fun deleteProfile(id: String) = deleteProfileImpl(id)
     fun setActive(id: String) = setActiveImpl(id)
-    fun saveHost(h: ManagedHost) = saveHostImpl(h)
-    fun deleteHost(id: String) = deleteHostImpl(id)
-    fun createServerGroup(name: String, host: String, sshPort: Int, sshUser: String, sshPassword: String, sshKey: String, keyPassword: String, sudoPassword: String, kinds: List<String>) : String = createServerGroupImpl(name, host, sshPort, sshUser, sshPassword, sshKey, keyPassword, sudoPassword, kinds)
-    fun addServerProtocol(groupId: String, kind: String) : String? = addServerProtocolImpl(groupId, kind)
-    fun serverProtocolError(groupId: String, kind: String) : String? = serverProtocolErrorImpl(groupId, kind)
-    fun deployServer(h: ManagedHost, uninstall: Boolean = false, removeData: Boolean = false, onDone: (DeployOutcome) -> Unit = {}) = deployServerImpl(h, uninstall, removeData, onDone)
-    fun cancelDeploy() = cancelDeployImpl()
     fun runDiagnostics(ctx: Context) = runDiagnosticsImpl(ctx)
     fun rerunProbes() = rerunProbesImpl()
     fun refreshProbeIp() = refreshProbeIpImpl()
@@ -214,58 +164,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun encodeProfile(p: Profile, passphrase: String = "") : String = encodeProfileImpl(p, passphrase)
     fun removeBuiltinDnsProfiles() = removeBuiltinDnsProfilesImpl()
     fun saveProfile(p: Profile) = saveProfileImpl(p)
-    fun ensureXrayFresh(force: Boolean = false, blocking: Boolean = false, onDone: ((Boolean) -> Unit)? = null) = ensureXrayFreshImpl(force, blocking, onDone)
-    fun refreshXray(force: Boolean = true, onDone: (Boolean) -> Unit = {}) = refreshXrayImpl(force, onDone)
-    fun refreshRay(force: Boolean = true, onDone: (Boolean) -> Unit = {}) = refreshRayImpl(force, onDone)
-    fun refreshRaySubscription(id: String, onDone: (Boolean) -> Unit = {}) = refreshRaySubscriptionImpl(id, onDone)
-    fun reloadRayLibrary() = reloadRayLibraryImpl()
-    fun exportRayLibrary() : String = exportRayLibraryImpl()
-    fun importRayLibrary(raw: String) : Boolean = importRayLibraryImpl(raw)
-    fun addRaySubscription(url: String, name: String = "", group: String = RayConfig.GROUP_AUTO, onDone: (Boolean) -> Unit = {}) = addRaySubscriptionImpl(url, name, group, onDone)
-    fun removeRaySubscription(id: String) = removeRaySubscriptionImpl(id)
-    fun setRaySubscriptionEnabled(id: String, enabled: Boolean) = setRaySubscriptionEnabledImpl(id, enabled)
-    fun updateRaySubscription(id: String, name: String, group: String, intervalHours: Int) = updateRaySubscriptionImpl(id, name, group, intervalHours)
-    fun addRayKeys(raw: String, name: String = "") : Boolean = addRayKeysImpl(raw, name)
-    fun removeRayKey(id: String) = removeRayKeyImpl(id)
-    fun setRayKeyEnabled(id: String, enabled: Boolean) = setRayKeyEnabledImpl(id, enabled)
-    fun setXrayMode(mode: String) = setXrayModeImpl(mode)
-    fun setXrayYandexProxy(enabled: Boolean) = setXrayYandexProxyImpl(enabled)
-    fun setXrayAutoUpdate(enabled: Boolean) = setXrayAutoUpdateImpl(enabled)
-    fun setRayUserMode(mode: String) = setRayUserModeImpl(mode)
-    fun setRayEngine(engine: String) = setRayEngineImpl(engine)
-    fun setRayProtection(protection: String) = setRayProtectionImpl(protection)
-    fun setRayWarpTransport(transport: String) = setRayWarpTransportImpl(transport)
-    fun setRayBalancer(balancer: String) = setRayBalancerImpl(balancer)
-    fun setRaySelectedNode(fingerprint: String) = setRaySelectedNodeImpl(fingerprint)
-    fun setRayCdnRotate(enabled: Boolean) = setRayCdnRotateImpl(enabled)
-    fun setRayTlsFragment(enabled: Boolean) = setRayTlsFragmentImpl(enabled)
-    fun setRayBlockQuic(enabled: Boolean) = setRayBlockQuicImpl(enabled)
-    fun setRayCdnEdges(raw: String) = setRayCdnEdgesImpl(raw)
-    fun setRayAutoExpected(value: Int) = setRayAutoExpectedImpl(value)
-    fun setRayAutoTolerance(value: Int) = setRayAutoToleranceImpl(value)
-    fun setRayAutoInterval(value: Int) = setRayAutoIntervalImpl(value)
-    fun setRayUserAgent(raw: String) = setRayUserAgentImpl(raw)
-    fun setRayHwid(enabled: Boolean) = setRayHwidImpl(enabled)
-    fun setRayHwidId(raw: String) = setRayHwidIdImpl(raw)
-    fun regenerateRayHwid() = regenerateRayHwidImpl()
-    fun setRayFilterInclude(raw: String) = setRayFilterIncludeImpl(raw)
-    fun setRayFilterExclude(raw: String) = setRayFilterExcludeImpl(raw)
-    fun setRayFilterProtocols(raw: String) = setRayFilterProtocolsImpl(raw)
-    fun setRayDropInsecure(enabled: Boolean) = setRayDropInsecureImpl(enabled)
-    fun setRayRemoteDns(raw: String) = setRayRemoteDnsImpl(raw)
-    fun setRayRouteRules(raw: String) = setRayRouteRulesImpl(raw)
-    fun setRayMux(raw: String) = setRayMuxImpl(raw)
-    fun setRayMuxCount(raw: Int) = setRayMuxCountImpl(raw)
-    fun setRaySniff(enabled: Boolean) = setRaySniffImpl(enabled)
-    fun setRayFakeDns(enabled: Boolean) = setRayFakeDnsImpl(enabled)
-    fun setRayAutoStrategy(raw: String) = setRayAutoStrategyImpl(raw)
-    fun setRayAutoTiers(raw: String) = setRayAutoTiersImpl(raw)
-    fun setRayAutoBalance(enabled: Boolean) = setRayAutoBalanceImpl(enabled)
-    fun setRayAutoBalanceMode(raw: String) = setRayAutoBalanceModeImpl(raw)
-    fun setRayAutoMaxRttMs(raw: Int) = setRayAutoMaxRttMsImpl(raw)
-    fun setRayAutoPinnedNode(raw: String) = setRayAutoPinnedNodeImpl(raw)
-    fun setRayAutoConnectivityUrl(raw: String) = setRayAutoConnectivityUrlImpl(raw)
-    fun setRayAutoStallCheck(enabled: Boolean) = setRayAutoStallCheckImpl(enabled)
     fun setTorTransport(v: String) = setTorTransportImpl(v)
     fun setTorBridges(v: String) = setTorBridgesImpl(v)
     fun setTorExit(v: String) = setTorExitImpl(v)
@@ -283,4 +181,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setPalette(palette: String) = setPaletteImpl(palette)
     fun setDynamicColor(enabled: Boolean) = setDynamicColorImpl(enabled)
     fun setLogLevel(level: String) = setLogLevelImpl(level)
+}
+
+internal fun AppViewModel.runDiagnosticsImpl(ctx: Context) {
+    val p = active()
+    if (p == null || p.server.host.isBlank()) {
+        _message.value = UiText.get(R.string.ui_snachala_vyberite_profil_s_serverom)
+        return
+    }
+    CoreController.runDiagnostics(ctx, p)
 }

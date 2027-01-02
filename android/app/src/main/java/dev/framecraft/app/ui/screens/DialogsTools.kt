@@ -169,7 +169,6 @@ fun AddImportDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                         Text(
                             if (netMode == "dns") UiText.get(R.string.ui_dns_klyuch_ili_json)
                             else if (netMode == "tor") UiText.get(R.string.ui_ssylka_profilya_konfiguratsiya_ili_json)
-                            else if (netMode == "ray" || netMode == "xray") UiText.get(R.string.ui_ssylka_na_podpisku_ili_klyuch_profilya)
                             else UiText.get(R.string.ui_ssylka_provaydera_profil_ili_json)
                         )
                     },

@@ -25,7 +25,6 @@ enum class CarrierKind(val protocol: String, val executable: String, val configF
     COTTENDNS("cottendns", "libcottendns.so", "--framecraft-config", 24, tcpOnly = true),
     STORMNDS("stormdns", "libstormdns.so", "--framecraft-config", 24, tcpOnly = true),
     SOAR("soar", "libsoar.so", "--framecraft-config", 24, tcpOnly = true),
-    S3BYPASS("s3bypass", "libs3bypass.so", "--framecraft-config", 24),
     AIVPN("aivpn", "libaivpn.so", "--framecraft-config", 24),
     SSTP("sstp", "libsstp.so", "--framecraft-config", 24),
     JOREY("jorey", "libjorey.so", "", 24, tcpOnly = true),
@@ -41,7 +40,7 @@ data class CarrierBridgeCredentials(val username: String, val password: String) 
 object NativeCarrierRegistry {
     val nativeProtocols: Set<String> = setOf(
         "openflux", "openfluxkey", "olcrtc", "csqtt", "mrtt", "qwdtt", "wdttplus", "freeturn",
-        "dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "stormdns", "soar", "s3bypass", "aivpn", "sstp",
+        "dnstt", "vaydns", "slipstream", "masterdns", "cottendns", "stormdns", "soar", "aivpn", "sstp",
         "jorey", "tots",
     )
 
@@ -64,7 +63,6 @@ object NativeCarrierRegistry {
             "stormdns" -> CarrierKind.STORMNDS
             "soar" -> CarrierKind.SOAR
             "slipnet" -> CarrierKind.DNSTT
-            "s3bypass", "s3-bypass" -> CarrierKind.S3BYPASS
             "aivpn" -> CarrierKind.AIVPN
             "sstp" -> CarrierKind.SSTP
             "jorey" -> CarrierKind.JOREY
@@ -131,7 +129,6 @@ object NativeCarrierRegistry {
             CarrierKind.DNSTT, CarrierKind.VAYDNS, CarrierKind.SLIPSTREAM,
             CarrierKind.MASTERDNS, CarrierKind.COTTENDNS, CarrierKind.STORMNDS, CarrierKind.SOAR ->
                 dnsTunnelConfig(profile, kind.protocol, dns, systemDns, resolverPool, scanOnly, speedMode)
-            CarrierKind.S3BYPASS -> s3BypassConfig(profile)
             CarrierKind.AIVPN -> aivpnConfig(profile)
             CarrierKind.SSTP -> sstpConfig(profile)
             CarrierKind.JOREY -> joreyConfig(profile, socksPort, udpPort)

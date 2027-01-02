@@ -110,7 +110,7 @@ capture('01-home-empty')
 # The Nougat and Oreo jobs exercise the group picker. Settings coverage runs on the current image.
 if api > 27:
     shell('input','swipe','1','650','700','650','400')
-    assert 'Configuration' not in screen_xml() and 'Sing-box dashboard' not in screen_xml(), 'Legacy navigation drawer opened'
+    assert 'Configuration' not in screen_xml(), 'Legacy navigation drawer opened'
     # An edge swipe can be Android's Back gesture on the home page; resume the app before checking its controls.
     shell('am','start','-n',activity);time.sleep(3)
 

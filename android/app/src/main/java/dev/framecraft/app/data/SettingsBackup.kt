@@ -6,7 +6,6 @@ import org.json.JSONObject
 
 data class BackupSummary(
     val profiles: Int,
-    val managedHosts: Int,
     val bridgeSets: Int,
     val subscriptions: Int,
     val netMode: String,
@@ -40,7 +39,6 @@ object SettingsBackup {
             val merged = current.copy(settings = result.settings)
             val summary = BackupSummary(
                 profiles = merged.profiles.size,
-                managedHosts = merged.managedHosts.size,
                 bridgeSets = merged.bridgeSets.size,
                 subscriptions = merged.subscriptions.size,
                 netMode = result.settings.netMode,
@@ -50,7 +48,6 @@ object SettingsBackup {
         }
         val incoming = AppConfig.fromJson(root.optJSONObject("config") ?: root)
         val profiles = incoming.profiles.ifEmpty { current.profiles }
-        val managedHosts = incoming.managedHosts.ifEmpty { current.managedHosts }
         val bridgeSets = incoming.bridgeSets.ifEmpty { current.bridgeSets }
         val subscriptions = incoming.subscriptions.ifEmpty { current.subscriptions }
         val activeId = incoming.activeId.takeIf { id -> profiles.any { it.id == id } }
@@ -63,13 +60,11 @@ object SettingsBackup {
             activeId = activeId,
             settings = settings,
             profiles = profiles,
-            managedHosts = managedHosts,
             bridgeSets = bridgeSets,
             subscriptions = subscriptions,
         )
         val summary = BackupSummary(
             profiles = profiles.size,
-            managedHosts = managedHosts.size,
             bridgeSets = bridgeSets.size,
             subscriptions = subscriptions.size,
             netMode = settings.netMode,

@@ -32,9 +32,6 @@
 |---|---|---|
 | AndroidX (Compose, Core, Activity, Lifecycle, WebKit, LocalBroadcastManager) | https://github.com/androidx/androidx | Apache-2.0 |
 | OkHttp | https://github.com/square/okhttp | Apache-2.0 |
-| JSch (mwiede fork) | https://github.com/mwiede/jsch | BSD-3-Clause |
-| JZlib | https://github.com/ymnk/jzlib | BSD-3-Clause |
-| jBCrypt | https://github.com/mindrot/jbcrypt | ISC |
 | ZXing Core | https://github.com/zxing/zxing | Apache-2.0 |
 | JNA | https://github.com/java-native-access/jna | LGPL-2.1-or-later OR Apache-2.0 |
 | tor-android | https://github.com/guardianproject/tor-android | BSD-3-Clause |
@@ -93,13 +90,7 @@
 | CSQTTR | https://github.com/Afteroid/csqttr | PolyForm Noncommercial 1.0.0 |
 | ToTS | https://github.com/Endlad2/ToTS | Endlad License 1.0 |
 | Jorey | https://github.com/Endlad2/Jorey | Лицензия не указана (отдельные материалы — CC BY 2.0) |
-| Xray-core (Fedarisha fork) | https://github.com/Fedarisha/Xray-core-fedarisha | MPL-2.0 |
-| Xray-core | https://github.com/XTLS/Xray-core | MPL-2.0 |
-| sing-box | https://github.com/SagerNet/sing-box | GPL-3.0 |
 | sing | https://github.com/SagerNet/sing | GPL-3.0 |
-| govpn | https://github.com/bclswl0827/govpn | MIT |
-| wg-obfuscator | https://github.com/ClusterM/wg-obfuscator | GPL-3.0 |
-| Phobos | https://github.com/Ground-Zerro/Phobos | AGPL-3.0 |
 | aivpn | https://github.com/infosave2007/aivpn | MIT |
 | Slipstream | https://github.com/Mygod/slipstream-rust | Apache-2.0 |
 | picoquic | https://github.com/private-octopus/picoquic | MIT |

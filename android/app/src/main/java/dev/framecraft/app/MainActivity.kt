@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
     companion object {
-        private val PROFILE_FREE_MODES = setOf("tor", "base", "ray", "xray")
+        private val PROFILE_FREE_MODES = setOf("tor", "base")
     }
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

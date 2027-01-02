@@ -26,8 +26,6 @@ import dev.framecraft.app.connect.AetherEngine
 import dev.framecraft.app.carrier.TotsSession
 import dev.framecraft.app.data.AppSettings
 import dev.framecraft.app.data.Profile
-import dev.framecraft.app.xray.XrayRuntime
-import dev.framecraft.app.xray.XraySession
 import dev.framecraft.app.dns.DnsRouter
 import java.net.InetAddress
 import java.util.concurrent.Executors
@@ -76,10 +74,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
     internal var blockerTun: ParcelFileDescriptor? = null
     @Volatile internal var blocking = false
     @Volatile internal var totsSession: TotsSession? = null
-    @Volatile internal var xraySession: XraySession? = null
-    @Volatile internal var xrayAlive = -1
-    @Volatile internal var xrayProbeFailures = 0
-    @Volatile internal var xrayForceRefresh = false
     @Volatile internal var baseActiveId = ""
     @Volatile internal var baseRotating = false
     @Volatile internal var baseRotateFailedAt = 0L
@@ -201,10 +195,6 @@ class FrameCraftVpnService : VpnService(), MasqueServiceCallback {
             runCatching { CarrierManager.stop() }
             totsSession = null
             runCatching { TotsRunner.stop() }
-            xraySession = null
-            xrayAlive = -1
-            xrayProbeFailures = 0
-            runCatching { XrayRuntime.stop() }
             runCatching { tun?.close() }
             tun = null
             lanternHealthRecovery = false

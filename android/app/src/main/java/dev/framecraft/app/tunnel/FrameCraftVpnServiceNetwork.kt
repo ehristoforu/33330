@@ -144,19 +144,10 @@ internal fun FrameCraftVpnService.scheduleNetworkSettle(reason: String) {
 internal fun FrameCraftVpnService.handleNetworkSettle(reason: String) {
     val s = currentSettings()
     if (!s.keepConnected) return
-    val rayMode = s.netMode == "ray" || s.netMode == "xray"
     val torMode = s.netMode == "tor" || torProfile?.carrier == "tor"
     if (torMode) {
         if (hevOn) {
             if (dev.framecraft.app.tor.TorEngine.probe() != null) reconnectTor(UiText.get(R.string.ui_set_3857fe, reason))
-        } else if (!reconnecting && reconnectThread?.isAlive != true) {
-            scheduleReconnect(UiText.get(R.string.ui_set_3857fe, reason), fast = true)
-        }
-        return
-    }
-    if (rayMode) {
-        if (hevOn || xraySession != null) {
-            scheduleReconnect(UiText.get(R.string.ui_set_3857fe, reason), fast = true)
         } else if (!reconnecting && reconnectThread?.isAlive != true) {
             scheduleReconnect(UiText.get(R.string.ui_set_3857fe, reason), fast = true)
         }

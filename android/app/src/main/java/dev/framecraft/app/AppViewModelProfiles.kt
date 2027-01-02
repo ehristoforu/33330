@@ -13,29 +13,11 @@ import dev.framecraft.app.data.Profile
 import dev.framecraft.app.data.ProfileCompat
 import dev.framecraft.app.data.compatibleWithMode
 import dev.framecraft.app.dns.DnsScanner
-import dev.framecraft.app.xray.RayConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal fun AppViewModel.isRayMode(): Boolean {
-    val mode = _cfg.value.settings.netMode
-    return mode == "ray" || mode == "xray"
-}
-
 internal fun AppViewModel.addFromLinkImpl(raw: String, passphrase: String = ""): Boolean {
-    if (isRayMode()) {
-        val trimmed = raw.trim()
-        if (trimmed.startsWith("{") && (trimmed.contains("\"subscriptions\"") || trimmed.contains("\"keys\""))) {
-            return importRayLibrary(trimmed)
-        }
-        val subscription = RayConfig.normalizeFullUrl(raw)
-        if (subscription.isNotEmpty()) {
-            addRaySubscription(subscription, "", RayConfig.GROUP_AUTO)
-            return true
-        }
-        return addRayKeys(raw, "")
-    }
     return runCatching {
         val list = LinkParser.parseMany(raw, passphrase)
         val app = getApplication<Application>()
@@ -72,10 +54,6 @@ internal fun AppViewModel.addFromLinkImpl(raw: String, passphrase: String = ""):
 }
 
 internal fun AppViewModel.importSubscriptionUrlImpl(url: String, passphrase: String = "", allowHttp: Boolean = false, onDone: (Boolean) -> Unit = {}) {
-    if (isRayMode()) {
-        addRaySubscription(url, "", RayConfig.GROUP_AUTO, onDone)
-        return
-    }
     if (_cfg.value.settings.netMode == "dns") {
         importDnsSubscription(url, allowHttp, onDone)
         return

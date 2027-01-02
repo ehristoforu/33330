@@ -8,19 +8,6 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-internal fun s3BypassConfig(profile: Profile): JSONObject {
-    val o = NativeSchema.initialConfig(profile)
-    o.put("type", "s3bypass")
-    val storage = o.optJSONObject("storage") ?: error(UiText.get(R.string.ui_s3_profil_net_storage))
-    require(storage.optString("bucket").isNotBlank() && storage.optString("accessKey").isNotBlank() && storage.optString("secretKey").isNotBlank()) {
-        UiText.get(R.string.ui_s3_profil_zapolnite_bucket_accesskey_secretkey)
-    }
-    require(storage.optString("endpoint").isNotBlank() || storage.optString("region").isNotBlank()) {
-        UiText.get(R.string.ui_s3_profil_ukazhite_endpoint_ili_region)
-    }
-    return o
-}
-
 internal fun aivpnConfig(profile: Profile): JSONObject {
     val o = NativeSchema.initialConfig(profile)
     val key = o.optString("key").trim()

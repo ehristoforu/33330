@@ -95,7 +95,7 @@ internal fun ManualProtocolChooser(
 ) {
     val nativeKeys = listOf(
         "qwdtt", "csqtt", "mrtt", "wdttplus", "freeturn", "olcrtc", "openflux", "openfluxkey",
-        "s3bypass", "aivpn", "sstp", "jorey", "tots", "dnstt", "vaydns", "slipstream",
+        "aivpn", "sstp", "jorey", "tots", "dnstt", "vaydns", "slipstream",
         "masterdns", "cottendns", "stormdns", "soar", "slipnet",
     )
     Dialog(

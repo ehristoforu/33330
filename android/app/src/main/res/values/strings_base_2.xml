@@ -34,6 +34,5 @@
     <string name="ui_zagruzka_soobscheniya">"Загрузка сообщения…"</string>
     <string name="ui_zapasnoy_variant_pri_zhestkih_usloviyah_multirec">"Запасной вариант при жёстких условиях: MultiRec и локальное имя."</string>
     <string name="ui_zhestkie_usloviya_okno_16_kb_disorder_i_klon_s_s">"Жёсткие условия: окно 16 КБ, disorder и клон с сохранённым SACK."</string>
-    <string name="ui_zhestkie_usloviya_profil_youtube_okno_16_kb_diso">"Жёсткие условия: профиль YouTube, окно 16 КБ, disorder TTL 1-2, копия ClientHello и срочный байт"</string>
     <string name="ui_zhestkiy_limit">"жёсткий лимит"</string>
 </resources>

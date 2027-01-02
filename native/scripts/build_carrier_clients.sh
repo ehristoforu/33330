@@ -73,13 +73,6 @@ mkdir -p "$SOURCE/masterdns/cmd/framecraft-masterdns"
 cp "$ROOT/carriers/masterdns/"*.go "$SOURCE/masterdns/cmd/framecraft-masterdns/"
 (cd "$SOURCE/masterdns"; go build -trimpath -buildmode=pie -ldflags='-s -w' -o "$OUT/libmasterdns.so" ./cmd/framecraft-masterdns)
 cp "$SOURCE/masterdns/LICENSE" "$OUT/MasterDnsVPN-LICENSE"
-# S3 Bypass: the fedarisha protocol of Fedarisha/Xray-core-fedarisha, which the original app runs.
-FEDARISHA=a04f4c09972b2aa7d6255197732c1c20e3fdc8a1
-fetch_source "$SOURCE/fedarisha" https://github.com/Fedarisha/Xray-core-fedarisha.git "$FEDARISHA"
-mkdir -p "$SOURCE/fedarisha/main/framecraft-s3bypass"
-cp "$ROOT/carriers/s3bypass/"*.go "$SOURCE/fedarisha/main/framecraft-s3bypass/"
-(cd "$SOURCE/fedarisha"; go build -trimpath -buildmode=pie -ldflags='-s -w -buildid= -checklinkname=0' -o "$OUT/libs3bypass.so" ./main/framecraft-s3bypass)
-cp "$SOURCE/fedarisha/LICENSE" "$OUT/Xray-fedarisha-LICENSE"
 CSQTT=71712b07dbabe16fa43f5a248dc69e1ab9f3a270
 fetch_source "$SOURCE/csqtt" https://github.com/amurcanov/csqtt.git "$CSQTT"
 python3 "$ROOT/scripts/prepare_csqtt_bridge.py" "$SOURCE/csqtt"
@@ -107,8 +100,8 @@ mkdir -p "$SOURCE/no-pkgconfig"
   cargo +1.97.1 ndk -t "$ABI" -P 24 build --release --locked -p slipstream-client --features openssl-vendored,picoquic-minimal-build)
 cp "$CARGO_TARGET_DIR/$RUST/release/slipstream-client" "$OUT/libslipstream.so"
 cp "$SOURCE/slipstream/LICENSE" "$OUT/Slipstream-LICENSE"
-printf 'FrameCraft %s\nolcRTC %s\nOpenFlux %s\nCSQTT %s\nVayDNS %s\nMasterDnsVPN %s\nXray-core-fedarisha %s\nslipstream-rust %s\nWDTT-Plus %s\nAndroid ABI %s\nCSQTT minimum API 26\n' \
-  "$REF" "$OLC" "$FLUX" "$CSQTT" "$VAYDNS" "$MASTERDNS" "$FEDARISHA" "$SLIPSTREAM" "$WDTTPLUS" "$ABI" > "$OUT/SOURCES.txt"
+printf 'FrameCraft %s\nolcRTC %s\nOpenFlux %s\nCSQTT %s\nVayDNS %s\nMasterDnsVPN %s\nslipstream-rust %s\nWDTT-Plus %s\nAndroid ABI %s\nCSQTT minimum API 26\n' \
+  "$REF" "$OLC" "$FLUX" "$CSQTT" "$VAYDNS" "$MASTERDNS" "$SLIPSTREAM" "$WDTTPLUS" "$ABI" > "$OUT/SOURCES.txt"
 (cd "$OUT"; sha256sum *.so > SHA256SUMS)
 for binary in "$OUT/"*.so; do
   test -s "$binary"

@@ -8,7 +8,6 @@ data class AppConfig(
     val activeId: String = "",
     val settings: AppSettings = AppSettings(),
     val profiles: List<Profile> = emptyList(),
-    val managedHosts: List<ManagedHost> = emptyList(),
     val bridgeSets: List<BridgeSet> = emptyList(),
     val autoBridges: AutoBridgeCache = AutoBridgeCache(),
     val autoDns: DnsAutoCache = DnsAutoCache(),
@@ -19,7 +18,6 @@ data class AppConfig(
         put("version", version); put("activeId", activeId)
         put("settings", settingsToJson(settings))
         put("profiles", JSONArray().apply { profiles.forEach { put(it.toJson()) } })
-        put("managedHosts", JSONArray().apply { managedHosts.forEach { put(it.toJson()) } })
         put("bridgeSets", JSONArray().apply { bridgeSets.forEach { put(it.toJson()) } })
         put("autoBridges", autoBridges.toJson())
         put("autoDns", autoDns.toJson())

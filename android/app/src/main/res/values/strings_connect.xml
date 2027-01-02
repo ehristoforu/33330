@@ -4,7 +4,6 @@
     <string name="ui_avto_cloudflare">"Авто · Cloudflare"</string>
     <string name="ui_avto_h3_h2">"Авто (H3 → H2)"</string>
     <string name="ui_avtonomnyy_warp_klyuch_i_tochka_vhoda_podbirayut">"Автономный WARP: ключ и точка входа подбираются автоматически"</string>
-    <string name="ui_awg_ne_zapustilsya">"AWG не запустился"</string>
     <string name="ui_bazovyy">"Базовый"</string>
     <string name="ui_bazovyy_srazu_warp_v_fone_dlya_vybrannyh_serviso">"Базовый сразу, WARP в фоне для выбранных сервисов"</string>
     <string name="ui_besplatnye_servery_guardian_po_akkauntu">"Бесплатные серверы Guardian по аккаунту"</string>
@@ -112,9 +111,6 @@
     <string name="ui_pustoy_fayl">"пустой файл"</string>
     <string name="ui_pustoy_host_7d56f8">"пустой host"</string>
     <string name="ui_rabota">"Работа"</string>
-    <string name="ui_ray_warp_awg_ne_prinyal_kanal">"[ray-warp] AWG не принял канал"</string>
-    <string name="ui_ray_warp_log">"[ray-warp] лог: %1$s"</string>
-    <string name="ui_ray_warp_masque_nedostupen_pereklyuchenie_na_awg">"[ray-warp] MASQUE недоступен, переключение на AWG"</string>
     <string name="ui_region_ne_otvetil_polnaya_lestnitsa">"регион %1$s не ответил · полная лестница"</string>
     <string name="ui_region_popytka_s">"регион %1$s · попытка %2$s с"</string>
     <string name="ui_registratsiya_masque_ne_otvetila">"регистрация MASQUE не ответила"</string>
@@ -142,7 +138,6 @@
     <string name="ui_vyberet_rabochiy_rezhim_po_proverke_kanalov">"Выберет рабочий режим по проверке каналов"</string>
     <string name="ui_warp_cherez_aether_s_vyborom_strany_vyhoda">"WARP через Aether с выбором страны выхода"</string>
     <string name="ui_warp_fonovyy_skan">"[warp] фоновый скан: %1$s"</string>
-    <string name="ui_warp_masque_nedostupen_vne_servisa">"WARP MASQUE недоступен вне сервиса"</string>
     <string name="ui_warp_net_konfiguratsii">"WARP: нет конфигурации"</string>
     <string name="ui_warp_poverh_http_3_ili_http_2">"WARP поверх HTTP/3 или HTTP/2"</string>
     <string name="ui_wireguard_net_konfiguratsii">"WireGuard: нет конфигурации"</string>

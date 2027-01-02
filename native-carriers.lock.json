@@ -10,7 +10,6 @@
     "freeturn": "https://github.com/hackdiaz-dev/free-turn-proxy.git@f254ba7ba83985fd30452254fc314df9b096dac9",
     "vaydns": "https://github.com/net2share/vaydns.git@a0ff70110d5e96686ab8f4c8e1c44cd09be07a75",
     "masterdns": "https://github.com/masterking32/MasterDnsVPN.git@7198b45b86c7def2e226e41bcca3eca8ca2ea502",
-    "fedARISHA": "https://github.com/Fedarisha/Xray-core-fedarisha.git@a04f4c09972b2aa7d6255197732c1c20e3fdc8a1",
     "cottendns": "https://github.com/WhiteDNS/CottenDns.git@750670318c21ee90ae9fc50e67f44c620053f7ba",
     "soar": "https://github.com/getlantern/soar.git@2a113bf20907a305c6bfb4b0f49141a88a10b5ce",
     "openfluxkey": "https://github.com/wlruscfd/openflux-server.git@fc5647767c9daba6571ec3157f9be9b6ffe6e551",

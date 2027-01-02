@@ -1,8 +1,5 @@
 package dev.framecraft.app.data
 
-import dev.framecraft.app.xray.RayConfig
-import dev.framecraft.app.xray.RayTuning
-import dev.framecraft.app.xray.XrayCatalog
 import org.json.JSONObject
 
 internal fun decodeAppSettings(
@@ -35,43 +32,6 @@ internal fun decodeAppSettings(
         vkAccountToken = s.optString("vkAccountToken"),
         maxAccountToken = s.optString("maxAccountToken"),
         netMode = s.optString("netMode", "tunnel").let { if (it == "ray" || it == "xray") "base" else it },
-        xrayMode = XrayCatalog.normalizeMode(s.optString("xrayMode", "auto")),
-        xrayYandexProxy = s.optBoolean("xrayYandexProxy", true),
-        xrayAutoUpdate = s.optBoolean("xrayAutoUpdate", true),
-        rayUserMode = RayConfig.normalizeUserMode(s.optString("rayUserMode", RayConfig.USER_AUTO)),
-        rayEngine = RayConfig.normalizeEngine(s.optString("rayEngine", RayConfig.ENGINE_AUTO)),
-        rayProtection = RayConfig.normalizeProtection(s.optString("rayProtection", RayConfig.PROTECT_NONE)),
-        rayWarpTransport = RayConfig.normalizeWarpTransport(s.optString("rayWarpTransport", RayConfig.WARP_MASQUE)),
-        rayBalancer = RayConfig.normalizeBalancer(s.optString("rayBalancer", RayConfig.BALANCER_AUTO)),
-        raySelectedNode = s.optString("raySelectedNode", "").trim(),
-        rayCdnRotate = s.optBoolean("rayCdnRotate", true),
-        rayTlsFragment = s.optBoolean("rayTlsFragment", false),
-        rayBlockQuic = s.optBoolean("rayBlockQuic", true),
-        rayCdnEdges = s.optString("rayCdnEdges", "").trim().take(1024),
-        rayAutoExpected = RayConfig.normalizeAutoExpected(s.optInt("rayAutoExpected", 3)),
-        rayAutoTolerance = RayConfig.normalizeAutoTolerance(s.optInt("rayAutoTolerance", 300)),
-        rayAutoIntervalSec = RayConfig.normalizeAutoInterval(s.optInt("rayAutoIntervalSec", 60)),
-        rayUserAgent = s.optString("rayUserAgent", "").trim().take(256),
-        rayHwid = s.optBoolean("rayHwid", false),
-        rayHwidId = s.optString("rayHwidId", "").trim().take(256),
-        rayFilterInclude = s.optString("rayFilterInclude", "").trim().take(2048),
-        rayFilterExclude = s.optString("rayFilterExclude", "").trim().take(2048),
-        rayFilterProtocols = s.optString("rayFilterProtocols", "").trim().take(512),
-        rayDropInsecure = s.optBoolean("rayDropInsecure", false),
-        rayRemoteDns = s.optString("rayRemoteDns", "https://1.1.1.1/dns-query").trim().take(256),
-        rayRouteRules = s.optString("rayRouteRules", "").trim().take(8192),
-        rayMux = RayTuning.normalizeMux(s.optString("rayMux", RayTuning.MUX_OFF)),
-        rayMuxCount = RayTuning.normalizeMuxCount(s.optInt("rayMuxCount", 8)),
-        raySniff = s.optBoolean("raySniff", true),
-        rayFakeDns = s.optBoolean("rayFakeDns", false),
-        rayAutoStrategy = RayTuning.normalizeAutoStrategy(s.optString("rayAutoStrategy", RayTuning.STRATEGY_LATENCY)),
-        rayAutoTiers = RayTuning.normalizeAutoTiers(s.optString("rayAutoTiers", "")),
-        rayAutoBalance = s.optBoolean("rayAutoBalance", false),
-        rayAutoBalanceMode = RayTuning.normalizeAutoBalanceMode(s.optString("rayAutoBalanceMode", RayTuning.BALANCE_ROTATE)),
-        rayAutoMaxRttMs = RayTuning.normalizeAutoMaxRtt(s.optInt("rayAutoMaxRttMs", 0)),
-        rayAutoPinnedNode = RayTuning.normalizePin(s.optString("rayAutoPinnedNode", "")),
-        rayAutoConnectivityUrl = RayTuning.normalizeConnectivityUrl(s.optString("rayAutoConnectivityUrl", "")),
-        rayAutoStallCheck = s.optBoolean("rayAutoStallCheck", false),
         torTransport = s.optString("torTransport"),
         torBridges = legacyBridges,
         torAutoRepos = s.optJSONArray("torAutoRepos")?.let { a ->

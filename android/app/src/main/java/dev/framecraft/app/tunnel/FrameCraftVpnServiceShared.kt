@@ -137,7 +137,6 @@ internal fun FrameCraftVpnService.cleanupNativeTun(fd: ParcelFileDescriptor? = n
         hevOn = false
         PsiphonSocksFront.stop()
         stopPsiphonWarp()
-        runCatching { dev.framecraft.app.connect.RayWarpBridge.stop() }
         stopDnsHttpProxy()
         runCatching { dev.framecraft.app.tor.HevTunnel.nativeStop() }
         if (fd != null) {

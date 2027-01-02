@@ -42,7 +42,6 @@ const (
 	ProtocolCottenDNS  = "cottendns"
 	ProtocolSoar       = "soar"
 	ProtocolSlipnet    = "slipnet"
-	ProtocolS3Bypass   = "s3bypass"
 	ProtocolAIVPN      = "aivpn"
 	ProtocolSSTP       = "sstp"
 	ProtocolJorey      = "jorey"
@@ -130,35 +129,10 @@ type AppSettings struct {
 }
 
 type AppConfig struct {
-	Version      int           `json:"version"`
-	ActiveID     string        `json:"activeId,omitempty"`
-	Settings     AppSettings   `json:"settings,omitempty"`
-	Profiles     []Profile     `json:"profiles"`
-	ManagedHosts []ManagedHost `json:"managedHosts,omitempty"`
-}
-
-type ManagedHost struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Host        string `json:"host"`
-	SSHPort     int    `json:"sshPort"`
-	SSHUser     string `json:"sshUser"`
-	SSHPassword string `json:"sshPassword,omitempty"`
-	SSHKey      string `json:"sshKey,omitempty"`
-	HostPin     string `json:"hostPin,omitempty"`
-	AdminPort   int    `json:"adminPort,omitempty"`
-	AdminToken  string `json:"adminToken,omitempty"`
-	AdminPin    string `json:"adminPin,omitempty"`
-	DtlsPort    int    `json:"dtlsPort,omitempty"`
-	RawPort     int    `json:"rawPort,omitempty"`
-	Password    string `json:"password,omitempty"`
-	Version     string `json:"version,omitempty"`
-	Kind        string `json:"kind,omitempty"`
-	Extra       string `json:"extra,omitempty"`
-	SudoPass    string `json:"sudoPassword,omitempty"`
-	KeyPass     string `json:"keyPassword,omitempty"`
-	Installed   bool   `json:"installed,omitempty"`
-	ProfileLink string `json:"profileLink,omitempty"`
+	Version  int         `json:"version"`
+	ActiveID string      `json:"activeId,omitempty"`
+	Settings AppSettings `json:"settings,omitempty"`
+	Profiles []Profile   `json:"profiles"`
 }
 
 type ServerConfig struct {

@@ -16,7 +16,6 @@
     <string name="ui_szhatie_priema">"Сжатие приёма"</string>
     <string name="ui_taym_aut_podklyucheniya_s">"Тайм-аут подключения, с"</string>
     <string name="ui_taym_aut_prostoya">"Тайм-аут простоя"</string>
-    <string name="ui_taym_aut_prostoya_s">"Тайм-аут простоя, с"</string>
     <string name="ui_taym_aut_prostoya_sessii_ms">"Тайм-аут простоя сессии, мс"</string>
     <string name="ui_taym_aut_prostoya_sessii_s">"Тайм-аут простоя сессии, с"</string>
     <string name="ui_tcp_pervoe_zveno_tsepochki">"TCP: первое звено цепочки"</string>
@@ -102,7 +101,6 @@
     <string name="ui_yandeks_url">"Яндекс: URL"</string>
     <string name="ui_zaderzhka_obfuskatsii_ms">"Задержка обфускации, мс"</string>
     <string name="ui_zagruzka_cherez_server">"Загрузка через сервер"</string>
-    <string name="ui_zapis_v_hranilische_ms">"Запись в хранилище, мс"</string>
     <string name="ui_zaprosov_v_polete">"Запросов в полёте"</string>
     <string name="ui_zaprosov_v_polete_vsego">"Запросов в полёте (всего)"</string>
     <string name="ui_zapusk_3a0006">"Запуск %1$s"</string>

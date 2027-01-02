@@ -27,7 +27,6 @@
     <string name="ui_bilayn_razrez_i_disorder">"Билайн: разрез и disorder"</string>
     <string name="ui_bolshoe_privetstvie_tolko_dlya_videodomenov_s_za">"Большое приветствие только для видеодоменов с защитой от 16 КБ."</string>
     <string name="ui_bolshoy_clienthello_1_8_kb">"Большой ClientHello 1.8 КБ"</string>
-    <string name="ui_bolshoy_post_kvantovyy_clienthello_youtube_profi">"Большой пост-квантовый ClientHello: YouTube-профиль, поздний SNI, disorder TTL 1 и клон"</string>
     <string name="ui_bystro_2">"Быстро (2)"</string>
     <string name="ui_bystryy_multirec_dlya_wi_fi">"Быстрый MultiRec для Wi-Fi"</string>
     <string name="ui_chernaya_dyra">"чёрная дыра"</string>
@@ -51,7 +50,6 @@
     <string name="ui_doh_osh">"DoH=%1$s/%2$s ош."</string>
     <string name="ui_dom_ru">"дом ру"</string>
     <string name="ui_domashnie_seti_multirec_disorder_i_razbienie_ime">"Домашние сети: MultiRec, disorder и разбиение имени хоста без OOB."</string>
-    <string name="ui_domashniy_kaskad_youtube_profil_multirec_okno_16">"Домашний каскад: YouTube-профиль, MultiRec, окно 16 КБ, разделение хоста mail.ru и анти-16 КБ"</string>
     <string name="ui_domashniy_profil_okno_16_kb_razbienie_hosta_i_kl">"Домашний профиль: окно 16 КБ, разбиение хоста и клон."</string>
     <string name="ui_domashnyaya">"Домашняя"</string>
     <string name="ui_dvizhok_5a3e6c">"движок: %1$s"</string>
@@ -77,7 +75,6 @@
     <string name="ui_kaskad_sboi">"каскад-сбои=%1$s"</string>
     <string name="ui_kaskad_velamirel_aggressive16kb">"Каскад VelaMirel Aggressive16Kb"</string>
     <string name="ui_kaskad_velamirel_mobilelte">"Каскад VelaMirel MobileLte"</string>
-    <string name="ui_kaskad_youtube_profil_chistyy_multirec_razdeleni">"Каскад: YouTube-профиль, чистый MultiRec, разделение имени хоста, окно 16 КБ и клон ClientHello"</string>
     <string name="ui_katalog_ne_zagruzhen">"каталог не загружен"</string>
     <string name="ui_kesh_hostov">"Кэш хостов"</string>
     <string name="ui_klon_clienthello">"клон ClientHello"</string>
@@ -101,7 +98,6 @@
     <string name="ui_mobilnaya_2bdff1">"мобильная"</string>
     <string name="ui_mobilnaya_set_disorder_ttl_1_pozdniy_sni_i_sroch">"Мобильная сеть: disorder TTL 1, поздний SNI и срочный байт."</string>
     <string name="ui_mobilnyy_avariynyy_ttl_1">"Мобильный аварийный TTL 1"</string>
-    <string name="ui_mobilnyy_kaskad_youtube_profil_razdelenie_hosta">"Мобильный каскад: YouTube-профиль, разделение хоста, disorder с TTL 1, клон и срочный байт"</string>
     <string name="ui_mobilnyy_klon_s_bezopasnym_ttl">"Мобильный клон с безопасным TTL"</string>
     <string name="ui_mobilnyy_universalnyy_kaskad">"Мобильный универсальный каскад"</string>
     <string name="ui_motiv">"мотив"</string>
@@ -150,7 +146,6 @@
     <string name="ui_oshibka_telegram_servisa">"Ошибка Telegram-сервиса: %1$s"</string>
     <string name="ui_oshibki_4a3960">" · ошибки: %1$s"</string>
     <string name="ui_osnovnoy_chistyy_multirec_i_zapasnaya_gruppa_s_r">"Основной чистый MultiRec и запасная группа с разбиением по имени хоста."</string>
-    <string name="ui_otklyuchenie_quic_s_imitatsiey_udp_pravila_youtu">"Отключение QUIC с имитацией, UDP-правила, YouTube-профиль и чистый TLS-резерв"</string>
     <string name="ui_otklyuchenie_quic_s_rezervom">"Отключение QUIC с резервом"</string>
     <string name="ui_otmeneno">"Отменено"</string>
     <string name="ui_otvet_istochnika_slishkom_bolshoy">"Ответ источника слишком большой"</string>
@@ -214,7 +209,6 @@
     <string name="ui_rostelekom_mobilnyy_16_kb">"Ростелеком: мобильный 16 КБ"</string>
     <string name="ui_rotatsiya_chetyreh_grupp">"Ротация четырёх групп"</string>
     <string name="ui_rotatsiya_grupp">"Ротация групп"</string>
-    <string name="ui_rotatsiya_grupp_s_keshem_hostov_youtube_profilem">"Ротация групп с кэшем хостов, YouTube-профилем и предпочтением удачной группы"</string>
     <string name="ui_rst_sbros">"RST/сброс"</string>
     <string name="ui_s_limitami">"с лимитами"</string>
     <string name="ui_s_md5sig_trebuet_root_raw_sockets_ispolzuyte_aut">"-S / --md5sig требует root/raw sockets; используйте --autottl или --wssize -Y"</string>
@@ -274,7 +268,6 @@
     <string name="ui_tinkoff">"тинькофф"</string>
     <string name="ui_tls_oshibka">"TLS-ошибка"</string>
     <string name="ui_tls_pad_ozhidaetsya_1_15000">"--tls-pad: ожидается 1..15000"</string>
-    <string name="ui_tolko_videodomeny_chistyy_multirec_disorder_i_kl">"Только видеодомены: чистый MultiRec, disorder и клон с окном 16 КБ"</string>
     <string name="ui_tolko_videodomeny_h">"Только видеодомены (-H)"</string>
     <string name="ui_trebuet_root_raw_sockets_i_propuschen">"%1$s требует root/raw sockets и пропущен"</string>
     <string name="ui_trebuet_root_raw_sockets_ispolzuyte_v443_kt_kq">"%1$s требует root/raw sockets; используйте -V443 / -Kt / -Kq"</string>

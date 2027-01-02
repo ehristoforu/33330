@@ -143,10 +143,6 @@ internal fun FrameCraftVpnService.handleStart(gen: Long) {
     appSettings = cfg.settings
     acquireLocks(cfg.settings)
     if (cfg.settings.tgProxySyncVpn) syncTgProxyOnVpnStart()
-    if (cfg.settings.netMode == "ray" || cfg.settings.netMode == "xray") {
-        startXray(cfg)
-        return
-    }
     if (cfg.settings.netMode == "tor") {
         val tp = torProfileFor(cfg)
         if (tp == null) {

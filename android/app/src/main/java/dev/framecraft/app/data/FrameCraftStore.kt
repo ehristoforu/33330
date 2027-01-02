@@ -30,17 +30,6 @@ class FrameCraftStore(context: Context) {
 
     fun setActive(id: String): AppConfig = core.update { it.copy(activeId = id) }
 
-    fun upsertHost(h: ManagedHost): AppConfig = core.update { cfg ->
-        val list = cfg.managedHosts.toMutableList()
-        val i = list.indexOfFirst { it.id == h.id }
-        if (i >= 0) list[i] = h else list.add(h)
-        cfg.copy(managedHosts = list)
-    }
-
-    fun removeHost(id: String): AppConfig = core.update { cfg ->
-        cfg.copy(managedHosts = cfg.managedHosts.filterNot { it.id == id })
-    }
-
     fun upsertBridgeSet(set: BridgeSet): AppConfig = core.update { cfg ->
         val list = cfg.bridgeSets.toMutableList()
         val i = list.indexOfFirst { it.id == set.id }
@@ -229,14 +218,6 @@ class FrameCraftStore(context: Context) {
                     ),
                 )
             },
-            managedHosts = cfg.managedHosts.map { h ->
-                h.copy(
-                    sshPassword = SecureStore.encrypt(h.sshPassword),
-                    sshKey = SecureStore.encrypt(h.sshKey),
-                    adminToken = SecureStore.encrypt(h.adminToken),
-                    password = SecureStore.encrypt(h.password),
-                )
-            },
             subscriptions = cfg.subscriptions.map { it.copy(url = SecureStore.encrypt(it.url)) },
         )
 
@@ -256,14 +237,6 @@ class FrameCraftStore(context: Context) {
                         accessKey = SecureStore.decrypt(p.s3.accessKey),
                         secretKey = SecureStore.decrypt(p.s3.secretKey),
                     ),
-                )
-            },
-            managedHosts = cfg.managedHosts.map { h ->
-                h.copy(
-                    sshPassword = SecureStore.decrypt(h.sshPassword),
-                    sshKey = SecureStore.decrypt(h.sshKey),
-                    adminToken = SecureStore.decrypt(h.adminToken),
-                    password = SecureStore.decrypt(h.password),
                 )
             },
             subscriptions = cfg.subscriptions.map { it.copy(url = SecureStore.decrypt(it.url)) },

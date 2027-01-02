@@ -12,7 +12,6 @@
     <string name="ui_awg_ne_otvetil">"AWG не ответил"</string>
     <string name="ui_b">"%1$s Б"</string>
     <string name="ui_b_3b677e">"Б"</string>
-    <string name="ui_balanser">"Балансер"</string>
     <string name="ui_biblioteka_ne_zagruzhena">"библиотека не загружена"</string>
     <string name="ui_ch_nazad">"%1$s ч назад"</string>
     <string name="ui_cherez_turn_zvonka_vk">"Через TURN звонка VK"</string>
@@ -30,8 +29,6 @@
     <string name="ui_gotovo">"Готово"</string>
     <string name="ui_gotovo_iz">"Готово: %1$s из %2$s"</string>
     <string name="ui_isteklo_vremya_ozhidaniya">"истекло время ожидания"</string>
-    <string name="ui_istochnik_ne_otvechaet">"Источник не отвечает"</string>
-    <string name="ui_istochniki_ne_otvechayut">"Источники не отвечают"</string>
     <string name="ui_jorey_importiruyte_ssylku_jorey">"Jorey: импортируйте ссылку jorey://"</string>
     <string name="ui_jorey_ne_zadany_adresa_wss_i_https">"Jorey: не заданы адреса WSS и HTTPS"</string>
     <string name="ui_jorey_nevernyy_sertifikat_ca">"Jorey: неверный сертификат CA"</string>
@@ -97,7 +94,6 @@
     <string name="ui_podklyuchenie">"Подключение…"</string>
     <string name="ui_podklyucheno">"Подключено"</string>
     <string name="ui_podklyucheno_70db59">"Подключено · %1$s"</string>
-    <string name="ui_podpiska">"Подписка"</string>
     <string name="ui_potoki">"Потоки"</string>
     <string name="ui_povtor">"Повтор"</string>
     <string name="ui_prodolzhit">"Продолжить"</string>
@@ -115,7 +111,6 @@
     <string name="ui_rezerv_2215bd">"резерв"</string>
     <string name="ui_rezhim_7bff28">"Режим"</string>
     <string name="ui_rossiya">"Россия"</string>
-    <string name="ui_s3_profil">"S3-профиль"</string>
     <string name="ui_sertifikat_ne_poluchen">"сертификат не получен"</string>
     <string name="ui_server">"Сервер"</string>
     <string name="ui_servernoe_podklyuchenie">"Серверное подключение"</string>

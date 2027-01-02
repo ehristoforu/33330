@@ -6,23 +6,6 @@ import dev.framecraft.app.data.Profile
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal val s3Fields = listOf(
-    text("name", UiText.get(R.string.ui_nazvanie_profilya)),
-    text("storage.endpoint", UiText.get(R.string.ui_adres_hranilischa_endpoint), UiText.get(R.string.ui_hranilische)),
-    text("storage.region", UiText.get(R.string.ui_region), UiText.get(R.string.ui_hranilische), default = "ru-central1"),
-    text("storage.bucket", UiText.get(R.string.ui_korzina_bucket), UiText.get(R.string.ui_hranilische)),
-    text("storage.prefix", UiText.get(R.string.ui_prefiks), UiText.get(R.string.ui_hranilische), default = "framecraft"),
-    text("storage.sessionsDir", UiText.get(R.string.ui_katalog_sessiy), UiText.get(R.string.ui_hranilische), default = "sessions"),
-    secret("storage.accessKey", "Access Key", UiText.get(R.string.ui_hranilische)),
-    secret("storage.secretKey", "Secret Key", UiText.get(R.string.ui_hranilische)),
-    number("tuning.pollIntervalMs", UiText.get(R.string.ui_opros_hranilischa_ms), UiText.get(R.string.ui_tyuning), default = "100", min = 0),
-    number("tuning.writeIntervalMs", UiText.get(R.string.ui_zapis_v_hranilische_ms), UiText.get(R.string.ui_tyuning), default = "80", min = 0),
-    number("tuning.idleTimeoutSec", UiText.get(R.string.ui_taym_aut_prostoya_s), UiText.get(R.string.ui_tyuning), default = "3600", min = 0),
-    number("tuning.maxFileSizeBytes", UiText.get(R.string.ui_naibolshiy_obekt_bayt), UiText.get(R.string.ui_tyuning), default = "16777216", min = 0),
-    jsonField("tuning", UiText.get(R.string.ui_drugie_parametry_tyuninga_json), UiText.get(R.string.ui_dopolnitelno)),
-    jsonField("storage", UiText.get(R.string.ui_drugie_parametry_hranilischa_json), UiText.get(R.string.ui_dopolnitelno)),
-)
-
 internal val aivpnFields = listOf(
     text("name", UiText.get(R.string.ui_nazvanie_profilya)),
     text("key", UiText.get(R.string.ui_klyuch_podklyucheniya), UiText.get(R.string.ui_protokol)),
